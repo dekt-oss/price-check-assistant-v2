@@ -92,6 +92,12 @@
 (예: Aria `aria-task`, VIDEO-ARTICLE `verify-before-done`). 각 `SKILL.md` 맨 위 `description` 을 읽고 같은 규칙(2절)으로 판정한다.
 
 ## 5. 도구별로 쓰는 법
+**리뷰 예산(두 도구 공통):** HARNESS §3 과 ORCHESTRATE 의 호출 예산을 따른다. 변경을 모아 최종 후보에 독립 검사를 받는다.
+간단한 변경은 일반 모델 한 번, 큰 작업·고위험 변경은 검사 통과 뒤 Fable 한 번이 기본이다. 같은 워커에 재검사를 맡겨도 센다.
+
+**완료 보고(두 도구 공통):** `work-completion-report` 의 다섯 제목을 따른다. Codex 는 파일을 직접 읽는다.
+프로젝트별 보고 항목을 다섯 제목 안에 넣고, 사용자 확인 절차와 이미 실행한 검증을 구분한다.
+
 **어느 검사 AI 인가**(두 도구 공통, 정본은 HARNESS §3): 프로젝트 `CLAUDE.md`·`AGENTS.md` 가 이름으로 지정한 검사 AI(예: Aria → `aria-reviewer`)가
 있으면 `.claude/agents/<그 이름>.md`, 없으면 `.claude/agents/harness-reviewer.md` + 점검표 `.claude/review-checklist.md`.
 
