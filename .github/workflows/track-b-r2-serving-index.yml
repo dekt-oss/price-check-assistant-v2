@@ -189,6 +189,8 @@ jobs:
       actions: write
     env:
       PYTHONPATH: src
+      # zstd-9 indexes: half the inflate time of gzip (docs/plans/2026-12-02-zstd-index-compression.md).
+      PRICE_CHECK_INDEX_COMPRESSION: zstd
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
