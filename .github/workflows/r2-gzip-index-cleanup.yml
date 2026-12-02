@@ -1,0 +1,46 @@
+name: R2 gzip Index Cleanup
+
+# One-off (owner, 2026-12-03): a week after the indexes moved to zstd (#406, #407), delete their
+# gzip copies. The script stops if any index pointer is back on gzip and never deletes an object a
+# pointer names; the date window makes the yearly cron a no-op after 2026-12-31. Delete this file
+# once it has run. Plan: docs/plans/2026-12-02-zstd-index-compression.md
+
+on:
+  schedule:
+    - cron: "23 1 9 12 *"  # 2026-12-09 10:23 KST
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete (true) or only list (false)"
+        required: true
+        default: "false"
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Delete gzip index copies
+        env:
+          APPLY: ${{ github.event_name == 'schedule' && 'true' || github.event.inputs.apply }}
+        run: |
+          args=(--not-before 2026-12-09 --not-after 2026-12-31)
+          if [ "${APPLY}" = "true" ]; then args+=(--apply); fi
+          python -m purchase_price.scripts.cleanup_r2_gzip_indexes "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
