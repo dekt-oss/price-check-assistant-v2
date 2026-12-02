@@ -14,7 +14,13 @@ from purchase_price.storage.r2 import (
     R2QuotaExceededError,
     R2RawEvidenceStore,
 )
-from purchase_price.storage.streaming_gzip import gzip_file_for_upload, write_verified_gzip_body
+from purchase_price.storage.streaming_gzip import (
+    compression_for_key,
+    compression_suffix,
+    gzip_file_for_upload,
+    index_compression_from_env,
+    write_verified_gzip_body,
+)
 
 _NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
 SERVING_INDEX_SCHEMA = "track-b-serving-sqlite-v3"
@@ -75,12 +81,14 @@ class R2ServingIndexStore:
             quota_store=R2RawEvidenceStore.from_settings(settings),
         )
 
-    def put_sqlite(self, path: Path) -> R2ServingIndexRef:
+    def put_sqlite(self, path: Path, *, compression: str | None = None) -> R2ServingIndexRef:
         # Hash and compress through a temporary file, then upload from it: the index never sits
-        # in memory whole (review B-02). Same key, metadata and gzip bytes as before.
-        with gzip_file_for_upload(path) as upload:
+        # in memory whole (review B-02). gzip: same key, metadata and bytes as before; zstd
+        # (PRICE_CHECK_INDEX_COMPRESSION=zstd) ends in .sqlite.zst and says so in its metadata.
+        compression = compression or index_compression_from_env()
+        with gzip_file_for_upload(path, compression=compression) as upload:
             digest = upload.sha256
-            key = f"{self.prefix}/{digest[:2]}/{digest}.sqlite.gz"
+            key = f"{self.prefix}/{digest[:2]}/{digest}.sqlite{compression_suffix(compression)}"
 
             existing = self._head_if_exists(key)
             if existing is not None:
@@ -107,11 +115,12 @@ class R2ServingIndexStore:
                     Body=body,
                     ContentLength=upload.stored_bytes,
                     ContentType="application/x-sqlite3",
-                    ContentEncoding="gzip",
+                    **_encoding_fields(compression),
                     Metadata={
                         "sha256": digest,
                         "schema": SERVING_INDEX_SCHEMA,
                         "data-classification": "public-derived-index",
+                        **({"compression": "zstd"} if compression == "zstd" else {}),
                     },
                     StorageClass="STANDARD",
                 )
@@ -128,13 +137,17 @@ class R2ServingIndexStore:
         schema = metadata.get("schema")
         if schema not in SUPPORTED_SERVING_INDEX_SCHEMAS or metadata.get("sha256") != ref.sha256:
             raise R2IntegrityError(f"R2 serving index metadata mismatch for {ref.key}")
+        compression = compression_for_key(ref.key)
+        if metadata.get("compression", compression) != compression:
+            raise R2IntegrityError(f"R2 serving index compression mismatch for {ref.key}")
         return write_verified_gzip_body(
             response["Body"],
             destination,
             expected_sha256=ref.sha256,
-            invalid_gzip_message=f"R2 serving index {ref.key} is not valid gzip",
+            invalid_gzip_message=f"R2 serving index {ref.key} is not valid {compression}",
             hash_mismatch_prefix="R2 serving index hash mismatch",
             total_bytes=_content_length(response),
+            compression=compression,
         )
 
     def delete(self, key: str) -> None:
@@ -158,3 +171,8 @@ def _content_length(response: dict[str, Any]) -> int | None:
         return int(response.get("ContentLength") or 0) or None
     except (TypeError, ValueError):
         return None
+
+
+def _encoding_fields(compression: str) -> dict[str, str]:
+    # zstd objects carry no Content-Encoding so no HTTP layer tries to decode them on the way.
+    return {"ContentEncoding": "gzip"} if compression == "gzip" else {}

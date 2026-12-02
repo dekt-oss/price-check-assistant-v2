@@ -45,6 +45,7 @@ jobs:
           "pydantic>=2.8,<3"
           "pydantic-settings>=2.4,<3"
           "boto3>=1.35,<2"
+          "zstandard>=0.25,<1"
 
       - name: Capture public candidates from current R2 serving index
         run: >-

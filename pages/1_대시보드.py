@@ -5011,6 +5011,7 @@ st.markdown(
     '<span id="purchase-workspace-runtime-v36" style="display:none">purchase-workspace-runtime-v36</span>'
     '<span id="purchase-workspace-runtime-v37" style="display:none">purchase-workspace-runtime-v37</span>'
     '<span id="purchase-workspace-runtime-v38" style="display:none">purchase-workspace-runtime-v38</span>'
+    '<span id="purchase-workspace-runtime-v39" style="display:none">purchase-workspace-runtime-v39</span>'
     '<span id="purchase-workspace-mfds-v1" style="display:none">purchase-workspace-mfds-v1</span>'
     '<span id="purchase-workspace-mfds-v2" style="display:none">purchase-workspace-mfds-v2</span>'
     '<span id="purchase-workspace-quote-v1" style="display:none">purchase-workspace-quote-v1</span>'

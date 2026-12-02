@@ -220,3 +220,13 @@ R2 색인은 압축 1,110 MB · 풀면 7,061 MB이다(거래 899 MB/4,883 MB, �
 ### 12.4 운영 결과
 
 머지 뒤 차가운 표본 5개 이상이 모이면 적는다(계획서 6절 기준, 미측정).
+
+### 12.5 zstd 색인 (2026-12-02~)
+
+계획: [`docs/plans/2026-12-02-zstd-index-compression.md`](../plans/2026-12-02-zstd-index-compression.md).
+Track B 색인(4,883 MB) 로컬 실측: gzip-6 899 MB·풀기 28.7초(메모리에서 20.5초) → zstd-9 687 MB·풀기 12.2초(메모리에서 10.3초).
+앱은 키 끝(`.zst`)으로 형식을 골라 두 형식을 다 읽는다. 게시 형식은 `PRICE_CHECK_INDEX_COMPRESSION`(기본 gzip).
+전환·되돌리기는 `python -m purchase_price.scripts.recompress_r2_index --index … --to zstd|gzip`.
+
+2026-12-02 확인: #405 배포 뒤에도 운영 프로세스는 옛 모듈을 쓰고 있었다(시작 시 색인 표식 없음). 이 PR 의 의존성 변경으로
+재시작된 뒤부터 #405 와 zstd 효과가 함께 잡힌다. 운영 결과는 차가운 표본 3개 이상이 모이면 적는다(미측정).

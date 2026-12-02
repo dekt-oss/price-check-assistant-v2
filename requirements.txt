@@ -1,6 +1,7 @@
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-02a: zstandard for zstd-compressed R2 indexes (restart also loads #405's read-ahead).
 # Revision 2026-10-09i: restart so the index prefetch thread drops index page cache every 2 minutes.
 # Revision 2026-10-09h: restart so 견적서 검토 loads the shared live-trade lookup.
 # Revision 2026-10-09g: restart so the new blue theme in .streamlit/config.toml loads.
@@ -19,3 +20,4 @@ pdfplumber>=0.11,<1
 pypdfium2>=5.9,<6
 pytesseract>=0.3.13,<1
 tesseract-bin==1.1.0; platform_system == "Linux"
+zstandard>=0.25,<1

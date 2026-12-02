@@ -26,6 +26,7 @@ RUNTIME_PACKAGES = (
     "SQLAlchemy",
     "pydantic",
     "boto3",
+    "zstandard",
     "pypdfium2",
     "pytesseract",
     "tesseract-bin",

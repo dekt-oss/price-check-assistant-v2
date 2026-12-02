@@ -86,7 +86,7 @@ INDEX_WARM_MARKER = "#purchase-index-warm-timings-v1"
 INDEX_NAMES = ("mfds-item-status", "track-b", "mfds-identity")
 INDEX_NUMBER_PARTS = ("", "-wait", "-inflate", "-write")
 INDEX_TEXT_KEYS = ("started", "cpus", "mode") + tuple(
-    f"{name}{part}" for name in INDEX_NAMES for part in ("-state", "-sha")
+    f"{name}{part}" for name in INDEX_NAMES for part in ("-state", "-sha", "-compression")
 )
 INDEX_WARM_KEYS = INDEX_TEXT_KEYS + tuple(f"{name}{part}" for name in INDEX_NAMES for part in INDEX_NUMBER_PARTS)
 RESULT_SELECTORS = ("#purchase-conclusion-v1", "#purchase-not-found-v1", "#category-market-status-v1")

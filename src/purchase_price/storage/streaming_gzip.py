@@ -32,6 +32,12 @@ from typing import Any
 from purchase_price.storage.r2 import R2IntegrityError
 
 PARALLEL_ENV = "PRICE_CHECK_PARALLEL_DOWNLOAD"
+# Format the index publishers write (plan docs/plans/2026-12-02-zstd-index-compression.md). Readers
+# pick the format from the object key, so both formats stay readable whatever this says.
+COMPRESSION_ENV = "PRICE_CHECK_INDEX_COMPRESSION"
+COMPRESSIONS = ("gzip", "zstd")
+ZSTD_LEVEL = 9
+_SUFFIXES = {"gzip": ".gz", "zstd": ".zst"}
 # Compressed chunks queued ahead of the inflater: at most 16 x CHUNK_BYTES extra memory.
 READ_AHEAD_CHUNKS = 16
 _CANCEL_POLL_SECONDS = 0.5
@@ -111,6 +117,25 @@ def collect_download_stats() -> Iterator[list[dict[str, Any]]]:
         yield collected
     finally:
         _PROGRESS.stats = previous
+
+
+def compression_for_key(key: str) -> str:
+    """``.zst`` objects are zstd; every other index object is gzip (all objects before 2026-12)."""
+
+    return "zstd" if key.endswith(_SUFFIXES["zstd"]) else "gzip"
+
+
+def compression_suffix(compression: str) -> str:
+    return _SUFFIXES[compression]
+
+
+def index_compression_from_env() -> str:
+    """The publish format; an unknown value fails instead of silently publishing gzip."""
+
+    value = str(os.getenv(COMPRESSION_ENV, "")).strip().casefold() or "gzip"
+    if value not in COMPRESSIONS:
+        raise ValueError(f"{COMPRESSION_ENV} must be one of {', '.join(COMPRESSIONS)}, not {value!r}")
+    return value
 
 
 def parallel_download_enabled() -> bool:
@@ -251,12 +276,17 @@ def write_verified_gzip_body(
     hash_mismatch_prefix: str,
     chunk_bytes: int = CHUNK_BYTES,
     total_bytes: int | None = None,
+    compression: str = "gzip",
 ) -> Path:
     """Stream-decompress ``body`` (anything with ``read(n)``) into ``destination``.
 
-    Raises R2IntegrityError when the body is not gzip or the decompressed SHA-256 differs; the
-    destination is never replaced by a partial or unverified file.
+    ``compression`` is ``gzip`` or ``zstd``. Raises R2IntegrityError when the body is not valid in
+    that format or the decompressed SHA-256 differs; the destination is never replaced by a
+    partial or unverified file.
     """
+
+    if compression not in COMPRESSIONS:
+        raise ValueError(f"unknown index compression {compression!r}")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     started = monotonic()
@@ -281,7 +311,7 @@ def write_verified_gzip_body(
             temp_path = Path(handle.name)
             try:
                 written_since_drop = 0
-                with gzip.GzipFile(fileobj=source, mode="rb") as stream:
+                with _decompressing_reader(source, compression, chunk_bytes) as stream:
                     while True:
                         chunk = stream.read(chunk_bytes)
                         if not chunk:
@@ -297,6 +327,10 @@ def write_verified_gzip_body(
                         write_seconds += monotonic() - write_started
             except (gzip.BadGzipFile, EOFError, zlib.error) as exc:
                 raise R2IntegrityError(invalid_gzip_message) from exc
+            except Exception as exc:
+                if compression == "zstd" and _is_zstd_error(exc):
+                    raise R2IntegrityError(invalid_gzip_message) from exc
+                raise
             handle.flush()
             drop_file_cache(handle.fileno())
         actual = digest.hexdigest()
@@ -317,6 +351,7 @@ def write_verified_gzip_body(
         stats.append(
             {
                 "mode": "parallel" if parallel else "serial",
+                "compression": compression,
                 "seconds": round(seconds, 3),
                 "network_wait": round(source.wait_seconds, 3),
                 "hash_write": round(write_seconds, 3),
@@ -328,9 +363,28 @@ def write_verified_gzip_body(
     return destination
 
 
+def _decompressing_reader(source: Any, compression: str, chunk_bytes: int) -> Any:
+    if compression == "gzip":
+        return gzip.GzipFile(fileobj=source, mode="rb")
+    import zstandard  # imported here: the gzip path must keep working without it
+
+    # read_across_frames: like gzip members, a stream of several frames is read to the end.
+    return zstandard.ZstdDecompressor().stream_reader(
+        source, read_size=chunk_bytes, read_across_frames=True, closefd=False
+    )
+
+
+def _is_zstd_error(exc: BaseException) -> bool:
+    try:
+        import zstandard
+    except ImportError:
+        return False
+    return isinstance(exc, zstandard.ZstdError)
+
+
 @dataclass(frozen=True)
 class GzipUpload:
-    """A source file hashed and gzip-compressed to a temporary file, ready to upload."""
+    """A source file hashed and compressed (gzip or zstd) to a temporary file, ready to upload."""
 
     sha256: str
     uncompressed_bytes: int
@@ -339,29 +393,34 @@ class GzipUpload:
 
 
 @contextmanager
-def gzip_file_for_upload(source: Path, *, chunk_bytes: int = CHUNK_BYTES) -> Iterator[GzipUpload]:
+def gzip_file_for_upload(
+    source: Path, *, chunk_bytes: int = CHUNK_BYTES, compression: str = "gzip"
+) -> Iterator[GzipUpload]:
     """Hash and compress ``source`` in chunks; the temporary ``.gz`` is removed on exit.
 
     Publishing used to read the whole SQLite file and ``gzip.compress`` it, holding both copies in
     memory (61 MiB peak for a 16 MiB index; the Track B index is 4.6 GB). The deflate stream is
     the same as ``gzip.compress(raw, compresslevel=6, mtime=0)``'s: no file name, mtime 0. Only the
     header's OS byte may differ, which ``gzip.compress`` takes from the platform's zlib anyway.
+    ``compression="zstd"`` writes one zstd frame (level 9, all cores, with a content checksum).
     """
+
+    if compression not in COMPRESSIONS:
+        raise ValueError(f"unknown index compression {compression!r}")
 
     digest = hashlib.sha256()
     raw_bytes = 0
     temp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="wb", dir=source.parent, prefix=f".{source.name}.", suffix=".gz.tmp", delete=False
+            mode="wb",
+            dir=source.parent,
+            prefix=f".{source.name}.",
+            suffix=f"{_SUFFIXES[compression]}.tmp",
+            delete=False,
         ) as handle:
             temp_path = Path(handle.name)
-            with (
-                source.open("rb") as reader,
-                gzip.GzipFile(
-                    filename="", mode="wb", compresslevel=6, fileobj=handle, mtime=0
-                ) as stream,
-            ):
+            with source.open("rb") as reader, _compressing_writer(handle, compression) as stream:
                 for chunk in iter(lambda: reader.read(chunk_bytes), b""):
                     digest.update(chunk)
                     raw_bytes += len(chunk)
@@ -375,3 +434,12 @@ def gzip_file_for_upload(source: Path, *, chunk_bytes: int = CHUNK_BYTES) -> Ite
     finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
+
+
+def _compressing_writer(handle: Any, compression: str) -> Any:
+    if compression == "gzip":
+        return gzip.GzipFile(filename="", mode="wb", compresslevel=6, fileobj=handle, mtime=0)
+    import zstandard
+
+    compressor = zstandard.ZstdCompressor(level=ZSTD_LEVEL, threads=-1, write_checksum=True)
+    return compressor.stream_writer(handle, closefd=False)

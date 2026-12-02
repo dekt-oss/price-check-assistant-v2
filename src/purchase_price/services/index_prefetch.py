@@ -196,6 +196,8 @@ def warm_timings() -> dict[str, str]:
                 attrs[f"{key}-{suffix}"] = f"{float(download[part]):.3f}"
         if download.get("sha12"):
             attrs[f"{key}-sha"] = str(download["sha12"])
+        if download.get("compression"):
+            attrs[f"{key}-compression"] = str(download["compression"])
         if download.get("mode"):
             attrs["mode"] = str(download["mode"])
     return attrs
