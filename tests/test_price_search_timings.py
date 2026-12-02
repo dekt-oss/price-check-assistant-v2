@@ -139,3 +139,37 @@ def test_dashboard_writes_the_after_card_marker_and_omits_unrun_stages() -> None
     assert 'if key not in timings and key not in {"warmup_wait", "cold"}:' in source
     for when in ('"before-card"', '"after-card"', '"none"'):
         assert when in source
+
+
+def test_cold_sample_keeps_the_index_download_split_and_warm_sample_drops_it() -> None:
+    index_warm = {
+        "started": "2026-12-03T00:00:05+00:00",
+        "cpus": "2",
+        "mode": "parallel",
+        "track-b": "41.900",
+        "track-b-wait": "2.100",
+        "track-b-sha": "f6965c062d21",
+        "mfds-identity": None,
+    }
+    common = {"query": "PNB-704", "wall": 80.0, "render": {}, "status": "ok", "at": AT, "index_warm": index_warm}
+    cold = m.sample_from_markers(timings={"cold": "1.000", "warmup-wait": "30.0"}, **common)
+    warm = m.sample_from_markers(timings={"cold": "0.000"}, **common)
+
+    assert cold["stages"]["index_track_b"] == 41.9
+    assert cold["stages"]["index_track_b_wait"] == 2.1
+    assert "index_mfds_identity" not in cold["stages"]
+    assert cold["index_warm"] == {
+        "started": "2026-12-03T00:00:05+00:00",
+        "cpus": "2",
+        "mode": "parallel",
+        "track-b-sha": "f6965c062d21",
+    }
+    assert not any(key.startswith("index_") for key in warm["stages"])
+    assert warm["index_warm"] is None
+    assert any(r["stage"] == "index_track_b" for r in m.summarize([cold]))
+
+
+def test_measure_reads_the_index_warm_marker() -> None:
+    source = Path(m.__file__).read_text(encoding="utf-8")
+    assert "_attributes(root, INDEX_WARM_MARKER, INDEX_WARM_KEYS)" in source
+    assert m.INDEX_WARM_MARKER == "#purchase-index-warm-timings-v1"

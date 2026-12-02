@@ -1,7 +1,7 @@
 """Download the R2 search indexes in the background as soon as the app process starts.
 
-Each search reads three SQLite indexes that live in R2 (Track B trades ~690 MB, MFDS identity
-~2.1 GB, MFDS item status ~30 MB uncompressed). The loaders fetch them lazily, so after every
+Each search reads three SQLite indexes that live in R2 (2026-12-02: Track B trades 899 MB gzip /
+4.9 GB, MFDS identity 204 MB / 2.1 GB, MFDS item status 7 MB / 32 MB uncompressed). The loaders fetch them lazily, so after every
 restart (each deploy) the first person to search waited 1-3 minutes while the files came down,
 and every time the collector published a new MFDS identity index the next search paid the
 download again. This module calls the same loaders from one daemon thread right after start-up
@@ -22,8 +22,10 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
+from typing import Any
 
 from purchase_price.config import Settings
 from purchase_price.storage import streaming_gzip
@@ -42,6 +44,8 @@ DISABLE_ENV = "PRICE_CHECK_INDEX_PREFETCH"
 _LOCK = threading.Lock()
 _THREAD: threading.Thread | None = None
 _STATUS: dict[str, IndexWarmStatus] = {}
+# When this process started its first warm-up (UTC, ISO): tells one restart's cold samples apart.
+_STARTED_AT: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +55,8 @@ class IndexWarmStatus:
     error_type: str | None = None
     bytes_done: int = 0
     bytes_total: int | None = None
+    # streaming_gzip stats of the download this warm-up did (None: the file was already on disk).
+    download: dict[str, Any] | None = None
 
 
 def _warm_track_b(settings: Settings) -> bool:
@@ -109,17 +115,31 @@ def _warm_one(name: str, warm: Callable[[Settings], bool], settings: Settings) -
     try:
         # An older streaming_gzip kept by a hot-reloaded process has no progress hook.
         report = getattr(streaming_gzip, "report_progress_to", None)
-        with report(_record_progress(name)) if report else nullcontext():
+        collect = getattr(streaming_gzip, "collect_download_stats", None)
+        with (
+            report(_record_progress(name)) if report else nullcontext(),
+            collect() if collect else nullcontext([]) as downloads,
+        ):
             state = "ready" if warm(settings) else "not_ingested"
         error_type = None
     except Exception as exc:  # never let a warm-up error reach the app
-        state, error_type = "failed", type(exc).__name__
+        state, error_type, downloads = "failed", type(exc).__name__, []
     with _LOCK:
         current = _STATUS.get(name)
         total = current.bytes_total if current is not None else None
         # A finished download counts as fully done in the overall percentage.
+        download = downloads[-1] if downloads else None
+        if download is None and previous is not None and previous.state == "ready":
+            download = (
+                previous.download
+            )  # a refresh that found the file on disk keeps the first figures
         _STATUS[name] = IndexWarmStatus(
-            state, monotonic() - started, error_type, bytes_done=total or 0, bytes_total=total
+            state,
+            monotonic() - started,
+            error_type,
+            bytes_done=total or 0,
+            bytes_total=total,
+            download=download,
         )
 
 
@@ -148,6 +168,37 @@ def trim_index_page_cache(root: Path | None = None) -> int:
     """Drop the cached pages of every local index file; returns how many files got the hint."""
 
     return sum(1 for path in index_files(root) if streaming_gzip.forget_cached_pages(path))
+
+
+def warm_timings() -> dict[str, str]:
+    """Hidden-marker attributes: how long each index took to come down at start-up, and how.
+
+    ``<index>`` is the whole warm-up in seconds; ``<index>-wait``/``-inflate``/``-write`` split a
+    download into waiting for the network, gzip inflate and SHA-256 + disk write; ``mode`` is the
+    download path (parallel read-ahead or the single-thread loop).
+    """
+
+    attrs: dict[str, str] = {"cpus": str(os.cpu_count() or 0)}
+    if _STARTED_AT:
+        attrs["started"] = _STARTED_AT
+    for name, status in prefetch_status().items():
+        key = name.replace("_", "-")
+        attrs[f"{key}-state"] = status.state
+        if status.state == "ready":  # a loading/failed warm-up has no finished time to report
+            attrs[key] = f"{status.seconds:.3f}"
+        download = status.download or {}
+        for part, suffix in (
+            ("network_wait", "wait"),
+            ("inflate", "inflate"),
+            ("hash_write", "write"),
+        ):
+            if part in download:
+                attrs[f"{key}-{suffix}"] = f"{float(download[part]):.3f}"
+        if download.get("sha12"):
+            attrs[f"{key}-sha"] = str(download["sha12"])
+        if download.get("mode"):
+            attrs["mode"] = str(download["mode"])
+    return attrs
 
 
 def _run(
@@ -182,7 +233,7 @@ def start_index_prefetch(
 ) -> bool:
     """Start the warm-up thread once per process. Returns True when a thread is running."""
 
-    global _THREAD
+    global _THREAD, _STARTED_AT
     if prefetch_disabled():
         return False
     settings = settings or Settings()
@@ -191,6 +242,7 @@ def start_index_prefetch(
     with _LOCK:
         if _THREAD is not None and _THREAD.is_alive():
             return True
+        _STARTED_AT = datetime.now(UTC).isoformat(timespec="seconds")
         _THREAD = threading.Thread(
             target=_run,
             args=(settings, refresh_seconds, stop or threading.Event()),
@@ -233,7 +285,8 @@ def warmup_progress() -> tuple[float, str]:
 
 
 def reset_for_tests() -> None:
-    global _THREAD
+    global _THREAD, _STARTED_AT
     with _LOCK:
         _STATUS.clear()
         _THREAD = None
+        _STARTED_AT = None

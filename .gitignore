@@ -31,3 +31,6 @@ Thumbs.db
 # 사례로 담은 것은 싣지 않는다(2026-11-10, 하네스 배달로 들어온 12종을 되돌림). 완료 보고 스킬만 허용한다.
 .claude/skills/*
 !.claude/skills/work-completion-report/
+
+# Codex 리뷰 결과(공통 하네스 ORCHESTRATE.md)
+outputs/

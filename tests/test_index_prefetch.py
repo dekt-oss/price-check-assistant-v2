@@ -270,3 +270,48 @@ def test_run_trims_between_refreshes_and_stops(monkeypatch) -> None:
 
     assert warmed == [1]
     assert len(trims) == 3
+
+
+def test_warm_timings_report_each_download_split_and_keep_them_across_refreshes(monkeypatch) -> None:
+    from purchase_price.storage import streaming_gzip
+
+    downloads = iter(
+        [
+            {"mode": "parallel", "seconds": 40.0, "network_wait": 1.5, "inflate": 25.0,
+             "hash_write": 13.5, "sha12": "f6965c062d21"},
+        ]
+    )
+
+    def track_b(_settings):
+        stats = streaming_gzip._PROGRESS.stats
+        nxt = next(downloads, None)
+        if nxt is not None:  # the first call downloads; a refresh finds the file on disk
+            stats.append(nxt)
+        return True
+
+    index_prefetch.warm_indexes_once(SimpleNamespace(), (("track_b", track_b),))
+    index_prefetch.warm_indexes_once(SimpleNamespace(), (("track_b", track_b),))
+    attrs = index_prefetch.warm_timings()
+
+    assert attrs["mode"] == "parallel"
+    assert attrs["track-b-state"] == "ready"
+    assert attrs["track-b-wait"] == "1.500"
+    assert attrs["track-b-inflate"] == "25.000"
+    assert attrs["track-b-write"] == "13.500"
+    assert attrs["track-b-sha"] == "f6965c062d21"
+    assert int(attrs["cpus"]) >= 0
+
+
+def test_warm_timings_without_a_download_have_no_split() -> None:
+    index_prefetch.warm_indexes_once(SimpleNamespace(), (("mfds_item_status", lambda _s: True),))
+    attrs = index_prefetch.warm_timings()
+    assert attrs["mfds-item-status-state"] == "ready"
+    assert "mfds-item-status-wait" not in attrs and "mode" not in attrs
+
+
+def test_dashboard_emits_the_index_warm_marker_without_reloading_prefetch() -> None:
+    source = (ROOT / "pages" / "1_대시보드.py").read_text(encoding="utf-8")
+    assert 'id="purchase-index-warm-timings-v1"' in source
+    assert 'getattr(index_prefetch_service, "warm_timings", None)' in source
+    # Reloading index_prefetch would reset its state and start a second download thread.
+    assert "reload(index_prefetch_service)" not in source

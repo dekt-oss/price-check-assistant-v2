@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import html
 import importlib
 import re
 import sqlite3
@@ -368,7 +369,7 @@ WARMUP_WAIT_SECONDS = 240.0
 def _wait_for_index_warmup() -> None:
     """Show how far the start-up download is instead of a bare spinner, then let the search run.
 
-    Right after a restart the price indexes (about 2.8 GB) are still coming down from R2. The
+    Right after a restart the price indexes (2026-12: 1.1 GB gzip, 7 GB on disk) are still coming down from R2. The
     search would block on them anyway; waiting here first lets the screen show a percentage.
     """
 
@@ -2712,6 +2713,28 @@ SEARCH_TIMING_KEYS_V2 = (
 )
 
 
+def _render_index_warm_marker() -> None:
+    """Hidden span: how long each start-up index download took (cold-start plan 2026-12-02).
+
+    index_prefetch is not reloaded when Streamlit retains an older copy (a reload would reset its
+    state and start a second download thread), so a retained copy simply shows no marker.
+    """
+
+    timings = getattr(index_prefetch_service, "warm_timings", None)
+    if timings is None:
+        return
+    try:
+        attrs = timings()
+    except Exception:  # noqa: BLE001 - a diagnostic never breaks the result page
+        return
+    st.markdown(
+        '<span id="purchase-index-warm-timings-v1" '
+        + " ".join(f'data-{key}="{html.escape(str(value), quote=True)}"' for key, value in attrs.items())
+        + ' style="display:none"></span>',
+        unsafe_allow_html=True,
+    )
+
+
 def _render_diagnostic_markers(state: dict[str, Any]) -> None:
     """Hidden spans the production smoke reads; they never show on screen."""
 
@@ -2745,6 +2768,7 @@ def _render_diagnostic_markers(state: dict[str, Any]) -> None:
             + ' style="display:none"></span>',
             unsafe_allow_html=True,
         )
+        _render_index_warm_marker()
     research_stage_timings = state.get("research_stage_timings_seconds")
     if isinstance(research_stage_timings, dict):
         stage_attrs: list[str] = []
@@ -4986,6 +5010,7 @@ st.markdown(
     '<span id="purchase-workspace-runtime-v35" style="display:none">purchase-workspace-runtime-v35</span>'
     '<span id="purchase-workspace-runtime-v36" style="display:none">purchase-workspace-runtime-v36</span>'
     '<span id="purchase-workspace-runtime-v37" style="display:none">purchase-workspace-runtime-v37</span>'
+    '<span id="purchase-workspace-runtime-v38" style="display:none">purchase-workspace-runtime-v38</span>'
     '<span id="purchase-workspace-mfds-v1" style="display:none">purchase-workspace-mfds-v1</span>'
     '<span id="purchase-workspace-mfds-v2" style="display:none">purchase-workspace-mfds-v2</span>'
     '<span id="purchase-workspace-quote-v1" style="display:none">purchase-workspace-quote-v1</span>'

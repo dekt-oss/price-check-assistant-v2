@@ -7,6 +7,9 @@ Opens ``<url>?q=<query>`` for each query in a headless browser, waits for the co
 * the server stages from the hidden ``#purchase-search-timings-v2`` marker (start-up index wait,
   cold flag, identity, same-model trades, category market, live check, safety, total)
 * ``render_card`` from ``#purchase-render-timings-v1``
+* on a cold search, ``#purchase-index-warm-timings-v1``: seconds each start-up index download took,
+  split into network wait / inflate / hash+write (stages ``index_track_b``, ``index_track_b_wait``
+  …), plus the download mode, process start time and index hashes under ``index_warm``
 * ``wall_done``: seconds until ``#purchase-deferred-timings-v1``, written once the same-품목
   models below the card are built (review D-02), with where they ran (``same_item_when``) and
   their ``same_item_models`` / ``category_market`` seconds
@@ -69,7 +72,23 @@ SUMMARY_STAGES = (
     "safety",
     "total",
     "render_card",
+    "index_mfds_item_status",
+    "index_track_b",
+    "index_track_b_wait",
+    "index_track_b_inflate",
+    "index_track_b_write",
+    "index_mfds_identity",
+    "index_mfds_identity_wait",
+    "index_mfds_identity_inflate",
+    "index_mfds_identity_write",
 )
+INDEX_WARM_MARKER = "#purchase-index-warm-timings-v1"
+INDEX_NAMES = ("mfds-item-status", "track-b", "mfds-identity")
+INDEX_NUMBER_PARTS = ("", "-wait", "-inflate", "-write")
+INDEX_TEXT_KEYS = ("started", "cpus", "mode") + tuple(
+    f"{name}{part}" for name in INDEX_NAMES for part in ("-state", "-sha")
+)
+INDEX_WARM_KEYS = INDEX_TEXT_KEYS + tuple(f"{name}{part}" for name in INDEX_NAMES for part in INDEX_NUMBER_PARTS)
 RESULT_SELECTORS = ("#purchase-conclusion-v1", "#purchase-not-found-v1", "#category-market-status-v1")
 STATE_NAME = "perf/price-search-timings"
 MAX_SAMPLES = 600
@@ -95,6 +114,7 @@ def sample_from_markers(
     at: datetime,
     deferred: Mapping[str, str | None] | None = None,
     wall_done: float | None = None,
+    index_warm: Mapping[str, str | None] | None = None,
 ) -> dict[str, Any]:
     """One sample: marker attribute names (track-b) become stage names (track_b).
 
@@ -118,13 +138,28 @@ def sample_from_markers(
         render_card = float(render.get("card")) if render.get("card") is not None else None
     except ValueError:
         render_card = None
+    cold = bool(stages.pop("cold", 0.0))
+    index_info: dict[str, str] = {}
+    # Start-up figures belong to the cold search only; a warm search shows the same old numbers.
+    if cold:
+        for key, raw in (index_warm or {}).items():
+            if raw is None:
+                continue
+            if key in INDEX_TEXT_KEYS:
+                index_info[key] = raw
+                continue
+            try:
+                stages["index_" + key.replace("-", "_")] = float(raw)
+            except ValueError:
+                continue
     return {
         "at": at.astimezone(UTC).isoformat(timespec="seconds"),
         "query": query,
         "status": status,
         "wall": round(wall, 3),
-        "cold": bool(stages.pop("cold", 0.0)),
+        "cold": cold,
         "stages": stages,
+        "index_warm": index_info or None,
         "render_card": render_card,
         "wall_done": round(wall_done, 3) if wall_done is not None else None,
         "same_item_when": (deferred or {}).get("when"),
@@ -249,6 +284,7 @@ def measure_query(page: Any, url: str, query: str) -> dict[str, Any]:
     wall = time.monotonic() - started
     timings = _attributes(root, "#purchase-search-timings-v2", TIMING_KEYS) if status == "ok" else {}
     render = _attributes(root, "#purchase-render-timings-v1", ("card",)) if status == "ok" else {}
+    index_warm = _attributes(root, INDEX_WARM_MARKER, INDEX_WARM_KEYS) if status == "ok" else {}
     deferred: dict[str, str | None] = {}
     wall_done: float | None = None
     if status == "ok":
@@ -282,6 +318,7 @@ def measure_query(page: Any, url: str, query: str) -> dict[str, Any]:
         at=datetime.now(UTC),
         deferred=deferred,
         wall_done=wall_done,
+        index_warm=index_warm,
     )
     if woke:
         sample["woke"] = True
