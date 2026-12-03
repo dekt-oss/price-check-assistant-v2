@@ -22,6 +22,7 @@ from purchase_price.services.track_b_history_state import (
     HISTORY_STATE_NAME,
     TrackBHistoryState,
 )
+from purchase_price.services.track_b_model_stats import ensure_model_stats
 from purchase_price.services.track_b_pipeline_state import (
     BOOTSTRAP_LAST_OBJECT_KEY,
     BOOTSTRAP_MIN_R2_OBJECTS,
@@ -282,6 +283,12 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
                     "Track B search side index does not cover every serving row: "
                     f"{search_report['indexed_rows']} != {row_count}"
                 )
+            # "Did you mean" model list (plan 2026-12-03): rebuilt when the trade rows changed.
+            try:
+                with engine.begin() as connection:
+                    model_stats_report = ensure_model_stats(connection, trade_rows=row_count)
+            except Exception as exc:  # noqa: BLE001 - optional table: never block the trade index
+                model_stats_report = {"built": False, "error": type(exc).__name__}
             with engine.begin() as connection:
                 connection.exec_driver_sql("PRAGMA optimize")
         finally:
@@ -289,7 +296,12 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
 
         search_summary = {"version": SEARCH_INDEX_VERSION, **search_report}
         # A file that only gained the side index (or new rows in it) must still be published.
-        if mode == "incremental" and not indexed_keys and not search_report["added"]:
+        if (
+            mode == "incremental"
+            and not indexed_keys
+            and not search_report["added"]
+            and not model_stats_report["built"]
+        ):
             if pointer is not None:
                 refreshed_pointer = dict(pointer)
                 refreshed_pointer["data_as_of"] = _data_as_of(pipeline)
@@ -302,6 +314,7 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
                 "state_recovered": state_recovered,
                 "row_count": row_count,
                 "search_index": search_summary,
+                "model_stats": model_stats_report,
                 **report,
             }
             if state_recovered:
@@ -331,6 +344,7 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
             "mode": mode,
             "serving_schema": SERVING_INDEX_SCHEMA,
             "search_index": search_summary,
+            "model_stats": model_stats_report,
             "state_recovered": state_recovered,
             "collection_cursor": {
                 "code_index": pipeline.collection_cursor.code_index,
@@ -379,6 +393,7 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
             "stored_bytes": ref.stored_bytes,
             "uncompressed_bytes": ref.uncompressed_bytes,
             "search_index": search_summary,
+            "model_stats": model_stats_report,
             **report,
         }
         output.parent.mkdir(parents=True, exist_ok=True)

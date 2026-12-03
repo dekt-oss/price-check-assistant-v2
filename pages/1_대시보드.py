@@ -38,6 +38,7 @@ from purchase_price.services import mfds_identity_r2 as mfds_identity_r2_service
 from purchase_price.services import mfds_item_status_r2 as mfds_item_status_service
 from purchase_price.services import mfds_recall as mfds_recall_service
 from purchase_price.services import mfds_workspace as mfds_workspace_service
+from purchase_price.services import model_suggestions as model_suggestions_service
 from purchase_price.services import price_entry_check as price_entry_check_service
 from purchase_price.services import price_metrics as price_metrics_service
 from purchase_price.services import search_routing
@@ -317,6 +318,7 @@ _UI_RUNTIME_MARKERS = (
     # 2026-11: 품목명(식약처) column (service first, then the screen module).
     ("purchase_price.services.category_market", "CATEGORY_MARKET_PRODUCT_NAME_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_PRODUCT_NAME_V1"),
+    ("purchase_price.ui.result_layout", "RESULT_LAYOUT_SUGGESTIONS_V1"),
 )
 
 
@@ -1177,6 +1179,69 @@ def _name_suggestions(raw_search: str, snapshot_runtime: Any) -> dict[str, list[
     }
 
 
+def _model_alternatives(query_text: str, *, has_direct: bool) -> dict[str, Any]:
+    """No same-model trade: models spelt alike and the 세부품명 they share (plan 2026-12-03).
+
+    Search time only guesses the 세부품명; ``_fallback_market`` builds its market when the result is
+    drawn and no 식약처 품목 market turned up. Off with PRICE_CHECK_MODEL_SUGGESTIONS=0.
+    """
+
+    try:
+        suggester = None if has_direct else model_suggestions_service.for_current_index()
+        return dict(model_suggestions_service.alternatives(query_text, has_direct=has_direct, suggester=suggester))
+    except Exception:  # noqa: BLE001 - optional section
+        return dict(model_suggestions_service.alternatives("", has_direct=True, suggester=None))
+
+
+def _fallback_market(state: dict[str, Any]) -> category_market_service.CategoryMarket | None:
+    """The guessed 세부품명's market, built once per search on first use; None when weak or empty."""
+
+    if "fallback_market" in state:
+        market = state["fallback_market"]
+        return market if isinstance(market, category_market_service.CategoryMarket) else None
+    alternatives = state.get("model_alternatives") or {}
+    product_class = str(alternatives.get("fallback_class") or "")
+    code = str(alternatives.get("fallback_code") or "")
+    market = None
+    if code:
+        try:
+            snapshot_runtime, _live = _track_b_runtime()
+            with snapshot_runtime.open_track_b_serving_snapshot() as snapshot:
+                # Only the guessed code (Codex review): another code of the same name is no evidence.
+                trades, truncated = category_market_service.load_category_trades(snapshot.session, [code])
+                market = category_market_service.build_category_market(
+                    trades,
+                    product_name=product_class,
+                    codes=(category_market_service.DetailCode(code, product_class),),
+                    data_as_of=str(getattr(snapshot, "data_as_of", "") or ""),
+                    truncated=truncated,
+                )
+        except Exception:  # noqa: BLE001 - optional section
+            market = None
+        # Medical part/unit rules dropping most trades of a non-medical 세부품명 (e.g. 배터리 itself):
+        # what remains would mislead, so show none (plan 3.3-5).
+        if market is not None and (not market.trades or len(market.equipment) * 2 < len(market.trades)):
+            market = None
+    state["fallback_market"] = market
+    return market
+
+
+def _fallback_notice_html(state: dict[str, Any]) -> str:
+    alternatives = state.get("model_alternatives") or {}
+    return notice_html(
+        result_layout_ui.esc(
+            f"이 모델의 나라장터 거래가 없어, {alternatives.get('fallback_reason') or ''}라서 이 세부품명의 시세를 "
+            "참고로 보여 줍니다. 같은 제품 가격이 아니므로 견적 판정은 하지 않습니다."
+        ),
+        tone="info",
+        icon="i",
+    ) + (
+        '<span id="purchase-category-fallback-v1" data-code="'
+        + result_layout_ui.esc(str(alternatives.get("fallback_code") or ""))
+        + '" style="display:none"></span>'
+    )
+
+
 def _class_market_overview(raw_search: str, snapshot_runtime: Any) -> dict[str, Any] | None:
     """A 나라장터 의료 세부품명 that is no 식약처 품목명 ("정맥용주사기주입펌프"): its market alone."""
 
@@ -1924,6 +1989,19 @@ def _render_category_overview(state: dict[str, Any]) -> None:
     st.markdown(notice_html(result_layout_ui.esc(tips), tone="info", icon="i"), unsafe_allow_html=True)
 
 
+def _render_model_suggestions(state: dict[str, Any]) -> None:
+    rows = [
+        model_suggestions_service.Suggestion(**row)
+        for row in (state.get("model_alternatives") or {}).get("suggestions") or ()
+        if isinstance(row, Mapping)
+    ]
+    if rows:
+        st.markdown(
+            result_layout_ui.model_suggestions_html(rows, url=model_links_ui.model_search_url),
+            unsafe_allow_html=True,
+        )
+
+
 def _render_not_found(state: dict[str, Any], *, basis: str = "") -> None:
     """Nothing matched in 나라장터 or 식약처: say so plainly and offer examples, no product cards."""
 
@@ -1931,6 +2009,7 @@ def _render_not_found(state: dict[str, Any], *, basis: str = "") -> None:
         result_layout_ui.not_found_html(str(state.get("search_text") or state.get("heading") or ""), basis=basis),
         unsafe_allow_html=True,
     )
+    _render_model_suggestions(state)
     suggestions = state.get("suggestions") or {}
     items = [row for row in suggestions.get("items") or () if isinstance(row, Mapping) and row.get("name")]
     classes = [row for row in suggestions.get("classes") or () if isinstance(row, Mapping) and row.get("name")]
@@ -2596,6 +2675,9 @@ def _execute_search(
     rows = transaction_rows(track_b)
     direct_rows, reference_rows = _split_transaction_rows_compat(track_b)
     strict_count, reference_count = candidate_counts(track_b)
+    alternatives_started = monotonic()
+    model_alternatives = _model_alternatives(str(query.model_name or raw_search or ""), has_direct=bool(direct_rows))
+    search_timings["model_alternatives"] = round(monotonic() - alternatives_started, 3)
     return {
         "route": "workspace",
         "search_text": raw_search,
@@ -2627,6 +2709,7 @@ def _execute_search(
         "category_market": category_market,
         "same_item_pending": same_item_pending,
         "same_item_token": same_item_token,
+        "model_alternatives": model_alternatives,
         "track_b_data_as_of": track_b_data_as_of,
         "track_b_live": track_b_live,
         "track_b_index_updated_at": track_b_index_updated_at,
@@ -3971,6 +4054,10 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 ),
             ),
         )
+        empty_fallback = _fallback_market(state)
+        if empty_fallback is not None:
+            st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
+            _render_category_market(empty_fallback, key=f"fallback::{quote_key}", records=())
         return
     # Header: product title + one subtitle line + chips on the left, Excel on the right.
     # Both are filled further down, once the identity and the export are known.
@@ -4181,6 +4268,19 @@ def _render_search_result(state: dict[str, Any]) -> None:
         _ensure_same_item_market(state)
         mfds_procurement_crosslinks = list(state.get("mfds_procurement_crosslinks") or [])
         category_market = state.get("category_market")
+    fallback_used = False
+    confirmed_item = normalize_text(identity_product or "")
+    guessed_class = normalize_text(str((state.get("model_alternatives") or {}).get("fallback_class") or ""))
+    if (
+        not isinstance(category_market, category_market_service.CategoryMarket)
+        and not any_direct
+        and not track_b_unavailable
+        # A confirmed 식약처 품목 is never replaced by a 세부품명 guessed from spelling alone.
+        and (not confirmed_item or confirmed_item == guessed_class)
+    ):
+        fallback = _fallback_market(state)
+        if fallback is not None:
+            category_market, fallback_used = fallback, True
 
     def label_same_item(
         crosslinks: list[dict[str, object]], market: Any
@@ -4231,7 +4331,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
         identity_status_label=identity_status_label or "",
         procurement_maker=workspace_header_ui.most_common_text(direct_rows, "제조사") or "",
         procurement_spec=procurement_spec,
-        category_market=category_market,
+        # The fallback 세부품명 is a guess from other models, not this product's official name.
+        category_market=None if fallback_used else category_market,
         period_label=period_choice.label,
         period_count=strict_count,
         other_unit_count=len(unit_split.other),
@@ -4250,7 +4351,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
             unsafe_allow_html=True,
         )
 
-    draw_head(category_market, pending=bool(state.get("same_item_pending")))
+    draw_head(None if fallback_used else category_market, pending=bool(state.get("same_item_pending")))
     mfds_header_card = workspace_header_ui.mfds_card(
         mfds_metric,
         permit_numbers=identity_permits,
@@ -4385,11 +4486,20 @@ def _render_search_result(state: dict[str, Any]) -> None:
         lead = dataclasses.replace(
             lead,
             headline_html=result_layout_ui.esc(
-                category_market_ui.no_trade_headline(
+                (
+                    "이 모델의 나라장터 거래가 없습니다. 철자가 비슷한 모델들이 속한 세부품명 "
+                    f"‘{category_market.product_name}’의 시세를 아래에 참고로 보여 드립니다."
+                )
+                if fallback_used
+                else category_market_ui.no_trade_headline(
                     category_market, str(getattr(query, "model_name", "") or "") or heading
                 )
             ),
-            basis=category_market_ui.no_trade_basis(category_market),
+            basis=(
+                "참고 시세는 철자가 비슷한 모델들이 속한 나라장터 세부품명의 거래입니다. 같은 제품이 아니라 견적은 판정하지 않습니다."
+                if fallback_used
+                else category_market_ui.no_trade_basis(category_market)
+            ),
         )
     if conclusion.band is not None:
         price_html = result_layout_ui.price_rail_html(
@@ -4475,6 +4585,10 @@ def _render_search_result(state: dict[str, Any]) -> None:
             f"'판매 가능·취소 확인'의 식약처 모델 목록({len(mfds.records):,}개)은 이 표(식약처 제품정보)와 "
             "다른 식약처 자료라 개수가 다를 수 있습니다."
         )
+    if not any_direct:
+        _render_model_suggestions(state)
+    if market_main and category_market is not None and fallback_used:
+        st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
     if market_main and category_market is not None:
         # ── 같은 품목 시장 (본문): 시세 카드 · 연도별 시세 · 다른 모델 · 도입 기관 · 구할 수 있는 곳 ──
         # Right under the conclusion; the grey 거래가·납품업체 cards say nothing with 0 trades, so
@@ -5012,6 +5126,7 @@ st.markdown(
     '<span id="purchase-workspace-runtime-v37" style="display:none">purchase-workspace-runtime-v37</span>'
     '<span id="purchase-workspace-runtime-v38" style="display:none">purchase-workspace-runtime-v38</span>'
     '<span id="purchase-workspace-runtime-v39" style="display:none">purchase-workspace-runtime-v39</span>'
+    '<span id="purchase-workspace-runtime-v40" style="display:none">purchase-workspace-runtime-v40</span>'
     '<span id="purchase-workspace-mfds-v1" style="display:none">purchase-workspace-mfds-v1</span>'
     '<span id="purchase-workspace-mfds-v2" style="display:none">purchase-workspace-mfds-v2</span>'
     '<span id="purchase-workspace-quote-v1" style="display:none">purchase-workspace-quote-v1</span>'

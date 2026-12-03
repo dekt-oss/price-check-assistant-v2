@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/track-b-r2-serving-index.yml"
       - "src/purchase_price/scripts/sync_g2b_track_b_r2_index.py"
+      - "src/purchase_price/services/track_b_model_stats.py"
       - "src/purchase_price/scripts/audit_track_b_transition.py"
       - "src/purchase_price/scripts/audit_track_b_serving_conflicts.py"
       - "src/purchase_price/services/track_b_pipeline_state.py"
@@ -21,6 +22,7 @@ on:
     paths:
       - ".github/workflows/track-b-r2-serving-index.yml"
       - "src/purchase_price/scripts/sync_g2b_track_b_r2_index.py"
+      - "src/purchase_price/services/track_b_model_stats.py"
       - "src/purchase_price/scripts/audit_track_b_transition.py"
       - "src/purchase_price/services/track_b_r2_quote_index.py"
       - "src/purchase_price/services/track_b_db_quote_comparison.py"

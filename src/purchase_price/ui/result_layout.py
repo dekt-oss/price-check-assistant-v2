@@ -82,6 +82,10 @@ RESULT_CSS = """
 .rl-empty ul {margin:14px 0 0 0; padding:0 0 0 18px;}
 .rl-empty li {font-size:13px; color:#3E536C; line-height:1.7;}
 .rl-empty .rl-basis {margin-top:2px;}
+.rl-suggest {padding:16px 20px !important; margin:4px 0 14px 0;}
+.rl-suggest table {width:100%; border-collapse:collapse; font-size:13px; margin-top:8px;}
+.rl-suggest td {padding:6px 8px; border-bottom:1px solid #E9EEF4; color:#3E536C;}
+.rl-suggest td.rl-num {text-align:right; white-space:nowrap;}
 .rl-record {width:100%; border-collapse:collapse; font-size:12.5px; margin:4px 0 8px 0;}
 .rl-record th, .rl-record td {padding:7px 10px; border-bottom:1px solid #E9EEF4; text-align:left; vertical-align:top;}
 .rl-record th {width:28%; color:#5B6C82; font-weight:600; background:#F7FAFD; white-space:nowrap;}
@@ -1064,3 +1068,38 @@ def trade_dialog_title(row: Mapping[str, object]) -> str:
     parts = [str(row.get(key) or "").strip() for key in ("거래일", "구매처")]
     parts = [part for part in parts if part and part != "미확인"]
     return "거래 원문" + (" · " + " · ".join(parts) if parts else "")
+
+
+# Runtime marker: pages/1_대시보드.py reloads a retained copy without model_suggestions_html.
+RESULT_LAYOUT_SUGGESTIONS_V1 = True
+
+
+def model_suggestions_html(suggestions: Sequence[Any], *, url: Any, title: str = "혹시 이 모델인가요?") -> str:
+    """'Did you mean' models: name (new-tab search), trade count and main maker; never a price.
+
+    ``url(model_name) -> str`` builds the search link. A price per row would mix makers that share a
+    model name; the opened search shows the graded same-product price instead (plan 2026-12-03 3.4).
+    """
+
+    rows = []
+    for item in suggestions:
+        link = url(item.model_name)
+        name = esc(item.model_name)
+        name_html = f'<a href="{esc(link)}" target="_blank" rel="noopener">{name} ↗</a>' if link else name
+        maker = esc(item.main_maker) if item.main_maker else "제조사 미기재"
+        if item.makers > 1:
+            maker += f" 외 {item.makers - 1}곳"
+        rows.append(
+            f"<tr><td>{name_html}</td><td>{maker}</td>"
+            f'<td class="rl-num">나라장터 거래 약 {item.trades:,}건</td></tr>'
+        )
+    if not rows:
+        return ""
+    return (
+        '<div class="pc-card rl-suggest rl-keep" id="purchase-model-suggestions-v1" '
+        f'data-count="{len(rows)}" data-top="{float(suggestions[0].similarity):.3f}">'
+        f'<div class="rl-eyebrow">{esc(title)}</div>'
+        '<div class="rl-basis">철자가 비슷한 나라장터 거래 모델입니다. 다른 모델일 수 있어 가격 계산과 견적 판정에는 쓰지 않습니다. '
+        "모델명을 누르면 새 탭에서 그 모델의 가격 조회가 열립니다.</div>"
+        f"<table>{''.join(rows)}</table></div>"
+    )

@@ -62,7 +62,18 @@ class IndexWarmStatus:
 def _warm_track_b(settings: Settings) -> bool:
     from purchase_price.services import track_b_r2_quote_index
 
-    return track_b_r2_quote_index._local_index_path(settings) is not None
+    path, pointer = track_b_r2_quote_index._local_index_snapshot(settings)
+    if path is None:
+        return False
+    try:  # the "did you mean" models of this index, so the first search does not wait for them
+        from purchase_price.services import model_suggestions
+
+        if model_suggestions.enabled():
+            rows = int((pointer or {}).get("row_count") or 0) or None
+            model_suggestions.warm(path, expected_rows=rows)
+    except Exception:  # noqa: BLE001 - optional; a search starts the build itself
+        pass
+    return True
 
 
 def _warm_mfds_identity(settings: Settings) -> bool:
