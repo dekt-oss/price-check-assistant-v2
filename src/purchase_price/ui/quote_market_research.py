@@ -43,6 +43,7 @@ from purchase_price.ui.market_research import (
     render_procurement_research,
     run_market_research,
 )
+from purchase_price.ui.negotiation_card import render_negotiation_card
 from purchase_price.ui.product_identity import matched_product_fields
 from purchase_price.ui.product_identity import pair_html as identity_pair_html
 from purchase_price.ui.product_identity import quote_fields as quote_identity_fields
@@ -107,6 +108,8 @@ QUOTE_REVIEW_STATUS_OVERVIEW_V1 = True
 QUOTE_REVIEW_SUMMARY_CARDS_V1 = True
 # #395: imports lookup_identity_with_model_alias; reload after unified_search_intent.
 QUOTE_MODEL_ALIAS_V1 = True
+# 2026-12 A1: per-item 협상 카드 (imports the new negotiation_card module).
+NEGOTIATION_CARD_V1 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(
@@ -672,6 +675,8 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
                 candidate.amount_check == "inconsistent" for candidate in track_b.candidates
             ):
                 st.warning("일부 거래는 단가×수량과 총액이 일치하지 않아 원문 조건 확인이 필요합니다.")
+            if track_b is not None:
+                render_negotiation_card(track_b, key=f"quote_negotiation_{index}")
         elif track_b is None or track_b.status == "unavailable":
             st.warning(
                 "가격 검색 인덱스를 아직 사용할 수 없습니다. 인덱스 준비 후 같은 견적서에서 다시 검색할 수 있습니다."
