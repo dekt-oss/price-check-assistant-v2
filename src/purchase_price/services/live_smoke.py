@@ -10,6 +10,7 @@ from purchase_price.collectors.g2b_shopping import G2B_SHOPPING_BASE_URL, G2BSho
 from purchase_price.config import Settings, get_settings
 from purchase_price.services.g2b_market_models import G2BResearchSource
 from purchase_price.services.g2b_market_sources import (
+    G2B_BID_AWARD_MAX_WINDOW_DAYS,
     G2BAwardResearchClient,
     G2BBidResearchClient,
     G2BPrespecResearchClient,
@@ -285,7 +286,9 @@ def run_g2b_research_live_smoke(
 
     max_http_attempts = 1 + max(0, settings.g2b_max_retries)
     end_date = today or date.today()
-    begin_date = end_date - timedelta(days=29)
+    # Bid notices and awards answer at most 7 days per request since 2026-11-10 (code=07 otherwise).
+    window_days = 30 if source == G2BResearchSource.PRESPEC else G2B_BID_AWARD_MAX_WINDOW_DAYS
+    begin_date = end_date - timedelta(days=window_days - 1)
     started = perf_counter()
     try:
         page = research_client.fetch_page(
