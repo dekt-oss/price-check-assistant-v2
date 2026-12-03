@@ -42,6 +42,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.unified_search_intent", "QUOTE_MODEL_ALIAS_V1"),
     ("purchase_price.ui.quote_review_steps", "QUOTE_MODEL_ALIAS_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_MODEL_ALIAS_V1"),
+    # 2026-12 A1: 협상 카드 (negotiation_card is a new module; reload its importer).
+    ("purchase_price.ui.quote_market_research", "NEGOTIATION_CARD_V1"),
 )
 
 
