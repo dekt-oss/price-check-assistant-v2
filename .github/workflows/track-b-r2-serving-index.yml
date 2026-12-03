@@ -337,3 +337,23 @@ jobs:
           path: artifacts/track-b-daily/
           if-no-files-found: warn
           retention-days: 14
+      - name: Fail when the collected trades are more than 3 days old
+        # 2026-11-05..12-03 the collection never ran and nobody noticed: cancelled runs send no mail.
+        # Last step: the publish, next-job start, checks and evidence upload all ran before it.
+        if: ${{ success() }}
+        run: |
+          python - <<'PY'
+          from datetime import UTC, datetime, timedelta
+
+          from purchase_price.config import Settings
+          from purchase_price.services.track_b_pipeline_state import SERVING_INDEX_STATE_NAME
+          from purchase_price.storage.r2_state import R2OperationalStateStore
+
+          pointer = R2OperationalStateStore.from_settings(Settings()).read_json(SERVING_INDEX_STATE_NAME) or {}
+          as_of = str(pointer.get("data_as_of") or "")
+          today = (datetime.now(UTC) + timedelta(hours=9)).date()  # KST, like the app's 3-day notice
+          if not as_of or datetime.fromisoformat(as_of).date() < today - timedelta(days=3):
+              print(f"::error::Track B trades are stale: data_as_of={as_of or 'missing'}, today={today} (KST)")
+              raise SystemExit(1)
+          print(f"track_b_data_as_of={as_of} fresh")
+          PY

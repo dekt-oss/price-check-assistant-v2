@@ -63,7 +63,11 @@ jobs:
   collect:
     name: Track B history batch to R2
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: macos-14
+    # macos-14 is no longer offered ("The configuration 'macos-14-arm64-us-default' is not supported"):
+    # every run from 2026-11-05 was refused at start and showed only as cancelled, so the trades froze at
+    # 2026-11-04. Linux reaches apis.data.go.kr again (G2B probe 2026-12-03, MFDS collection daily);
+    # a timeout now fails the run visibly instead of being worked around with another runner's IP.
+    runs-on: ubuntu-latest
     timeout-minutes: 175
     env:
       PYTHONPATH: src
