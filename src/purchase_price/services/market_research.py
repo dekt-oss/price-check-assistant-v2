@@ -21,6 +21,8 @@ from purchase_price.services.g2b_market_sources import (
 from purchase_price.services.g2b_research_terms import research_terms_for_query
 from purchase_price.services.matching import normalize_text
 
+G2B_BID_AWARD_LOOKBACK_DAYS = 28
+
 
 def build_market_research_terms(
     query: ProductQuery,
@@ -271,12 +273,16 @@ def research_g2b_market(
 
         end = today or date.today()
         begin = end - timedelta(days=lookback_days - 1)
+        # Bid notices and awards answer at most 7 days per request (since 2026-11-10), so a 90-day
+        # lookback would cost 13 calls per term. Keep them to the latest four windows (28 days);
+        # pre-specs keep the full lookback in 30-day windows.
+        bid_award_begin = max(begin, end - timedelta(days=G2B_BID_AWARD_LOOKBACK_DAYS - 1))
 
         sources = (
             _run_source(
                 source=G2BResearchSource.BID_NOTICE,
                 terms=terms,
-                begin=begin,
+                begin=bid_award_begin,
                 end=end,
                 search=lambda term, start, finish: bid_client.search(
                     keyword=term,
@@ -288,7 +294,7 @@ def research_g2b_market(
             _run_source(
                 source=G2BResearchSource.AWARD,
                 terms=terms,
-                begin=begin,
+                begin=bid_award_begin,
                 end=end,
                 search=lambda term, start, finish: award_client.search(
                     keyword=term,

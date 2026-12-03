@@ -27,6 +27,9 @@ G2B_PRESPEC_THING_SEARCH_OPERATION = "getPublicPrcureThngInfoThngPPSSrch"
 # PPS PPSSrch endpoints are documented/observed with short date-window limits. Use 30 calendar
 # days at most per request instead of relying on a long-range call that can fail with code=07/10.
 G2B_RESEARCH_MAX_WINDOW_DAYS = 30
+# 입찰공고정보서비스·낙찰정보서비스 accept at most 7 days per request since 2026-11-10 (data.go.kr notice:
+# "조회기간 (기존) 1개월 (변경) 7일"); a longer range answers code=07 "입력범위값 초과". Pre-specs still take 30.
+G2B_BID_AWARD_MAX_WINDOW_DAYS = 7
 
 
 def _text(value: Any) -> str | None:
@@ -69,13 +72,15 @@ def _date(value: Any) -> date | None:
     return None
 
 
-def _windows(begin: date, end: date) -> tuple[tuple[date, date], ...]:
+def _windows(
+    begin: date, end: date, max_days: int = G2B_RESEARCH_MAX_WINDOW_DAYS
+) -> tuple[tuple[date, date], ...]:
     if begin > end:
         raise ValueError("begin must not be after end")
     windows: list[tuple[date, date]] = []
     cursor = begin
     while cursor <= end:
-        window_end = min(end, cursor + timedelta(days=G2B_RESEARCH_MAX_WINDOW_DAYS - 1))
+        window_end = min(end, cursor + timedelta(days=max_days - 1))
         windows.append((cursor, window_end))
         cursor = window_end + timedelta(days=1)
     return tuple(windows)
@@ -251,7 +256,7 @@ class G2BBidResearchClient(_BaseMarketSourceClient):
         num_of_rows: int = 100,
     ) -> tuple[tuple[G2BResearchRecord, ...], int]:
         return _search_pages(
-            windows=_windows(begin, end),
+            windows=_windows(begin, end, G2B_BID_AWARD_MAX_WINDOW_DAYS),
             fetch=lambda w_begin, w_end, page_no: self.fetch_page(
                 keyword=keyword,
                 begin=w_begin,
@@ -315,7 +320,7 @@ class G2BAwardResearchClient(_BaseMarketSourceClient):
         num_of_rows: int = 100,
     ) -> tuple[tuple[G2BResearchRecord, ...], int]:
         return _search_pages(
-            windows=_windows(begin, end),
+            windows=_windows(begin, end, G2B_BID_AWARD_MAX_WINDOW_DAYS),
             fetch=lambda w_begin, w_end, page_no: self.fetch_page(
                 keyword=keyword,
                 begin=w_begin,

@@ -11,7 +11,9 @@ from purchase_price.services.g2b_market_models import (
     ResearchSourceStatus,
 )
 from purchase_price.services.g2b_market_sources import (
+    G2BAwardResearchClient,
     G2BBidResearchClient,
+    G2BPrespecResearchClient,
     parse_award,
     parse_bid_notice,
     parse_prespec,
@@ -107,10 +109,7 @@ def test_prespec_budget_is_context_not_unit_price() -> None:
 
 def test_bid_search_uses_keyword_without_verified_mapping_and_splits_date_windows() -> None:
     portal = FakePortal(
-        [
-            _page([{"bidNtceNo": "R26BK1", "bidNtceNm": "가스마취기 구매"}]),
-            _page([]),
-        ]
+        [_page([{"bidNtceNo": "R26BK1", "bidNtceNm": "가스마취기 구매"}])] + [_page([]) for _ in range(6)]
     )
     client = G2BBidResearchClient("key", client=portal)  # type: ignore[arg-type]
 
@@ -121,14 +120,62 @@ def test_bid_search_uses_keyword_without_verified_mapping_and_splits_date_window
         max_pages_per_window=1,
     )
 
-    assert request_count == 2
+    # 49 days in 7-day windows: the bid notice service refuses longer ranges since 2026-11-10.
+    assert request_count == 7
     assert len(records) == 1
     assert records[0].title == "가스마취기 구매"
-    assert [call[2]["bidNtceNm"] for call in portal.calls] == ["마취", "마취"]
+    assert [call[2]["bidNtceNm"] for call in portal.calls] == ["마취"] * 7
     assert portal.calls[0][2]["inqryBgnDt"] == "202607200000"
-    assert portal.calls[0][2]["inqryEndDt"] == "202608182359"
-    assert portal.calls[1][2]["inqryBgnDt"] == "202608190000"
-    assert portal.calls[1][2]["inqryEndDt"] == "202609062359"
+    assert portal.calls[0][2]["inqryEndDt"] == "202607262359"
+    assert portal.calls[1][2]["inqryBgnDt"] == "202607270000"
+    assert portal.calls[-1][2]["inqryBgnDt"] == "202608310000"
+    assert portal.calls[-1][2]["inqryEndDt"] == "202609062359"
+
+
+def test_award_search_uses_7_day_windows_and_prespec_keeps_30_day_windows() -> None:
+    award_portal = FakePortal([_page([]), _page([])])
+    award = G2BAwardResearchClient("key", client=award_portal)  # type: ignore[arg-type]
+    _, award_requests = award.search(
+        keyword="마취", begin=date(2026, 11, 1), end=date(2026, 11, 10), max_pages_per_window=1
+    )
+    assert award_requests == 2
+    assert award_portal.calls[0][2]["inqryEndDt"] == "202611072359"
+    assert award_portal.calls[1][2]["inqryBgnDt"] == "202611080000"
+
+    prespec_portal = FakePortal([_page([])])
+    prespec = G2BPrespecResearchClient("key", client=prespec_portal)  # type: ignore[arg-type]
+    _, prespec_requests = prespec.search(
+        keyword="마취", begin=date(2026, 11, 1), end=date(2026, 11, 30), max_pages_per_window=1
+    )
+    assert prespec_requests == 1
+    assert prespec_portal.calls[0][2]["inqryEndDt"] == "202611302359"
+
+
+class RangeRecordingClient:
+    def __init__(self) -> None:
+        self.ranges: list[tuple[date, date]] = []
+
+    def search(self, *, keyword: str, begin: date, end: date, max_pages_per_window: int = 1):
+        del keyword, max_pages_per_window
+        self.ranges.append((begin, end))
+        return (), 1
+
+
+def test_market_research_limits_bid_and_award_to_28_days_but_not_prespec() -> None:
+    bid, award, prespec = RangeRecordingClient(), RangeRecordingClient(), RangeRecordingClient()
+
+    research_g2b_market(
+        ProductQuery(product_name="마취"),
+        service_key=None,
+        today=date(2026, 12, 4),
+        bid_client=bid,  # type: ignore[arg-type]
+        award_client=award,  # type: ignore[arg-type]
+        prespec_client=prespec,  # type: ignore[arg-type]
+    )
+
+    assert set(bid.ranges) == {(date(2026, 11, 7), date(2026, 12, 4))}
+    assert set(award.ranges) == {(date(2026, 11, 7), date(2026, 12, 4))}
+    assert set(prespec.ranges) == {(date(2026, 9, 6), date(2026, 12, 4))}
 
 
 class FakeResearchClient:

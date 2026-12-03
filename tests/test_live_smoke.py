@@ -138,14 +138,15 @@ def test_g2b_zero_and_failure_are_distinct_and_secret_free():
 
 
 @pytest.mark.parametrize(
-    "source",
+    ("source", "begin"),
     [
-        G2BResearchSource.BID_NOTICE,
-        G2BResearchSource.AWARD,
-        G2BResearchSource.PRESPEC,
+        # 입찰공고·낙찰 services refuse ranges over 7 days since 2026-11-10.
+        (G2BResearchSource.BID_NOTICE, date(2026, 9, 1)),
+        (G2BResearchSource.AWARD, date(2026, 9, 1)),
+        (G2BResearchSource.PRESPEC, date(2026, 8, 9)),
     ],
 )
-def test_g2b_research_smoke_is_one_bounded_logical_request(source):
+def test_g2b_research_smoke_is_one_bounded_logical_request(source, begin):
     client = FakeResearchClient(items=(), total_count=0)
     result = run_g2b_research_live_smoke(
         source,
@@ -164,7 +165,7 @@ def test_g2b_research_smoke_is_one_bounded_logical_request(source):
     assert call["keyword"] == "마취"
     assert call["page_no"] == 1
     assert call["num_of_rows"] == 1
-    assert call["begin"] == date(2026, 8, 9)
+    assert call["begin"] == begin
     assert call["end"] == date(2026, 9, 7)
     assert "research-secret" not in str(result.to_public_dict())
 
