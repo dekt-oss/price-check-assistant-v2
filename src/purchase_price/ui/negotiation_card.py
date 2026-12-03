@@ -82,7 +82,11 @@ def render_negotiation_card(track_b: Any, *, key: str) -> None:
             rows, others = supplier_history(track_b, supplier)
             if rows:
                 st.dataframe(rows, use_container_width=True, hide_index=True)
+                st.caption(f"{supplier} 납품 {len(rows)}건 · 다른 업체의 같은 모델 거래 {others}건")
             else:
-                st.info("이 업체의 같은 모델 납품 기록을 찾지 못했습니다.")
-            st.caption(f"{supplier} 납품 {len(rows)}건 · 다른 업체의 같은 모델 거래 {others}건")
+                # Zero matches is often a spelling difference, so do not call every trade "다른 업체".
+                st.info(
+                    f"이 업체의 같은 모델 납품 기록을 찾지 못했습니다. 업체명 표기를 확인해 주세요 "
+                    f"(이 모델의 같은 제품 거래는 모두 {others}건)."
+                )
         st.caption(CAPTION)

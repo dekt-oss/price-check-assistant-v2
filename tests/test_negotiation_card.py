@@ -6,7 +6,6 @@ import pytest
 
 from purchase_price.domain import MatchGrade
 from purchase_price.services.supplier_names import (
-    distinct_name_counts,
     normalize_supplier_name,
     same_supplier,
 )
@@ -46,9 +45,8 @@ def test_names_that_still_differ_are_never_merged(left: str, right: str) -> None
     assert not same_supplier(left, right)
 
 
-def test_distinct_name_counts_reports_before_and_after() -> None:
+def test_empty_name_normalizes_to_nothing() -> None:
     assert normalize_supplier_name(None) == ""
-    assert distinct_name_counts(["(주)A상사", "A상사", "주식회사 A상사", "B상사", "", None]) == (4, 2)
 
 
 def _trade(supplier, when, price, *, grade=MatchGrade.A, institution="서울대학교병원", quantity="1"):

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
 
 # Company-form markers in the forms 나라장터 and 견적서 use. Parenthesised forms first so the
 # bare words below do not leave empty brackets behind.
@@ -30,9 +29,3 @@ def same_supplier(left: str | None, right: str | None) -> bool:
     key = normalize_supplier_name(left)
     return bool(key) and key == normalize_supplier_name(right)
 
-
-def distinct_name_counts(names: Iterable[str | None]) -> tuple[int, int]:
-    """(distinct raw names, distinct normalized names) — how much the normalization merges."""
-
-    raw = {str(name).strip() for name in names if str(name or "").strip()}
-    return len(raw), len({normalize_supplier_name(name) for name in raw} - {""})
