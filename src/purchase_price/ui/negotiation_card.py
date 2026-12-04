@@ -18,6 +18,9 @@ from purchase_price.ui.track_b_transactions import strict_comparison_candidates
 NEGOTIATION_CARD_V1 = True
 CAPTION = "협상 참고 사실입니다. 설치·보증·옵션·VAT 조건이 같은지는 확인하지 않았습니다. 판정에 쓰지 않습니다."
 DIRECT_INPUT = "직접 입력"
+# Picked suppliers by card key, kept outside the widgets: Streamlit drops a widget's value when the item is
+# not drawn, and the 검토 결과 Excel must still list every item's choice.
+CHOSEN_SESSION_KEY = "negotiation_card_chosen"
 
 
 def enabled() -> bool:
@@ -78,6 +81,11 @@ def render_negotiation_card(track_b: Any, *, key: str) -> None:
             key=f"{key}_supplier",
         )
         supplier = st.text_input("업체명", key=f"{key}_supplier_text") if choice == DIRECT_INPUT else choice
+        chosen = st.session_state.setdefault(CHOSEN_SESSION_KEY, {})
+        if supplier and str(supplier).strip():
+            chosen[key] = str(supplier).strip()
+        else:
+            chosen.pop(key, None)
         if supplier:
             rows, others = supplier_history(track_b, supplier)
             if rows:

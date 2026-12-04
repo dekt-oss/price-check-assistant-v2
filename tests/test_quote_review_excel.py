@@ -63,3 +63,10 @@ def test_chosen_supplier_changes_the_negotiation_sheet() -> None:
     _, _, chosen = quote_review_export_rows(state, comparisons, {0: "메디칼코리아"})
     assert none == [] and len(chosen) == 2  # (주)메디칼코리아 and 메디칼코리아 are the same supplier
     assert {row["견적 업체"] for row in chosen} == {"메디칼코리아"}
+
+
+def test_choices_survive_items_that_are_not_drawn(monkeypatch) -> None:
+    from purchase_price.ui import quote_market_research as qmr
+
+    monkeypatch.setattr(qmr.st, "session_state", {"negotiation_card_chosen": {"quote_negotiation_0": "메디칼코리아", "quote_negotiation_2": "한빛의료기"}})
+    assert qmr._chosen_suppliers(3) == {0: "메디칼코리아", 2: "한빛의료기"}

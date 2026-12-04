@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import re
 from dataclasses import replace
 from datetime import datetime
@@ -45,7 +46,6 @@ from purchase_price.ui.market_research import (
     run_market_research,
 )
 from purchase_price.ui.negotiation_card import (
-    DIRECT_INPUT,
     render_negotiation_card,
     supplier_history,
 )
@@ -1182,16 +1182,10 @@ def quote_review_export_rows(
 
 
 def _chosen_suppliers(count: int) -> dict[int, str]:
-    """견적 업체 picked in each item's 협상 카드 (the card's own widget keys)."""
+    """견적 업체 picked in each item's 협상 카드, including items not drawn in this run."""
 
-    chosen: dict[int, str] = {}
-    for index in range(count):
-        value = st.session_state.get(f"quote_negotiation_{index}_supplier")
-        if value == DIRECT_INPUT:
-            value = st.session_state.get(f"quote_negotiation_{index}_supplier_text")
-        if value:
-            chosen[index] = str(value)
-    return chosen
+    saved = st.session_state.get(CHOSEN_SESSION_KEY) or {}
+    return {i: saved[f"quote_negotiation_{i}"] for i in range(count) if saved.get(f"quote_negotiation_{i}")}
 
 
 def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemComparison]) -> None:
@@ -1202,6 +1196,7 @@ def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemC
             negotiation_rows=negotiation,
         )
     except Exception:  # noqa: BLE001 - the download is optional; the review itself stays usable
+        logging.getLogger(__name__).exception("quote review Excel build failed")
         st.caption("Excel 파일을 만들지 못했습니다. 화면의 결과는 그대로 쓸 수 있습니다.")
         return
     stem = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (state.file_name or "quote").rsplit(".", 1)[0])
