@@ -17,6 +17,7 @@ from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
 from purchase_price.services.hospital_master import PEER_GROUP_LABELS, PEER_REGION
 from purchase_price.services.news_radar import NewsRadarState, seoul_time_text, summarize
+from purchase_price.ui.equipment_radar import enabled as radar_enabled
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import (
     APP_NAME,
@@ -67,6 +68,12 @@ PURCHASE_CARDS = (
         "식약처 허가, 회수·판매중지, 공급업체, UDI-DI를 확인합니다.",
         "pages/4_의료기기_조회.py",
         "🏥",
+    ),
+    (
+        "주요장비 레이더",
+        "대학병원의 장비 사전규격·입찰·낙찰 공고를 매일 모아 보여 줍니다.",
+        "pages/22_주요장비_Radar.py",
+        "📡",
     ),
 )
 MANAGEMENT_CARDS = (
@@ -375,7 +382,8 @@ st.markdown(
 st.markdown('<div class="pc-home-group">구매 업무</div>', unsafe_allow_html=True)
 if recent:
     st.markdown(recent_links_html(recent), unsafe_allow_html=True)
-_card_row(PURCHASE_CARDS)
+_purchase_cards = PURCHASE_CARDS if radar_enabled() else tuple(c for c in PURCHASE_CARDS if '22_주요장비' not in c[2])
+_card_row(_purchase_cards, per_row=len(_purchase_cards))
 
 st.markdown('<div class="pc-home-group">병원 경영 정보</div>', unsafe_allow_html=True)
 _card_row(MANAGEMENT_CARDS)

@@ -5,6 +5,7 @@ import os
 import streamlit as st
 
 from purchase_price.config import Settings
+from purchase_price.ui.equipment_radar import enabled as radar_enabled
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import (
     apply_app_theme,
@@ -99,6 +100,7 @@ benchmark_page = st.Page(
     icon="📈",
     url_path="hospital-benchmark",
 )
+radar_page = st.Page("pages/22_주요장비_Radar.py", title="주요장비 레이더", icon="📡", url_path="equipment-radar")
 medical_page = st.Page("pages/4_의료기기_조회.py", title="의료기기 허가·안전", icon="🏥")
 quote_detail_page = st.Page("pages/2_견적_검토.py", title="견적서 검토", icon="📋")
 legacy_search_page = st.Page("pages/3_빠른_검색.py", title="상세 검색(이전 화면)", icon="🧭")
@@ -127,6 +129,7 @@ page = st.navigation(
         news_page,
         benchmark_page,
         medical_page,
+        *([radar_page] if radar_enabled() else []),
         quote_detail_page,
         legacy_search_page,
         *validation_pages,
@@ -145,6 +148,8 @@ with st.sidebar:
     st.page_link(price_page, label="가격 조사", icon="🔎")
     st.page_link(quote_detail_page, label="견적서 검토", icon="📋")
     st.page_link(medical_page, label="의료기기 허가·안전", icon="🏥")
+    if radar_enabled():
+        st.page_link(radar_page, label="주요장비 레이더", icon="📡")
     st.markdown(sidebar_group_html("병원 경영 정보"), unsafe_allow_html=True)
     st.page_link(news_page, label="병원 뉴스", icon="📰")
     st.page_link(benchmark_page, label="병원 경영 비교", icon="📈")

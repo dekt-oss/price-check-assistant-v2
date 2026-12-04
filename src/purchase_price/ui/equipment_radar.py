@@ -1,0 +1,81 @@
+"""주요장비 레이더 화면 helpers (plan 2026-12-03 R2): filtering and table rows, no Streamlit calls."""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Iterable, Mapping
+from datetime import date, timedelta
+from typing import Any
+
+KIND_LABELS = {"prespec": "사전규격", "bid": "입찰공고", "award": "낙찰"}
+CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
+CAPTION = (
+    "나라장터에 공고된 대학병원 구매만 보입니다. 금액은 배정예산·추정가격·낙찰총액이며 같은 제품의 단가가 아닙니다. "
+    "가격 판정에 쓰지 않습니다. 장비 구분은 규칙으로 붙인 표시이므로 '소모품·시약'·'기타'도 켜서 확인해 주세요."
+)
+
+
+def enabled() -> bool:
+    return os.environ.get("PRICE_CHECK_EQUIPMENT_RADAR", "1").strip() != "0"
+
+
+def filter_rows(
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    categories: Iterable[str],
+    kinds: Iterable[str],
+    institutions: Iterable[str] = (),
+    since: date | None = None,
+    text: str = "",
+) -> list[Mapping[str, Any]]:
+    categories, kinds, institutions = set(categories), set(kinds), set(institutions)
+    needle = text.strip().casefold()
+    out = []
+    for row in rows:
+        if row["category"] not in categories or row["kind"] not in kinds:
+            continue
+        if institutions and row["institution"] not in institutions:
+            continue
+        if since and (row["posted"] or "") < since.isoformat():
+            continue
+        if needle and needle not in f"{row['title']} {row['detail_name']}".casefold():
+            continue
+        out.append(row)
+    return out
+
+
+def _amount(row: Mapping[str, Any]) -> str:
+    for column, label in (("award_amount", "낙찰총액"), ("budget", "배정예산"), ("estimate", "추정가격")):
+        if row.get(column):
+            return f"{label} {int(row[column]):,}원"
+    return "금액 미기재"
+
+
+def table_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for row in rows:
+        urls = json.loads(row.get("spec_urls") or "[]")
+        out.append(
+            {
+                "공고일": row["posted"] or "미확인",
+                "단계": KIND_LABELS.get(row["kind"], row["kind"]),
+                "기관": row["institution"],
+                "공고명": row["title"],
+                "세부품명": row["detail_name"] or "",
+                "금액": _amount(row),
+                "낙찰업체": row.get("winner") or "",
+                "마감": row.get("deadline") or "",
+                "규격서": urls[0] if urls else None,
+                "구분": CATEGORY_LABELS.get(row["category"], row["category"]),
+            }
+        )
+    return out
+
+
+def closing_soon(rows: Iterable[Mapping[str, Any]], *, today: date, days: int = 7) -> list[Mapping[str, Any]]:
+    """사전규격 whose 의견 등록 마감 is within `days` from today, soonest first."""
+
+    last = (today + timedelta(days=days)).isoformat()
+    soon = [r for r in rows if r["kind"] == "prespec" and r.get("deadline") and today.isoformat() <= r["deadline"] <= last]
+    return sorted(soon, key=lambda r: r["deadline"])
