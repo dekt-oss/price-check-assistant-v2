@@ -79,3 +79,14 @@ def closing_soon(rows: Iterable[Mapping[str, Any]], *, today: date, days: int = 
     last = (today + timedelta(days=days)).isoformat()
     soon = [r for r in rows if r["kind"] == "prespec" and r.get("deadline") and today.isoformat() <= r["deadline"] <= last]
     return sorted(soon, key=lambda r: r["deadline"])
+
+
+TREND_KINDS = ["상급종합병원", "종합병원", "병원", "요양병원", "의원", "치과병원", "치과의원", "한방병원", "한의원", "보건소"]
+
+
+def trend_caption(meta: Mapping[str, str]) -> str:
+    return (
+        f"출처: {meta.get('source', '건강보험심사평가원 의료장비 상세 현황')} · 기준 연도 {meta.get('years', '')}. "
+        "요양기관이 신고한 보유 대수(연 1회)이며 구입 시점이나 가격이 아닙니다. "
+        "증감은 세 해 모두 자료가 있는 같은 기관만 센 값이라, 새로 생기거나 빠진 기관 때문에 생기는 변화는 들어가지 않습니다."
+    )
