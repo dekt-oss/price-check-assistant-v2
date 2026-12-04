@@ -25,6 +25,11 @@ _DEVICE_TITLE = re.compile(
     re.IGNORECASE,
 )
 _DEVICE_DETAIL = re.compile(r"의료용소프트웨어|감시|심박출량계|주입펌프|클램프|분배기")
+# 세부품명 naming device kinds: …기 / …장치 / …계 / …경 / …시스템 / 진단·분석 소프트웨어 (방사성핵종재호흡장치,
+# 의약품압력주입기, 치과용진료장치및의자, 심전도분석소프트웨어). Checked before title words that would exclude them.
+_DEVICE_DETAIL_KIND = re.compile(r"(?:기|장치|장치및의자|계|경|시스템)$|(?:진단|분석|검출|판독|의료영상).*소프트웨어")
+# Non-device kinds that also end in 기 or 장치.
+_NOT_DEVICE_KIND = re.compile(r"공기여과기|공기조화기|히트펌프|실외기|냉난방기|복사기|세탁기|전화기|컴퓨터|교구|디스플레이|통신|스위치|어댑터|하드디스크")
 # Bought items that win over where they are used (공조 필터, 장례식장 상례복, 근무복).
 _SUPPLY_STRONG = re.compile(r"필터|식재료|급식|상례복|근무복|피복|샴푸|shampoo|세정제|시약|의약품")
 _OTHER_TITLE = re.compile(
@@ -50,6 +55,10 @@ def classify_notice(title: str | None, detail_name: str | None = None) -> str:
         return EQUIPMENT
     if _DEVICE_TAG.search(text) or _DEVICE_TITLE.search(text) or _DEVICE_DETAIL.search(detail):
         return EQUIPMENT
+    if detail and _DEVICE_DETAIL_KIND.search(detail) and not _NOT_DEVICE_KIND.search(detail):
+        # A unit-price contract or building work under a device kind is still not an equipment purchase.
+        if not re.search(r"단가|연간|공사|관급자재|소모품|재료", text):
+            return EQUIPMENT
     if _SUPPLY_STRONG.search(text):
         return SUPPLY
     if _OTHER_TITLE.search(text):
