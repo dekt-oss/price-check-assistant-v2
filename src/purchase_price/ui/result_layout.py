@@ -1074,7 +1074,25 @@ def trade_dialog_title(row: Mapping[str, object]) -> str:
 RESULT_LAYOUT_SUGGESTIONS_V1 = True
 
 
-def model_suggestions_html(suggestions: Sequence[Any], *, url: Any, title: str = "혹시 이 모델인가요?") -> str:
+RESULT_LAYOUT_PEERS_V1 = True
+SUGGESTION_BASIS = (
+    "철자가 비슷한 나라장터 거래 모델입니다. 다른 모델일 수 있어 가격 계산과 견적 판정에는 쓰지 않습니다. "
+    "모델명을 누르면 새 탭에서 그 모델의 가격 조회가 열립니다."
+)
+PEER_BASIS = (
+    "같은 나라장터 세부품명에서 거래가 많은 다른 제조사 모델입니다. 성능이 같은지는 확인하지 않았고, "
+    "가격 계산과 견적 판정에는 쓰지 않습니다. 모델명을 누르면 새 탭에서 그 모델의 가격 조회가 열립니다."
+)
+
+
+def model_suggestions_html(
+    suggestions: Sequence[Any],
+    *,
+    url: Any,
+    title: str = "혹시 이 모델인가요?",
+    basis: str = SUGGESTION_BASIS,
+    element_id: str = "purchase-model-suggestions-v1",
+) -> str:
     """'Did you mean' models: name (new-tab search), trade count and main maker; never a price.
 
     ``url(model_name) -> str`` builds the search link. A price per row would mix makers that share a
@@ -1096,10 +1114,9 @@ def model_suggestions_html(suggestions: Sequence[Any], *, url: Any, title: str =
     if not rows:
         return ""
     return (
-        '<div class="pc-card rl-suggest rl-keep" id="purchase-model-suggestions-v1" '
+        f'<div class="pc-card rl-suggest rl-keep" id="{esc(element_id)}" '
         f'data-count="{len(rows)}" data-top="{float(suggestions[0].similarity):.3f}">'
         f'<div class="rl-eyebrow">{esc(title)}</div>'
-        '<div class="rl-basis">철자가 비슷한 나라장터 거래 모델입니다. 다른 모델일 수 있어 가격 계산과 견적 판정에는 쓰지 않습니다. '
-        "모델명을 누르면 새 탭에서 그 모델의 가격 조회가 열립니다.</div>"
+        f'<div class="rl-basis">{esc(basis)}</div>'
         f"<table>{''.join(rows)}</table></div>"
     )

@@ -4,6 +4,7 @@ import dataclasses
 import functools
 import html
 import importlib
+import os
 import re
 import sqlite3
 import sys
@@ -319,6 +320,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.category_market", "CATEGORY_MARKET_PRODUCT_NAME_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_PRODUCT_NAME_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_SUGGESTIONS_V1"),
+    # A2 같은 분류 다른 제조사 모델: Suggester.peers, then the HTML helper's basis/element_id arguments.
+    ("purchase_price.services.model_suggestions", "MODEL_PEERS_V1"),
+    ("purchase_price.ui.result_layout", "RESULT_LAYOUT_PEERS_V1"),
 )
 
 
@@ -1191,6 +1195,34 @@ def _model_alternatives(query_text: str, *, has_direct: bool) -> dict[str, Any]:
         return dict(model_suggestions_service.alternatives(query_text, has_direct=has_direct, suggester=suggester))
     except Exception:  # noqa: BLE001 - optional section
         return dict(model_suggestions_service.alternatives("", has_direct=True, suggester=None))
+
+
+def _peer_models(query_text: str, *, has_direct: bool) -> list[dict[str, Any]]:
+    """같은 분류 다른 제조사 모델 (plan 2026-12-03 A2): only for a model with its own trades; no price.
+    Off with PRICE_CHECK_PEER_MODELS=0."""
+
+    if not has_direct or os.getenv("PRICE_CHECK_PEER_MODELS", "1").strip() == "0":
+        return []
+    try:
+        suggester = model_suggestions_service.for_current_index()
+        return [dataclasses.asdict(row) for row in suggester.peers(query_text)] if suggester else []
+    except Exception:  # noqa: BLE001 - optional section
+        return []
+
+
+def _render_peer_models(state: dict[str, Any]) -> None:
+    rows = [model_suggestions_service.Suggestion(**row) for row in state.get("peer_models") or () if isinstance(row, Mapping)]
+    if rows:
+        st.markdown(
+            result_layout_ui.model_suggestions_html(
+                rows,
+                url=model_links_ui.model_search_url,
+                title="같은 분류 다른 제조사 모델",
+                basis=result_layout_ui.PEER_BASIS,
+                element_id="purchase-peer-models-v1",
+            ),
+            unsafe_allow_html=True,
+        )
 
 
 def _fallback_market(state: dict[str, Any]) -> category_market_service.CategoryMarket | None:
@@ -2678,6 +2710,9 @@ def _execute_search(
     alternatives_started = monotonic()
     model_alternatives = _model_alternatives(str(query.model_name or raw_search or ""), has_direct=bool(direct_rows))
     search_timings["model_alternatives"] = round(monotonic() - alternatives_started, 3)
+    peer_started = monotonic()
+    peer_models = _peer_models(str(query.model_name or raw_search or ""), has_direct=bool(direct_rows))
+    search_timings["peer_models"] = round(monotonic() - peer_started, 3)
     return {
         "route": "workspace",
         "search_text": raw_search,
@@ -2710,6 +2745,7 @@ def _execute_search(
         "same_item_pending": same_item_pending,
         "same_item_token": same_item_token,
         "model_alternatives": model_alternatives,
+        "peer_models": peer_models,
         "track_b_data_as_of": track_b_data_as_of,
         "track_b_live": track_b_live,
         "track_b_index_updated_at": track_b_index_updated_at,
@@ -4587,6 +4623,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
     if not any_direct:
         _render_model_suggestions(state)
+    else:
+        _render_peer_models(state)
     if market_main and category_market is not None and fallback_used:
         st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
     if market_main and category_market is not None:
