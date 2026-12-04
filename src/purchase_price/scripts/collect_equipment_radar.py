@@ -92,6 +92,8 @@ def spec_store(settings: Any) -> radar.FileStore:
 
 
 def run(days: int, *, end: date, dry_run: bool, output: Path | None) -> dict[str, Any]:
+    if days < 1:
+        raise SystemExit("--days must be 1 or more")
     settings = get_settings()
     service_key = (settings.resolved_g2b_research_service_key or "").strip()
     if not service_key:

@@ -103,12 +103,23 @@ def _window_rows(fetch: PageFetcher, kind: str, base: Mapping[str, Any]) -> list
         page_no += 1
     if len(rows) != total:
         raise IncompleteCollection(f"{kind} got {len(rows)} of {total} rows ({dict(base)})")
+    # Overlapping pages can repeat a notice and still reach totalCount: count distinct notices too.
+    if len({_identity(kind, row) for row in rows}) != total:
+        raise IncompleteCollection(f"{kind} returned repeated notices in place of others ({dict(base)})")
     return rows
+
+
+def _identity(kind: str, row: Mapping[str, Any]) -> tuple[str, ...]:
+    fields = {"prespec": ("bfSpecRgstNo", "chgDt"), "bid": ("bidNtceNo", "bidNtceOrd", "bidClsfcNo"),
+              "award": ("bidNtceNo", "bidNtceOrd", "bidClsfcNo", "rbidNo")}[kind]
+    return tuple(str(row.get(field) or "") for field in fields)
 
 
 def collect(fetch: PageFetcher, begin: date, end: date) -> dict[str, list[dict[str, Any]]]:
     """Raw API rows per kind for [begin, end]; raises IncompleteCollection on any gap."""
 
+    if begin > end:
+        raise ValueError(f"empty collection range {begin}..{end}")
     raw: dict[str, list[dict[str, Any]]] = {kind: [] for kind in KINDS}
     for w_begin, w_end in windows(begin, end):
         span = {"inqryDiv": "1", "inqryBgnDt": f"{w_begin:%Y%m%d}0000", "inqryEndDt": f"{w_end:%Y%m%d}2359"}

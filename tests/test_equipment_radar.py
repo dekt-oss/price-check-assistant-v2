@@ -52,7 +52,7 @@ def test_collect_pages_until_total_and_asks_bids_by_institution() -> None:
     def fetch(kind, params):
         calls.append((kind, params.get("dminsttNm"), params["pageNo"]))
         if kind == "prespec":
-            return _page([{"n": params["pageNo"]}] * (100 if params["pageNo"] == 1 else 1), total=101)
+            return _page([{"bfSpecRgstNo": f"S{params['pageNo']}-{i}"} for i in range(100 if params["pageNo"] == 1 else 1)], total=101)
         return _page([])
 
     raw = radar.collect(fetch, date(2026, 11, 1), date(2026, 11, 7))
@@ -238,3 +238,25 @@ def test_old_snapshot_without_spec_files_column_still_writes(tmp_path) -> None:
 def test_load_spec_file_refuses_keys_outside_the_archive() -> None:
     with pytest.raises(ValueError):
         radar.load_spec_file(None, "raw/v1/other")
+
+
+def test_repeated_notices_that_reach_total_count_still_abort() -> None:
+    def fetch(kind, params):
+        if kind != "prespec":
+            return _page([])
+        return _page([{"bfSpecRgstNo": "S1", "chgDt": "1"}], total=2)  # both pages repeat S1
+
+    with pytest.raises(radar.IncompleteCollection):
+        radar.collect(fetch, date(2026, 11, 1), date(2026, 11, 7))
+
+
+def test_empty_range_is_refused() -> None:
+    with pytest.raises(ValueError):
+        radar.collect(lambda kind, params: _page([]), date(2026, 11, 8), date(2026, 11, 7))
+
+
+def test_zero_days_never_reaches_publishing(tmp_path) -> None:
+    from purchase_price.scripts import collect_equipment_radar as script
+
+    with pytest.raises(SystemExit):
+        script.run(0, end=date(2026, 12, 3), dry_run=True, output=tmp_path / "r.sqlite")

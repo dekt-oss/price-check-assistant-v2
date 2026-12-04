@@ -1270,7 +1270,6 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         f'<div class="qr-rule"><b>판정 기준</b> · {html.escape(rule_sentence())}</div>',
         unsafe_allow_html=True,
     )
-    _render_excel_download(state, comparisons)
 
     selected = _selected_index(len(comparisons))
     table_col, detail_col = st.columns([67, 33], gap="small")
@@ -1288,5 +1287,7 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
     _render_compact_item_editor(state)
     _render_failure_retry(state)
     _render_research_details(state, selected)
+    # After the item cards: a supplier picked in a 협상 카드 this run is already saved.
+    _render_excel_download(state, comparisons)
     _render_search_settings(state)
     _run_external_research_for_empty_items(state)
