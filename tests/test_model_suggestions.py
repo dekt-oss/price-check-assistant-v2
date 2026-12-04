@@ -290,3 +290,17 @@ def test_a_retained_result_layout_is_reloaded_before_suggestions_are_drawn() -> 
     # A confirmed 식약처 품목 is never replaced by a guessed 세부품명, and an unreadable index shows none.
     assert "and (not confirmed_item or confirmed_item == guessed_class)" in source
     assert "and not track_b_unavailable\n" in source
+
+
+def test_peers_are_other_makers_in_the_same_detail_code_most_traded_first() -> None:
+    from purchase_price.services.model_suggestions import Suggester
+    from purchase_price.services.track_b_model_stats import ModelStat
+
+    def stat(name, maker, code, trades):
+        return ModelStat(model_name=name, model_key=name.casefold(), trades=trades, main_maker=maker, makers=1,
+                         detail_code=code, product_class="x", code_share=1.0)
+
+    s = Suggester([stat("A1", "GE", "1", 30), stat("A2", "GE", "1", 99), stat("B1", "Philips", "1", 50),
+                   stat("C1", "Samsung", "1", 70), stat("C2", "Samsung", "1", 60), stat("D1", "Mindray", "2", 500)])
+    assert [p.model_name for p in s.peers("A1")] == ["C1", "B1"]
+    assert s.peers("unknown") == []

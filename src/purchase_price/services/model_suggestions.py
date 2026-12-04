@@ -22,6 +22,7 @@ from pathlib import Path
 from purchase_price.services.matching import normalize_text
 from purchase_price.services.track_b_model_stats import ModelStat, read_model_stats
 
+MODEL_PEERS_V1 = True
 SWITCH_ENV = "PRICE_CHECK_MODEL_SUGGESTIONS"
 MIN_SIMILARITY = 0.75
 CANDIDATES = 60
@@ -65,9 +66,40 @@ class Suggester:
     def __init__(self, stats: Sequence[ModelStat]) -> None:
         self._stats = list(stats)
         self._posting: dict[str, array] = {}
+        self._by_key: dict[str, int] = {}
+        self._by_code: dict[str, array] = {}
         for index, stat in enumerate(self._stats):
             for gram in _trigrams(stat.model_key):
                 self._posting.setdefault(gram, array("I")).append(index)
+            self._by_key[stat.model_key] = index
+            if stat.detail_code:
+                self._by_code.setdefault(stat.detail_code, array("I")).append(index)
+
+    def peers(self, query: str, *, limit: int = 5) -> list[Suggestion]:
+        """같은 분류 다른 제조사 모델 (plan 2026-12-03 A2): same main 세부품명, different main maker,
+        most trades first. No price is used or returned; only a model with its own trades has peers."""
+
+        index = self._by_key.get(normalize_text(query))
+        if index is None:
+            return []
+        own = self._stats[index]
+        own_maker = normalize_text(own.main_maker)
+        if not own.detail_code or not own_maker:
+            return []
+        found = [
+            stat
+            for stat in (self._stats[i] for i in self._by_code.get(own.detail_code, ()))
+            if normalize_text(stat.main_maker) not in {"", own_maker}
+        ]
+        found.sort(key=lambda stat: (-stat.trades, stat.model_key))
+        # One model per maker (its most traded): five models of one maker are not five alternatives.
+        seen: set[str] = set()
+        found = [stat for stat in found if not (normalize_text(stat.main_maker) in seen or seen.add(normalize_text(stat.main_maker)))]
+        return [
+            Suggestion(stat.model_name, stat.model_key, stat.trades, stat.main_maker, stat.makers,
+                       stat.detail_code, stat.product_class, 0.0)
+            for stat in found[:limit]
+        ]
 
     def suggest(self, query: str, *, limit: int = 5) -> list[Suggestion]:
         key = normalize_text(query)
