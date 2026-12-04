@@ -84,7 +84,12 @@ def _window_rows(fetch: PageFetcher, kind: str, base: Mapping[str, Any]) -> list
             page = fetch(kind, {**base, "pageNo": page_no, "numOfRows": 100})
         except Exception as exc:  # any failed page makes the whole run unpublishable
             raise IncompleteCollection(f"{kind} page {page_no} failed: {type(exc).__name__}") from exc
-        total = int(page.total_count or 0)
+        if page.total_count is None:
+            raise IncompleteCollection(f"{kind} page {page_no} has no totalCount ({dict(base)})")
+        if total is None:
+            total = int(page.total_count)  # fixed by the first page; a later change means the source moved
+        elif int(page.total_count) != total:
+            raise IncompleteCollection(f"{kind} totalCount changed {total} -> {page.total_count} ({dict(base)})")
         rows.extend(page.items)
         if not page.items or len(rows) >= total:
             break
@@ -134,7 +139,7 @@ def _order(value: Any) -> int:
 
 
 def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Institution]) -> dict[str, Any] | None:
-    """One stored row, or None when the institution is not on the roster or the amount is 1만~2천만 원."""
+    """One row, or None when the institution is not on the roster; `_drop` marks 1만~2천만 원 notices."""
 
     if kind == "prespec":
         institution = str(item.get("rlDminsttNm") or item.get("orderInsttNm") or "").strip()
@@ -169,9 +174,10 @@ def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Instituti
     if inst is None or not notice_no:
         return None
     biggest = max((v for v in amounts.values() if v is not None), default=None)
-    if biggest is not None and biggest < MIN_AMOUNT:
-        return None
     return {
+        # 1만~2천만 원: kept until merge picks the newest 변경차수, then dropped (an older, bigger version
+        # must not survive a newer, smaller one).
+        "_drop": biggest is not None and biggest < MIN_AMOUNT,
         "kind": kind,
         "notice_no": notice_no,
         "notice_order": order,
@@ -204,7 +210,8 @@ def merge(existing: Iterable[Mapping[str, Any]], fresh: Iterable[Mapping[str, An
         key = (row["kind"], row["notice_no"])
         if key not in merged or row["notice_order"] >= merged[key]["notice_order"]:
             merged[key] = dict(row)
-    return sorted(merged.values(), key=lambda r: (r["posted"] or "", r["kind"], r["notice_no"]), reverse=True)
+    kept = [row for row in merged.values() if not row.pop("_drop", False)]
+    return sorted(kept, key=lambda r: (r["posted"] or "", r["kind"], r["notice_no"]), reverse=True)
 
 
 COLUMNS = (

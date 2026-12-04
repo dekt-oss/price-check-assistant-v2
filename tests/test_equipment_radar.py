@@ -69,7 +69,7 @@ def _bid(no="R1", order="000", inst="서울대학교병원", budget="0", estimat
 def test_amount_rule_keeps_missing_and_big_drops_middle() -> None:
     assert radar.normalize("bid", _bid(budget="1"), ROSTER)["amount_missing"] == 1
     assert radar.normalize("bid", _bid(budget="20000000"), ROSTER)["budget"] == 20_000_000
-    assert radar.normalize("bid", _bid(budget="19999999"), ROSTER) is None
+    assert radar.merge([], [radar.normalize("bid", _bid(budget="19999999"), ROSTER)]) == []
 
 
 def test_institutions_outside_the_roster_are_dropped_and_names_are_normalised() -> None:
@@ -95,7 +95,7 @@ def test_merge_keeps_newest_order_and_never_drops_old_notices() -> None:
 
 
 def test_sqlite_round_trip(tmp_path: Path) -> None:
-    rows = [radar.normalize("bid", _bid(), ROSTER)]
+    rows = radar.merge([], [radar.normalize("bid", _bid(), ROSTER)])
     assert radar.write_sqlite(rows, tmp_path / "r.sqlite", as_of=date(2026, 12, 3)) == 1
     back, meta = radar.read_sqlite(tmp_path / "r.sqlite")
     assert back == rows and meta["data_as_of"] == "2026-12-03" and meta["schema"] == radar.RADAR_SCHEMA
@@ -105,3 +105,72 @@ def test_roster_file_loads_with_tier_one_hospitals() -> None:
     roster = radar.load_roster(Path(__file__).parents[1] / "data" / "radar_institutions.csv")
     assert roster[radar.normalize_supplier_name("서울대학교병원")].tier == 1
     assert len({inst.name for inst in roster.values()}) == 26
+
+
+def test_total_count_that_changes_between_pages_aborts() -> None:
+    def fetch(kind, params):
+        if kind != "prespec":
+            return _page([])
+        return _page([{"n": 1}] * 100, total=200) if params["pageNo"] == 1 else _page([{"n": 2}], total=101)
+
+    with pytest.raises(radar.IncompleteCollection):
+        radar.collect(fetch, date(2026, 11, 1), date(2026, 11, 7))
+
+
+def test_missing_total_count_aborts() -> None:
+    with pytest.raises(radar.IncompleteCollection):
+        radar.collect(lambda kind, params: SimpleNamespace(items=[], total_count=None), date(2026, 11, 1), date(2026, 11, 1))
+
+
+def test_newer_smaller_version_removes_the_older_bigger_one() -> None:
+    old = radar.merge([], [radar.normalize("bid", _bid(no="R1", order="000", budget="30000000"), ROSTER)])
+    assert len(old) == 1
+    newer = radar.normalize("bid", _bid(no="R1", order="001", budget="15000000"), ROSTER)
+    assert radar.merge(old, [newer]) == []
+
+
+class _Store:
+    def __init__(self, key):
+        self.key = key
+
+    def put_sqlite(self, path):
+        return SimpleNamespace(key=self.key, sha256="s-" + self.key)
+
+
+class _State:
+    def __init__(self):
+        self.writes = []
+
+    def write_json(self, name, payload):
+        self.writes.append((name, payload))
+
+
+def test_publish_switches_pointer_and_keeps_previous(tmp_path: Path) -> None:
+    from purchase_price.scripts.collect_equipment_radar import publish
+
+    state = _State()
+    current = {"key": "A", "sha256": "s-A"}
+    assert publish(_Store("B"), state, tmp_path / "x", rows=3, end=date(2026, 12, 3), current=current) == "B"
+    name, payload = state.writes[0]
+    assert name == radar.RADAR_STATE_NAME and payload["key"] == "B" and payload["previous"] == current
+
+
+def test_publishing_the_same_content_keeps_the_rollback_target(tmp_path: Path) -> None:
+    from purchase_price.scripts.collect_equipment_radar import publish
+
+    state = _State()
+    current = {"key": "B", "sha256": "s-B", "previous": {"key": "A", "sha256": "s-A"}}
+    publish(_Store("B"), state, tmp_path / "x", rows=3, end=date(2026, 12, 3), current=current)
+    assert state.writes == []
+
+
+def test_incomplete_collection_publishes_nothing(monkeypatch, tmp_path: Path) -> None:
+    from purchase_price.scripts import collect_equipment_radar as script
+
+    calls = []
+    monkeypatch.setattr(script, "get_settings", lambda: SimpleNamespace(resolved_g2b_research_service_key="k"))
+    monkeypatch.setattr(script.radar, "collect", lambda *a, **k: (_ for _ in ()).throw(radar.IncompleteCollection("gap")))
+    monkeypatch.setattr(script, "publish", lambda *a, **k: calls.append(a))
+    with pytest.raises(radar.IncompleteCollection):
+        script.run(7, end=date(2026, 12, 3), dry_run=True, output=tmp_path / "r.sqlite")
+    assert calls == [] and not (tmp_path / "r.sqlite").exists()

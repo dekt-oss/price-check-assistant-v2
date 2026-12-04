@@ -76,18 +76,28 @@ def run(days: int, *, end: date, dry_run: bool, output: Path | None) -> dict[str
         path = output or Path(tmp) / "radar.sqlite"
         radar.write_sqlite(rows, path, as_of=end)
         if store is not None and state is not None:
-            ref = store.put_sqlite(path)
-            pointer = {
-                "key": ref.key,
-                "sha256": ref.sha256,
-                "rows": len(rows),
-                "data_as_of": end.isoformat(),
-                "published_at": datetime.now(UTC).isoformat(timespec="seconds"),
-                "previous": {"key": current["key"], "sha256": current["sha256"]} if current else None,
-            }
-            state.write_json(radar.RADAR_STATE_NAME, pointer)
-            summary["published"] = ref.key
+            summary["published"] = publish(store, state, path, rows=len(rows), end=end, current=current)
     return summary
+
+
+def publish(store: Any, state: Any, path: Path, *, rows: int, end: date, current: dict[str, Any] | None) -> str:
+    """Upload (content-addressed, never overwrites) and then switch the pointer, keeping the previous one."""
+
+    ref = store.put_sqlite(path)
+    if current and current.get("key") == ref.key:
+        return ref.key  # same content: keep the pointer and its rollback target as they are
+    state.write_json(
+        radar.RADAR_STATE_NAME,
+        {
+            "key": ref.key,
+            "sha256": ref.sha256,
+            "rows": rows,
+            "data_as_of": end.isoformat(),
+            "published_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "previous": {"key": current["key"], "sha256": current["sha256"]} if current else None,
+        },
+    )
+    return ref.key
 
 
 def main() -> None:
