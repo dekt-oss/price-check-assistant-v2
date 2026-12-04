@@ -1,0 +1,153 @@
+"""주요장비 도입 추세 R3: HIRA 의료장비 상세 현황 (yearly CSV) aggregated into one small SQLite.
+
+Plan docs/plans/2026-12-03-next-version-plan.md 5장 R3. HIRA files are 공공누리 1유형 (출처 표시). Each row of
+the CSV is (institution, equipment class, model, permit number, count). We keep, per year and 요양종별:
+devices and institutions per (대분류, 세분류, 모델), plus `cohort_devices` — devices counted only at
+institutions present in every loaded year, so a change is not just hospitals entering or leaving the survey.
+Counts only: nothing here is a price, and nothing feeds the quote verdict.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+TRENDS_SCHEMA = "equipment-trends-sqlite-v1"
+TRENDS_PREFIX = "derived/v1/equipment-trends"
+TRENDS_STATE_NAME = "equipment-trends-current"
+HIRA_COLUMNS = ["inst_id", "inst", "kind", "sido", "sigungu", "major", "major_code", "minor", "minor_code", "model",
+                "permit", "count"]
+COLUMNS = ("year", "kind", "major_code", "major", "minor", "model", "devices", "institutions", "cohort_devices")
+
+
+def read_hira_csv(path: Path) -> pd.DataFrame:
+    frame = pd.read_csv(path, encoding="cp949", dtype=str)
+    if len(frame.columns) != len(HIRA_COLUMNS):
+        raise ValueError(f"{path.name}: expected {len(HIRA_COLUMNS)} columns, got {len(frame.columns)}")
+    frame.columns = HIRA_COLUMNS
+    frame["count"] = pd.to_numeric(frame["count"], errors="coerce").fillna(0).astype(int)
+    frame["model"] = frame["model"].fillna("").str.strip().replace("", "모델명 미기재")
+    frame["minor"] = frame["minor"].fillna("").str.strip()
+    return frame
+
+
+def aggregate(frames: Mapping[int, pd.DataFrame]) -> list[dict[str, Any]]:
+    """Rows per (year, 요양종별, 대분류, 세분류, 모델); needs at least one year."""
+
+    cohort = set.intersection(*(set(frame["inst_id"]) for frame in frames.values()))
+    rows: list[dict[str, Any]] = []
+    for year, frame in sorted(frames.items()):
+        frame = frame.assign(cohort_count=frame["count"].where(frame["inst_id"].isin(cohort), 0))
+        keys = ["kind", "major_code", "major", "minor", "model"]
+        grouped = frame.fillna({k: "" for k in keys}).groupby(keys).agg(
+            devices=("count", "sum"),
+            institutions=("inst_id", "nunique"),
+            cohort_devices=("cohort_count", "sum"),
+        )
+        for key, values in grouped.iterrows():
+            rows.append({**dict(zip(keys, key, strict=True)), "year": year, **{k: int(v) for k, v in values.items()}})
+    return rows
+
+
+def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, years: Sequence[int], source: str) -> int:
+    path.unlink(missing_ok=True)
+    rows = list(rows)
+    with sqlite3.connect(path) as db:
+        db.execute(f"CREATE TABLE trends ({', '.join(COLUMNS)})")
+        db.executemany(f"INSERT INTO trends VALUES ({', '.join('?' for _ in COLUMNS)})",
+                       [tuple(row[c] for c in COLUMNS) for row in rows])
+        db.execute("CREATE INDEX trends_major ON trends (major_code, year)")
+        db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        db.executemany("INSERT INTO meta VALUES (?, ?)", [
+            ("schema", TRENDS_SCHEMA), ("years", ",".join(str(y) for y in years)), ("source", source), ("rows", str(len(rows))),
+        ])
+    db.close()
+    return len(rows)
+
+
+def read_sqlite(path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    with sqlite3.connect(path) as db:
+        db.row_factory = sqlite3.Row
+        meta = {r["key"]: r["value"] for r in db.execute("SELECT key, value FROM meta")}
+        if meta.get("schema") != TRENDS_SCHEMA:
+            raise ValueError(f"not an equipment trends snapshot: {meta.get('schema')}")
+        rows = [dict(r) for r in db.execute("SELECT * FROM trends")]
+    db.close()
+    return rows, meta
+
+
+def model_table(
+    rows: Iterable[Mapping[str, Any]], *, major_code: str, kinds: Iterable[str], minor: str | None = None, limit: int = 15
+) -> list[dict[str, Any]]:
+    """Top models of one 대분류 in the newest year with each year's count and the 같은 기관 기준 change."""
+
+    kinds = set(kinds)
+    devices: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    cohort: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    years: set[int] = set()
+    for row in rows:
+        if row["major_code"] != major_code or row["kind"] not in kinds or (minor and row["minor"] != minor):
+            continue
+        years.add(row["year"])
+        devices[row["model"]][row["year"]] += row["devices"]
+        cohort[row["model"]][row["year"]] += row["cohort_devices"]
+    if not years:
+        return []
+    first, last = min(years), max(years)
+    table = []
+    for model, by_year in devices.items():
+        entry: dict[str, Any] = {"모델": model}
+        entry.update({f"{year}년": by_year.get(year, 0) for year in sorted(years)})
+        if first != last:
+            entry[f"증감({first}→{last}, 같은 기관)"] = cohort[model].get(last, 0) - cohort[model].get(first, 0)
+        table.append(entry)
+    table.sort(key=lambda e: (-e[f"{last}년"], e["모델"]))
+    return table[:limit]
+
+
+def download_current(settings: Any, cache_dir: Path) -> Path | None:
+    from purchase_price.storage.r2_serving_index import R2ServingIndexRef, R2ServingIndexStore
+    from purchase_price.storage.r2_state import R2OperationalStateStore
+
+    pointer = R2OperationalStateStore.from_settings(settings).read_json(TRENDS_STATE_NAME)
+    if not pointer:
+        return None
+    destination = cache_dir / f"trends-{pointer['sha256']}.sqlite"
+    if not destination.exists():
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        store = R2ServingIndexStore.from_settings(settings, prefix=TRENDS_PREFIX, schema=TRENDS_SCHEMA)
+        store.download_sqlite(R2ServingIndexRef(str(pointer["key"]), str(pointer["sha256"]), 0, 0), destination)
+    return destination
+
+
+def query(path: Path, sql: str, params: Sequence[Any] = ()) -> list[dict[str, Any]]:
+    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
+        rows = [dict(r) for r in db.execute(sql, params)]
+    db.close()
+    return rows
+
+
+def majors(path: Path) -> dict[str, str]:
+    """{대분류 코드: 이름}, most devices first."""
+
+    sql = "SELECT major_code, major, SUM(devices) AS n FROM trends GROUP BY major_code, major ORDER BY n DESC"
+    return {r["major_code"]: r["major"] for r in query(path, sql)}
+
+
+def minors(path: Path, major_code: str) -> list[str]:
+    sql = "SELECT DISTINCT minor FROM trends WHERE major_code = ? AND minor != '' ORDER BY minor"
+    return [r["minor"] for r in query(path, sql, (major_code,))]
+
+
+def rows_for(path: Path, major_code: str) -> list[dict[str, Any]]:
+    return query(path, "SELECT * FROM trends WHERE major_code = ?", (major_code,))
+
+
+def meta(path: Path) -> dict[str, str]:
+    return {r["key"]: r["value"] for r in query(path, "SELECT key, value FROM meta")}
