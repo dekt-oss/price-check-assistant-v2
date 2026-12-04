@@ -48,16 +48,6 @@ rows, meta = loaded
 today = datetime.now(ZoneInfo("Asia/Seoul")).date()
 st.caption(f"자료 기준일 {meta.get('data_as_of', '미확인')} · 공고 {len(rows):,}건")
 
-soon = view.closing_soon(rows, today=today)
-if soon:
-    with st.container(border=True):
-        st.markdown(f"**사전규격 의견 마감 임박 (7일 이내) · {len(soon)}건**")
-        st.dataframe(
-            view.table_rows(soon),
-            hide_index=True,
-            column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
-        )
-
 left, middle, right = st.columns([2, 2, 1])
 categories = left.multiselect(
     "구분", list(view.CATEGORY_LABELS), default=["equipment"], format_func=view.CATEGORY_LABELS.get
@@ -66,6 +56,16 @@ kinds = middle.multiselect("단계", list(view.KIND_LABELS), default=list(view.K
 period = right.selectbox("기간", (30, 90, 180, 0), format_func=lambda d: f"최근 {d}일" if d else "전체")
 institutions = st.multiselect("기관", sorted({r["institution"] for r in rows}), placeholder="전체 기관")
 text = st.text_input("공고명·세부품명 검색", placeholder="예: 초음파, MRI, 인공호흡기")
+
+soon = view.closing_soon(view.filter_rows(rows, categories=categories, kinds=['prespec'], institutions=institutions, text=text), today=today)
+if soon:
+    with st.container(border=True):
+        st.markdown(f"**사전규격 의견 마감 임박 (7일 이내) · {len(soon)}건**")
+        st.dataframe(
+            view.table_rows(soon),
+            hide_index=True,
+            column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
+        )
 
 shown = view.filter_rows(
     rows,

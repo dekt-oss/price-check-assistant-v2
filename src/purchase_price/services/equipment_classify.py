@@ -34,7 +34,7 @@ _NOT_DEVICE_KIND = re.compile(r"공기여과기|공기조화기|히트펌프|실
 _SUPPLY_STRONG = re.compile(r"필터|식재료|급식|상례복|근무복|피복|샴푸|shampoo|세정제|시약|의약품")
 _OTHER_TITLE = re.compile(
     r"서버|스토리지|컴퓨터|모니터|워크스테이션|소프트웨어|라이선스|보안솔루션|네트워크|배선|UPS|공조|냉난방|"
-    r"배전반|충전|자동제어|관급자재|공사|가구|탁자|의자|너스콜|전화기|사육장|케이지|마네킹|모형|장례|선물|일반소모품|"
+    r"배전반|충전|자동제어|관급자재|공사|가구|탁자|의자|너스콜|전화기|사육장|보안|ddos|케이지|마네킹|모형|장례|선물|일반소모품|"
     r"보험|차량|전산장비|인프라|시뮬레이션|시뮬레이터|simulator|simman|의학교육|교육훈련",
     re.IGNORECASE,
 )
@@ -45,7 +45,7 @@ _SUPPLY_TITLE = re.compile(
 )
 # 세부품명 words that mean supply or non-medical goods when the title is silent.
 _SUPPLY_DETAIL = re.compile(r"의약품|시약|식품|식육|채소|곡류|생선|사료|봉투|장갑|붕대|드레싱|피복재|카테터|천자침|관절|재료|산소|혼합가스")
-_OTHER_DETAIL = re.compile(r"컴퓨터|서버|사무용|탁자|의자|배전|냉난방|전화|(?<!클)램프|장례|사육장|의학교육")
+_OTHER_DETAIL = re.compile(r"컴퓨터|서버|사무용|보안소프트웨어|패키지소프트웨어|탁자|의자|배전|냉난방|전화|(?<!클)램프|장례|사육장|의학교육")
 
 
 def classify_notice(title: str | None, detail_name: str | None = None) -> str:

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -138,13 +139,23 @@ def _order(value: Any) -> int:
         return 0
 
 
+def _prespec_details(value: Any) -> tuple[str, str | None]:
+    """'[1^5022129901^영양보충용식품], [2^…]' -> ('영양보충용식품, …', first code)."""
+
+    parts = re.findall(r"\[\s*\d+\^(\d+)\^([^\]]+)\]", str(value or ""))
+    if not parts:
+        return str(value or "").strip(), None
+    names = list(dict.fromkeys(name.strip() for _, name in parts))
+    return ", ".join(names), parts[0][0]
+
+
 def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Institution]) -> dict[str, Any] | None:
     """One row, or None when the institution is not on the roster; `_drop` marks 1만~2천만 원 notices."""
 
     if kind == "prespec":
         institution = str(item.get("rlDminsttNm") or item.get("orderInsttNm") or "").strip()
         title = str(item.get("prdctClsfcNoNm") or item.get("bfSpecNm") or "").strip()
-        detail = str(item.get("prdctDtlList") or item.get("prdctClsfcNoNm") or "").strip()
+        detail, detail_code = _prespec_details(item.get("prdctDtlList"))
         # A 사전규격 keeps its number when changed; the change time (chgDt) orders the versions.
         changed = "".join(ch for ch in str(item.get("chgDt") or "") if ch.isdigit())[:14]
         notice_no, order = str(item.get("bfSpecRgstNo") or "").strip(), _order(changed)
@@ -156,6 +167,7 @@ def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Instituti
         institution = str(item.get("dminsttNm") or "").strip()
         title = str(item.get("bidNtceNm") or "").strip()
         detail = str(item.get("dtilPrdctClsfcNoNm") or "").strip()
+        detail_code = str(item.get("dtilPrdctClsfcNo") or "").strip() or None
         notice_no, order = str(item.get("bidNtceNo") or "").strip(), _order(item.get("bidNtceOrd"))
         if kind == "bid":
             posted, deadline = _day(item.get("bidNtceDt")), _day(item.get("bidClseDt"))
@@ -183,7 +195,7 @@ def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Instituti
         "notice_order": order,
         "title": title,
         "detail_name": detail,
-        "detail_code": str(item.get("dtilPrdctClsfcNo") or "").strip() or None,
+        "detail_code": detail_code,
         "institution": inst.name,
         "institution_code": inst.code,
         "tier": inst.tier,
