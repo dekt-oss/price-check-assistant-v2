@@ -14,6 +14,7 @@ from purchase_price.services.g2b_search_policy import (
     G2B_LOOKBACK_OPTIONS,
     g2b_lookback_label,
 )
+from purchase_price.services.market_survey_export import build_quote_review_workbook
 from purchase_price.services.mfds_identity_r2 import lookup_mfds_identity_from_r2
 from purchase_price.services.mfds_recall import lookup_mfds_recall
 from purchase_price.services.mfds_workspace import research_mfds_for_workspace
@@ -43,7 +44,11 @@ from purchase_price.ui.market_research import (
     render_procurement_research,
     run_market_research,
 )
-from purchase_price.ui.negotiation_card import render_negotiation_card
+from purchase_price.ui.negotiation_card import (
+    DIRECT_INPUT,
+    render_negotiation_card,
+    supplier_history,
+)
 from purchase_price.ui.product_identity import matched_product_fields
 from purchase_price.ui.product_identity import pair_html as identity_pair_html
 from purchase_price.ui.product_identity import quote_fields as quote_identity_fields
@@ -110,6 +115,8 @@ QUOTE_REVIEW_SUMMARY_CARDS_V1 = True
 QUOTE_MODEL_ALIAS_V1 = True
 # 2026-12 A1: per-item 협상 카드 (imports the new negotiation_card module).
 NEGOTIATION_CARD_V1 = True
+# 2026-12 A3: 검토 결과 Excel (imports build_quote_review_workbook).
+QUOTE_REVIEW_EXCEL_V1 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(
@@ -1139,6 +1146,76 @@ def _run_external_research_for_empty_items(state: QuoteReviewState) -> None:
             st.rerun()
 
 
+def quote_review_export_rows(
+    state: QuoteReviewState, comparisons: list[QuoteItemComparison], chosen: dict[int, str]
+) -> tuple[list[dict[str, object]], list[dict[str, object]], list[dict[str, object]]]:
+    """(요약, 품목별 거래, 협상 카드) rows for the A3 Excel — the same values the screen shows."""
+
+    summary = []
+    for row, comparison in zip(quote_review_table_rows(comparisons, state.items), comparisons, strict=True):
+        summary.append(
+            {
+                **{key: value for key, value in row.items() if key != "판정"},
+                "판정": comparison.verdict.label,
+                "판정 이유": comparison.verdict.reason,
+                "같은 제품 거래": comparison.comparable_count,
+                "비교 기간": comparison.period_label,
+            }
+        )
+    trades: list[dict[str, object]] = []
+    negotiation: list[dict[str, object]] = []
+    for index, item in enumerate(state.items):
+        track_b = state.track_b_db.get(index)
+        if track_b is None:
+            continue
+        label = item.model_name or item.product_name or f"품목 {index + 1}"
+        trades += [{"번호": index + 1, "견적 품목": label, "구분": "동일성 확인", **r} for r in _track_b_candidate_rows(track_b.candidates)]
+        trades += [
+            {"번호": index + 1, "견적 품목": label, "구분": "검색 참고(판정 미사용)", **r}
+            for r in _track_b_reference_rows(track_b.reference_candidates)
+        ]
+        supplier = chosen.get(index, "").strip()
+        if supplier:
+            history, _others = supplier_history(track_b, supplier)
+            negotiation += [{"번호": index + 1, "견적 품목": label, "견적 업체": supplier, **r} for r in history]
+    return summary, trades, negotiation
+
+
+def _chosen_suppliers(count: int) -> dict[int, str]:
+    """견적 업체 picked in each item's 협상 카드 (the card's own widget keys)."""
+
+    chosen: dict[int, str] = {}
+    for index in range(count):
+        value = st.session_state.get(f"quote_negotiation_{index}_supplier")
+        if value == DIRECT_INPUT:
+            value = st.session_state.get(f"quote_negotiation_{index}_supplier_text")
+        if value:
+            chosen[index] = str(value)
+    return chosen
+
+
+def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemComparison]) -> None:
+    try:
+        summary, trades, negotiation = quote_review_export_rows(state, comparisons, _chosen_suppliers(len(state.items)))
+        data = build_quote_review_workbook(
+            file_name=state.file_name or "", rule=rule_sentence(), summary_rows=summary, trade_rows=trades,
+            negotiation_rows=negotiation,
+        )
+    except Exception:  # noqa: BLE001 - the download is optional; the review itself stays usable
+        st.caption("Excel 파일을 만들지 못했습니다. 화면의 결과는 그대로 쓸 수 있습니다.")
+        return
+    stem = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (state.file_name or "quote").rsplit(".", 1)[0])
+    st.download_button(
+        "검토 결과 Excel로 저장",
+        icon=":material/download:",
+        data=data,
+        file_name=f"견적검토_{stem or 'quote'}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key="quote_review_excel_download",
+        help="품목 요약·품목별 거래·협상 카드(고른 업체) 시트. 품의서 첨부용입니다.",
+    )
+
+
 def render_quote_market_research(state: QuoteReviewState) -> None:
     """견적서 검토: upload, summary cards, item table + selected item, then folded details.
 
@@ -1197,6 +1274,7 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         f'<div class="qr-rule"><b>판정 기준</b> · {html.escape(rule_sentence())}</div>',
         unsafe_allow_html=True,
     )
+    _render_excel_download(state, comparisons)
 
     selected = _selected_index(len(comparisons))
     table_col, detail_col = st.columns([67, 33], gap="small")

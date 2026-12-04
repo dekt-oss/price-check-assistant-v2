@@ -245,3 +245,53 @@ def build_market_survey_workbook(
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
+
+
+QUOTE_REVIEW_EXCEL_V1 = True
+QUOTE_REVIEW_EXPORT_SCHEMA = "quote-review-xlsx-v1"
+QUOTE_REVIEW_CAUTION = (
+    "화면에 확정된 결과를 그대로 옮긴 파일입니다. 판정은 같은 제품으로 확인된 나라장터 거래만 썼고, "
+    "'검색 참고' 거래와 협상 카드 행은 판정에 쓰지 않았습니다. 설치·보증·옵션·VAT 조건은 견적처에 확인하세요."
+)
+
+
+def build_quote_review_workbook(
+    *,
+    file_name: str,
+    rule: str,
+    summary_rows: Sequence[Mapping[str, Any]],
+    trade_rows: Sequence[Mapping[str, Any]],
+    negotiation_rows: Sequence[Mapping[str, Any]] = (),
+    generated_at: datetime | None = None,
+) -> bytes:
+    """견적 검토 Excel (plan 2026-12-03 A3): the screen's item table, each item's trades, chosen 협상 카드 rows."""
+
+    generated_at = generated_at or datetime.now(ZoneInfo("Asia/Seoul"))
+    workbook = Workbook()
+    info = workbook.active
+    info.title = "안내"
+    for row_index, (label, value) in enumerate(
+        (
+            ("Export schema", QUOTE_REVIEW_EXPORT_SCHEMA),
+            ("견적서 파일", file_name or "미확인"),
+            ("보고서 생성일시", generated_at.isoformat(timespec="seconds")),
+            ("판정 기준", rule),
+            ("주의", QUOTE_REVIEW_CAUTION),
+        ),
+        start=1,
+    ):
+        info.cell(row=row_index, column=1, value=label).font = Font(bold=True)
+        info.cell(row=row_index, column=2, value=value).alignment = Alignment(wrap_text=True, vertical="top")
+    info.column_dimensions["A"].width = 18
+    info.column_dimensions["B"].width = 100
+    _append_table_sheet(workbook, title="품목 요약", rows=summary_rows, empty_message="품목이 없습니다.")
+    _append_table_sheet(workbook, title="품목별 거래", rows=trade_rows, empty_message="찾은 나라장터 거래가 없습니다.")
+    _append_table_sheet(
+        workbook,
+        title="협상 카드",
+        rows=negotiation_rows,
+        empty_message="화면에서 견적 업체를 고른 품목이 없습니다.",
+    )
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
