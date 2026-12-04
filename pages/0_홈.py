@@ -68,6 +68,12 @@ PURCHASE_CARDS = (
         "pages/4_의료기기_조회.py",
         "🏥",
     ),
+    (
+        "주요장비 레이더",
+        "대학병원의 장비 사전규격·입찰·낙찰 공고를 매일 모아 보여 줍니다.",
+        "pages/22_주요장비_Radar.py",
+        "📡",
+    ),
 )
 MANAGEMENT_CARDS = (
     (
@@ -375,7 +381,7 @@ st.markdown(
 st.markdown('<div class="pc-home-group">구매 업무</div>', unsafe_allow_html=True)
 if recent:
     st.markdown(recent_links_html(recent), unsafe_allow_html=True)
-_card_row(PURCHASE_CARDS)
+_card_row(PURCHASE_CARDS, per_row=len(PURCHASE_CARDS))
 
 st.markdown('<div class="pc-home-group">병원 경영 정보</div>', unsafe_allow_html=True)
 _card_row(MANAGEMENT_CARDS)

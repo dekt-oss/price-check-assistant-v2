@@ -251,3 +251,24 @@ def read_sqlite(path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
         rows = [dict(r) for r in db.execute("SELECT * FROM notices")]
     db.close()
     return rows, meta
+
+
+def download_current(settings: Any, cache_dir: Path) -> tuple[Path, dict[str, Any]] | None:
+    """Local copy of the snapshot the `equipment-radar-current` pointer names (None before the first run)."""
+
+    from purchase_price.storage.r2_serving_index import R2ServingIndexRef, R2ServingIndexStore
+    from purchase_price.storage.r2_state import R2OperationalStateStore
+
+    pointer = R2OperationalStateStore.from_settings(settings).read_json(RADAR_STATE_NAME)
+    if not pointer:
+        return None
+    sha256 = str(pointer["sha256"])
+    destination = cache_dir / f"radar-{sha256}.sqlite"
+    if not destination.exists():
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        store = R2ServingIndexStore.from_settings(settings, prefix=RADAR_PREFIX, schema=RADAR_SCHEMA)
+        store.download_sqlite(R2ServingIndexRef(str(pointer["key"]), sha256, 0, 0), destination)
+        for stale in cache_dir.glob("radar-*.sqlite"):
+            if stale != destination:
+                stale.unlink(missing_ok=True)
+    return destination, pointer
