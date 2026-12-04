@@ -37,6 +37,12 @@ MIN_AMOUNT = 20_000_000
 PLACEHOLDER_AMOUNT = 10_000
 INSTITUTION_PATTERNS = ("대학교병원", "대학병원", "치과병원")
 KINDS = ("prespec", "bid", "award")
+# 규격서 보관 (owner decision 2026-12-04, plan 14장 option 나): tier-1 equipment notices posted from this
+# day on; older notices keep links only. Files are content-addressed, so a re-run never stores one twice.
+SPEC_START = "2026-12-05"
+SPEC_PREFIX = "raw/equipment-specs/v1"
+SPEC_MAX_FILES_PER_RUN = 300
+SPEC_MAX_BYTES = 30_000_000
 OPERATIONS = {
     "prespec": G2B_PRESPEC_THING_SEARCH_OPERATION,
     "bid": G2B_BID_THING_SEARCH_OPERATION,
@@ -207,6 +213,7 @@ def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Instituti
         "award_rate": str(item.get("sucsfbidRate") or "").strip() or None,
         "participants": str(item.get("prtcptCnum") or "").strip() or None,
         "spec_urls": json.dumps([u for u in files if u], ensure_ascii=False),
+        "spec_files": "[]",
         **links,
         "category": classify_notice(title, detail),
     }
@@ -221,7 +228,11 @@ def merge(existing: Iterable[Mapping[str, Any]], fresh: Iterable[Mapping[str, An
     for row in fresh:
         key = (row["kind"], row["notice_no"])
         if key not in merged or row["notice_order"] >= merged[key]["notice_order"]:
+            kept = merged.get(key)
             merged[key] = dict(row)
+            # Same version re-collected: keep the files already archived for it.
+            if kept and kept["notice_order"] == row["notice_order"] and kept.get("spec_urls") == row.get("spec_urls"):
+                merged[key]["spec_files"] = kept.get("spec_files") or "[]"
     kept = [row for row in merged.values() if not row.pop("_drop", False)]
     return sorted(kept, key=lambda r: (r["posted"] or "", r["kind"], r["notice_no"]), reverse=True)
 
@@ -229,7 +240,7 @@ def merge(existing: Iterable[Mapping[str, Any]], fresh: Iterable[Mapping[str, An
 COLUMNS = (
     "kind", "notice_no", "notice_order", "title", "detail_name", "detail_code", "institution", "institution_code",
     "tier", "posted", "deadline", "budget", "estimate", "award_amount", "amount_missing", "winner", "award_rate",
-    "participants", "spec_urls", "linked_bids", "prespec_no", "category",
+    "participants", "spec_urls", "linked_bids", "prespec_no", "category", "spec_files",
 )
 
 
@@ -242,7 +253,8 @@ def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, as_of: date) 
         )
         db.executemany(
             f"INSERT INTO notices VALUES ({', '.join('?' for _ in COLUMNS)})",
-            [tuple(row[c] for c in COLUMNS) for row in rows],
+            # spec_files is missing from snapshots written before 규격서 보관 (2026-12-05).
+            [tuple(row.get(c, "[]" if c == "spec_files" else None) for c in COLUMNS) for row in rows],
         )
         db.execute("CREATE INDEX notices_posted ON notices (posted)")
         db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
@@ -263,6 +275,48 @@ def read_sqlite(path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
         rows = [dict(r) for r in db.execute("SELECT * FROM notices")]
     db.close()
     return rows, meta
+
+
+def spec_candidates(rows: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Tier-1 equipment notices from SPEC_START with links but no archived file yet, newest first."""
+
+    out = [
+        row for row in rows
+        if row.get("tier") == 1 and row["category"] == "equipment" and (row["posted"] or "") >= SPEC_START
+        and json.loads(row.get("spec_urls") or "[]") and not json.loads(row.get("spec_files") or "[]")
+    ]
+    return sorted(out, key=lambda r: r["posted"] or "", reverse=True)
+
+
+FileFetcher = Callable[[str], tuple[bytes, str] | None]  # url -> (content, file name) or None
+FileStore = Callable[[bytes, str], dict[str, Any]]  # (content, file name) -> {"key", "name", "bytes", "sha256"}
+
+
+def archive_specs(rows: list[dict[str, Any]], fetch: FileFetcher, store: FileStore, *, limit: int) -> dict[str, int]:
+    """Archive spec files of eligible rows in place. A row gets `spec_files` only when every link worked,
+    so a partly failed notice is tried again next run (stored files dedupe by content)."""
+
+    stats = {"notices": 0, "files": 0, "failed": 0, "skipped_limit": 0}
+    budget = limit
+    for row in spec_candidates(rows):
+        urls = json.loads(row["spec_urls"])
+        if len(urls) > budget:
+            stats["skipped_limit"] += 1
+            continue
+        saved = []
+        for url in urls:
+            budget -= 1
+            got = fetch(url)
+            if got is None:
+                break
+            saved.append(store(*got))
+        if len(saved) == len(urls):
+            row["spec_files"] = json.dumps(saved, ensure_ascii=False)
+            stats["notices"] += 1
+            stats["files"] += len(saved)
+        else:
+            stats["failed"] += 1
+    return stats
 
 
 def download_current(settings: Any, cache_dir: Path) -> tuple[Path, dict[str, Any]] | None:
@@ -287,3 +341,14 @@ def download_current(settings: Any, cache_dir: Path) -> tuple[Path, dict[str, An
                 except OSError:  # still open elsewhere (Windows): the next load removes it
                     pass
     return destination, pointer
+
+
+def load_spec_file(settings: Any, key: str) -> bytes:
+    """One archived 규격서 (the page offers it as a download)."""
+
+    from purchase_price.storage.r2 import R2RawEvidenceStore
+
+    if not key.startswith(f"{SPEC_PREFIX}/"):
+        raise ValueError("not an archived 규격서 key")
+    raw = R2RawEvidenceStore.from_settings(settings)
+    return raw._client.get_object(Bucket=raw.bucket, Key=key)["Body"].read()

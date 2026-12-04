@@ -187,3 +187,54 @@ def test_prespec_detail_list_is_parsed_into_names_and_code() -> None:
 def test_prespec_without_detail_list_falls_back_to_product_name() -> None:
     item = {"bfSpecRgstNo": "S3", "rlDminsttNm": "서울대학교병원", "prdctClsfcNoNm": "환자감시장치", "asignBdgtAmt": "0"}
     assert radar.normalize("prespec", item, ROSTER)["detail_name"] == "환자감시장치"
+
+
+def _eligible(no="R9", posted="2026-12-06", urls='["u1", "u2"]', category="equipment"):
+    row = radar.merge([], [radar.normalize("bid", _bid(no=no), ROSTER)])[0]
+    return {**row, "posted": posted, "spec_urls": urls, "category": category}
+
+
+def test_only_new_tier_one_equipment_notices_are_archived() -> None:
+    rows = [_eligible(), _eligible(no="old", posted="2026-12-04"), _eligible(no="sup", category="supply"),
+            _eligible(no="nolink", urls="[]")]
+    assert [r["notice_no"] for r in radar.spec_candidates(rows)] == ["R9"]
+
+
+def test_archive_sets_files_only_when_every_link_worked() -> None:
+    ok, partial = _eligible(no="ok"), _eligible(no="partial")
+    fetched = {"u1": (b"a", "a.pdf"), "u2": (b"b", "b.hwp")}
+    store = lambda content, name: {"key": f"k/{name}", "name": name, "bytes": len(content), "sha256": "x"}  # noqa: E731
+    stats = radar.archive_specs([ok], lambda url: fetched[url], store, limit=10)
+    assert stats["notices"] == 1 and len(radar.json.loads(ok["spec_files"])) == 2
+    stats = radar.archive_specs([partial], lambda url: fetched[url] if url == "u1" else None, store, limit=10)
+    assert stats["failed"] == 1 and partial["spec_files"] == "[]"  # retried next run
+
+
+def test_file_budget_is_respected() -> None:
+    rows = [_eligible(no=f"R{i}") for i in range(3)]
+    stats = radar.archive_specs(rows, lambda url: (b"a", "a.pdf"), lambda c, n: {"key": n, "name": n, "bytes": 1, "sha256": "x"}, limit=4)
+    assert stats["notices"] == 2 and stats["skipped_limit"] == 1
+
+
+def test_recollecting_the_same_version_keeps_archived_files() -> None:
+    archived = {**_eligible(), "spec_files": '[{"key": "k", "name": "a.pdf", "bytes": 1, "sha256": "x"}]'}
+    fresh = radar.normalize("bid", _bid(no="R9"), ROSTER)
+    fresh["spec_urls"] = archived["spec_urls"]
+    (row,) = radar.merge([archived], [fresh])
+    assert row["spec_files"] == archived["spec_files"]
+    newer = {**fresh, "notice_order": 1}
+    (row,) = radar.merge([archived], [newer])
+    assert row["spec_files"] == "[]"  # a changed notice gets its new files archived again
+
+
+def test_old_snapshot_without_spec_files_column_still_writes(tmp_path) -> None:
+    row = radar.merge([], [radar.normalize("bid", _bid(), ROSTER)])[0]
+    row.pop("spec_files")
+    assert radar.write_sqlite([row], tmp_path / "r.sqlite", as_of=date(2026, 12, 5)) == 1
+    back, _ = radar.read_sqlite(tmp_path / "r.sqlite")
+    assert back[0]["spec_files"] == "[]"
+
+
+def test_load_spec_file_refuses_keys_outside_the_archive() -> None:
+    with pytest.raises(ValueError):
+        radar.load_spec_file(None, "raw/v1/other")

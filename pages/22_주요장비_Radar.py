@@ -20,6 +20,11 @@ hydrate_streamlit_runtime_secrets()
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-equipment-radar"
 
 
+@st.cache_data(ttl=3600, max_entries=20, show_spinner="보관본을 불러오는 중…")
+def _spec_file(key: str) -> bytes:
+    return radar.load_spec_file(get_settings(), key)
+
+
 @st.cache_data(ttl=600, show_spinner="레이더 자료를 불러오는 중…")
 def _load() -> tuple[list[dict], dict[str, str]] | None:
     found = radar.download_current(get_settings(), _CACHE_DIR)
@@ -124,6 +129,18 @@ def _render_feed() -> None:
         hide_index=True,
         column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
     )
+    archived = view.archived_files(shown)
+    if archived:
+        with st.expander(f"보관된 규격서 내려받기 · {len(archived)}개"):
+            label = st.selectbox("파일", [label for label, _ in archived], index=None, placeholder="파일을 고르세요")
+            if label:
+                file = dict(archived)[label]
+                try:
+                    data = _spec_file(file["key"])
+                except Exception as exc:  # archived copy unreadable: the 나라장터 link above still works
+                    st.warning(f"보관본을 불러오지 못했습니다 ({type(exc).__name__}). 표의 규격서 링크를 이용해 주세요.")
+                else:
+                    st.download_button("내려받기", data=data, file_name=file["name"], key="radar_spec_download")
 
 
 with feed_tab:

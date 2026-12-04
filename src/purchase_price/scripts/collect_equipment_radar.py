@@ -39,6 +39,58 @@ def page_fetcher(service_key: str) -> radar.PageFetcher:
     return lambda kind, params: clients[kind]._page(radar.OPERATIONS[kind], **params)
 
 
+def spec_fetcher() -> radar.FileFetcher:
+    """GET one 나라장터 attachment (HEAD answers 403 there). None on any failure, an error page or an oversize file."""
+
+    import re
+    import time
+    from urllib.parse import unquote
+
+    import httpx
+
+    client = httpx.Client(timeout=60, follow_redirects=True)
+
+    def fetch(url: str) -> tuple[bytes, str] | None:
+        time.sleep(0.5)  # polite pace; no retry tricks, a failure is retried on the next daily run
+        try:
+            response = client.get(url)
+        except httpx.HTTPError:
+            return None
+        kind = response.headers.get("content-type", "")
+        if response.status_code != 200 or "json" in kind or "html" in kind or not response.content:
+            return None
+        if len(response.content) > radar.SPEC_MAX_BYTES:
+            return None
+        found = re.search(r"filename\*?=(?:UTF-8'')?\"?([^\";]+)", response.headers.get("content-disposition", ""))
+        return response.content, unquote(found.group(1)) if found else "규격서"
+
+    return fetch
+
+
+def spec_store(settings: Any) -> radar.FileStore:
+    import hashlib
+    from pathlib import PurePosixPath
+
+    from purchase_price.storage.r2 import R2RawEvidenceStore
+
+    raw = R2RawEvidenceStore.from_settings(settings)
+
+    def store(content: bytes, name: str) -> dict[str, Any]:
+        digest = hashlib.sha256(content).hexdigest()
+        suffix = PurePosixPath(name).suffix.lower()[:8]
+        key = f"{radar.SPEC_PREFIX}/{digest[:2]}/{digest}{suffix}"
+        if raw._head_if_exists(key) is None:
+            raw._assert_capacity_for_new_object(len(content))  # the 9 GB zero-cost guard
+            raw._client.put_object(
+                Bucket=raw.bucket, Key=key, Body=content, ContentLength=len(content),
+                Metadata={"sha256": digest, "data-classification": "public-procurement-attachment"},
+                StorageClass="STANDARD",
+            )
+        return {"key": key, "name": name, "bytes": len(content), "sha256": digest}
+
+    return store
+
+
 def run(days: int, *, end: date, dry_run: bool, output: Path | None) -> dict[str, Any]:
     settings = get_settings()
     service_key = (settings.resolved_g2b_research_service_key or "").strip()
@@ -64,6 +116,10 @@ def run(days: int, *, end: date, dry_run: bool, output: Path | None) -> dict[str
     raw = radar.collect(page_fetcher(service_key), begin, end)
     fresh = [row for kind, items in raw.items() for item in items if (row := radar.normalize(kind, item, roster))]
     rows = radar.merge(existing, fresh)
+    if store is not None:  # 규격서 보관 only when publishing; a dry run touches no R2 object
+        summary_specs = radar.archive_specs(rows, spec_fetcher(), spec_store(settings), limit=radar.SPEC_MAX_FILES_PER_RUN)
+    else:
+        summary_specs = {"candidates": len(radar.spec_candidates(rows))}
     summary: dict[str, Any] = {
         "window": [begin.isoformat(), end.isoformat()],
         "raw": {kind: len(items) for kind, items in raw.items()},
@@ -71,6 +127,7 @@ def run(days: int, *, end: date, dry_run: bool, output: Path | None) -> dict[str
         "previous_rows": len(existing),
         "rows": len(rows),
         "data_as_of": end.isoformat(),
+        "spec_files": summary_specs,
     }
     with tempfile.TemporaryDirectory() as tmp:
         path = output or Path(tmp) / "radar.sqlite"

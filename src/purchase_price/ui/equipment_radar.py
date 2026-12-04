@@ -67,6 +67,7 @@ def table_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "낙찰업체": row.get("winner") or "",
                 "마감": row.get("deadline") or "",
                 "규격서": urls[0] if urls else None,
+                "보관본": f"{len(json.loads(row.get('spec_files') or '[]'))}개" if json.loads(row.get("spec_files") or "[]") else "",
                 "구분": CATEGORY_LABELS.get(row["category"], row["category"]),
             }
         )
@@ -90,3 +91,13 @@ def trend_caption(meta: Mapping[str, str]) -> str:
         "요양기관이 신고한 보유 대수(연 1회)이며 구입 시점이나 가격이 아닙니다. "
         "증감은 세 해 모두 자료가 있는 같은 기관만 센 값이라, 새로 생기거나 빠진 기관 때문에 생기는 변화는 들어가지 않습니다."
     )
+
+
+def archived_files(rows: Iterable[Mapping[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
+    """(label, file) for every archived 규격서 of the given rows, for the download picker."""
+
+    out = []
+    for row in rows:
+        for file in json.loads(row.get("spec_files") or "[]"):
+            out.append((f"{row['posted'] or ''} · {row['institution']} · {row['title'][:40]} · {file['name']}", file))
+    return out

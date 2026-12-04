@@ -39,3 +39,8 @@ def test_development_sample_keeps_equipment_recall() -> None:
     assert len(rows) == 400
     assert found / len(equipment) >= 0.99
     assert correct / len(rows) >= 0.98
+
+
+def test_device_purchase_with_quantity_is_equipment() -> None:
+    assert classify_notice("고압산소치료기 1SET 구입(설치)", "고압산소챔버") == EQUIPMENT
+    assert classify_notice("방사성의약품 자동합성장비 1대 구입", "방사성의약품") == EQUIPMENT

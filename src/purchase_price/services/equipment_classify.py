@@ -21,7 +21,7 @@ _DEVICE_TAG = re.compile(r"[\[(]\s*의료(?:기기|비품)\s*[\])]")
 # Device nouns that other words would swallow: 환자 모니터 (not an IT monitor), 의약품 주입펌프 (not a drug),
 # 클램프 (contains 램프), 약품분배기, 의료용 소프트웨어 (a device, not office software).
 _DEVICE_TITLE = re.compile(
-    r"펌프|감시|환자\S{0,4}\s*모니터|다기능\s*모니터|분배기|포장기|클램프|디지털\s*치료기기|케이지\s*시스템",
+    r"(?:치료기|합성장비|장비)\s*\d*\s*(?:대|set|식)|펌프|감시|환자\S{0,4}\s*모니터|다기능\s*모니터|분배기|포장기|클램프|디지털\s*치료기기|케이지\s*시스템",
     re.IGNORECASE,
 )
 _DEVICE_DETAIL = re.compile(r"의료용소프트웨어|감시|심박출량계|주입펌프|클램프|분배기")
