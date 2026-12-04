@@ -46,6 +46,7 @@ from purchase_price.ui.market_research import (
     run_market_research,
 )
 from purchase_price.ui.negotiation_card import (
+    CHOSEN_SESSION_KEY,
     render_negotiation_card,
     supplier_history,
 )
