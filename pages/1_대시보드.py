@@ -1211,7 +1211,10 @@ def _peer_models(query_text: str, *, has_direct: bool) -> list[dict[str, Any]]:
 
 
 def _render_peer_models(state: dict[str, Any]) -> None:
-    rows = [model_suggestions_service.Suggestion(**row) for row in state.get("peer_models") or () if isinstance(row, Mapping)]
+    try:
+        rows = [model_suggestions_service.Suggestion(**row) for row in state.get("peer_models") or () if isinstance(row, Mapping)]
+    except TypeError:  # a row kept from before a deploy that changed the fields: skip the optional card
+        return
     if rows:
         st.markdown(
             result_layout_ui.model_suggestions_html(
