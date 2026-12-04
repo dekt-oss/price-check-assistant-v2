@@ -182,3 +182,8 @@ def test_prespec_detail_list_is_parsed_into_names_and_code() -> None:
     row = radar.normalize("prespec", item, ROSTER)
     assert row["detail_name"] == "초음파영상진단장치" and row["detail_code"] == "4220171201"
     assert row["category"] == "equipment"
+
+
+def test_prespec_without_detail_list_falls_back_to_product_name() -> None:
+    item = {"bfSpecRgstNo": "S3", "rlDminsttNm": "서울대학교병원", "prdctClsfcNoNm": "환자감시장치", "asignBdgtAmt": "0"}
+    assert radar.normalize("prespec", item, ROSTER)["detail_name"] == "환자감시장치"

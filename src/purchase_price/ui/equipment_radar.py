@@ -46,7 +46,7 @@ def filter_rows(
 
 
 def _amount(row: Mapping[str, Any]) -> str:
-    for column, label in (("award_amount", "낙찰"), ("budget", "배정예산"), ("estimate", "추정가격")):
+    for column, label in (("award_amount", "낙찰총액"), ("budget", "배정예산"), ("estimate", "추정가격")):
         if row.get(column):
             return f"{label} {int(row[column]):,}원"
     return "금액 미기재"

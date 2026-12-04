@@ -155,7 +155,7 @@ def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Instituti
     if kind == "prespec":
         institution = str(item.get("rlDminsttNm") or item.get("orderInsttNm") or "").strip()
         title = str(item.get("prdctClsfcNoNm") or item.get("bfSpecNm") or "").strip()
-        detail, detail_code = _prespec_details(item.get("prdctDtlList"))
+        detail, detail_code = _prespec_details(item.get("prdctDtlList") or item.get("prdctClsfcNoNm"))
         # A 사전규격 keeps its number when changed; the change time (chgDt) orders the versions.
         changed = "".join(ch for ch in str(item.get("chgDt") or "") if ch.isdigit())[:14]
         notice_no, order = str(item.get("bfSpecRgstNo") or "").strip(), _order(changed)
@@ -282,5 +282,8 @@ def download_current(settings: Any, cache_dir: Path) -> tuple[Path, dict[str, An
         store.download_sqlite(R2ServingIndexRef(str(pointer["key"]), sha256, 0, 0), destination)
         for stale in cache_dir.glob("radar-*.sqlite"):
             if stale != destination:
-                stale.unlink(missing_ok=True)
+                try:
+                    stale.unlink(missing_ok=True)
+                except OSError:  # still open elsewhere (Windows): the next load removes it
+                    pass
     return destination, pointer

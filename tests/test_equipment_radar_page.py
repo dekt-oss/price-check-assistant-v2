@@ -21,9 +21,16 @@ def test_table_labels_amount_kind_and_spec_link() -> None:
     row = view.table_rows([_row()])[0]
     assert row["금액"] == "추정가격 50,000,000원" and row["단계"] == "입찰공고" and row["규격서"] == "https://www.g2b.go.kr/a"
     assert view.table_rows([_row(estimate=None, spec_urls="[]")])[0]["금액"] == "금액 미기재"
-    assert view.table_rows([_row(award_amount=40_000_000, winner="A")])[0]["금액"] == "낙찰 40,000,000원"
+    assert view.table_rows([_row(award_amount=40_000_000, winner="A")])[0]["금액"] == "낙찰총액 40,000,000원"
 
 
 def test_closing_soon_lists_prespecs_within_a_week() -> None:
     rows = [_row(kind="prespec", deadline="2026-12-06"), _row(kind="prespec", deadline="2026-12-30"), _row(deadline="2026-12-05")]
     assert [r["deadline"] for r in view.closing_soon(rows, today=date(2026, 12, 4))] == ["2026-12-06"]
+
+
+def test_switch_off_hides_the_radar(monkeypatch) -> None:
+    monkeypatch.setenv("PRICE_CHECK_EQUIPMENT_RADAR", "0")
+    assert not view.enabled()
+    monkeypatch.delenv("PRICE_CHECK_EQUIPMENT_RADAR")
+    assert view.enabled()
