@@ -1,0 +1,246 @@
+"""주요장비 레이더 R1: collect university-hospital 사전규격 / 입찰공고 / 낙찰 notices into one SQLite snapshot.
+
+Plan docs/plans/2026-12-03-next-version-plan.md 5장 R1. Rules kept here:
+- Every 7-day window must return exactly `totalCount` rows, otherwise IncompleteCollection is raised and the
+  caller publishes nothing (the previous snapshot stays current).
+- Every notice of a roster institution is stored, whatever its category; `category` is only a display tag.
+- Amounts under 10,000원 (0·1·10 placeholders) are "미기재" and kept; 10,000원~2천만 원 notices are dropped.
+- A notice keeps its newest 변경차수 only. Prices here are budgets, estimates and award totals: never a
+  same-product unit price, never used by the quote verdict.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import sqlite3
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from purchase_price.services.equipment_classify import classify_notice
+from purchase_price.services.g2b_market_sources import (
+    G2B_AWARD_THING_SEARCH_OPERATION,
+    G2B_BID_THING_SEARCH_OPERATION,
+    G2B_PRESPEC_THING_SEARCH_OPERATION,
+)
+from purchase_price.services.supplier_names import normalize_supplier_name
+
+RADAR_SCHEMA = "equipment-radar-sqlite-v1"
+RADAR_PREFIX = "derived/v1/equipment-radar"
+RADAR_STATE_NAME = "equipment-radar-current"
+WINDOW_DAYS = 7  # 입찰공고·낙찰 refuse longer ranges since 2026-11-10; 사전규격 uses the same windows.
+MIN_AMOUNT = 20_000_000
+PLACEHOLDER_AMOUNT = 10_000
+INSTITUTION_PATTERNS = ("대학교병원", "대학병원", "치과병원")
+KINDS = ("prespec", "bid", "award")
+OPERATIONS = {
+    "prespec": G2B_PRESPEC_THING_SEARCH_OPERATION,
+    "bid": G2B_BID_THING_SEARCH_OPERATION,
+    "award": G2B_AWARD_THING_SEARCH_OPERATION,
+}
+
+PageFetcher = Callable[[str, Mapping[str, Any]], Any]  # (kind, params) -> page with .items and .total_count
+
+
+class IncompleteCollection(RuntimeError):
+    """A window returned fewer rows than its totalCount, or a page failed."""
+
+
+@dataclass(frozen=True)
+class Institution:
+    name: str
+    code: str
+    tier: int
+
+
+def load_roster(path: Path) -> dict[str, Institution]:
+    """Roster keyed by normalized name (official name and every alias)."""
+
+    roster: dict[str, Institution] = {}
+    with path.open(encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            inst = Institution(row["수요기관명"].strip(), row.get("수요기관코드", "").strip(), int(row["순위"]))
+            for name in [inst.name, *(a for a in (row.get("별칭") or "").split("|") if a.strip())]:
+                roster[normalize_supplier_name(name)] = inst
+    return roster
+
+
+def windows(begin: date, end: date) -> list[tuple[date, date]]:
+    out, cursor = [], begin
+    while cursor <= end:
+        out.append((cursor, min(end, cursor + timedelta(days=WINDOW_DAYS - 1))))
+        cursor += timedelta(days=WINDOW_DAYS)
+    return out
+
+
+def _window_rows(fetch: PageFetcher, kind: str, base: Mapping[str, Any]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    page_no, total = 1, None
+    while True:
+        try:
+            page = fetch(kind, {**base, "pageNo": page_no, "numOfRows": 100})
+        except Exception as exc:  # any failed page makes the whole run unpublishable
+            raise IncompleteCollection(f"{kind} page {page_no} failed: {type(exc).__name__}") from exc
+        total = int(page.total_count or 0)
+        rows.extend(page.items)
+        if not page.items or len(rows) >= total:
+            break
+        page_no += 1
+    if len(rows) != total:
+        raise IncompleteCollection(f"{kind} got {len(rows)} of {total} rows ({dict(base)})")
+    return rows
+
+
+def collect(fetch: PageFetcher, begin: date, end: date) -> dict[str, list[dict[str, Any]]]:
+    """Raw API rows per kind for [begin, end]; raises IncompleteCollection on any gap."""
+
+    raw: dict[str, list[dict[str, Any]]] = {kind: [] for kind in KINDS}
+    for w_begin, w_end in windows(begin, end):
+        span = {"inqryDiv": "1", "inqryBgnDt": f"{w_begin:%Y%m%d}0000", "inqryEndDt": f"{w_end:%Y%m%d}2359"}
+        # 사전규격 ignores the institution filter, so it is fetched whole and filtered by the roster.
+        raw["prespec"].extend(_window_rows(fetch, "prespec", span))
+        for kind in ("bid", "award"):
+            for pattern in INSTITUTION_PATTERNS:
+                raw[kind].extend(_window_rows(fetch, kind, {**span, "dminsttNm": pattern}))
+    return raw
+
+
+def _amount(value: Any) -> int | None:
+    try:
+        number = int(float(str(value).replace(",", "")))
+    except (TypeError, ValueError):
+        return None
+    return number if number >= PLACEHOLDER_AMOUNT else None
+
+
+def _day(value: Any) -> str | None:
+    text = "".join(ch for ch in str(value or "") if ch.isdigit())
+    if len(text) < 8:
+        return None
+    try:
+        return datetime.strptime(text[:8], "%Y%m%d").date().isoformat()
+    except ValueError:
+        return None
+
+
+def _order(value: Any) -> int:
+    try:
+        return int(str(value or "0").strip() or 0)
+    except ValueError:
+        return 0
+
+
+def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Institution]) -> dict[str, Any] | None:
+    """One stored row, or None when the institution is not on the roster or the amount is 1만~2천만 원."""
+
+    if kind == "prespec":
+        institution = str(item.get("rlDminsttNm") or item.get("orderInsttNm") or "").strip()
+        title = str(item.get("prdctClsfcNoNm") or item.get("bfSpecNm") or "").strip()
+        detail = str(item.get("prdctDtlList") or item.get("prdctClsfcNoNm") or "").strip()
+        # A 사전규격 keeps its number when changed; the change time (chgDt) orders the versions.
+        changed = "".join(ch for ch in str(item.get("chgDt") or "") if ch.isdigit())[:14]
+        notice_no, order = str(item.get("bfSpecRgstNo") or "").strip(), _order(changed)
+        posted, deadline = _day(item.get("rgstDt") or item.get("rcptDt")), _day(item.get("opninRgstClseDt"))
+        amounts = {"budget": _amount(item.get("asignBdgtAmt")), "estimate": None, "award_amount": None}
+        files = [item.get(f"specDocFileUrl{i}") for i in range(1, 6)]
+        links = {"linked_bids": str(item.get("bidNtceNoList") or "").strip() or None, "prespec_no": notice_no}
+    else:
+        institution = str(item.get("dminsttNm") or "").strip()
+        title = str(item.get("bidNtceNm") or "").strip()
+        detail = str(item.get("dtilPrdctClsfcNoNm") or "").strip()
+        notice_no, order = str(item.get("bidNtceNo") or "").strip(), _order(item.get("bidNtceOrd"))
+        if kind == "bid":
+            posted, deadline = _day(item.get("bidNtceDt")), _day(item.get("bidClseDt"))
+            amounts = {
+                "budget": _amount(item.get("asignBdgtAmt")),
+                "estimate": _amount(item.get("presmptPrce")),
+                "award_amount": None,
+            }
+            files = [item.get(f"ntceSpecDocUrl{i}") for i in range(1, 11)]
+            links = {"linked_bids": None, "prespec_no": str(item.get("bfSpecRgstNo") or "").strip() or None}
+        else:
+            posted, deadline = _day(item.get("fnlSucsfDate") or item.get("rlOpengDt")), None
+            amounts = {"budget": None, "estimate": None, "award_amount": _amount(item.get("sucsfbidAmt"))}
+            files, links = [], {"linked_bids": None, "prespec_no": None}
+    inst = roster.get(normalize_supplier_name(institution))
+    if inst is None or not notice_no:
+        return None
+    biggest = max((v for v in amounts.values() if v is not None), default=None)
+    if biggest is not None and biggest < MIN_AMOUNT:
+        return None
+    return {
+        "kind": kind,
+        "notice_no": notice_no,
+        "notice_order": order,
+        "title": title,
+        "detail_name": detail,
+        "detail_code": str(item.get("dtilPrdctClsfcNo") or "").strip() or None,
+        "institution": inst.name,
+        "institution_code": inst.code,
+        "tier": inst.tier,
+        "posted": posted,
+        "deadline": deadline,
+        **amounts,
+        "amount_missing": int(biggest is None),
+        "winner": str(item.get("bidwinnrNm") or "").strip() or None,
+        "award_rate": str(item.get("sucsfbidRate") or "").strip() or None,
+        "participants": str(item.get("prtcptCnum") or "").strip() or None,
+        "spec_urls": json.dumps([u for u in files if u], ensure_ascii=False),
+        **links,
+        "category": classify_notice(title, detail),
+    }
+
+
+def merge(existing: Iterable[Mapping[str, Any]], fresh: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Union keyed by (kind, notice_no); a fresh row replaces an older or equal 변경차수."""
+
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in existing:
+        merged[(row["kind"], row["notice_no"])] = dict(row)
+    for row in fresh:
+        key = (row["kind"], row["notice_no"])
+        if key not in merged or row["notice_order"] >= merged[key]["notice_order"]:
+            merged[key] = dict(row)
+    return sorted(merged.values(), key=lambda r: (r["posted"] or "", r["kind"], r["notice_no"]), reverse=True)
+
+
+COLUMNS = (
+    "kind", "notice_no", "notice_order", "title", "detail_name", "detail_code", "institution", "institution_code",
+    "tier", "posted", "deadline", "budget", "estimate", "award_amount", "amount_missing", "winner", "award_rate",
+    "participants", "spec_urls", "linked_bids", "prespec_no", "category",
+)
+
+
+def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, as_of: date) -> int:
+    path.unlink(missing_ok=True)
+    rows = list(rows)
+    with sqlite3.connect(path) as db:
+        db.execute(
+            f"CREATE TABLE notices ({', '.join(COLUMNS)}, PRIMARY KEY (kind, notice_no))"
+        )
+        db.executemany(
+            f"INSERT INTO notices VALUES ({', '.join('?' for _ in COLUMNS)})",
+            [tuple(row[c] for c in COLUMNS) for row in rows],
+        )
+        db.execute("CREATE INDEX notices_posted ON notices (posted)")
+        db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        db.executemany(
+            "INSERT INTO meta VALUES (?, ?)",
+            [("schema", RADAR_SCHEMA), ("data_as_of", as_of.isoformat()), ("rows", str(len(rows)))],
+        )
+    db.close()
+    return len(rows)
+
+
+def read_sqlite(path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    with sqlite3.connect(path) as db:
+        db.row_factory = sqlite3.Row
+        meta = {r["key"]: r["value"] for r in db.execute("SELECT key, value FROM meta")}
+        if meta.get("schema") != RADAR_SCHEMA:
+            raise ValueError(f"not an equipment radar snapshot: {meta.get('schema')}")
+        rows = [dict(r) for r in db.execute("SELECT * FROM notices")]
+    db.close()
+    return rows, meta
