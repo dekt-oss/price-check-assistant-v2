@@ -42,6 +42,23 @@ def _trends_path() -> str | None:
     return str(path) if path else None
 
 
+def _render_trends(path: Path) -> None:
+    major_names = trends.majors(path)
+    codes = list(major_names)
+    left, right = st.columns([2, 2])
+    major = left.selectbox("장비", codes, format_func=major_names.get, index=codes.index("B301") if "B301" in codes else 0)
+    kinds = right.multiselect("요양기관 종별", view.TREND_KINDS, default=["상급종합병원", "종합병원"])
+    minor_names = trends.minors(path, major)
+    minor = st.selectbox("세분류(급)", ["전체", *minor_names]) if len(minor_names) > 1 else "전체"
+    meta = trends.meta(path)
+    years = [int(y) for y in meta.get("years", "").split(",") if y]
+    table = trends.model_table(
+        trends.rows_for(path, major), major_code=major, kinds=kinds, minor=None if minor == "전체" else minor, years=years
+    )
+    st.dataframe(table, hide_index=True)
+    st.caption(view.trend_caption(meta))
+
+
 feed_tab, trend_tab = st.tabs(["공고 피드", "도입 추세"])
 with trend_tab:
     try:
@@ -52,18 +69,10 @@ with trend_tab:
     if trends_path is None:
         st.info("도입 추세 자료를 준비하는 중입니다.")
     else:
-        path = Path(trends_path)
-        major_names = trends.majors(path)
-        codes = list(major_names)
-        left, right = st.columns([2, 2])
-        major = left.selectbox("장비", codes, format_func=major_names.get, index=codes.index("B301") if "B301" in codes else 0)
-        kinds = right.multiselect("요양기관 종별", view.TREND_KINDS, default=["상급종합병원", "종합병원"])
-        minor_names = trends.minors(path, major)
-        minor = st.selectbox("세분류(급)", ["전체", *minor_names]) if len(minor_names) > 1 else "전체"
-        table = trends.model_table(trends.rows_for(path, major), major_code=major, kinds=kinds,
-                                   minor=None if minor == "전체" else minor)
-        st.dataframe(table, hide_index=True)
-        st.caption(view.trend_caption(trends.meta(path)))
+        try:
+            _render_trends(Path(trends_path))
+        except Exception as exc:  # broken cache or table: say so; the feed tab still renders
+            st.warning(f"도입 추세 표를 만들지 못했습니다 ({type(exc).__name__}). 잠시 뒤 다시 열어 주세요.")
 
 
 def _render_feed() -> None:

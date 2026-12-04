@@ -30,7 +30,11 @@ def read_hira_csv(path: Path) -> pd.DataFrame:
     if len(frame.columns) != len(HIRA_COLUMNS):
         raise ValueError(f"{path.name}: expected {len(HIRA_COLUMNS)} columns, got {len(frame.columns)}")
     frame.columns = HIRA_COLUMNS
-    frame["count"] = pd.to_numeric(frame["count"], errors="coerce").fillna(0).astype(int)
+    numbers = pd.to_numeric(frame["count"], errors="coerce")
+    bad = numbers.isna() | (numbers < 0) | (numbers % 1 != 0)
+    if bad.any():  # a broken file must not be published as a real snapshot
+        raise ValueError(f"{path.name}: {int(bad.sum())} rows with a missing, negative or fractional 장비수")
+    frame["count"] = numbers.astype(int)
     frame["model"] = frame["model"].fillna("").str.strip().replace("", "모델명 미기재")
     frame["minor"] = frame["minor"].fillna("").str.strip()
     return frame
@@ -82,22 +86,32 @@ def read_sqlite(path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
 
 
 def model_table(
-    rows: Iterable[Mapping[str, Any]], *, major_code: str, kinds: Iterable[str], minor: str | None = None, limit: int = 15
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    major_code: str,
+    kinds: Iterable[str],
+    minor: str | None = None,
+    limit: int = 15,
+    years: Sequence[int] | None = None,
 ) -> list[dict[str, Any]]:
     """Top models of one 대분류 in the newest year with each year's count and the 같은 기관 기준 change."""
 
     kinds = set(kinds)
     devices: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     cohort: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
-    years: set[int] = set()
+    rows = list(rows)
+    # The snapshot's years, not just those left after filtering: a model gone in the newest year shows 0.
+    all_years: set[int] = set(years) if years else {row["year"] for row in rows}
+    seen: set[int] = set()
     for row in rows:
         if row["major_code"] != major_code or row["kind"] not in kinds or (minor and row["minor"] != minor):
             continue
-        years.add(row["year"])
+        seen.add(row["year"])
         devices[row["model"]][row["year"]] += row["devices"]
         cohort[row["model"]][row["year"]] += row["cohort_devices"]
-    if not years:
+    if not seen or not all_years:
         return []
+    years = all_years
     first, last = min(years), max(years)
     table = []
     for model, by_year in devices.items():

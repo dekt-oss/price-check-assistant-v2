@@ -29,7 +29,10 @@ def main() -> None:
         match = re.search(r"(\d{4})\d{4}\.csv$", path.name)
         if not match:
             raise SystemExit(f"year not found in file name: {path.name}")
-        frames[int(match.group(1))] = trends.read_hira_csv(path)
+        year = int(match.group(1))
+        if year in frames:
+            raise SystemExit(f"two files for {year}: give one file per year")
+        frames[year] = trends.read_hira_csv(path)
     rows = trends.aggregate(frames)
     source = "건강보험심사평가원_의료장비 상세 현황 (data.go.kr 15051055, 공공누리 1유형)"
     with tempfile.TemporaryDirectory() as tmp:

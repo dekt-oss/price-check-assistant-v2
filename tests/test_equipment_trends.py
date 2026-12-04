@@ -38,7 +38,32 @@ def test_kind_filter_and_single_year_has_no_change_column(tmp_path: Path) -> Non
     assert table == [{"모델": "Vida", "2025년": 1}]
 
 
-def test_missing_model_name_is_labelled() -> None:
-    frame = _frame([_row("A", None, 1)])
-    frame["model"] = frame["model"].fillna("").str.strip().replace("", "모델명 미기재")
-    assert trends.aggregate({2025: frame})[0]["model"] == "모델명 미기재"
+
+def test_model_gone_in_newest_year_shows_zero_and_the_drop() -> None:
+    rows = trends.aggregate({2023: _frame([_row("A", "Avanto", 2), _row("A", "Vida", 1)]), 2025: _frame([_row("A", "Vida", 1)])})
+    table = {r["모델"]: r for r in trends.model_table(rows, major_code="B301", kinds=["상급종합병원"], years=[2023, 2025])}
+    assert table["Avanto"]["2025년"] == 0 and table["Avanto"]["증감(2023→2025, 같은 기관)"] == -2
+
+
+def test_institution_missing_in_a_middle_year_is_not_in_the_cohort() -> None:
+    frames = {2023: _frame([_row("A", "Vida", 1), _row("B", "Vida", 1)]), 2024: _frame([_row("A", "Vida", 1)]),
+              2025: _frame([_row("A", "Vida", 2), _row("B", "Vida", 9)])}
+    table = trends.model_table(trends.aggregate(frames), major_code="B301", kinds=["상급종합병원"])
+    assert table[0]["증감(2023→2025, 같은 기관)"] == 1  # only A counts
+
+
+def _csv(tmp_path: Path, rows, name="x_20251231.csv") -> Path:
+    path = tmp_path / name
+    pd.DataFrame(rows, columns=trends.HIRA_COLUMNS).to_csv(path, index=False, encoding="cp949")
+    return path
+
+
+def test_real_csv_parsing_labels_blank_models_and_rejects_bad_counts(tmp_path: Path) -> None:
+    frame = trends.read_hira_csv(_csv(tmp_path, [_row("A", "", "3")]))
+    assert frame.loc[0, "model"] == "모델명 미기재" and frame.loc[0, "count"] == 3
+    for bad in ("", "-1", "1.5", "abc"):
+        try:
+            trends.read_hira_csv(_csv(tmp_path, [_row("A", "Vida", bad)]))
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted 장비수 {bad!r}")
