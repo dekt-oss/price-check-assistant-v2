@@ -1,0 +1,80 @@
+name: Equipment Radar Collect
+
+# 주요장비 레이더 R1 (docs/plans/2026-12-03-next-version-plan.md): once a day, re-collect the last 30 days of
+# university-hospital 사전규격 / 입찰공고 / 낙찰 notices and publish a new SQLite snapshot to R2
+# (content-addressed key, then the `equipment-radar-current` pointer). Any incomplete window aborts the
+# run before anything is written, so the previous snapshot stays current. Mondays re-collect 180 days.
+# First backfill: run by hand with days=180 several times, moving `end` back (공공데이터포털 daily quota).
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/equipment-radar-collect.yml"
+      - "src/purchase_price/services/equipment_radar.py"
+      - "src/purchase_price/services/equipment_classify.py"
+      - "src/purchase_price/scripts/collect_equipment_radar.py"
+      - "data/radar_institutions.csv"
+  schedule:
+    - cron: "40 19 * * *"  # 04:40 KST
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days to re-collect, ending at `end`
+        default: "30"
+      end:
+        description: Last day (YYYY-MM-DD, empty = yesterday KST)
+        default: ""
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('equipment-radar-pr-{0}', github.event.pull_request.number) || 'equipment-radar' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - run: pytest -q tests/test_equipment_radar.py tests/test_equipment_classify.py
+
+  collect:
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      G2B_RESEARCH_SERVICE_KEY: ${{ secrets.G2B_RESEARCH_SERVICE_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Collect and publish
+        env:
+          DAYS: ${{ github.event.inputs.days }}
+          END: ${{ github.event.inputs.end }}
+        run: |
+          days="${DAYS:-30}"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(TZ=Asia/Seoul date +%u)" = "1" ]; then days=180; fi
+          args=(--days "$days")
+          if [ -n "$END" ]; then args+=(--end "$END"); fi
+          python -m purchase_price.scripts.collect_equipment_radar "${args[@]}" | tee summary.json
+          { echo '```json'; cat summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

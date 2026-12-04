@@ -1,0 +1,401 @@
+id	label	title	detail
+s000	supply	충북대학교병원 환자급식재료(김치류) 단가계약	배추김치
+s001	other	HCI 기반 애플리케이션 서버 교체(재공고)	컴퓨터서버
+s002	equipment	연성고화질전자방광경내시경 2대 구입	의료내시경
+s003	other	칠곡경북대학교병원 Vital Sign Simulator 구입	종합계측기
+s004	supply	경상국립대학교병원 의약품 37종 구매(단가계약) 입찰 공고	기타의개개의기관용의약품
+s005	equipment	칠곡경북대학교병원 25병동 소아용 전동침대 구입(긴급)	전동식의료용침대
+s006	supply	서울대학교병원 [연구재료비] 쥐사료(방사선멸균사료)외 3건	배합사료
+s007	equipment	[의료기기] NAVIGATION SYSTEM 1SET	의료용입체정위기
+s008	supply	2026년 핵의학검사재료 단가계약 입찰 시행 건	방사성동위원소정량기
+s009	supply	환자급식재료 농산물 단가계약(3개월)	채소류
+s010	supply	(긴급) 2026년 의약품 3종 추가단가계약	기타의개개의기관용의약품
+s011	other	[R2020-025] 컴퓨터 외 5종 구입(긴급)	데스크톱컴퓨터
+s012	equipment	(재공고)(확대공고)권역심뇌혈관질환센터 네비게이션의료용입체정위기(업그레이드) 외 3종 구매(장비4종) 	융복합의료용입체정위기
+s013	equipment	서울대학교병원 [의료기기]Defibrillator 23SET(재공고)	저출력심장충격기
+s014	supply	(재공고)(새로운 입찰-3차)(본·분원 통합입찰) 2026년 검사재료 연간단가계약	기타검사용시약
+s015	equipment	서울대학교병원 [의료기기]Controlled Rate Freezer 1SET	의료용냉동장치
+s016	supply	서울대학교병원 [환자급식재료] 경구미음보충식 외 46건	영양보충용식품
+s017	supply	[본·분원] 2026년 공조 필터 연간단가계약	공기여과기
+s018	equipment	[의료기기] 혈관조영기 1SET 구매	거치형디지털식순환기용엑스선투시진단장치
+s019	other	[재공고]2026년 컴퓨터 및 모니터 연간단가계약	데스크톱컴퓨터
+s020	supply	의료소모품 및 기타진료재료 1,728종 연간단가계약	진료용장갑
+s021	equipment	강원대학교병원 [의료기기] 내시경용광원장치 1SET	의료용광원장치
+s022	supply	충북대병원 환자급식재료(육류) 단가계약	식육류
+s023	equipment	경동맥초음파진단기 1식 구매(설치)	초음파영상진단장치
+s024	supply	(재공고)  2026년 환자급식재료(특수영양식) 연간단가계약	혼합음료분말
+s025	supply	경상국립대학교병원 의약품 4종 구매(단가계약) 입찰 변경공고	
+s026	supply	서울대학교병원 [의약품](LMSR200I)#Lumasiran sodium 100mg/0.5mL inj	따로분류되지않은대사성의약품
+s027	equipment	창원경상국립대학교병원 안과 시야검사계 1set 구매	시야계
+s028	supply	2026년 특수진료재료(STERRAD VELOCITY BI 외 555종) 구매 전자입찰 재공고	인공무릎관절
+s029	equipment	(의료기기) 산부인과 초음파진단기 1set 구매	초음파영상진단장치
+s030	supply	2026년 창원경상국립대학교병원 영양팀 환자식 식재료(경관영양식) 단가계약 소액수의 견적재공고	영양보충용식품
+s031	other	안랩 보안솔루션 6종 총액계약	소프트웨어유지및지원서비스
+s032	equipment	안과 초자체 흡인 절단기 1SET	초자체흡인절단기
+s033	equipment	분만대,  신생아 보육기 구입	분만대
+s034	supply	(재공고)2026년 충남대학교병원 기타진료재료(보청기, 보조기) 연간단가계약	보청기
+s035	equipment	[의료기기] ROBOT-ASSISTED ORTHOPEDIC EXERCISE DEVICE 1SET	정형용운동장치
+s036	other	UPS 노후부품(응급실, 수술장, 외상중환자실) 배터리 제작,설치	무정전전원장치
+s037	equipment	[의료기기] 자기공명영상촬영장치 1SET 구매 전자입찰공고	자기공명전산화단층촬영장치(MRI)
+s038	other	일반소모품(B2B) 단가계약	볼펜
+s039	supply	방사선재료 추가 단가계약(재공고)	의료용방사선기기용관구
+s040	supply	[의약품] Vutrisiran 구매	기타의신경계및감각기관용의약품
+s041	equipment	(긴급) (세종) 정형외과 환자고정보조대 1SET 구매(새로운입찰)	환자고정보조대
+s042	equipment	[의료기기] DATA MANAGEMENT SOLUTION 1SET(재공고)	의료영상전송장치소프트웨어
+s043	supply	방사선재료 추가 단가계약	의료용방사선기기용관구
+s044	supply	창원경상국립대학교병원 2026년 본분원 의약품 연간 단가계약 통합입찰(4,5,6군)	
+s045	supply	2026년 전북대학교병원 위생재료 단가계약(이노패드 외 91종) 	융복합진료용장갑
+s046	equipment	멸균 튜브 용접기 1식 구매(설치)	혈액검체처리기
+s047	supply	교직원 출산 축하용품 단가계약(재공고)	젖병
+s048	supply	2026년 핵의학검사재료 단가계약 입찰 시행 건(추가) 재공고	방사성동위원소정량기
+s049	supply	린넨류 단가계약 (4그룹 타올)	담요
+s050	supply	[진료재료, 약국재료] CLEARTIP 외 135종(재공고)	폼드레싱
+s051	equipment	(의료기기) 전동식 심폐인공소생기 3set 구매	심폐인공소생기
+s052	supply	창원경상국립대학교병원 2026년 영상의학과 방사선재료(연간단가계약) 구매(수의시담)	혈관내튜브·카테터
+s053	supply	2026년 하반기 급식재료(김치류) 단가계약	배추김치
+s054	equipment	초극세 전자기관지내시경 1대 구입	의료내시경
+s055	equipment	비디오 연성 후두경 1SET 구입(설치)	연성후두경
+s056	equipment	[의료기기] LAPARO-THORACO VIDEOSCOPE(3D) 1SET(재공고)	복강경
+s057	equipment	정신건강의학과 수면다원검사장비 시스템 1 SET 구매 입찰 재공고	뇌파계
+s058	other	서울대학교병원 [전산장비]소아뇌파실 검사데이터 보관용 스토리지(재공고)	컴퓨터서버
+s059	equipment	[의료기기] ULTRASOUND SYSTEM 2SET (재공고)	초음파영상진단장치
+s060	equipment	[의료기기] PATIENT MONITOR WITH INDIRECT CALORIMETER 1SET(재공고)	환자감시장치
+s061	supply	서울대학교병원[의료소모품]8MM,FORCE FEEDBACK LARGE NEEDLE DRIVER 외 5종	의료용봉합기
+s062	equipment	신생아 인공 호흡기 구입(재공고)	인공호흡기
+s063	other	서울대학교병원 [전산장비]의료 AI 데이터 분석용 서버 GPU	그래픽용어댑터
+s064	equipment	의생명연구원 겔도큐멘테이션시스템 1SET 구매(변경공고)	겔다큐멘테이션시스템
+s065	equipment	(의료기기) 뇌기능검사기 1SET 구매	뇌파계
+s066	supply	2026년 9월 의약품 단가계약(조혈모세포이식센터 외)	기타의말초신경용약
+s067	supply	2026년 위생재료 추가 단가계약(7)	혈관내혈압계
+s068	supply	방사선재료 추가 단가계약	의료용방사선기기용관구
+s069	other	강원대학교병원 [수선용품(건물), (기타)] 유무선전화기 외 46건	화장실세정제
+s070	supply	경상국립대학교병원 방사선재료 및 의료소모품 71종 구매(연간단가계약) 재공고	
+s071	equipment	[의료기기] VENTILATOR 1SET	인공호흡기
+s072	supply	(재공고)2026년 충남대학교병원 동위원소재료 연간단가계약	방사성의약품
+s073	equipment	수술기구용세척기 구입	의료기구용세척기기
+s074	equipment	[의료기기] ROBOTIC BRONCHOSCOPY SYSTEM 1SET	자동화시스템로봇수술기
+s075	equipment	서울대학교병원 [기타연구비용] 개별 환기 케이지 시스템 1SET(재공고)	사육장
+s076	supply	Columvi 2.5mg/2.5ml외 3종 구입(연간단가)	기타의개개의기관용의약품
+s077	equipment	ANESTHESIA MACHINE	가스마취기
+s078	equipment	모듈식 환자감시장치 2SET 구입	환자감시장치
+s079	equipment	[의료기기] PATIENT MONITOR 외 1건	환자감시장치
+s080	equipment	비디오연성삽관용후두경 1식 구매(설치)(재공고)	연성후두경
+s081	equipment	(재공고) [새로운입찰] 의료장비 소화기내과 범용초음파영상진단장치 외 1종 구매	초음파내시경
+s082	equipment	심폐용열교환기 구입(긴급)	심폐용열교환기
+s083	equipment	서울대학교병원 [의료기기]Video Cystoscope System 1SET	방광경
+s084	equipment	[의료기기] TABLE EXAMING 1SET	산부인과용진료대
+s085	equipment	마취통증의학과 열희석심박출량측정계 2SET 구매 변경 공고	심박출량계
+s086	equipment	신생아 가온기 구입(긴급)	유아가온장치
+s087	equipment	창원경상국립대학교병원 내과호흡기알레르기 연성기관지내시경 1대 구매	기관지경
+s088	equipment	(의료기기) 마취통증의학과 영상유도 의료용고주파열상발생기 1set 구매(재공고)	의료용고주파열상발생기
+s089	other	양산부산대학교병원 「전문 의뢰·회송 기반구축」 서버 구매(설치)	컴퓨터서버
+s090	supply	경상국립대학교병원 영양실 식재료(수산물) 구매 단가계약 입찰 재공고	신선한생선
+s091	equipment	(긴급)권역심뇌혈관질환센터 네비게이션의료용입체정위기(업그레이드)외 3종 구매	융복합의료용입체정위기
+s092	equipment	서울대학교병원 [의료기기]portable ventilator 2SET	인공호흡기
+s093	equipment	초음파영상진단기 1식 구매(설치)	초음파영상진단장치
+s094	equipment	조선대학교병원 의료 장비 (전자 기관지내시경 시스템 1Set 외 25종) 입찰	의료내시경
+s095	equipment	DIGITAL PANORAMA CEPHALO SYSTEM	치과진단용파노라마엑스선촬영장치
+s096	equipment	심혈관센터 네비게이션 입체정위기 장비1set 전용소모품 사용조건부 임대계약 입찰공고	전기수술기
+s097	equipment	서울대학교병원 [의료기기]Pulsed Field Ablation (PFA) Generator 1SET	전기수술기
+s098	other	광케이블 고도화 통합배선 설비 구매(설치)	통합배선반
+s099	equipment	자동화시스템 로봇수술기 구입(재공고)	자동화시스템로봇수술기
+s100	equipment	[의료기기] PORTABLE MODULE FOR PATIENT MONITOR 7SET(재공고)	환자감시장치
+s101	equipment	심혈관센터 심방세동 펄스장 장비1set 전용소모품 사용조건부 임대계약 입찰공고	초음파펄스진단장치
+s102	equipment	[의료기기] PLASMA SURGERY SYSTEM 1SET	전기수술기
+s103	supply	2026년 방사선재료 추가 단가계약(9)(재공고)	전극카테터
+s104	supply	2026년 전북대학교병원 진료재료 연간 단가계약	창상피복재
+s105	equipment	신경외과 수술중 신경계 감시장치 1SET(재공고)	유발반응측정장치
+s106	equipment	서울대학교병원 [의료기기]Auto Injector 1SET	조영제주입기
+s107	equipment	[의료기기] ROBOTIC SURGICAL ASSISTANCE SYSTEM 1SET(재공고)	범용전동식의료용클램프
+s108	equipment	슬라이드스캐너 조달 계약 요청	화상분석시스템
+s109	equipment	방사면역검사 반자동화 시스템 1대 구입	의료용면역발광측정장치
+s110	supply	방사선재료 추가 단가계약(재공고)	의료용방사선기기용관구
+s111	other	조제과 항암주사조제 관리시스템 1SET 구매(수의시담)	의료용소프트웨어
+s112	equipment	[의료기기] DATA MANAGEMENT SOLUTION 1SET	의료영상전송장치소프트웨어
+s113	equipment	[의료기기] VIDEO RECORDING SYSTEM 1SET	의료영상저장전송장치
+s114	equipment	(의료기기) 신경외과 수술 현미경 1set 구매	의료용형광영상장치
+s115	equipment	정량적 발한 측정 장치 1대 구입	신경자극탐색기
+s116	equipment	창원경상국립대학교병원 내과호흡기알레르기 초음파 연성기관지내시경 1set 구매 입찰 재공고	의료내시경
+s117	supply	강원대학교병원 2026년도 화장지류 연간 단가계약 소액수의 견적 공고	화장실용화장지
+s118	other	서울대학교병원 [전산장비]소아별관 병동 리모델링 너스콜 구축 사업	인터콤장비
+s119	other	방사선종양학과 리모델링에 따른 EHP냉난방기 구매(설치)(긴급)	냉난방기
+s120	supply	진료재료 COCOON VSD OCCLUDER 외 20종 단가계약(그룹별총액)	혈관폐색용카테터
+s121	equipment	지속적신대체요법(CRRT) 3대 구입	인공신장기
+s122	equipment	[수술실] 팬던트 시스템(Ceiling Supply Unit)	의료용가스공급장치
+s123	other	백신 소프트웨어(V3 Hospital University Pack 5.0) 라이선스 구입 (긴급)	사무용소프트웨어
+s124	other	판독 영상조회용 모니터 및 워크스테이션 3세트 구입	영상모니터
+s125	equipment	[의료기기] ULTRASOUND SYSTEM PORTABLE 1SET	초음파영상진단장치
+s126	supply	치과 진료재료 All-Bond 외 149건 연간단가계약	치과근관치료용줄
+s127	other	서울대학교병원 [기타연구비용] 특화연구소 의료 데이터 스토리지 구축 사업	컴퓨터서버
+s128	other	전남대학교병원 비정형텍스트 ETL 서버 도입	컴퓨터서버
+s129	equipment	경남권 넥슨어린이재활병원 전자동산제분포기 구매	약품분배기및포장기
+s130	supply	중앙수술실 수술재료 Ezrap Hip P2 외 6종 구매(연간단가계약)	조직수복용재료
+s131	supply	(재공고)(새로운입찰-4차)(본·분원 통합입찰) 2026년 검사재료 연간단가계약	기타검사용시약
+s132	equipment	(의료기기) 신경외과 수술용 고속드릴 2set 구매(재공고)	의료용천자기
+s133	supply	경상국립대학교병원 영양실, 장례식장 식재료(백미, 육류, 수산물, 야채 및 공산품) 구매 단가계약 입찰 재공고	신선한생선
+s134	supply	충북대학교병원 급식재료 (주식류) 단가계약	곡류
+s135	equipment	서울대학교병원 [의료기기]Temporary Pacemaker, Dual 3SET	체외형인공심장박동기
+s136	other	군산전북대학교병원 건립공사 관급자재(빌딩자동제어장치(전력_조명제어설비)) 구매 	빌딩자동제어장치
+s137	equipment	표면유도 방사선치료 시스템 구입	방사선치료대
+s138	equipment	[의료기기] ROBOTIC SURGICAL ASSISTANCE SYSTEM 1SET	범용전동식의료용클램프
+s139	equipment	흡광 마이크로 플레이트 리더기 1대 구입	마이크로플레이트리더
+s140	supply	전임상실험센터 실험동물 및 관련물품 연간 단가계약 (5그룹)	쥐
+s141	equipment	자동면역염색장비 2대 소모품사용 조건부 임대(소모품 단가계약)	조직검사용자동염색장치
+s142	supply	핵의학과 의료소모품 FDG Accessories Kit 외 32종 연간단가계약(품목별 단가입찰)	방사성의약품
+s143	equipment	신경외과 수술중 신경계 감시장치 1SET	유발반응측정장치
+s144	supply	중앙수술실 수술재료 TECNIS EYHANCE IOL with Simplicity Delivery System 구매(연간단가계약)	조직수복용재료
+s145	supply	의료소모품 연간단가계약 입찰	수술용장갑
+s146	supply	환자급식재료 축산물 단가계약(6개월)	돼지
+s147	equipment	수술용 고속드릴 시스템 구입(긴급)	의료용핸드피스
+s148	equipment	서울대학교병원 [의료기기]MRI UPGRADE 1SET	자기공명전산화단층촬영장치(MRI)
+s149	equipment	경남권 넥슨공공어린이재활병원 치과 구강스캐너 외 13종 구매	입체광학인상채득장치
+s150	supply	서울대학교병원 [수선용품(설비과)] 형광램프 외 14건	형광램프
+s151	supply	서울대학교병원[의료소모품] Bipolar Fenestrated Grasper 외 9종(재공고)	내시경겸자
+s152	equipment	디지털 X-선 촬영기 구입(긴급)	디지털진단용엑스선촬영장치
+s153	equipment	서울대학교병원 [의료기기]Computerized Spirometry Testing System 1SET	진단폐활량계
+s154	equipment	복강경 시스템 구입(긴급)	복강경
+s155	supply	서울대학교병원 [의료소모품]Spare needles for Needle-carrier 외 1종(재공고)	천자침
+s156	equipment	강원대학교병원[의료비품]전동식의료용침대(스케일베드)	전동식의료용침대
+s157	equipment	강원대학교병원 [의료기기] 체온조절장치 1SET (긴급)	체온조절장치
+s158	equipment	탄산 가스 레이저 수술기 1식 구매(설치)	레이저수술기
+s159	equipment	(세종) 권역책임의료기관 하이브리드형보육기 3SET 구매	보육기
+s160	equipment	강원대학교병원 [의료기기] 혈관박리카테터장치 1SET (긴급)	혈관강박리카테터장치
+s161	supply	(재공고)동위원소재료 F-18 Flutemetamol 외 38종 단가계약(1, 2, 5, 6, 7, 11, 13그룹)	방사성의약품
+s162	supply	[의료용가스] AIR ZERO(혼합가스) 외 20건	산소
+s163	equipment	[의료기기] HYPER-HYPOTHERMIA SYSTEM 1SET(재공고)	체온조절장치
+s164	supply	[충남대학교병원, 세종충남대학교병원][위생재료] [CCDS전용]Disposable Syringe 외 336종(긴급)	외과용솜붕대
+s165	supply	2026년 의료용 가스(메디컬 에어 외 17종) 구매 전자 입찰 재공고	산소
+s166	equipment	서울대학교병원 [의료기기]Ultrasonic Aspirator System 1SET	초음파수술기
+s167	supply	서울대학교병원 [의료소모품]DUROGRIP NEEDLE HOLDER 외 1종	융복합의료용봉합기
+s168	equipment	[의료기기] 열희석심박출량모니터 1SET 구매	심박출량계
+s169	supply	Proteinase-K(S3020)외 1879종 그룹별 연간단가계약(1~25그룹)(재공고)	
+s170	equipment	[의료기기] VENTILATOR 2SET	인공호흡기
+s171	supply	중앙수술실 수술재료 SENSAR LENS 3piece 외 2종 구매(연간단가계약)	조직수복용재료
+s172	equipment	서울대학교병원 [의료기기]Operating Microscope 1SET	의료용현미경
+s173	equipment	서울대학교병원 [의료기기]Phonatory Aerodynamic System 1SET	음성기능검사기
+s174	other	분당서울대학교병원 교수동 물품 구매(3,6 그룹) (재공고)	회의용탁자
+s175	equipment	강원대학교병원 [의료기기] 신생아소아용인공호흡기 3SET (재공고)	영유아인공호흡기
+s176	equipment	모듈식 환자감시장치 2SET 구입(재공고)	환자감시장치
+s177	supply	환자급식재료 축산물 단가계약(재공고)	식육류
+s178	equipment	(의료기기) 중환자실 지속적 혈액투석기계 3set 구매	고투과성인공신장기
+s179	equipment	서울대학교병원 [의료기기]지각및신체진단용기구 1SET	귀내시경
+s180	equipment	리줌 제너레이터 구입	전기수술기
+s181	other	서울대학교병원 [시설비(건설가)] 고객주차장 증축공사 관급자재(전기차충전장치) 외 2건(재공고)	전기자동차용충전장치
+s182	supply	[약국재료] 50숫자 지퍼백 외 68종	특수봉투
+s183	equipment	강원대학교병원 [의료기기] 범용인공호흡기(MR) 1SET (재공고)	인공호흡기
+s184	equipment	[의료기기] 유세포분리기 1SET 구매	세포분리기구
+s185	equipment	시야장애 치료를 위한 디지털 치료기기 소프트웨어	의료용소프트웨어
+s186	equipment	[재공고] 자동삼투압측정기 1대 구입	의료용삼투압장치
+s187	equipment	의료장비 소화기내과 체성분분석기 1SET구매	체지방측정기
+s188	supply	충북대학교병원 중증환자 긴급치료병상 공조기 및 기타 설비용 필터 구매, 설치 및 폐기물 처리	공기여과기
+s189	equipment	서울대학교병원 [의료기기]Handheld Ultrasound System 2SET	초음파영상진단장치
+s190	supply	방사성동위원소 I-131 MIBG 외 19종 구매(단가계약)	방사성의약품
+s191	supply	인플루엔자 백신 3종 구매(단가)	기타의개개의기관용의약품
+s192	equipment	(긴급) 안과 검안용굴절력측정기 1SET 구매	검안용굴절력측정기
+s193	other	2026년 전북대학교병원 직원 추석 선물 구매(긴급)(협상에 의한 계약)	선물세트
+s194	supply	창원경상국립대학교병원 2026년 핵의학과 동위원소재료 구매(연간단가계약) 입찰긴급공고	방사성의약품
+s195	equipment	산화질소전달장치 1식 외 2종 구매(설치)	인공호흡기
+s196	equipment	초음파 영상 진단기 1대 구입	초음파영상진단장치
+s197	equipment	ICG 내시경 장비 1식 구매(설치)	복강경
+s198	other	부변전실2 수배전반 교체 및 용량증설 공사 관급자재 수배전반 제작 및 설치	폐쇄형배전반
+s199	equipment	서울대학교병원 [의료기기]Real Time PCR System 1SET	실시간유전자증폭장치
+s200	equipment	서울대학교병원 [의료기기]안과용 레이저수술기(YAG&SLT Green Laser) 1SET	안과용레이저수술기
+s201	equipment	(의료기기) 체외막산소공급기 2set 구매(재공고)	인공심폐기
+s202	other	호남권 감염병전문병원 구축 공사 관급자재  [건축공사] _ 암면흡음텍스 외 1종	불연천장재
+s203	equipment	서울대학교병원 [의료기기]Advanced Hemodynamic Monitoring System 2SET	의료용다기능측정기록장치
+s204	equipment	[외과] 4K & 3D 복강경 카메라 시스템(4K & 3D Laparoscopic Camera system)	복강경
+s205	equipment	(긴급)(새로운입찰)의료장비 영상의학과 범용초음파 영상진단장치 1SET구매	초음파영상진단장치
+s206	supply	2026년 전남대학교병원 의약품 연간단가계약(그룹별 총액입찰)(재공고)	기타의개개의기관용의약품
+s207	supply	(재공고) 2026년 간호부 근무복 연간 단가계약	근무복
+s208	equipment	강원대학교병원 [의료기기] 각막곡률반경측정기 1SET (재공고) 	각막곡률반경측정기
+s209	equipment	인공호흡기 6SET 구입(설치)	인공호흡기
+s210	equipment	(의료기기) 온열기 4SET 구메	유아가온장치
+s211	supply	중앙수술실 일회용 수술포 46종 구매(단가계약)	수술복
+s212	supply	서울대학교병원[의료소모품]4K 5mm Telescope, 30˚ 외 1종(재공고)	복강경
+s213	other	충북대학교병원 본관동 수술실 6번공조기 제작,설치	공기조화기
+s214	other	SAN 스토리지 및 HBA 카드 구매	디스크어레이
+s215	equipment	NCU 이동형환자감시장치 4SET	환자감시장치
+s216	supply	(긴급)(새로운 입찰-3차)(본·분원 통합입찰) 2026년 검사재료 연간단가계약	기타검사용시약
+s217	other	의료데이터 중심병원 사업 스토리지 증설 구축(재공고)	디스크어레이
+s218	equipment	서울대학교병원 [의료기기]약품자동분출기 외 2건(재공고)	약품분배기및포장기
+s219	equipment	서울대학교병원 [의료기기]Hemodynamic system 1SET	생체신호처리장치
+s220	equipment	서울대학교병원  [의료기기]ICU EEG monitoring System 외 2건	뇌파계
+s221	supply	창원경상국립대학교병원 2026년 핵의학과 동위원소재료 36종 구매(연간단가계약) 입찰재공고	방사성의약품
+s222	equipment	서울대학교병원 [의료기기]60-Ch Digital PSG System 1SET	뇌파계
+s223	equipment	강원대학교병원 [의료기기] 의료용카메라헤드 1SET	의료용카메라헤드
+s224	supply	[충남대학교병원, 세종충남대학교병원][위생재료] Ligasure Maryland 외 4383종(긴급)	외과용솜붕대
+s225	equipment	[의료기기] DATA MANAGEMENT SOLUTION 1SET	의료영상전송장치소프트웨어
+s226	equipment	[의료기기] LAPARO-THORACO VIDEOSCOPE(3D) 외 1건	복강경
+s227	supply	경상국립대학교병원 의약품 35종 구매(단가계약) 입찰공고	기타의개개의기관용의약품
+s228	other	하이브리드 수술실 구축공사(기계설비) 관급자재(자동제어설비) 구매(설치)(긴급)	빌딩자동제어장치
+s229	supply	2026년 5월  의약품 단가계약	기타의말초신경용약
+s230	equipment	복강경 카메라 헤드 및 IR 스콥 1SET 구입(설치)	복강경
+s231	supply	[진료재료] AV FISTULA NEEDLE 외 7종	혈관접속용기구
+s232	equipment	서울대학교병원 [의료기기]Central Patient Monitor 외 1건	환자감시장치
+s233	equipment	[의료기기] NASO-PHARYNGO-LARYNGOSCOPE 1SET	연성후두경
+s234	equipment	스팀멸균소독기 구매	고압증기멸균기
+s235	equipment	[의료기기] ULTRASONIC ASPIRATOR 1SET	초음파수술기
+s236	equipment	강원대학교병원 [의료기기] 비디오연성십이지장경 1SET(재공고)	십이지장경
+s237	other	서울대학교병원 [의학교육훈련비]SimMan ALS simpad 외 1건	의학교육용마네킹
+s238	supply	[서울대학교병원][진료재료] LISA INNOTAPE 외 1건	주사기
+s239	supply	2026년 진단방사선재료 단가계약 입찰 시행 건	방사선치료대
+s240	equipment	창원경상국립대학교병원 외과 고화질 복강전자내시경 1set 구매	복강경
+s241	equipment	관절경 내시경시스템 구입	의료내시경
+s242	equipment	서울대학교병원 [기타연구비용] 이산화탄소배양기 (CO2 Incubator)  3SET 	이산화탄소배양기
+s243	equipment	혈역학감시모니터 2대 구입	혈압감시기
+s244	equipment	[의료기기] DIGITAL VIDEO PROCESSOR FOR ENDOSCOPE VIDEO INFORMATION SYSTEM 1SET	의료용광원장치
+s245	supply	(새로운입찰)(본.분원 통합입찰) 2026년 의약품(젬자 액상 주 외 16종) 추가단가계약	기타의개개의기관용의약품
+s246	equipment	[의료기기] ULTRASOUND SYSTEM PORTABLE 1SET	초음파영상진단장치
+s247	supply	교직원 근무복 등 제작	근무복
+s248	supply	강원대학교병원 [기타저장품] [그룹별] HAIR SHAMPOO(NO RINSE) 외 34건(재공고)	의료기구용세척제
+s249	equipment	(의료기기) 안과 검안용 굴절력 측정기 1set 구매(재공고)	검안용굴절력측정기
+s250	supply	전동침대, 보호자침대 구입(단가)	전동식의료용침대
+s251	supply	(새로운입찰)(긴급)(본분원 통합)2026년 충남대학교병원 특수진료재료 연간단가계약	흡인용튜브·카테터
+s252	equipment	강원대학교병원 [의료기기] 혈전흡인기 1SET (긴급)	혈전흡인기
+s253	equipment	[의료기기] CONTRAST MANAGEMENT SYSTEM (INJECTOR) 1SET (재공고)	조영제주입기
+s254	equipment	(확대공고)(재공고)성형외과 색소레이저 수술기 1SET구매	레이저수술기
+s255	equipment	(의료기기) 안저촬영기 1SET 구매	안저카메라
+s256	other	Adobe 연간 라이선스 구매 소액수의 견적공고	그래픽소프트웨어
+s257	equipment	강원대학교병원 [의료기기] 범용인공호흡기 7SET(긴급)	인공호흡기
+s258	equipment	의료용 입체 정위기 1대 구입	의료용입체정위기
+s259	equipment	초음파 영상 진단기 구입(긴급)	초음파영상진단장치
+s260	supply	방사선재료 추가 단가계약	흡인용튜브·카테터
+s261	equipment	[의료기기]  ANALYZER BLOOD GAS ELECTROLYTE 1 SET(재공고)	혈액가스분석장치
+s262	equipment	신생아 보육기 구입	보육기
+s263	equipment	원격치료용방사선조사장치 1대 구입	원격치료용방사선조사장치
+s264	equipment	영상의학과 자기공명영상촬영장치 1SET	자기공명전산화단층촬영장치(MRI)
+s265	equipment	스펙트 시티(SPECT CT) 1대 구입(재공고)	단광자방출전산화단층촬영장치
+s266	supply	방사선재료 추가 단가계약(재공고)	의료용방사선기기용관구
+s267	equipment	혈액성분 분리장치 1대 구입(재공고)	자동혈액성분분리장치
+s268	supply	방사선재료 정규 단가계약	의료용방사선기기용관구
+s269	supply	(긴급) 2026년 환자급식재료(특수영양식) 연간단가계약(새로운입찰)	혼합음료분말
+s270	supply	진료용 의약품((암)넥사틴주 50mg/10mL 외 1종) 연간 단가계약	기타의개개의기관용의약품
+s271	supply	2026년도 상반기 급식재료(수산물) 구매 전자일찰 공고(재공고)	신선한생선
+s272	equipment	환자용 다기능 모니터 2SET 구입(설치)(재공고)	심박출량계
+s273	equipment	(의료기기) 중앙공급팀 자동세척 소독 및 건조기 2set 구매	의료용끓는물소독기
+s274	equipment	[의료기기]  DIGITAL GROSS PHOTOGRAPHY SYSTEM  1SET(재공고)	세포및조직병리검사·진단보조장치
+s275	equipment	[의료기기] PUMP INTRA AORTIC BALLON PUMP 1SET	대동맥풍선제어장치
+s276	equipment	(긴급)(재공고)의생명융합연구센터 연구장비 소동물용멀티모드생체영상분석시스템 1SET구매	엑스선형광분석기
+s277	equipment	신경외과 4K 척추경 시스템(4K Spine Scope System)	척추경
+s278	supply	검사재료 ANTI BODY GLYPICAN-3 외 1,210종 구입(그룹별 품목별 단가계약)	일반검사용시약
+s279	equipment	창원경상국립대학교병원 중환자실 지속적신대체요법장비(CRRT)  1Set 구매	고투과성인공신장기
+s280	supply	공조 필터류 단가계약(재공고)	공기여과기
+s281	supply	특수진료재료 CGDERM ONE-STEP외 12종 구매(단가계약)	범용카테터
+s282	supply	Rondo2외 2,241종 그룹별 연간 단가계약(1~108그룹)(재공고)	골수술기
+s283	supply	의료폐기물 전용용기(골판지류) 구입(단가계약)	골판지상자
+s284	supply	2026년 창원경상국립대학교병원 영양팀 환자식 식재료(수산물) 단가계약 소액수의 견적재공고	신선한생선
+s285	equipment	서울대학교병원 [의료기기]C-ARM 2SET(재공고)	이미지인텐시화이어엑스선투시촬영장치(C arm)
+s286	equipment	서울대학교병원 [의료기기]ICU Bed 5SET	전동식의료용침대
+s287	equipment	스팀멸균기 2식 구매(설치)	고압증기멸균기
+s288	equipment	서울대학교병원 [의료기기]operating table 2SET(재공고)	전동식수술대
+s289	supply	[서울대치과병원군][의료소모품] Endo Mirror 외 616 건	의료용가위
+s290	equipment	서울대학교병원 [의료기기]Slide Stainer Cytocentrifuge 1SET(재공고)	표본가공장치
+s291	other	노후 빙축 냉방 시스템 개선 공사 관급자재 냉각탑 구매 	냉각탑
+s292	equipment	신장내과 인공신장기 2종 25대 소모품구매조건부 무상임차 및 전용소모품 단가계약	인공신장기
+s293	supply	2026년 치과진료처 진료용 골드 연간 단가계약 (도재용금합금(초경질,Dental,Gold Alloy) 외 5종)	치과주조용비귀금속합금
+s294	equipment	서울대학교병원 [의료기기]Nitric Oxide Delivery System 2SET(재공고)	일산화질소가스분석장치
+s295	equipment	MICU 폐용적측정기 1SET	폐용적측정기
+s296	supply	2026년 6~7월 급식재료(농산물) 단가계약	가지종자또는종묘
+s297	equipment	[의료기기] HYPER-HYPOTHERMIA SYSTEM 2SET	체온조절장치
+s298	equipment	서울대학교병원 [의료기기]Operating table 5SET	전동식수술대
+s299	equipment	[의료기기] GAMMA COUNTER 1SET	감마계수기
+s300	equipment	의료용 수술기구 1세트 구입	의료용칼
+s301	supply	(재공고) 2026년 7~9월 급식재료(곡류) 단가계약	쌀종자또는종묘
+s302	equipment	영상의학과 이동형디지털진단용엑스선촬영장치 1SET	이동형엑스선촬영장치
+s303	equipment	(의료기기) 안과 유리체절제기 1set 구매	초자체흡인절단기
+s304	equipment	영상의학과 자기공명영상촬영장치 1SET(재공고)	자기공명전산화단층촬영장치(MRI)
+s305	supply	서울대학교병원 [의약품]  (LMSR200I)Lumasiran sodium 100mg0.5mL inj 	따로분류되지않은대사성의약품
+s306	supply	환자급식재료(특수의료용도식품_그린비아) 단가계약	환자용등식품
+s307	supply	(재공고)약국재료 멀티바이알아답터 외 25종 단가계약(1~5그룹)	약포장지
+s308	equipment	[의료기기] NO DELIVERY SYSTEM 1SET	일산화질소가스분석장치
+s309	equipment	서울대학교병원 [의료기기]Hyper-Hypothermia System 1SET	체온조절장치
+s310	other	네트워크 장비(L4,L2,무선인증시스템) 구매	네트워크스위치
+s311	equipment	(의료기기) 안과용 수술테이블 1SET 구매(재공고)	전동식수술대
+s312	equipment	서울대학교병원 [의료기기]혈관내 미세축 심실 보조장치 1SET	의료용보조순환장치
+s313	equipment	[의료기기] PLASMA SURGERY SYSTEM 1SET	전기수술기
+s314	equipment	복강경 경성내시경 1세트 구입	의료내시경
+s315	supply	[서울대학교병원][진료 및 검사재료] ELIX DRAINAGE CATHETER 외 1,437종	범용주입배액용튜브카테터
+s316	equipment	진단용 초음파 시스템 구입(긴급)	초음파영상진단장치
+s317	equipment	전자내시경시스템  1세트 구입(재공고)	의료내시경
+s318	equipment	[의료기기] VENTILATOR PORTABLE FOR MRI 1SET	인공호흡기
+s319	equipment	서울대학교병원 [의료기기]Hemodynamic System 1SET(재공고)	생체신호처리장치
+s320	equipment	비디오시스템센터 1식 구매(설치)	의료내시경
+s321	other	블렌디드 러닝 기반 시뮬레이션 시스템 외 13종 구입(긴급)	의학교육용마네킹
+s322	equipment	[의료기기] POLYSOMNOGRAPH SOFTWARE SYSTEM 2SET	수면평가장치
+s323	equipment	서울대학교병원 [의료기기]3차원 다중 실시간 방사선량 측정 시스템 1SET	기능검사용방사선측정장치
+s324	equipment	[의료기기] ANESTHESIA MACHINE 1SET	가스마취기
+s325	equipment	[의료기기] REFRIGERATOR PHARMACEUTICAL WITH NARCOTICS COMPARTMENT SET 외 2품목	혈액냉장고
+s326	equipment	4K 내시경 시스템 1식 구매(설치)(재공고)	귀내시경
+s327	supply	기타저장품 단가계약(재공고)	융복합세정제
+s328	equipment	(재공고)(세종)산부인과 전동식 의약품 주입펌프 1SET구매	의약품주입펌프
+s329	equipment	의료용 면역형광 측정장치 1SET 시약사용조건부 장비 임대(소모품 단가계약) 재공고 	의료용면역형광측정장치
+s330	other	HCI 기반 애플리케이션 서버 교체(재공고)	컴퓨터서버
+s331	equipment	서울대학교병원 [의료기기]Real Time PCR System 1SET	실시간유전자증폭장치
+s332	other	의료데이터 비식별화 시스템(데이터 비식별화 솔루션) 개발 및 구축	분석및과학용소프트웨어
+s333	supply	충북대학교병원 환자급식재료(음료류) 단가계약	생우유
+s334	other	교수동 증축공사 관급자재 컴팩트유니트 구매 	판형열교환기
+s335	supply	청과류(수박) 외 5종 구입(연간단가)(재공고)	장례및묘지서비스
+s336	supply	검사재료 Osmometer Referenc SOLN290 외 2,075종 연간단가계약(그룹별 총액)(재공고-5,6,17그룹)	일반검사용시약
+s337	equipment	3모터 전동침대 구매(재공고)	전동식의료용침대
+s338	supply	경상국립대학교병원 의약품 37종 구매(단가계약) 입찰 공고	기타의개개의기관용의약품
+s339	other	전남대학교병원 재난의료지원차량 제작 구입	차량차체용적재함
+s340	equipment	(의료기기) 마취통증의학과 초음파장비 2set 구매(재공고)	초음파영상진단장치
+s341	equipment	서울대학교병원 [의료기기]AI MRI Image Enhancement System 1SET	의료영상전송장치소프트웨어
+s342	supply	2026년 창원경상국립대학교병원 영양팀 환자식 식재료(김치류) 구매(단가계약)(수의시담)	배추김치
+s343	equipment	서울대학교병원 [의료기기]Digital Fluoroscopic X-ray System 1SET	진단용엑스선투시촬영장치
+s344	equipment	(새로운입찰)(세종호흡기내과)기관지내시경 시스템 구매(장비4종)	기관지경
+s345	supply	전북대학교병원 수선자재(축전지) 단가계약	게이트밸브
+s346	supply	서울대학교병원[의료소모품]Centurion Active Sentry Handpiece	의료용핸드피스
+s347	supply	(재공고)(새로운입찰-4차)(본·분원 통합입찰) 2026년 의약품 연간단가계약(2년)	기타의개개의기관용의약품
+s348	equipment	[의료기기] HEMODIALYSIS SYSTEM(CRRT) 2SET	고투과성인공신장기
+s349	equipment	서울대학교병원 [의료기기]Intra Aortic Balloon Pump System 1SET	대동맥풍선제어장치
+s350	equipment	(의료기기) 신경외과 두부고정장치 1SET 구매(재공고)	수동식의료용클램프
+s351	supply	서울대학교병원 [의약품] (TLTM1I)Tarlatamab 1mg vial+정맥내 주입용 용액안정화제 2vial/set 외 9건	항악성종양제
+s352	supply	중앙수술실 수술재료 INTERBLOOK  3ML 외 2종 구매(연간단가계약)	조직수복용재료
+s353	other	2026년 건물화재보험 및 주차장 배상책임보험 가입	손해보험
+s354	supply	의약품 2품목 구매(단가)	기타의개개의기관용의약품
+s355	equipment	범용수동식 의료용 클램프(재공고)	수동식의료용클램프
+s356	supply	2026년 전북대학교병원 위생재료(Easyfoam silicon border 외 385종) 연간 단가계약(재공고)	흡수성봉합사
+s357	other	AX-Ready 서버 및 서버보안솔루션 구매(재공고)	컴퓨터서버
+s358	supply	강원대학교병원 급식재료(육류) 단가계약 소액수의 견적 공고	식육류
+s359	supply	소독제 2종 연간단가계약(품목별 단가입찰)	외피용살균소독제
+s360	equipment	심기능검사실 의료장비 심전계 1SET구매	심전계
+s361	supply	기장조외 139종 구입(단가)(재공고)	두부류
+s362	other	서울대학교병원 [전산장비]Server 외 1건(재공고)	컴퓨터서버
+s363	equipment	서울대학교병원 [의료기기]Ventilator 1SET	인공호흡기
+s364	equipment	다중핵산검출 전자동화장비 2대 시약사용조건부 장비 임대(소모품단가계약)	핵산추출기
+s365	equipment	중앙공급팀 세척소독기 1SET구매	의료용끓는물소독기
+s366	supply	전임상실험센터 실험동물 및 관련물품 단가계약	쥐
+s367	supply	[의약품] Vutrisiran 구매	기타의신경계및감각기관용의약품
+s368	supply	강원대학교병원 [수선용품] OKPURE-100 MICRO FILTER 5㎛외 19건	의료및실험기기수리서비스
+s369	supply	[재공고]진료재료 Injection Needle 외 1913종 연간단가계약(그룹별총액-1그룹, 4그룹)	뼈용원추형드릴
+s370	equipment	샘플저장장비 1대 구입	액체질소통
+s371	equipment	[의료비품] RADIATION SIMULATOR	기능검사용방사선측정장치
+s372	supply	[검사재료] TRUSIGHT ONCOLOGY 500 V2 DNA/RNA SP COMBO 외 1품목	기타시약및지시약
+s373	equipment	서울대학교병원 [기타연구비용] 실시간 이미징 스펙트럼 자동 유세포 분리기 1SET(재공고)	세포분석기
+s374	supply	부산대학교병원 장례식장 운영물품(상례복) 단가계약	남성용정장
+s375	other	네트워크접근제어(NAC) 시스템 H/W 교체	융복합인증서버소프트웨어
+s376	other	CICU, SICU 중환자실 리모델링 공사 관급자재(자동제어) 구매(설치)(긴급)	빌딩자동제어장치
+s377	equipment	사진촬영용 세극등 현미경 1SET 구입(설치)	안과용광학현미경
+s378	supply	신규의약품 brivaracetam 10mg 외 32종 단가계약(그룹별 총액)	기타의개개의기관용의약품
+s379	equipment	(의료기기) 감마카운터 1SET 구매	감마계수기
+s380	supply	COR-KNOT QUICK LOAD SINGLES외 249종 그룹별 연간 단가계약(1~7그룹)	골수술기
+s381	other	서울대학교병원 [전산장비] 2026년도 인프라 자원 확충 사업	하드디스크드라이브
+s382	equipment	(의료기기) 외상중환자실 동공측정기 1set 구매(재공고)	동공계
+s383	other	Microsoft OVS-ES 라이선스 구매(재공고)	사무용소프트웨어
+s384	equipment	(의료기기) 이식혈관외과 이동형 엑스선 투시 촬영장치 1set 구매	이미지인텐시화이어엑스선투시촬영장치(C arm)
+s385	equipment	(의료기기) 외상중환자실 동공측정기 1set 구매	동공계
+s386	supply	2026년 방사선재료 추가 단가계약(2)	전극카테터
+s387	supply	충북대병원 환자급식재료(김치류) 단가계약 (재공고)	배추김치
+s388	equipment	충북대학교병원 정형외과 전동식 피부절제기 구매	피부절제기
+s389	supply	2026년 방사선재료 추가 단가계약(5)	전극카테터
+s390	supply	의약품 단가계약(26년3차) 비급여	기타의개개의기관용의약품
+s391	supply	강원대학교병원 2026년도 급식재료(백미) 연간 단가계약	쌀눈
+s392	equipment	[의료기기] PATIENT MONITOR 1SET	환자감시장치
+s393	supply	2027년 창원경상국립대학교병원 영양팀 환자식 식재료(백미) 구매(연간단가계약)	쌀종자또는종묘
+s394	equipment	재활의학과 의료장비 근전도계 1SET구매	근전도계
+s395	other	2026년 장례식장 조화(파쇄 포함) 연간단가계약	꽃꽂이
+s396	equipment	[의료기기] LAMP SLIT LAMP / UNIT & CHAIR SYSTEM 1SET(재공고)	틈새등현미경
+s397	supply	서울대학교병원 [의약품](OLCRDN1)Oliceridine (-fumarate) 1.5mg/1.5mL inj 외 1건 (재공고)	백신
+s398	equipment	(의료기기) 안저촬영기 1SET 구매	안저카메라
+s399	supply	환자급식재료 수산물 단가계약	신선한생선

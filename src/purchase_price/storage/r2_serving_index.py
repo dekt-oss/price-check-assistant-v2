@@ -50,6 +50,7 @@ class R2ServingIndexStore:
         bucket: str,
         prefix: str = "derived/v1/track-b-serving",
         quota_store: R2RawEvidenceStore | None = None,
+        schema: str = SERVING_INDEX_SCHEMA,
     ) -> None:
         if not bucket.strip():
             raise R2ConfigurationError("R2 bucket name is required")
@@ -57,9 +58,17 @@ class R2ServingIndexStore:
         self.bucket = bucket.strip()
         self.prefix = prefix.strip("/") or "derived/v1/track-b-serving"
         self._quota_store = quota_store
+        # Other SQLite artifacts (e.g. the equipment radar) reuse this store under their own prefix and schema.
+        self.schema = schema
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> R2ServingIndexStore:
+    def from_settings(
+        cls,
+        settings: Settings,
+        *,
+        prefix: str = "derived/v1/track-b-serving",
+        schema: str = SERVING_INDEX_SCHEMA,
+    ) -> R2ServingIndexStore:
         if not settings.r2_configured:
             raise R2ConfigurationError("R2 is not fully configured for the serving index")
         endpoint = settings.resolved_r2_endpoint_url
@@ -78,7 +87,9 @@ class R2ServingIndexStore:
         return cls(
             client=client,
             bucket=bucket,
+            prefix=prefix,
             quota_store=R2RawEvidenceStore.from_settings(settings),
+            schema=schema,
         )
 
     def put_sqlite(self, path: Path, *, compression: str | None = None) -> R2ServingIndexRef:
@@ -93,7 +104,7 @@ class R2ServingIndexStore:
             existing = self._head_if_exists(key)
             if existing is not None:
                 metadata = existing.get("Metadata") or {}
-                if metadata.get("sha256") != digest or metadata.get("schema") != SERVING_INDEX_SCHEMA:
+                if metadata.get("sha256") != digest or metadata.get("schema") != self.schema:
                     raise R2IntegrityError(f"R2 serving index metadata mismatch for {key}")
                 return R2ServingIndexRef(
                     key=key,
@@ -118,7 +129,7 @@ class R2ServingIndexStore:
                     **_encoding_fields(compression),
                     Metadata={
                         "sha256": digest,
-                        "schema": SERVING_INDEX_SCHEMA,
+                        "schema": self.schema,
                         "data-classification": "public-derived-index",
                         **({"compression": "zstd"} if compression == "zstd" else {}),
                     },
@@ -135,7 +146,8 @@ class R2ServingIndexStore:
         response = self._client.get_object(Bucket=self.bucket, Key=ref.key)
         metadata = response.get("Metadata") or {}
         schema = metadata.get("schema")
-        if schema not in SUPPORTED_SERVING_INDEX_SCHEMAS or metadata.get("sha256") != ref.sha256:
+        supported = SUPPORTED_SERVING_INDEX_SCHEMAS if self.schema == SERVING_INDEX_SCHEMA else {self.schema}
+        if schema not in supported or metadata.get("sha256") != ref.sha256:
             raise R2IntegrityError(f"R2 serving index metadata mismatch for {ref.key}")
         compression = compression_for_key(ref.key)
         if metadata.get("compression", compression) != compression:
