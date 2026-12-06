@@ -1,0 +1,17 @@
+.git
+.github
+.claude
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.env
+.env.*
+.streamlit/secrets.toml
+docs
+tests
+artifacts
+data/khidi_raw
+data/alio_raw
