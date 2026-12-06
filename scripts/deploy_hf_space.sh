@@ -42,4 +42,5 @@ fi
 command -v hf >/dev/null 2>&1 || { echo "hf CLI 가 없습니다: pip install -U huggingface_hub (프로젝트 의존성에는 추가하지 않음)" >&2; exit 3; }
 [ -n "${HF_TOKEN:-}" ] || { echo "HF_TOKEN 환경변수가 필요합니다(값은 출력하지 않음)." >&2; exit 4; }
 echo "Space 가 없으면 먼저 웹에서 Docker Space 를 만드세요: https://huggingface.co/new-space"
-hf upload "$SPACE" "$OUT" . --repo-type space --delete='*' --commit-message "temporary deploy"
+# --delete 는 쓰지 않는다: '*' 는 Space 의 .gitattributes 까지 지우고, hf CLI 에는 제외 옵션이 없다(옛 파일은 웹에서 직접 정리).
+hf upload "$SPACE" "$OUT" . --repo-type space --commit-message "temporary deploy"
