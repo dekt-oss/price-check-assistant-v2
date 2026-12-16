@@ -198,7 +198,7 @@ def test_news_lines_keep_only_recent_titles_for_chosen_keywords() -> None:
 
 def test_weekly_report_workflow_contract() -> None:
     text = (ROOT / ".github" / "workflows" / "hospital-weekly-report.yml").read_text(encoding="utf-8")
-    assert 'cron: "0 23 * * 0"' in text  # Monday 08:00 KST
+    assert "schedule:" not in text and "workflow_dispatch:" in text  # manual only since 2026-12-17
     for secret in ("R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "ANTHROPIC_API_KEY"):
         assert f"secrets.{secret}" in text
     assert "--with-ai --with-news --r2" in text

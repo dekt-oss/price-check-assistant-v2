@@ -57,7 +57,7 @@ CI는 두 가지 Python에서 돈다: 개발 기준 3.11(`ci.yml`의 `test`)과 
 | `mfds-identity-index.yml` | `23 0 * * *` | 120 | 식약처 제품 인덱스(하루 1회) |
 | `mfds-item-status-index.yml` | `47 3 * * *` | 115 | 식약처 품목 상태 인덱스(하루 1회 실행, 첫 주기 뒤에는 수·일만 수집 — 한 바퀴 약 한 달) |
 | `news-radar-collect.yml` | `7 * * * *` | 20 | 뉴스 수집(매시 1회) |
-| `hospital-weekly-report.yml` | `0 23 * * 0` | 15 | 주간 병원 리포트 |
+| `hospital-weekly-report.yml` | (수동 실행만) | 15 | 병원 경영 비교 리포트. 2026-12-17 매주 자동 실행 중지 — 새 연도 공시자료가 들어오면 수동 실행 |
 
 나라장터 수집·게시 4종은 같은 잠금 그룹 `track-b-r2-pipeline`을 쓰고 `queue: max`로 줄을 선다
 (한 번에 하나만 실행, 기다리는 실행은 취소되지 않음).

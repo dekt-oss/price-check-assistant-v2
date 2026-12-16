@@ -1,13 +1,13 @@
 name: Hospital Weekly Report
 
-# Every Monday 08:00 KST: build the 부산백병원 경영 비교 리포트 (지역 경쟁군, 동일 의료원) from the
+# Manual run only (weekly schedule stopped 2026-12-17: KHIDI data is yearly with months of lag, so a
+# weekly run only repeated the same numbers plus the news the daily digest already has).
+# Builds the 부산백병원 경영 비교 리포트 (지역 경쟁군, 동일 의료원) from the
 # committed KHIDI disclosure data, add the last 7 days of News Radar titles/links, optionally an
 # AI paragraph written from computed numbers only, and publish it to the job summary, an artifact
 # and R2 reports/v1/<date>/ (reports older than 21 days are removed: NAVER display-cache limit).
 
 on:
-  schedule:
-    - cron: "0 23 * * 0"
   workflow_dispatch:
     inputs:
       hospital:
