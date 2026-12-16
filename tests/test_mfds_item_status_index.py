@@ -202,11 +202,12 @@ def test_lookup_item_status_ignores_whitespace() -> None:
         ("schedule", 0, 0, 0, False, False),
         ("workflow_dispatch", 0, 0, 0, True, True),
         ("schedule", 1, 0, 2, False, True),
-        ("schedule", 1, 1, 2, False, False),
-        ("schedule", 1, 1, 6, False, True),
+        ("schedule", 1, 1, 0, False, False),
+        ("schedule", 1, 1, 2, False, True),  # Wednesday
+        ("schedule", 1, 1, 6, False, True),  # Sunday
     ],
 )
-def test_plan_waits_for_identity_backfill_then_refreshes_weekly(
+def test_plan_waits_for_identity_backfill_then_refreshes_twice_weekly(
     event: str, identity: int, item: int, weekday: int, force: bool, expected: bool
 ) -> None:
     decision = sync_module.plan(
@@ -229,12 +230,12 @@ def test_plan_continues_a_started_first_cycle_before_identity_verifies() -> None
     )
     assert started["run"] is True
 
-    # Once verified, the weekly cadence applies again even if a refresh cycle is mid-way.
+    # Once verified, the twice-weekly cadence applies again even if a refresh cycle is mid-way.
     weekly = sync_module.plan(
         event_name="schedule",
         identity_verified_cycles=0,
         item_status_verified_cycles=1,
-        weekday=2,
+        weekday=0,
         cycle_in_progress=True,
     )
     assert weekly["run"] is False

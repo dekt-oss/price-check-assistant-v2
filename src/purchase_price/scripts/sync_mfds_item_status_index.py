@@ -285,6 +285,10 @@ def sync(
     return report
 
 
+# Wed + Sun: 2 x 1,800 pages a week covers the ~14,800-page source (~7.4M rows / 500) in about a month.
+REFRESH_WEEKDAYS = (2, 6)
+
+
 def plan(
     *,
     event_name: str,
@@ -294,7 +298,7 @@ def plan(
     force: bool = False,
     cycle_in_progress: bool = False,
 ) -> dict[str, Any]:
-    """Run after the identity backfill is verified, then weekly.
+    """Run after the identity backfill is verified, then twice a week (about one full pass a month).
 
     A first cycle that was already started (the user asked on 2026-10-05 to start collecting
     right away) keeps running on its schedule instead of stalling until the identity backfill
@@ -309,9 +313,9 @@ def plan(
         return {"run": False, "reason": "waiting for the MFDS identity backfill to verify coverage"}
     if item_status_verified_cycles < 1:
         return {"run": True, "reason": "first full 형명 cycle in progress"}
-    if event_name == "schedule" and weekday != 6:
-        return {"run": False, "reason": "after the first verified cycle, refresh weekly (Sunday)"}
-    return {"run": True, "reason": "weekly refresh"}
+    if event_name == "schedule" and weekday not in REFRESH_WEEKDAYS:
+        return {"run": False, "reason": "after the first verified cycle, refresh on Wednesday and Sunday"}
+    return {"run": True, "reason": "twice-weekly refresh"}
 
 
 def _write(output: Path, payload: Mapping[str, Any]) -> None:

@@ -55,7 +55,7 @@ CI는 두 가지 Python에서 돈다: 개발 기준 3.11(`ci.yml`의 `test`)과 
 | `track-b-supplemental.yml` | `40 19 * * 0` | 30 | verified 분류 보충 수집, 호출 50 |
 | `track-b-r2-serving-index.yml` | (수집 완료 뒤 자동) | 180 | 검색 인덱스 재생성·게시 |
 | `mfds-identity-index.yml` | `23 0 * * *` | 120 | 식약처 제품 인덱스(하루 1회) |
-| `mfds-item-status-index.yml` | `47 3 * * *` | 115 | 식약처 품목 상태 인덱스(하루 1회) |
+| `mfds-item-status-index.yml` | `47 3 * * *` | 115 | 식약처 품목 상태 인덱스(하루 1회 실행, 첫 주기 뒤에는 수·일만 수집 — 한 바퀴 약 한 달) |
 | `news-radar-collect.yml` | `7 * * * *` | 20 | 뉴스 수집(매시 1회) |
 | `hospital-weekly-report.yml` | `0 23 * * 0` | 15 | 주간 병원 리포트 |
 
