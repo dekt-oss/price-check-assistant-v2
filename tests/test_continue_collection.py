@@ -40,13 +40,9 @@ def test_cli_prints_decision(tmp_path: Path, capsys, monkeypatch) -> None:
     assert capsys.readouterr().out.strip() == "continue"
 
 
-def test_both_workflows_self_continue_on_main_only() -> None:
-    for name, dispatch in (
-        ("mfds-identity-index.yml", "gh workflow run mfds-identity-index.yml --ref main"),
-        ("mfds-item-status-index.yml", "gh workflow run mfds-item-status-index.yml --ref main"),
-    ):
+def test_mfds_workflows_never_start_their_own_next_run() -> None:
+    # Self-start removed 2026-12-16 (GitHub ToS block of the old repository); the daily cron continues.
+    for name in ("mfds-identity-index.yml", "mfds-item-status-index.yml"):
         text = Path(".github/workflows", name).read_text(encoding="utf-8")
-        assert "python -m purchase_price.scripts.continue_collection" in text
-        assert dispatch in text
-        assert "github.ref == 'refs/heads/main'" in text
-        assert "actions: write" in text
+        assert "gh workflow run" not in text
+        assert text.count("- cron:") == 1

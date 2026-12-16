@@ -42,9 +42,7 @@ def test_spent_allowance_starts_nothing() -> None:
     assert _choose(covered_through=date(2026, 10, 1), remaining_calls=1_999) == "none"
 
 
-def test_sync_job_dispatches_the_chosen_job() -> None:
+def test_sync_job_never_starts_collection_jobs() -> None:
+    # Self-start removed 2026-12-16 (GitHub ToS block of the old repository); the collectors' crons run them.
     text = Path(".github/workflows/track-b-r2-serving-index.yml").read_text(encoding="utf-8")
-    assert "actions: write" in text
-    assert "python -m purchase_price.scripts.next_track_b_job" in text
-    assert "gh workflow run track-b-daily-backfill.yml" in text
-    assert "gh workflow run track-b-history-backfill.yml" in text
+    assert "gh workflow run" not in text and "actions: write" not in text

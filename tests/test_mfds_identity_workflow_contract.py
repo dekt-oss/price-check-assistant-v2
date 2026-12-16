@@ -5,14 +5,10 @@ def test_mfds_identity_workflow_uses_checkpointed_stable_backfill_mode() -> None
     text = Path(".github/workflows/mfds-identity-index.yml").read_text(encoding="utf-8")
 
     assert 'cron: "23 0 * * *"' in text
-    assert 'cron: "23 12 * * *"' in text
-    assert 'cron: "23 6 * * *"' in text
-    assert 'cron: "23 18 * * *"' in text
+    assert text.count("- cron:") == 1  # one slot per day since 2026-12-16
     assert 'default: "5"' in text
     assert 'default: "600"' in text
-    assert "python -m purchase_price.scripts.continue_collection" in text
-    assert "actions: write" in text
-    assert "github.ref == 'refs/heads/main'" in text
+    assert "gh workflow run" not in text  # no self-start
     assert 'default: "100"' in text
     assert 'MFDS_BACKFILL_CHUNKS:' in text
     assert 'MFDS_BACKFILL_PAGES_PER_CHUNK:' in text

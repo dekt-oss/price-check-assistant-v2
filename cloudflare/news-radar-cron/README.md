@@ -1,5 +1,9 @@
 # News Radar 10분 타이머 (Cloudflare Worker)
 
+> **사용 중지 (2026-12-16).** 10분마다 GitHub 작업을 띄우는 방식은 더 쓰지 않는다. Cloudflare 에서 이 Worker 를 지운다.
+> 이유: [GitHub 저장소 이전](../../docs/operations/GITHUB_REPO_MIGRATION_20261216.md).
+
+
 GitHub Actions의 정기 실행(schedule)은 "가능할 때" 도는 방식이라, 30분마다로 걸어 둔 수집이
 2026-10-08 오후부터 다음 날 아침까지 13시간 동안 2번만 실행됐습니다. 우리병원 기사를 10분 안에 잡으려면
 정확한 타이머가 필요해서, Cloudflare의 무료 정기 실행(Cron Triggers)이 10분마다 GitHub에 "수집 작업을 시작하라"고
