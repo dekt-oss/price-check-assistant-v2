@@ -187,7 +187,6 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      actions: read
     env:
       PYTHONPATH: src
       # zstd-9 indexes: half the inflate time of gzip (docs/plans/2026-12-02-zstd-index-compression.md).
@@ -324,7 +323,7 @@ jobs:
           retention-days: 14
       - name: Fail when the collected trades are more than 3 days old
         # 2026-11-05..12-03 the collection never ran and nobody noticed: cancelled runs send no mail.
-        # Last step: the publish, next-job start, checks and evidence upload all ran before it.
+        # Last step: the publish, checks and evidence upload all ran before it.
         if: ${{ success() }}
         run: |
           python - <<'PY'

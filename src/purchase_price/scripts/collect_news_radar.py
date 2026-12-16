@@ -1,13 +1,12 @@
-"""Scheduled News Radar collector (GitHub Actions, every 30 minutes) and daily digest.
+"""Scheduled News Radar collector (GitHub Actions, one pass every hour) and daily digest.
 
     python -m purchase_price.scripts.collect_news_radar                    # R2 (writer secrets)
     python -m purchase_price.scripts.collect_news_radar --output news.json # local file, no R2
-    python -m purchase_price.scripts.collect_news_radar --loop-minutes 59 --interval-minutes 30  # a pass every 30 min
     python -m purchase_price.scripts.collect_news_radar --mode digest      # 08:30 KST digest
 
-GitHub's schedule ran the "*/10" collector only five times on 2026-10-09, so one workflow run
-now loops: a pass every ``--interval-minutes`` for ``--loop-minutes``, then the workflow starts
-its own next run (``next_news_radar_run``). Every NAVER call is counted per KST day and a pass
+``--loop-minutes``/``--interval-minutes`` can still repeat passes inside one run, but the workflow
+uses one pass (the 59-minute self-restarting loop ended 2026-12-16, see
+docs/operations/GITHUB_REPO_MIGRATION_20261216.md). Every NAVER call is counted per KST day and a pass
 that would cross the daily cap is skipped (``services/news_radar_budget.py``).
 
 Collect mode searches every enabled keyword on NAVER (sort=date, up to 100 per keyword), folds

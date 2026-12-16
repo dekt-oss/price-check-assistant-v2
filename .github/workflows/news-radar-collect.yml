@@ -1,5 +1,5 @@
 name: News Radar Collect
-# Collect and digest runs get different titles so the chain step can tell them apart.
+# Collect and digest runs get different titles.
 run-name: "${{ (github.event.schedule == '30 23 * * *' || inputs.mode == 'digest') && 'News Radar digest' || 'News Radar collect' }}"
 
 # Every hour (:07): search the News Radar keywords on NAVER once and update news/v1/index.json.gz

@@ -55,7 +55,6 @@ jobs:
     timeout-minutes: 115
     permissions:
       contents: read
-      actions: write
     env:
       PYTHONPATH: src
       # zstd-9 indexes: half the inflate time of gzip (docs/plans/2026-12-02-zstd-index-compression.md).
