@@ -16,10 +16,10 @@ def _job(name: str) -> str:
 
 
 def test_schedules_and_manual_trigger() -> None:
-    assert 'cron: "*/30 * * * *"' in TEXT
+    assert 'cron: "7 * * * *"' in TEXT  # hourly, one pass
     assert 'cron: "30 23 * * *"' in TEXT  # 08:30 KST
     assert "workflow_dispatch:" in TEXT
-    assert "github.event.schedule == '*/30 * * * *'" in _job("collect")
+    assert "github.event.schedule == '7 * * * *'" in _job("collect")
     assert "github.event.schedule == '30 23 * * *'" in _job("daily-digest")
 
 
@@ -49,28 +49,15 @@ def test_digest_job_uses_r2_only_and_its_own_group() -> None:
     assert "--mode digest" in job
 
 
-def test_collect_job_loops_and_starts_its_own_next_run() -> None:
+def test_collect_job_runs_one_pass_and_never_starts_runs() -> None:
+    # GitHub blocked the old repository (ToS) after a 59-minute loop that restarted itself; keep it short.
     job = _job("collect")
-    assert "--loop-minutes 59" in job and "--interval-minutes 30" in job
-    assert "timeout-minutes: 80" in job  # the loop plus setup fits inside the job timeout
-    assert "actions: write" in job and "contents: read" in job
-    assert "GH_TOKEN: ${{ github.token }}" in job
-    assert "NEWS_RADAR_CHAIN: ${{ vars.NEWS_RADAR_CHAIN }}" in job  # kill switch
+    assert "--loop-minutes 0" in job and "timeout-minutes: 20" in job
+    assert "actions: write" not in job and "gh workflow run" not in TEXT
     assert "NEWS_RADAR_DAILY_CALL_CAP: ${{ vars.NEWS_RADAR_DAILY_CALL_CAP || '5000' }}" in job
     from purchase_price.services.news_radar_budget import DEFAULT_DAILY_CAP
 
     assert DEFAULT_DAILY_CAP == 5_000  # the workflow fallback and the Python default agree
-    step = job.split("- name: Start the next collect run", 1)[1].split("- name:", 1)[0]
-    assert "!cancelled() && github.ref == 'refs/heads/main'" in step
-    assert "gh run list" in step and "--json databaseId,status,displayTitle" in step
-    assert "purchase_price.scripts.next_news_radar_run" in step and '--run-id "$GITHUB_RUN_ID"' in step
-    assert "--loop-summary artifacts/news-radar/collect.json" in step
-    assert 'if [ "$next_run" = dispatch ]; then' in step
-    assert "gh workflow run news-radar-collect.yml" in step and "--ref main -f mode=collect" in step
-    # The collect step writes the summary the chain step reads, and the summary upload comes last.
-    chain_step = job.index("- name: Start the next collect run")
-    assert job.index("--summary-json artifacts/news-radar/collect.json") < chain_step
-    assert chain_step < job.index("- name: Upload run summary")
 
 
 def test_run_titles_separate_collect_from_digest_runs() -> None:

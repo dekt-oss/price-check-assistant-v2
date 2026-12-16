@@ -45,17 +45,18 @@ CI는 두 가지 Python에서 돈다: 개발 기준 3.11(`ci.yml`의 `test`)과 
 
 ## 4. 자동 작업 (워크플로)
 
-시간은 UTC 기준 cron이다(KST = UTC+9). "작업 시간 한도"는 수집 job의 `timeout-minutes`다.
+시간은 UTC 기준 cron이다(KST = UTC+9). 어떤 작업도 다음 실행을 스스로 띄우지 않는다
+(2026-12-16부터, [GitHub 저장소 이전](GITHUB_REPO_MIGRATION_20261216.md)). "작업 시간 한도"는 수집 job의 `timeout-minutes`다.
 
 | 워크플로 파일 | cron | 작업 시간 한도(분) | 하는 일 |
 | --- | --- | --- | --- |
 | `track-b-daily-backfill.yml` | `10 18 * * *` | 240 | 최근 31일 재수집, 호출 6,000 |
-| `track-b-history-backfill.yml` | `40 */3 * * *` | 175 | 2021-01-01~2025-09-11 과거분, 2,000건씩 최대 140분 반복 |
+| `track-b-history-backfill.yml` | `40 9 * * *` | 175 | 2021-01-01~2025-09-11 과거분, 2,000건씩 최대 140분 반복 |
 | `track-b-supplemental.yml` | `40 19 * * 0` | 30 | verified 분류 보충 수집, 호출 50 |
 | `track-b-r2-serving-index.yml` | (수집 완료 뒤 자동) | 180 | 검색 인덱스 재생성·게시 |
-| `mfds-identity-index.yml` | `23 0 * * *` | 120 | 식약처 제품 인덱스 |
-| `mfds-item-status-index.yml` | `47 3 * * *` | 115 | 식약처 품목 상태 인덱스 |
-| `news-radar-collect.yml` | `*/30 * * * *` | 80 | 뉴스 수집(다음 실행을 스스로 시작) |
+| `mfds-identity-index.yml` | `23 0 * * *` | 120 | 식약처 제품 인덱스(하루 1회) |
+| `mfds-item-status-index.yml` | `47 3 * * *` | 115 | 식약처 품목 상태 인덱스(하루 1회) |
+| `news-radar-collect.yml` | `7 * * * *` | 20 | 뉴스 수집(매시 1회) |
 | `hospital-weekly-report.yml` | `0 23 * * 0` | 15 | 주간 병원 리포트 |
 
 나라장터 수집·게시 4종은 같은 잠금 그룹 `track-b-r2-pipeline`을 쓰고 `queue: max`로 줄을 선다

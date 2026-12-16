@@ -7,11 +7,11 @@ on:
       - "src/purchase_price/scripts/run_g2b_track_b_history.py"
       - "src/purchase_price/services/track_b_history_state.py"
   schedule:
-    # Every three hours at :40 UTC. Each run keeps collecting 2,000-call batches for up to 140 minutes,
+    # Once a day at 09:40 UTC (18:40 KST; every 3 hours until 2026-12-16). Each run keeps collecting 2,000-call batches for up to 140 minutes,
     # saving the cursor after each batch, then ends so the serving-index sync (same concurrency group)
     # can publish what was collected. Runs of 320 minutes kept the index waiting for 6+ hours and one
     # hit the job timeout (2026-10-09). Once 2021-2025 is complete a run exits at once.
-    - cron: "40 */3 * * *"
+    - cron: "40 9 * * *"
   workflow_dispatch:
     inputs:
       request_budget:
