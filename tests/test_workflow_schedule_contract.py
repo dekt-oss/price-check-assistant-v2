@@ -14,9 +14,26 @@ def _text(name: str) -> str:
     return (WORKFLOWS / name).read_text(encoding="utf-8")
 
 
+# Text scan (no PyYAML dependency): double-quoted, single-quoted or bare values; `^\s*- cron:` skips comments.
+_CRON = re.compile(r"""^\s*-\s*cron:\s*(?:"([^"]*)"|'([^']*)'|([^\s#'"][^#\n]*?))\s*(?:#.*)?$""", re.MULTILINE)
+
+
+def _parse_crons(text: str) -> list[str]:
+    return [double or single or bare for double, single, bare in _CRON.findall(text)]
+
+
 def _crons(name: str) -> list[str]:
-    # Text scan (no PyYAML dependency); `^\s*- cron:` skips commented lines.
-    return re.findall(r'^\s*-\s*cron:\s*"([^"]+)"', _text(name), flags=re.MULTILINE)
+    return _parse_crons(_text(name))
+
+
+def test_cron_reader_sees_every_quote_style() -> None:
+    text = """  schedule:
+    - cron: "7 1 * * *"
+    - cron: '47 14 * * *'
+    - cron: 5 3 * * 1  # bare
+    # - cron: "0 0 * * *"
+"""
+    assert _parse_crons(text) == ["7 1 * * *", "47 14 * * *", "5 3 * * 1"]
 
 
 @pytest.mark.parametrize(
@@ -28,6 +45,8 @@ def _crons(name: str) -> list[str]:
         ("mfds-identity-index.yml", ["23 0 * * 0"]),
         ("news-radar-collect.yml", ["7 1-13/2,21,23 * * *", "30 23 * * *"]),
         ("track-b-history-backfill.yml", []),
+        ("track-b-supplemental.yml", ["40 17 * * 0"]),
+        ("equipment-radar-collect.yml", ["40 19 * * *"]),
     ],
 )
 def test_schedule_is_exactly_the_agreed_list(name: str, expected: list[str]) -> None:
@@ -41,9 +60,7 @@ def test_history_backfill_stays_manually_runnable() -> None:
 
 
 def test_item_status_cron_days_match_refresh_weekdays() -> None:
-    text = _text("mfds-item-status-index.yml")
-    match = re.search(r'cron: "47 3 \* \* ([\d,]+)"', text)
-    assert match
+    (cron,) = _crons("mfds-item-status-index.yml")
     # cron: Sunday=0, Wednesday=3; Python weekday(): Monday=0 (Wed=2, Sun=6).
-    cron_days = {int(day) for day in match[1].split(",")}
+    cron_days = {int(day) for day in cron.split()[4].split(",")}
     assert {(day - 1) % 7 for day in cron_days} == set(item_status.REFRESH_WEEKDAYS)

@@ -53,7 +53,7 @@ def test_digest_job_uses_r2_only_and_its_own_group() -> None:
 def test_collect_job_runs_one_pass_and_never_starts_runs() -> None:
     # GitHub blocked the old repository (ToS) after a 59-minute loop that restarted itself; keep it short.
     job = _job("collect")
-    assert "--loop-minutes 0" in job and "timeout-minutes: 20" in job
+    assert "--loop-minutes 0" in job and "timeout-minutes: 10" in job
     assert "actions: write" not in job and "gh workflow run" not in TEXT
     assert "NEWS_RADAR_DAILY_CALL_CAP: ${{ vars.NEWS_RADAR_DAILY_CALL_CAP || '5000' }}" in job
     from purchase_price.services.news_radar_budget import DEFAULT_DAILY_CAP
