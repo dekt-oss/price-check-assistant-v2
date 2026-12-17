@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 
 from purchase_price.scripts import sync_mfds_item_status_index as item_status
 
@@ -16,8 +15,8 @@ def _text(name: str) -> str:
 
 
 def _crons(name: str) -> list[str]:
-    triggers = yaml.safe_load(_text(name))[True]  # PyYAML reads the `on:` key as True
-    return [entry["cron"] for entry in triggers.get("schedule", [])]
+    # Text scan (no PyYAML dependency); `^\s*- cron:` skips commented lines.
+    return re.findall(r'^\s*-\s*cron:\s*"([^"]+)"', _text(name), flags=re.MULTILINE)
 
 
 @pytest.mark.parametrize(
@@ -36,8 +35,9 @@ def test_schedule_is_exactly_the_agreed_list(name: str, expected: list[str]) -> 
 
 
 def test_history_backfill_stays_manually_runnable() -> None:
-    triggers = yaml.safe_load(_text("track-b-history-backfill.yml"))[True]
-    assert "workflow_dispatch" in triggers
+    text = _text("track-b-history-backfill.yml")
+    assert re.search(r"^  workflow_dispatch:", text, flags=re.MULTILINE)
+    assert not re.search(r"^  schedule:", text, flags=re.MULTILINE)
 
 
 def test_item_status_cron_days_match_refresh_weekdays() -> None:
