@@ -29,7 +29,7 @@ def _query(url: str) -> dict[str, list[str]]:
 
 def test_url_encodes_the_model_and_adds_identity_and_exact() -> None:
     url = links.model_search_url("SJ DFM100 / 심장 & 충격기", identity_token="mfds:제허 1|A", base=links.PRODUCTION_APP_URL)
-    assert url.startswith("https://bp-price-research.streamlit.app/?q=")
+    assert url.startswith("https://paik-price.streamlit.app/?q=")
     assert " " not in url and url.count("&") == 1  # the model's own "&" is encoded
     assert _query(url) == {"q": ["SJ DFM100 / 심장 & 충격기"], "identity": ["mfds:제허 1|A"]}
     exact = links.model_search_url("가 상사", exact_company=True, base=links.PRODUCTION_APP_URL)
@@ -46,13 +46,13 @@ def test_base_url_prefers_the_env_override_and_drops_the_inner_frame_path() -> N
 def test_base_url_uses_the_local_origin_only_on_localhost() -> None:
     assert links.app_base_url(env={}, context_url="http://localhost:8599/some/page?q=1") == "http://localhost:8599/"
     assert links.app_base_url(env={}, context_url="http://127.0.0.1:8501/~/+/") == "http://127.0.0.1:8501/"
-    cloud = "https://bp-price-research.streamlit.app/~/+/?q=DFM100"
+    cloud = "https://paik-price.streamlit.app/~/+/?q=DFM100"
     assert links.app_base_url(env={}, context_url=cloud) == links.PRODUCTION_APP_URL
     assert links.app_base_url(env={}, context_url="") == links.PRODUCTION_APP_URL
 
 
 def test_no_url_ever_contains_the_inner_frame_path() -> None:
-    for base in ("https://bp-price-research.streamlit.app/~/+/", "http://localhost:8501/~/+/x"):
+    for base in ("https://paik-price.streamlit.app/~/+/", "http://localhost:8501/~/+/x"):
         assert "/~/+" not in links.model_search_url("M40", base=base)
     assert "/~/+" not in links.model_search_url("M40", base=None)
 

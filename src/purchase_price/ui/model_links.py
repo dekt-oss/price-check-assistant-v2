@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
 MODEL_LINKS_V1 = True
-PRODUCTION_APP_URL = "https://bp-price-research.streamlit.app/"
+PRODUCTION_APP_URL = "https://paik-price.streamlit.app/"
 PUBLIC_APP_URL_ENV = "PUBLIC_APP_URL"
 LINK_COLUMN = "가격 조사"
 LINK_TEXT = "새 탭에서 보기"

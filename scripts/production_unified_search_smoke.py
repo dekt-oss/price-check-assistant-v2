@@ -11,7 +11,7 @@ from typing import Any
 
 from openpyxl import Workbook
 
-PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://bp-price-research.streamlit.app/")
+PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://paik-price.streamlit.app/")
 ARTIFACT_DIR = Path("artifacts/production-browser-smoke")
 APP_IFRAME = 'iframe[title="streamlitApp"]'
 DEPLOYMENT_MARKER = "#purchase-workspace-runtime-v40"

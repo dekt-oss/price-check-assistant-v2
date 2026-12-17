@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PRODUCTION_URL: https://bp-price-research.streamlit.app/
+      PRODUCTION_URL: https://paik-price.streamlit.app/
 
     steps:
       - name: Checkout
