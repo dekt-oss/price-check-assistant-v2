@@ -366,7 +366,7 @@ with st.expander("상세 필터", expanded=False):
             last_text = radar.seoul_time_text(last_run.finished_at, "%H:%M" if same_day else "%m-%d %H:%M")
             status_text = (
                 f"자동 수집 상태: 마지막 자동 확인 {last_text} · 키워드 {last_run.keyword_count}개 중 "
-                f"{last_run.ok_count}개 확인 · 새 기사 {last_run.new_count}건 · 2시간마다 자동 확인(밤 12시~아침 6시 쉼)"
+                f"{last_run.ok_count}개 확인 · 새 기사 {last_run.new_count}건 · 06~22시 2시간마다 자동 확인(밤 12시~아침 6시 쉼)"
             )
             if last_run.failed_keywords:
                 status_text += " · 확인 못 한 키워드: " + ", ".join(last_run.failed_keywords)
