@@ -270,6 +270,23 @@ def test_broken_data_shows_an_error_not_zero_results(monkeypatch, tmp_path, dama
     assert "0건" not in _text(app)
 
 
+@pytest.mark.parametrize(
+    "synonyms",
+    ['term,same_as\nAI,"인공지능\nCT,전산화단층촬영\n', "term,same_as\nAI\nCT,전산화단층촬영\n"],
+)
+def test_damaged_csv_body_shows_an_error_not_a_shorter_result_list(monkeypatch, tmp_path, synonyms):
+    monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", _write_data(tmp_path, _fixture_items()))
+    (tmp_path / "synonyms.csv").write_text(synonyms, encoding="utf-8")
+    app = AppTest.from_file(str(PAGE), default_timeout=30)
+    app.query_params["q"] = "AI"
+    app.run()
+    assert not app.exception
+    assert view.LOAD_ERROR_TEXT in _text(app)
+    assert not app.button
+    assert "건" not in _text(app).replace(view.LOAD_ERROR_TEXT, "")
+
+
 # ---------------------------------------------------------------- AC6: 단추가 넘기는 값
 
 

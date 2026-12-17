@@ -373,6 +373,30 @@ def test_broken_csv_header_is_a_data_error_not_an_empty_list(tmp_path, name, tex
             m.load_synonyms(data_dir)
 
 
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("synonyms.csv", 'term,same_as\nAI,"인공지능\nCT,전산화단층촬영\n', "읽지 못했습니다"),
+        ("synonyms.csv", "term,same_as\nAI\nCT,전산화단층촬영\n", "열이 1개"),
+        ("synonyms.csv", "term,same_as\nAI,인공지능,남는열\n", "열이 3개"),
+        ("curation.csv", "tech_id,easy_name,areas,kind,reviewed\ndefer-1,이름,heart,test\n", "열이 4개"),
+    ],
+)
+def test_broken_csv_body_is_a_data_error_not_a_partial_read(tmp_path, name, text, message):
+    data_dir = _write_data(tmp_path, [_item("defer-1")])
+    (data_dir / name).write_text(text, encoding="utf-8")
+    with pytest.raises(m.MedtechDataError, match=message):
+        m.load_catalog(data_dir)
+    if name == "synonyms.csv":
+        with pytest.raises(m.MedtechDataError, match=message):
+            m.load_synonyms(data_dir)
+
+
+def test_blank_csv_lines_are_skipped(tmp_path):
+    data_dir = _write_data(tmp_path, [_item("defer-1")], synonyms="term,same_as\n\nAI,인공지능\n\n")
+    assert m.load_synonyms(data_dir)
+
+
 # ---------------------------------------------------------------- 실제 자료 (AC6)
 
 

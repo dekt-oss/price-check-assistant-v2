@@ -153,14 +153,26 @@ _SYNONYMS_HEADER = ["term", "same_as"]
 
 
 def _read_csv(path: Path, header: list[str]) -> list[dict[str, str]]:
-    """헤더가 기대와 다르면 빈 목록으로 읽지 말고 자료 오류로 올린다."""
+    """헤더·구문·줄마다의 열 수가 기대와 다르면 일부만 읽지 말고 자료 오류로 올린다. 빈 줄은 건너뛴다."""
     if not path.is_file():
         raise MedtechDataError(f"자료 파일이 없습니다: {path.name}")
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames != header:
-            raise MedtechDataError(f"{path.name} 의 첫 줄(열 이름)이 {','.join(header)} 이어야 합니다")
-        return list(reader)
+    rows: list[dict[str, str]] = []
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.reader(handle, strict=True)
+            if next(reader, None) != header:
+                raise MedtechDataError(f"{path.name} 의 첫 줄(열 이름)이 {','.join(header)} 이어야 합니다")
+            for values in reader:
+                if not values:
+                    continue
+                if len(values) != len(header):
+                    raise MedtechDataError(
+                        f"{path.name} {reader.line_num}번째 줄: 열이 {len(values)}개입니다({len(header)}개여야 함)"
+                    )
+                rows.append(dict(zip(header, values)))
+    except csv.Error as exc:
+        raise MedtechDataError(f"{path.name} 을 읽지 못했습니다: {exc}") from exc
+    return rows
 
 
 def _load_notices(path: Path) -> list[tuple[dict, tuple[NoticeItem, ...]]]:
