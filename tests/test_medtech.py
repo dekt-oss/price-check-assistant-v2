@@ -346,6 +346,33 @@ def test_only_a_whole_permit_shaped_query_is_a_permit_search():
     assert _search(cards, "제허24-530A") == ()
 
 
+def test_permit_search_uses_the_same_space_free_text_to_judge_and_to_read_the_number():
+    vuno = _card(_item("vuno", products=[_product("뷰노", permit="제허 24-530호")]))
+    for query in ("제허 2 4-5 3 0호", "제 허 24 - 530 호", "2 4-530"):
+        assert [h.card.item.tech_id for h in _search([vuno], query)] == ["vuno"], query
+    assert _search([vuno], "제허 24-53호") == ()
+    assert _search([vuno], "제허 2 4-5 3호") == ()
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("curation.csv", "tech_id,easy,areas,kind,reviewed\n"),
+        ("curation.csv", ""),
+        ("synonyms.csv", "word,same_as\nAI,인공지능\n"),
+        ("synonyms.csv", ""),
+    ],
+)
+def test_broken_csv_header_is_a_data_error_not_an_empty_list(tmp_path, name, text):
+    data_dir = _write_data(tmp_path, [_item("defer-1")])
+    (data_dir / name).write_text(text, encoding="utf-8")
+    with pytest.raises(m.MedtechDataError, match="열 이름"):
+        m.load_catalog(data_dir)
+    if name == "synonyms.csv":
+        with pytest.raises(m.MedtechDataError, match="열 이름"):
+            m.load_synonyms(data_dir)
+
+
 # ---------------------------------------------------------------- 실제 자료 (AC6)
 
 

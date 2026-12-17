@@ -148,11 +148,19 @@ def item_from_json(row: Mapping) -> NoticeItem:
     )
 
 
-def _read_csv(path: Path) -> list[dict[str, str]]:
+_CURATION_HEADER = ["tech_id", "easy_name", "areas", "kind", "reviewed"]
+_SYNONYMS_HEADER = ["term", "same_as"]
+
+
+def _read_csv(path: Path, header: list[str]) -> list[dict[str, str]]:
+    """헤더가 기대와 다르면 빈 목록으로 읽지 말고 자료 오류로 올린다."""
     if not path.is_file():
         raise MedtechDataError(f"자료 파일이 없습니다: {path.name}")
     with path.open(encoding="utf-8-sig", newline="") as handle:
-        return list(csv.DictReader(handle))
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != header:
+            raise MedtechDataError(f"{path.name} 의 첫 줄(열 이름)이 {','.join(header)} 이어야 합니다")
+        return list(reader)
 
 
 def _load_notices(path: Path) -> list[tuple[dict, tuple[NoticeItem, ...]]]:
@@ -173,7 +181,7 @@ def _load_notices(path: Path) -> list[tuple[dict, tuple[NoticeItem, ...]]]:
 
 def _load_curation(path: Path, known_ids: set[str]) -> dict[str, Curation | None]:
     result: dict[str, Curation | None] = {}
-    for line_no, row in enumerate(_read_csv(path), start=2):
+    for line_no, row in enumerate(_read_csv(path, _CURATION_HEADER), start=2):
         tech_id = (row.get("tech_id") or "").strip()
         where = f"curation.csv {line_no}번째 줄 {tech_id!r}"
         if tech_id not in known_ids:
@@ -205,7 +213,7 @@ def load_catalog(data_dir: Path = DEFAULT_DATA_DIR) -> tuple[TechCard, ...]:
     if len(ids) != len(set(ids)):
         raise MedtechDataError("notices.json 에 tech_id 가 겹침")
     curation = _load_curation(data_dir / "curation.csv", set(ids))
-    _read_csv(data_dir / "synonyms.csv")  # 없으면 오류
+    _read_csv(data_dir / "synonyms.csv", _SYNONYMS_HEADER)  # 없거나 헤더가 깨지면 오류
     cards = []
     for notice, items in notices:
         try:
@@ -226,7 +234,7 @@ def load_synonyms(data_dir: Path = DEFAULT_DATA_DIR) -> dict[str, tuple[str, ...
     돌려주는 값: ``normalize_text(말)`` → 그 말을 뺀 같은 묶음의 말들(원문 그대로).
     """
     groups: dict[str, list[str]] = {}
-    for row in _read_csv(Path(data_dir) / "synonyms.csv"):
+    for row in _read_csv(Path(data_dir) / "synonyms.csv", _SYNONYMS_HEADER):
         members = [(row.get("term") or "").strip()]
         members += [m.strip() for m in (row.get("same_as") or "").split("|")]
         members = [m for m in members if normalize_text(m)]
@@ -317,7 +325,7 @@ def _permit_hit(card: TechCard, query: str, query_key: str) -> bool:
     (`제허24530호`)는 정리한 글자가 번호에 들어 있으면 맞다.
     """
     shaped = _is_permit_query(query)
-    number = _PERMIT_NUMBER.search(query)
+    number = _PERMIT_NUMBER.search(re.sub(r"\s+", "", query))  # 판정과 같은 공백 제거 글자로 번호를 뽑는다
     if number and not shaped:
         return False
     for product in card.item.products:

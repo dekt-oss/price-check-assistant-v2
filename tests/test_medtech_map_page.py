@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -295,6 +296,30 @@ def test_staging_a_handoff_clears_the_inputs_left_by_an_earlier_product():
     assert state == {"unrelated": 1, MEDICAL_LOOKUP_HANDOFF_KEY: handoff.to_state()}
     assert state[MEDICAL_LOOKUP_HANDOFF_KEY]["model_name"] == ""
     assert state[MEDICAL_LOOKUP_HANDOFF_KEY]["permit_numbers"] == ["제허 1-1호"]
+
+
+def test_staged_result_slots_match_the_device_page():
+    """의료기기 화면이 저장칸 이름을 바꾸면 이 시험이 깨진다(그 화면은 상수를 내보내지 않는다)."""
+    source = (ROOT / "pages" / "4_의료기기_조회.py").read_text(encoding="utf-8")
+    page_slots = set(re.findall(r'^\w+_SLOT = "([^"]+)"', source, re.MULTILINE))
+    assert page_slots == set(view._RESULT_SLOTS)
+    assert 'f"{slot}::retry"' in source  # 다시 시도 표시의 이름 규칙
+    assert 'key="medical_safety_product"' in source  # 안전 탭 품목명 입력칸
+
+
+def test_staging_a_handoff_after_a_failed_lookup_leaves_no_old_result_or_retry_state():
+    state = {
+        view._RESULT_SLOTS[0]: {"params": "OLD-MODEL", "result": "failure"},
+        f"{view._RESULT_SLOTS[1]}::retry": True,
+        view._RESULT_SLOTS[1]: {"params": "OLD-MODEL", "result": "failure"},
+        view._RESULT_SLOTS[2]: "옛 업체 결과",
+        view._RESULT_SLOTS[3]: {"params": "OLD-UDI"},
+        "device_service_states_v1": {"recall": "ready"},
+    }
+    view.stage_handoff(state, view.product_handoff(m.NoticeProduct("x", "", "제허 26-3000호")))
+    assert not [k for k in state if k.startswith(("device_market", "device_recall", "device_company", "device_udi"))]
+    assert state[MEDICAL_LOOKUP_HANDOFF_KEY]["permit_numbers"] == ["제허 26-3000호"]
+    assert state["device_service_states_v1"] == {"recall": "ready"}  # 조회 결과가 아니라 서비스 연결 상태
 
 
 def test_pressing_a_button_stages_that_product_and_switches_pages(monkeypatch, fixture_app):

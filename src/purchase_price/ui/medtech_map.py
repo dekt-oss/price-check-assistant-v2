@@ -74,6 +74,9 @@ _LOOKUP_INPUT_KEYS = (
     _SAFETY_PRODUCT_WIDGET,
     MEDICAL_LOOKUP_APPLIED_KEY,
 )
+# 같은 화면의 조회 결과 저장칸(허가·시장조사, 안전 회수, 공급사, UDI)과 각 칸의 「다시 시도」 표시. 시험이 화면의 *_SLOT 과 견준다.
+_RESULT_SLOTS = ("device_market_v1", "device_recall_v1", "device_company_v1", "device_udi_v1")
+_LOOKUP_RESULT_KEYS = tuple(k for slot in _RESULT_SLOTS for k in (slot, f"{slot}::retry"))
 
 
 # ---------------------------------------------------------------- 스위치와 화면 상태
@@ -186,8 +189,11 @@ def product_handoff(product: NoticeProduct) -> MedicalLookupHandoff:
 
 
 def stage_handoff(session_state: MutableMapping, handoff: MedicalLookupHandoff) -> None:
-    """의료기기 화면의 입력칸을 먼저 비운 뒤 넘김 값을 둔다. 비우지 않으면 앞서 본 제품의 값이 남는다."""
-    for key in _LOOKUP_INPUT_KEYS:
+    """의료기기 화면의 입력칸과 저장된 조회 결과·재시도 표시를 먼저 비운 뒤 넘김 값을 둔다.
+
+    비우지 않으면 앞서 본 제품의 값이 남고, 「다시 시도」 가 이전 모델로 조회해 새 허가번호를 붙인다.
+    """
+    for key in (*_LOOKUP_INPUT_KEYS, *_LOOKUP_RESULT_KEYS):
         session_state.pop(key, None)
     session_state[MEDICAL_LOOKUP_HANDOFF_KEY] = handoff.to_state()
 
