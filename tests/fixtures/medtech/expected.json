@@ -1,0 +1,835 @@
+{
+ "as_of": "2026-12-17",
+ "note": "시제품 변환 결과다. 기간은 두 변환 도구(pypdfium2, pdftotext)로 대조했고 사람의 원문 대조는 T4에서 한다.",
+ "counts": {
+  "items": 94,
+  "innovative_tech": 43,
+  "deferred": 51,
+  "active": 64,
+  "ended": 30,
+  "active_with_ai_text": 35,
+  "product_lines": 79,
+  "permits_unique": 76,
+  "ending_within_90_days": 9
+ },
+ "title_hits": {
+  "심전도": [
+   "inno-11",
+   "inno-21",
+   "inno-23",
+   "defer-39",
+   "defer-40",
+   "defer-47",
+   "defer-53",
+   "defer-58"
+  ],
+  "CT": [
+   "inno-14",
+   "inno-19",
+   "inno-22",
+   "inno-27",
+   "inno-29",
+   "inno-30",
+   "inno-33",
+   "inno-36",
+   "defer-41",
+   "defer-61"
+  ]
+ },
+ "synonyms_used": {
+  "CT": [
+   "전산화단층촬영",
+   "컴퓨터단층촬영"
+  ]
+ },
+ "items": [
+  {
+   "tech_id": "inno-3",
+   "start": "2020-12-01",
+   "end": "2025-11-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-4",
+   "start": "2020-12-01",
+   "end": "2025-11-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-5",
+   "start": "2021-09-01",
+   "end": "2026-08-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-7",
+   "start": "2022-04-01",
+   "end": "2027-03-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-8",
+   "start": "2023-03-01",
+   "end": "2027-02-28",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-10",
+   "start": "2023-06-01",
+   "end": "2026-05-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-11",
+   "start": "2023-08-01",
+   "end": "2027-07-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-12",
+   "start": "2024-02-01",
+   "end": "2027-01-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-13",
+   "start": "2023-11-01",
+   "end": "2026-10-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-14",
+   "start": "2024-01-01",
+   "end": "2026-12-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-15",
+   "start": "2023-11-01",
+   "end": "2026-10-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-16",
+   "start": "2023-11-01",
+   "end": "2026-10-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-17",
+   "start": "2024-04-01",
+   "end": "2027-03-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-18",
+   "start": "2023-11-01",
+   "end": "2025-10-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-19",
+   "start": "2024-01-01",
+   "end": "2026-12-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-20",
+   "start": "2024-03-01",
+   "end": "2027-02-28",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-21",
+   "start": "2024-04-01",
+   "end": "2027-03-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-22",
+   "start": "2024-06-01",
+   "end": "2027-05-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-23",
+   "start": "2024-12-01",
+   "end": "2027-11-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-24",
+   "start": "2024-11-01",
+   "end": "2027-10-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-25",
+   "start": "2024-10-01",
+   "end": "2027-09-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-26",
+   "start": "2024-09-01",
+   "end": "2027-08-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-27",
+   "start": "2025-01-01",
+   "end": "2027-12-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-28",
+   "start": "2024-10-01",
+   "end": "2027-09-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-29",
+   "start": "2025-01-01",
+   "end": "2027-12-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-30",
+   "start": "2025-03-01",
+   "end": "2028-02-29",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-31",
+   "start": "2025-07-01",
+   "end": "2028-06-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-32",
+   "start": "2025-06-01",
+   "end": "2028-05-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-33",
+   "start": "2025-06-01",
+   "end": "2028-05-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-34",
+   "start": "2025-07-01",
+   "end": "2028-06-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-35",
+   "start": "2025-08-01",
+   "end": "2028-07-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-36",
+   "start": "2025-08-01",
+   "end": "2028-07-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-37",
+   "start": "2025-08-01",
+   "end": "2028-07-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-38",
+   "start": "2025-09-01",
+   "end": "2028-08-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-39",
+   "start": "2025-12-01",
+   "end": "2028-11-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-40",
+   "start": "2025-12-01",
+   "end": "2028-11-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-41",
+   "start": "2026-01-01",
+   "end": "2028-12-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-42",
+   "start": "2026-01-01",
+   "end": "2028-12-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-43",
+   "start": "2026-02-01",
+   "end": "2029-01-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-44",
+   "start": "2026-10-01",
+   "end": "2029-09-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-45",
+   "start": "2026-07-01",
+   "end": "2029-06-30",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-46",
+   "start": "2026-08-01",
+   "end": "2029-07-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "inno-47",
+   "start": "2026-09-01",
+   "end": "2029-08-31",
+   "products": 0,
+   "permits": []
+  },
+  {
+   "tech_id": "defer-6",
+   "start": "2022-06-01",
+   "end": "2026-03-05",
+   "products": 1,
+   "permits": [
+    "수허19-312"
+   ]
+  },
+  {
+   "tech_id": "defer-7",
+   "start": "2022-07-01",
+   "end": "2026-03-05",
+   "products": 4,
+   "permits": [
+    "수허18-150",
+    "수인24-577",
+    "수허17-309",
+    "수허22-134"
+   ]
+  },
+  {
+   "tech_id": "defer-8",
+   "start": "2022-06-01",
+   "end": "2026-03-05",
+   "products": 1,
+   "permits": [
+    "제허21-331"
+   ]
+  },
+  {
+   "tech_id": "defer-9",
+   "start": "2022-08-01",
+   "end": "2026-03-05",
+   "products": 1,
+   "permits": [
+    "제허20-750"
+   ]
+  },
+  {
+   "tech_id": "defer-10",
+   "start": "2022-07-01",
+   "end": "2026-03-05",
+   "products": 2,
+   "permits": [
+    "체외제허19-5",
+    "체외제신20-1906"
+   ]
+  },
+  {
+   "tech_id": "defer-11",
+   "start": "2022-08-01",
+   "end": "2026-03-05",
+   "products": 2,
+   "permits": [
+    "제허21-709",
+    "제허22-723"
+   ]
+  },
+  {
+   "tech_id": "defer-15",
+   "start": "2023-03-01",
+   "end": "2026-03-05",
+   "products": 2,
+   "permits": [
+    "수허20-266",
+    "수인20-4436"
+   ]
+  },
+  {
+   "tech_id": "defer-16",
+   "start": "2023-03-01",
+   "end": "2026-03-05",
+   "products": 1,
+   "permits": [
+    "제허22-723"
+   ]
+  },
+  {
+   "tech_id": "defer-17",
+   "start": "2023-03-01",
+   "end": "2026-03-05",
+   "products": 1,
+   "permits": [
+    "제허22-723"
+   ]
+  },
+  {
+   "tech_id": "defer-18",
+   "start": "2023-03-01",
+   "end": "2026-03-05",
+   "products": 1,
+   "permits": [
+    "제허22-723"
+   ]
+  },
+  {
+   "tech_id": "defer-19",
+   "start": "2023-05-01",
+   "end": "2026-04-30",
+   "products": 1,
+   "permits": [
+    "체외제허18-593"
+   ]
+  },
+  {
+   "tech_id": "defer-20",
+   "start": "2023-06-01",
+   "end": "2026-05-31",
+   "products": 1,
+   "permits": [
+    "제허22-513"
+   ]
+  },
+  {
+   "tech_id": "defer-21",
+   "start": "2023-07-01",
+   "end": "2026-06-30",
+   "products": 3,
+   "permits": [
+    "수허06-131",
+    "수허20-51",
+    "수허21-77"
+   ]
+  },
+  {
+   "tech_id": "defer-22",
+   "start": "2023-08-01",
+   "end": "2026-07-31",
+   "products": 2,
+   "permits": [
+    "제인18-4591",
+    "제신19-733"
+   ]
+  },
+  {
+   "tech_id": "defer-23",
+   "start": "2023-10-01",
+   "end": "2026-09-30",
+   "products": 2,
+   "permits": [
+    "제허22-760",
+    "제허23-1109"
+   ]
+  },
+  {
+   "tech_id": "defer-25",
+   "start": "2024-03-01",
+   "end": "2027-02-28",
+   "products": 1,
+   "permits": [
+    "수허18-127"
+   ]
+  },
+  {
+   "tech_id": "defer-27",
+   "start": "2024-03-01",
+   "end": "2026-02-28",
+   "products": 2,
+   "permits": [
+    "제인16-4778",
+    "제신22-110"
+   ]
+  },
+  {
+   "tech_id": "defer-30",
+   "start": "2024-05-01",
+   "end": "2026-04-30",
+   "products": 2,
+   "permits": [
+    "수인17-4624",
+    "수허17-542"
+   ]
+  },
+  {
+   "tech_id": "defer-31",
+   "start": "2024-09-01",
+   "end": "2026-08-31",
+   "products": 1,
+   "permits": [
+    "제허22-835"
+   ]
+  },
+  {
+   "tech_id": "defer-32",
+   "start": "2024-05-09",
+   "end": "2026-05-08",
+   "products": 1,
+   "permits": [
+    "체외제허23-989"
+   ]
+  },
+  {
+   "tech_id": "defer-33",
+   "start": "2024-08-12",
+   "end": "2026-08-11",
+   "products": 1,
+   "permits": [
+    "제허19-493"
+   ]
+  },
+  {
+   "tech_id": "defer-34",
+   "start": "2025-01-01",
+   "end": "2026-12-31",
+   "products": 1,
+   "permits": [
+    "제허21-918"
+   ]
+  },
+  {
+   "tech_id": "defer-35",
+   "start": "2025-01-01",
+   "end": "2026-12-31",
+   "products": 1,
+   "permits": [
+    "수허17-402"
+   ]
+  },
+  {
+   "tech_id": "defer-36",
+   "start": "2024-10-14",
+   "end": "2026-10-13",
+   "products": 2,
+   "permits": [
+    "체외제허22-262",
+    "체외제인19-5058"
+   ]
+  },
+  {
+   "tech_id": "defer-37",
+   "start": "2024-12-16",
+   "end": "2026-12-15",
+   "products": 3,
+   "permits": [
+    "제인21-4108",
+    "제인22-4823",
+    "제신22-221"
+   ]
+  },
+  {
+   "tech_id": "defer-38",
+   "start": "2024-12-23",
+   "end": "2026-12-22",
+   "products": 3,
+   "permits": [
+    "체외제허20-589",
+    "체외제신15-469",
+    "체외제신20-15"
+   ]
+  },
+  {
+   "tech_id": "defer-39",
+   "start": "2025-03-31",
+   "end": "2027-03-30",
+   "products": 2,
+   "permits": [
+    "제허24-1179",
+    "D제허25-9"
+   ]
+  },
+  {
+   "tech_id": "defer-40",
+   "start": "2025-03-31",
+   "end": "2027-03-30",
+   "products": 1,
+   "permits": [
+    "제허24-281"
+   ]
+  },
+  {
+   "tech_id": "defer-41",
+   "start": "2025-04-01",
+   "end": "2027-03-31",
+   "products": 2,
+   "permits": [
+    "제허20-602",
+    "제허25-184"
+   ]
+  },
+  {
+   "tech_id": "defer-42",
+   "start": "2025-04-01",
+   "end": "2027-03-31",
+   "products": 2,
+   "permits": [
+    "체외수허24-34",
+    "체외수인19-4434"
+   ]
+  },
+  {
+   "tech_id": "defer-43",
+   "start": "2025-06-16",
+   "end": "2027-06-15",
+   "products": 1,
+   "permits": [
+    "제허24-93"
+   ]
+  },
+  {
+   "tech_id": "defer-44",
+   "start": "2025-08-01",
+   "end": "2027-07-31",
+   "products": 5,
+   "permits": [
+    "체외제허24-394",
+    "체외체신23-1060",
+    "체외수허25-106",
+    "체외수신08-1905",
+    "체외수신16-3456"
+   ]
+  },
+  {
+   "tech_id": "defer-45",
+   "start": "2026-03-01",
+   "end": "2028-02-29",
+   "products": 3,
+   "permits": [
+    "제인23-4129",
+    "제인23-5139",
+    "제인23-5141"
+   ]
+  },
+  {
+   "tech_id": "defer-46",
+   "start": "2025-09-01",
+   "end": "2027-08-31",
+   "products": 1,
+   "permits": [
+    "제인24-855"
+   ]
+  },
+  {
+   "tech_id": "defer-47",
+   "start": "2025-10-01",
+   "end": "2027-09-30",
+   "products": 1,
+   "permits": [
+    "제허24-437"
+   ]
+  },
+  {
+   "tech_id": "defer-48",
+   "start": "2025-10-01",
+   "end": "2027-09-30",
+   "products": 1,
+   "permits": [
+    "제허24-436"
+   ]
+  },
+  {
+   "tech_id": "defer-49",
+   "start": "2025-12-01",
+   "end": "2027-11-30",
+   "products": 1,
+   "permits": [
+    "수인21-4548"
+   ]
+  },
+  {
+   "tech_id": "defer-50",
+   "start": "2025-11-01",
+   "end": "2027-10-31",
+   "products": 1,
+   "permits": [
+    "수허22-249"
+   ]
+  },
+  {
+   "tech_id": "defer-51",
+   "start": "2025-11-01",
+   "end": "2027-10-31",
+   "products": 1,
+   "permits": [
+    "제허25-53"
+   ]
+  },
+  {
+   "tech_id": "defer-52",
+   "start": "2025-11-01",
+   "end": "2027-10-31",
+   "products": 1,
+   "permits": [
+    "제허25-36"
+   ]
+  },
+  {
+   "tech_id": "defer-53",
+   "start": "2025-11-01",
+   "end": "2027-10-31",
+   "products": 1,
+   "permits": [
+    "제허25-262"
+   ]
+  },
+  {
+   "tech_id": "defer-54",
+   "start": "2026-01-01",
+   "end": "2027-12-31",
+   "products": 1,
+   "permits": [
+    "제허25-148"
+   ]
+  },
+  {
+   "tech_id": "defer-55",
+   "start": "2026-02-01",
+   "end": "2028-01-31",
+   "products": 1,
+   "permits": [
+    "제인20-4154"
+   ]
+  },
+  {
+   "tech_id": "defer-56",
+   "start": "2026-02-01",
+   "end": "2028-01-31",
+   "products": 1,
+   "permits": [
+    "제허25-235"
+   ]
+  },
+  {
+   "tech_id": "defer-57",
+   "start": "2026-04-01",
+   "end": "2028-03-31",
+   "products": 1,
+   "permits": [
+    "D제허25-1"
+   ]
+  },
+  {
+   "tech_id": "defer-58",
+   "start": "2026-04-01",
+   "end": "2028-03-31",
+   "products": 2,
+   "permits": [
+    "제허24-530",
+    "D제허26-3000"
+   ]
+  },
+  {
+   "tech_id": "defer-59",
+   "start": "2026-06-01",
+   "end": "2028-05-31",
+   "products": 1,
+   "permits": [
+    "D제허25-3"
+   ]
+  },
+  {
+   "tech_id": "defer-60",
+   "start": "2026-11-01",
+   "end": "2028-10-31",
+   "products": 2,
+   "permits": [
+    "체외제허25-501",
+    "체외제신24-219"
+   ]
+  },
+  {
+   "tech_id": "defer-61",
+   "start": "2026-08-10",
+   "end": "2028-08-09",
+   "products": 1,
+   "permits": [
+    "D제허25-6"
+   ]
+  },
+  {
+   "tech_id": "defer-62",
+   "start": "2026-10-12",
+   "end": "2028-10-11",
+   "products": 1,
+   "permits": [
+    "체외제허26-19"
+   ]
+  },
+  {
+   "tech_id": "defer-63",
+   "start": "2026-11-01",
+   "end": "2028-10-31",
+   "products": 1,
+   "permits": [
+    "체외제허26-91"
+   ]
+  }
+ ]
+}
