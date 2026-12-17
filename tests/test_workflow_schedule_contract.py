@@ -3,6 +3,9 @@
 import re
 from pathlib import Path
 
+import pytest
+import yaml
+
 from purchase_price.scripts import sync_mfds_item_status_index as item_status
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
@@ -12,15 +15,29 @@ def _text(name: str) -> str:
     return (WORKFLOWS / name).read_text(encoding="utf-8")
 
 
-def test_history_backfill_is_manual_only() -> None:
-    text = _text("track-b-history-backfill.yml")
-    assert "schedule:" not in text
-    assert "- cron:" not in text
-    assert "workflow_dispatch:" in text
+def _crons(name: str) -> list[str]:
+    triggers = yaml.safe_load(_text(name))[True]  # PyYAML reads the `on:` key as True
+    return [entry["cron"] for entry in triggers.get("schedule", [])]
 
 
-def test_search_timings_runs_weekly_on_monday() -> None:
-    assert 'cron: "17 0 * * 1"' in _text("track-b-search-timings.yml")
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("track-b-search-timings.yml", ["17 0 * * 1"]),
+        ("mfds-item-status-index.yml", ["47 3 * * 0,3"]),
+        ("track-b-daily-backfill.yml", ["10 18 * * 0,2,4"]),
+        ("mfds-identity-index.yml", ["23 0 * * 0"]),
+        ("news-radar-collect.yml", ["7 1-13/2,21,23 * * *", "30 23 * * *"]),
+        ("track-b-history-backfill.yml", []),
+    ],
+)
+def test_schedule_is_exactly_the_agreed_list(name: str, expected: list[str]) -> None:
+    assert _crons(name) == expected
+
+
+def test_history_backfill_stays_manually_runnable() -> None:
+    triggers = yaml.safe_load(_text("track-b-history-backfill.yml"))[True]
+    assert "workflow_dispatch" in triggers
 
 
 def test_item_status_cron_days_match_refresh_weekdays() -> None:

@@ -10,7 +10,7 @@ on:
       - "tests/test_mfds_item_status_index.py"
   schedule:
     # Sun + Wed only (daily until 2026-12-17; four slots plus a self-start until 2026-12-16). A first 형명 cycle advances
-    # one chunk per run (Sun + Wed); after the first verified cycle the planner refreshes Wed + Sun (~1 full pass a month).
+    # up to 3 chunks per run (Sun + Wed); after the first verified cycle the planner refreshes Wed + Sun (~1 full pass a month).
     # Measured 2026-10-05: ~33 min per 600-page chunk, so 3 chunks fit the 115-minute limit.
     - cron: "47 3 * * 0,3"
   workflow_dispatch:
