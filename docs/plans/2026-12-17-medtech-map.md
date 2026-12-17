@@ -176,7 +176,9 @@ def parse_notice(text: str, *, track: Track) -> tuple[NoticeItem, ...]
 
 ## 6. Run과 관문
 
-머지는 소유자가 한다. Run은 앞의 PR이 `main`에 들어간 뒤 `origin/main`에서 시작한다.
+머지는 소유자가 한다.
+
+**테스트 서버 방식(2026-12-18 소유자 결정):** Run의 PR은 `main`이 아니라 통합 브랜치 `medtech-map`으로 올린다. 이 브랜치로 Streamlit Cloud 테스트 앱을 따로 띄워 Run마다 거기서 확인한다. 테스트 앱에만 `PRICE_CHECK_MEDTECH_MAP=1`을 넣고 운영 비밀값은 넣지 않는다. Run 2까지 확인이 끝나면 `medtech-map`에서 `main`으로 PR을 한 번 올린다. 아래의 「PR n을 머지」는 `medtech-map`으로의 머지를 뜻하고, 다음 Run은 `origin/medtech-map`에서 시작한다.
 
 ### Run 1: 자료 기반 (PR 1)
 
