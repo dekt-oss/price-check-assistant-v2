@@ -29,9 +29,9 @@ on:
       - "src/purchase_price/scripts/plan_mfds_identity_collection.py"
       - "src/purchase_price/services/mfds_identity_status.py"
   schedule:
-    # One slot per day (00:23 UTC = PRIMARY_COLLECTION_SCHEDULE). Until 2026-12-16 there were four
-    # slots plus a self-start; a backfill now advances one run per day.
-    - cron: "23 0 * * *"
+    # One slot per week, Sunday 00:23 UTC = 09:23 KST (PRIMARY_COLLECTION_SCHEDULE; daily until 2026-12-17). Until 2026-12-16 there were four
+    # slots plus a self-start; a backfill now advances one run per week.
+    - cron: "23 0 * * 0"
   workflow_dispatch:
     inputs:
       chunks:
