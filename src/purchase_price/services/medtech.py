@@ -300,14 +300,26 @@ def _permit_key(value: str) -> str:
 
 
 _PERMIT_NUMBER = re.compile(r"(\d+)\s*-\s*(\d+)")
+# 검색어 전체(공백 제거)가 허가번호 모양일 때만 허가번호 검색이다: [체외|D] + 제허·수허·제인·수인·제신·수신(원문 오타 체신 포함), 번호, 끝의 호.
+_PERMIT_QUERY = re.compile(
+    r"(?:(?:체외|d)?(?:제허|수허|제인|수인|제신|수신|체신))?\d+-\d+호?", re.IGNORECASE
+)
+
+
+def _is_permit_query(query: str) -> bool:
+    return _PERMIT_QUERY.fullmatch(re.sub(r"\s+", "", query)) is not None
 
 
 def _permit_hit(card: TechCard, query: str, query_key: str) -> bool:
-    """검색어의 `숫자-숫자` 가 제품 번호의 것과 똑같아야 하고, 앞말(제허, D)이 있으면 번호의 끝과 같아야 한다.
+    """허가번호 모양 검색어는 `숫자-숫자` 가 제품 번호의 것과 똑같고 앞말(제허, D)이 있으면 번호의 끝과 같아야 맞다.
 
-    `-` 가 없는 검색어(`제허24530호`)는 정리한 글자가 번호에 들어 있으면 맞다. 숫자가 없으면 쓰지 않는다.
+    허가번호 모양이 아닌 검색어 가운데 `-` 가 든 것(모델명 `GT-BC2-1`)은 여기서 맞지 않는다. `-` 가 없고 숫자가 든 검색어
+    (`제허24530호`)는 정리한 글자가 번호에 들어 있으면 맞다.
     """
+    shaped = _is_permit_query(query)
     number = _PERMIT_NUMBER.search(query)
+    if number and not shaped:
+        return False
     for product in card.item.products:
         key = _permit_key(product.permit_number)
         if not number:
@@ -334,7 +346,7 @@ def _match_place(
     card: TechCard, alternatives: Sequence[Sequence[str]], query: str, query_key: str
 ) -> MatchedOn | None:
     permit_hit = _permit_hit(card, query, query_key)
-    if _PERMIT_NUMBER.search(query):  # 허가번호 검색은 제품 줄 원문의 부분 일치로 다시 맞게 하지 않는다
+    if _is_permit_query(query):  # 허가번호 검색은 제품 줄 원문의 부분 일치로 다시 맞게 하지 않는다
         return "product" if permit_hit else None
     places = _place_texts(card)
 

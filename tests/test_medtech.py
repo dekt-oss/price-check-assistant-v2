@@ -313,6 +313,39 @@ def test_results_sort_by_place_then_active_then_newest_start():
     assert [h.card.item.tech_id for h in hits] == ["new", "old", "ended", "body"]
 
 
+MODEL_QUERIES = ("GT-BC2-1", "BI-700-02000", "CX100-1W1C775", "VN-C-12")
+
+
+def test_model_names_with_digit_dash_digit_are_searched_as_text_not_permits():
+    cards = [
+        _card(_item(f"m{n}", products=[_product(f"업체, 제품, {model}, 기타", permit="제허 24-530호")]))
+        for n, model in enumerate(MODEL_QUERIES)
+    ]
+    cards.append(_card(_item("permit-only", products=[_product("x", permit="제허 2-1호")])))
+    for n, query in enumerate(MODEL_QUERIES):
+        hits = _search(cards, query)
+        assert [(h.card.item.tech_id, h.matched_on) for h in hits] == [(f"m{n}", "product")], query
+        assert [h.card.item.tech_id for h in _search(cards, query.lower())] == [f"m{n}"]
+    # 모델명 끝의 `2-1` 이 허가번호 `제허 2-1호` 와 같아도 허가번호로 찾지 않는다
+    assert "permit-only" not in {h.card.item.tech_id for h in _search(cards, "GT-BC2-1")}
+
+
+def test_only_a_whole_permit_shaped_query_is_a_permit_search():
+    vuno = _card(_item("vuno", products=[_product("뷰노", permit="제허 24-530호")]))
+    ext = _card(_item("ext", products=[_product("x", permit="체외 제허 26-91호")]))
+    typo = _card(_item("typo", products=[_product("x", permit="체외 체신 25-3호")]))
+    cards = [vuno, ext, typo]
+    for query in ("24-530", "24-530호", " 제허 24-530 호 ", "제허24-530"):
+        assert [h.card.item.tech_id for h in _search(cards, query)] == ["vuno"], query
+    for query in ("체외 제허 26-91호", "체외제허26-91", "체외 제허26-91"):
+        assert [h.card.item.tech_id for h in _search(cards, query)] == ["ext"], query
+    assert [h.card.item.tech_id for h in _search(cards, "체외 체신 25-3호")] == ["typo"]
+    # 모양을 벗어난 앞말·뒷말이 붙으면 허가번호 검색이 아니라 보통 낱말 검색이다
+    assert _search(cards, "제허24-530 심전도") == ()
+    assert _search(cards, "XX제허24-530") == ()
+    assert _search(cards, "제허24-530A") == ()
+
+
 # ---------------------------------------------------------------- 실제 자료 (AC6)
 
 
