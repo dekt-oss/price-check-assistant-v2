@@ -233,7 +233,7 @@ def missing_key_notice_html(what: str) -> str:
 def handoff_notice_html(source: str, filled: str) -> str:
     where = source or "가격 조사"
     return notice_html(
-        f"<b>{esc(where)}에서 확인한 제품 정보를 입력칸에 채웠습니다.</b> {esc(filled)}"
+        f"<b>{esc(where)}에서 가져온 제품 정보를 입력칸에 채웠습니다.</b> {esc(filled)}"
         f"<br>내용을 확인한 뒤 각 탭의 ‘{esc(SEARCH_BUTTON)}’ 같은 버튼을 눌러야 조회가 시작됩니다.",
         TONE_INFO,
         icon="i",
