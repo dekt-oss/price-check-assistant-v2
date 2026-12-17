@@ -9,7 +9,7 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "production-streamlit-smoke.yml
 def test_production_smoke_targets_public_streamlit_with_bounded_retry() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
 
-    assert "https://bp-price-research-v2.streamlit.app" in text
+    assert "https://paik-price.streamlit.app" in text
     assert "/_stcore/health" in text
     assert 'max_attempts=8' in text
     assert 'sleep_seconds=15' in text

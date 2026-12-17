@@ -39,7 +39,7 @@ jobs:
     # Up to 25 minutes waiting for Streamlit Cloud to serve the merged build, then the checks.
     timeout-minutes: 45
     env:
-      PRODUCTION_URL: https://bp-price-research-v2.streamlit.app/
+      PRODUCTION_URL: https://paik-price.streamlit.app/
       # PRs run against the currently deployed main, so they must not require features that exist
       # only on the feature branch. Unified-search submission has its own stable Production check.
       EXPECT_QUOTE_UAT: ${{ github.event_name == 'pull_request' && '0' || '1' }}

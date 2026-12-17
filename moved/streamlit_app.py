@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 
 import streamlit as st
 
-NEW_APP_URL = "https://bp-price-research-v2.streamlit.app/"
+NEW_APP_URL = "https://paik-price.streamlit.app/"
 
 st.set_page_config(page_title="주소가 바뀌었습니다", page_icon="➡️")
 

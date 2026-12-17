@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://bp-price-research-v2.streamlit.app/")
+PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://paik-price.streamlit.app/")
 ARTIFACT_DIR = Path("artifacts/production-scan-ocr-smoke")
 APP_IFRAME = 'iframe[title="streamlitApp"]'
 # The quote-review page now routes uploads straight into the unified purchase workspace, so the

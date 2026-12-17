@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://bp-price-research-v2.streamlit.app/")
+PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://paik-price.streamlit.app/")
 EXPECT_QUOTE_UAT = os.getenv("EXPECT_QUOTE_UAT", "").strip().casefold() in {
     "1",
     "true",
