@@ -299,6 +299,27 @@ def _permit_key(value: str) -> str:
     return key[:-1] if key.endswith("호") else key
 
 
+_PERMIT_NUMBER = re.compile(r"(\d+)\s*-\s*(\d+)")
+
+
+def _permit_hit(card: TechCard, query: str, query_key: str) -> bool:
+    """검색어의 `숫자-숫자` 가 제품 번호의 것과 똑같아야 하고, 앞말(제허, D)이 있으면 번호의 끝과 같아야 한다.
+
+    `-` 가 없는 검색어(`제허24530호`)는 정리한 글자가 번호에 들어 있으면 맞다. 숫자가 없으면 쓰지 않는다.
+    """
+    number = _PERMIT_NUMBER.search(query)
+    for product in card.item.products:
+        key = _permit_key(product.permit_number)
+        if not number:
+            if re.search(r"\d", query_key) and query_key in key:
+                return True
+            continue
+        own = _PERMIT_NUMBER.search(product.permit_number)
+        if own and own.groups() == number.groups() and key.endswith(query_key):
+            return True
+    return False
+
+
 def _place_texts(card: TechCard) -> dict[MatchedOn, tuple[str, ...]]:
     item = card.item
     title = (item.title, card.curation.easy_name) if card.curation else (item.title,)
@@ -310,13 +331,12 @@ def _place_texts(card: TechCard) -> dict[MatchedOn, tuple[str, ...]]:
 
 
 def _match_place(
-    card: TechCard, alternatives: Sequence[Sequence[str]], query_key: str
+    card: TechCard, alternatives: Sequence[Sequence[str]], query: str, query_key: str
 ) -> MatchedOn | None:
+    permit_hit = _permit_hit(card, query, query_key)
+    if _PERMIT_NUMBER.search(query):  # 허가번호 검색은 제품 줄 원문의 부분 일치로 다시 맞게 하지 않는다
+        return "product" if permit_hit else None
     places = _place_texts(card)
-    # 허가번호: 검색어 전체가 제품의 허가번호에 들어 있으면 product. 숫자가 없으면 쓰지 않는다
-    permit_hit = bool(re.search(r"\d", query_key)) and any(
-        query_key in _permit_key(p.permit_number) for p in card.item.products
-    )
 
     def all_words_in(texts: Iterable[str]) -> bool:
         texts = tuple(texts)
@@ -329,6 +349,13 @@ def _match_place(
     return "body" if all_words_in(t for texts in places.values() for t in texts) else None
 
 
+def _has_whole_query(card: TechCard, place: MatchedOn, query_key: str) -> bool:
+    """맞은 자리의 글에 공백 뺀 검색어 전체가 그대로 있나. body 는 모든 자리를 본다."""
+    places = _place_texts(card)
+    texts = places[place] if place != "body" else [t for ts in places.values() for t in ts]
+    return any(query_key in normalize_text(t) for t in texts)
+
+
 def search(
     cards: Iterable[TechCard],
     query: str,
@@ -338,20 +365,23 @@ def search(
 ) -> tuple[SearchHit, ...]:
     """허가번호 한 갈래 + 낱말 AND(낱말마다 자기 자신이나 동의어 OR) 한 갈래. 빈 검색어는 빈 결과.
 
-    ``today`` 는 정렬(기간 안인 것 먼저)에만 쓴다. 계약 5장의 서명에 없던 인자다.
+    순서: 맞은 자리(제목·제품·본문) → 검색어 전체가 그대로 든 것 → 고시 기간 중 → 시작일 최신순.
+    띄어 쓴 낱말은 각각 찾으므로 `좌심실 기능부전` 은 낱말이 따로 흩어진 항목도 찾는다.
     """
     words = [w for w in query.split() if normalize_text(w)]
     if not words:
         return ()
     alternatives = [(w, *synonyms.get(normalize_text(w), ())) for w in words]
     query_key = _permit_key(query)
+    whole_key = normalize_text(query)
     hits = []
     for card in cards:
-        place = _match_place(card, alternatives, query_key)
+        place = _match_place(card, alternatives, query, query_key)
         if place:
             hits.append(SearchHit(card, place))
     hits.sort(key=lambda h: h.card.item.tech_id)
     hits.sort(key=lambda h: h.card.item.start, reverse=True)
     hits.sort(key=lambda h: period_status(h.card.item, today) != "active")
+    hits.sort(key=lambda h: not _has_whole_query(h.card, h.matched_on, whole_key))
     hits.sort(key=lambda h: _MATCH_PLACES.index(h.matched_on))
     return tuple(hits)

@@ -191,6 +191,30 @@ def test_stops_when_deferred_product_lines_and_numbers_differ():
         _parse_defer(no_products)
 
 
+def test_stops_when_the_number_of_an_item_is_missing_and_its_body_runs_on():
+    # 맨 끝 항목(51번째)의 번호만 지우면 번호 순서는 그대로라 칸 이름이 두 번 나오는 것으로 잡는다
+    last = _parse_defer(DEFER)[-1].number
+    broken = re.sub(rf"^{last}\. ", "", DEFER, count=1, flags=re.M)
+    with pytest.raises(NoticeParseError, match="칸 이름이 2번"):
+        _parse_defer(broken)
+    middle = re.sub(r"^20\. ", "", DEFER, count=1, flags=re.M)  # 가운데 번호를 지운 글
+    with pytest.raises(NoticeParseError, match="번호"):
+        _parse_defer(middle)
+
+
+def test_stops_when_a_product_permit_is_lost_or_hidden():
+    # ○ 이 빠져 다음 제품이 앞 줄에 이어 붙은 경우
+    second = re.search(r"^○ [^\n]*\(D\s*제허[^\n]*$", DEFER, flags=re.M)
+    assert second
+    with pytest.raises(NoticeParseError, match="허가번호를 2개"):
+        _parse_defer(DEFER.replace(second.group(0), second.group(0)[2:], 1))
+    # 첫 허가 괄호 뒤에 번호가 따로 붙은 경우
+    appended = re.sub(r"(\(제허 24-530호,[^)]*\))", r"\1(제허 24-531호, 2024. 8. 7.)", DEFER, count=1)
+    assert appended != DEFER
+    with pytest.raises(NoticeParseError, match="허가번호를 2개"):
+        _parse_defer(appended)
+
+
 @pytest.mark.parametrize(
     "text",
     ["", "아무 글이나 있는 파일", "[별표]\n1. 삭제 <2019. 9. 19.>\n2. 삭제 <2020. 7. 2.>\n"],
@@ -253,6 +277,19 @@ def test_cli_warns_when_header_notice_no_differs(tmp_path, monkeypatch, capsys):
     args[args.index("제2026-210호")] = "제2026-257호"
     assert build.main(args) == 0
     assert "경고: 머리말의 최신 고시번호 제2026-210호" in capsys.readouterr().out
+
+
+def test_cli_keeps_existing_file_when_an_item_number_is_missing(tmp_path, monkeypatch, capsys):
+    data_dir = tmp_path / "medtech"
+    data_dir.mkdir()
+    existing = '{"notices": []}\n'
+    (data_dir / "notices.json").write_text(existing, encoding="utf-8")
+    last =_parse_defer(DEFER)[-1].number
+    texts = {"a.pdf": INNO, "b.pdf": re.sub(rf"^{last}\. ", "", DEFER, count=1, flags=re.M)}
+    monkeypatch.setattr(build, "extract_pdf_text", lambda path: texts[Path(path).name])
+    assert build.main(_args(tmp_path, data_dir)) == 1
+    assert "멈춤" in capsys.readouterr().out
+    assert (data_dir / "notices.json").read_text(encoding="utf-8") == existing
 
 
 def test_cli_keeps_existing_file_when_parser_stops(tmp_path, monkeypatch, capsys):

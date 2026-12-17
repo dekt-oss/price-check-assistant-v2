@@ -75,7 +75,7 @@ class NoticeParseError(ValueError): ...
 @dataclass(frozen=True)
 class NoticeProduct:
     raw_text: str        # 고시의 제품 줄. 줄바꿈만 정리한다
-    model_name: str      # 번호 괄호 바로 앞, 마지막 쉼표 뒤의 글자. "…, VN-C-12(제허 24-530호, …)" → "VN-C-12". 못 뽑으면 ""
+    model_name: str      # 모델명 하나라고 확신할 때만 채운다. 아니면 ""
     permit_number: str   # "제허 24-530호", "D 제허 25-9호", "체외 제허 26-91호"
 
 @dataclass(frozen=True)
@@ -115,7 +115,7 @@ class SearchHit:
 def load_catalog(data_dir: Path) -> tuple[TechCard, ...]
 def load_synonyms(data_dir: Path) -> dict[str, tuple[str, ...]]
 def period_status(item: NoticeItem, today: date) -> PeriodStatus
-def search(cards, query: str, synonyms) -> tuple[SearchHit, ...]
+def search(cards, query: str, synonyms, *, today: date) -> tuple[SearchHit, ...]
 def area_counts(cards, today: date) -> dict[str, int]
 def ending_soon(cards, today: date, *, days: int = 90) -> tuple[TechCard, ...]
 def recently_started(cards, today: date, *, limit: int = 5) -> tuple[TechCard, ...]
@@ -126,7 +126,7 @@ def parse_notice(text: str, *, track: Track) -> tuple[NoticeItem, ...]
 ```
 
 `notices.json`: `{"notices": [{track, notice_no, effective_date, source_url, source_sha256, data_as_of, items}]}`.
-고시번호, 시행일, 원문 주소, 기준일은 PDF에서 읽지 않는다. 혁신의료기술 별표에는 고시번호가 없다. 스크립트의 인자로 받는다: 고시마다 `--pdf --notice-no --effective-date --source-url`, 공통으로 `--data-as-of`.
+고시번호, 시행일, 원문 주소, 기준일은 PDF에서 읽지 않는다. 혁신의료기술 별표에는 고시번호가 없다. 스크립트의 인자로 받는다: 고시마다 `--track --pdf --notice-no --effective-date --source-url`(`--track` 은 `innovative_tech` 또는 `deferred`), 공통으로 `--data-as-of`.
 파일은 모두 UTF-8로 읽고 쓴다. 여러 값은 `|`로 나눈다.
 
 ### 자료 규칙
@@ -146,6 +146,8 @@ def parse_notice(text: str, *, track: Track) -> tuple[NoticeItem, ...]
 - 삭제되지 않은 항목에 시작일이나 종료일이 없거나 종료일이 시작일보다 빠름
 - 기술명, 사용목적, 사용대상, 기간, 실시기관이 비어 있음
 - 평가유예 항목에서 제품 줄 수와 읽은 번호 수가 다름
+- 제품 칸의 원문 전체에서 센 허가번호와 제품별로 읽은 번호의 수·값이 다름(`○`이 빠져 다음 제품이 앞 줄에 붙었거나, 첫 허가 괄호 뒤에 번호가 따로 붙은 경우). 첫 괄호 뒤를 자르기 전에 견준다
+- 한 항목 안에 같은 칸 이름(「가. 기술명」 등)이 두 번 나옴. 맨 끝 항목의 번호가 빠져 앞 항목에 본문이 이어진 경우이며, 이때 번호 순서만으로는 못 잡는다
 - 항목을 하나도 찾지 못함
 
 ### 파서가 알아 둘 함정
@@ -164,7 +166,9 @@ def parse_notice(text: str, *, track: Track) -> tuple[NoticeItem, ...]
 - 검색어와 동의어 중 하나라도 맞으면 찾은 것이다. 빈 검색어는 빈 결과다.
 - 검색어를 띄어쓰기로 나눈 낱말 가운데 로마자 3글자 이하(`CT`, `MR`, `AI`)는 통째로 맞을 때만 인정한다. `eye-CT`는 맞고 `JLK-CTP`는 맞지 않는다. `normalize_text`는 `-`를 지워 낱말 경계를 없애므로, 이 비교만은 원문을 로마자·숫자 덩어리로 나눠서 한다.
 - 맞은 자리는 `title`(기술명, 쉬운 이름), `product`(제품 줄, 허가번호), `body`(사용목적, 대상, 방법) 순으로 하나만 적는다. 「분류 전」 항목의 쉬운 이름은 검색하지 않는다.
-- 결과는 `title`, `product`, `body` 순이다. 같은 자리 안에서는 기간 안인 것을 먼저, 그다음 시작일 최신순이다.
+- 띄어 쓴 낱말은 모두 맞아야 하고(AND), 낱말마다 자기 자신이나 동의어 가운데 하나가 맞으면 된다(OR). 동의어로 늘어난 말에도 짧은 로마자 규칙을 쓴다. 그래서 `좌심실기능부전`과 `좌심실 기능부전`은 결과가 다를 수 있다. 뒤쪽은 낱말이 따로 흩어진 항목도 찾는다.
+- 검색어에 `숫자-숫자`가 있으면 허가번호 검색이다. 제품 번호의 `숫자-숫자`가 검색어의 것과 똑같아야 하고, 검색어에 앞말(`제허`, `D` 등)이 있으면 정리한 검색어가 정리한 제품 번호의 끝과 같아야 맞다(`제허24-530`은 `D제허24-530`에도 맞는다). `제허 24-53호`는 `제허 24-530호`에 맞지 않는다. 이때 제품 줄 원문의 부분 일치로 다시 맞게 하지 않고, 맞은 자리는 `product`다. `-` 없는 검색어(`제허24530호`)는 정리한 글자가 번호에 들어 있으면 맞다.
+- 결과는 `title`, `product`, `body` 순이다. 같은 자리 안에서는 검색어 전체(공백을 지운 것)가 그대로 들어 있는 항목을 먼저, 그다음 기간 안인 것, 그다음 시작일 최신순이다.
 - 기간은 시작일과 종료일 당일을 포함한다. 오늘 날짜는 함수 안에서 읽지 않는다. 화면이 `services/news_radar_budget.py`의 `kst_today()`로 얻어 넘긴다.
 
 숫자의 뜻은 [`docs/metrics/medtech.md`](../metrics/medtech.md)를 따른다.

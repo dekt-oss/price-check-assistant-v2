@@ -260,6 +260,31 @@ def test_permit_number_search_ignores_spaces_punctuation_and_trailing_ho():
     assert _search(cards, "제허") == ()  # 숫자가 없으면 허가번호로 찾지 않는다
 
 
+def test_permit_search_needs_the_same_digits_not_just_the_same_start():
+    vuno = _card(_item("vuno", products=[_product("뷰노, VN-C-12", permit="제허 24-530호")]))
+    d_permit = _card(_item("d", products=[_product("x", permit="D 제허 24-530호")]))
+    cards = [vuno, d_permit]
+    assert _search(cards, "제허 24-53호") == ()  # 앞부분만 같다
+    assert _search(cards, "제허 24-5301호") == ()
+    assert _search(cards, "4-530") == ()  # 24 와 4 는 다르다
+    for query in ("24-530", "제허24-530", "제허 24-530호"):
+        assert {h.card.item.tech_id for h in _search(cards, query)} == {"vuno", "d"}, query
+    assert [h.card.item.tech_id for h in _search(cards, "D제허24-530")] == ["d"]
+    # 허가번호 검색이면 제품 줄 원문의 부분 일치로 다시 맞게 하지 않는다
+    raw = _card(_item("raw", products=[_product("업체, 24-530 모델, 기타", permit="제허 1-1호")]))
+    assert _search([raw], "24-530") == ()
+
+
+def test_spaced_words_are_anded_and_whole_phrase_comes_first_within_a_place():
+    phrase = _card(_item("phrase", title="좌심실기능부전 선별 검사", start=date(2025, 1, 1)))
+    scattered = _card(_item("scattered", title="좌심실 수축 기능부전 평가", start=date(2026, 6, 1)))
+    cards = [scattered, phrase]
+    assert [h.card.item.tech_id for h in _search(cards, "좌심실기능부전")] == ["phrase"]
+    hits = _search(cards, "좌심실 기능부전")  # 띄어 쓰면 낱말마다 찾는다(AND)
+    assert [h.card.item.tech_id for h in hits] == ["phrase", "scattered"]  # 시작일은 scattered 가 최신
+    assert {h.matched_on for h in hits} == {"title"}
+
+
 def test_matched_on_is_the_earliest_place_that_holds_every_word():
     card = _card(_item("x", title="심전도 분석", purpose="부정맥 선별",
                        products=[_product("업체, 제품 ZXC-1")]))

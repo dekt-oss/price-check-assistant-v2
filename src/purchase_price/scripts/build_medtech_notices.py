@@ -42,7 +42,7 @@ _LABEL = re.compile(r"^\s*([가-하])\.\s*(\S.*)?$")
 _BULLET = re.compile(r"^\s*(○|※|\*|-\s)")
 _DATE = re.compile(r"(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일")
 _PERMIT = re.compile(r"\(\s*((?:체외\s*)?)((?:D\s*)?)([가-힣]{2})\s*(\d{2})\s*-\s*(\d+)\s*호")
-_PERMIT_ANY = re.compile(r"[가-힣]{2}\s*\d{2}\s*-\s*\d+\s*호")  # 괄호 밖의 번호까지 센다
+_PERMIT_ANY = re.compile(r"[가-힣]{2}\s*(\d{2})\s*-\s*(\d+)\s*호")  # 괄호 밖·뒤의 번호까지 센다
 _MORE_THAN_ONE = re.compile(r"외\s*\d+\s*건")
 _HEADER_NOTICE = re.compile(r"개정[^\n]*고시\s*제\s*(\d{4})\s*-\s*(\d+)\s*호")
 _ASCII_WORD = re.compile(r"[0-9A-Za-z™®]")
@@ -226,13 +226,13 @@ def _model_name(head: str) -> str:
 def _product(paragraph: str) -> NoticeProduct:
     text = re.sub(r"^○\s*", "", paragraph)
     m = _PERMIT.search(text)
-    if m:
-        end = _closing_index(text, m.start())
-        if end >= 0:
-            text = text[: end + 1]  # 제품 줄 뒤에 붙은 「* 동 제품은…」 설명은 뺀다
-    found = len(_PERMIT_ANY.findall(text))
-    if not m or found != 1:
-        raise NoticeParseError(f"제품 줄에서 허가번호를 {found}개 읽음: {text[:60]!r}")
+    # 줄 전체에서 센다: 첫 괄호 뒤에 덧붙은 번호나 `○` 이 빠져 이어진 다음 제품도 놓치지 않는다
+    found = [f"{a}-{b}" for a, b in _PERMIT_ANY.findall(text)]
+    if not m or found != [f"{m.group(4)}-{m.group(5)}"]:
+        raise NoticeParseError(f"제품 줄에서 허가번호를 {len(found)}개 읽음: {text[:60]!r}")
+    end = _closing_index(text, m.start())
+    if end >= 0:
+        text = text[: end + 1]  # 제품 줄 뒤에 붙은 「* 동 제품은…」 설명은 뺀다
     prefix = (["체외"] if m.group(1) else []) + (["D"] if m.group(2) else [])
     permit = f"{' '.join([*prefix, m.group(3)])} {m.group(4)}-{m.group(5)}호"
     return NoticeProduct(text, _model_name(text[: m.start()]), permit)
@@ -272,6 +272,10 @@ def _locate_labels(block: Sequence[str], track: Track, tech_id: str) -> list[int
                 break
         else:
             raise NoticeParseError(f"{tech_id}: 칸을 찾지 못함 ({pattern})")
+        # 같은 칸 이름이 또 나오면 번호가 빠져 다음 항목의 본문이 이어진 것이다
+        again = sum(1 for ln in block if (lb := _LABEL.match(ln)) and re.match(pattern, lb.group(2) or ""))
+        if again != 1:
+            raise NoticeParseError(f"{tech_id}: 칸 이름이 {again}번 나옴 ({pattern}): 다음 항목의 번호가 빠졌을 수 있음")
     return found
 
 
@@ -348,10 +352,15 @@ def parse_notice_with_notes(text: str, *, track: Track) -> tuple[tuple[NoticeIte
             raise NoticeParseError(f"{tech_id}: 기술명이 비어 있음")
         products: list[NoticeProduct] = []
         if track == "deferred":
-            lines_ = [p for p in _paragraphs(fields["products"]) if p.startswith("○")]
-            products = [_product(p) for p in lines_]
+            paragraphs = _paragraphs(fields["products"])
+            products = [_product(p) for p in paragraphs if p.startswith("○")]
             if not products:
                 raise NoticeParseError(f"{tech_id}: 제품 줄이 없음")
+            in_section = len(_PERMIT_ANY.findall(" ".join(paragraphs)))
+            if in_section != len(products):
+                raise NoticeParseError(
+                    f"{tech_id}: 제품 칸의 허가번호 {in_section}개와 제품 줄 {len(products)}개가 다름"
+                )
         items.append(
             NoticeItem(
                 tech_id=tech_id, track=track, number=number, title=title,
