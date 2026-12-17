@@ -6,6 +6,7 @@ import streamlit as st
 
 from purchase_price.config import Settings
 from purchase_price.ui.equipment_radar import enabled as radar_enabled
+from purchase_price.ui.medtech_map import enabled as medtech_enabled
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import (
     apply_app_theme,
@@ -101,6 +102,9 @@ benchmark_page = st.Page(
     url_path="hospital-benchmark",
 )
 radar_page = st.Page("pages/22_주요장비_Radar.py", title="주요장비 레이더", icon="📡", url_path="equipment-radar")
+# Always registered; the switch (PRICE_CHECK_MEDTECH_MAP=1) only shows the menu entry, and a direct URL
+# shows a short notice while it is off.
+medtech_page = st.Page("pages/23_의료기술_지도.py", title="의료기술 지도", icon="🗺️", url_path="medtech-map")
 medical_page = st.Page("pages/4_의료기기_조회.py", title="의료기기 허가·안전", icon="🏥")
 quote_detail_page = st.Page("pages/2_견적_검토.py", title="견적서 검토", icon="📋")
 legacy_search_page = st.Page("pages/3_빠른_검색.py", title="상세 검색(이전 화면)", icon="🧭")
@@ -128,6 +132,7 @@ page = st.navigation(
         home_page,
         news_page,
         benchmark_page,
+        medtech_page,
         medical_page,
         *([radar_page] if radar_enabled() else []),
         quote_detail_page,
@@ -140,10 +145,14 @@ page = st.navigation(
 
 apply_app_theme()
 
-# Two groups (docs/design/DESIGN_DECISIONS.md): purchasing work first, hospital management info second.
+# Up to three groups (docs/design/DESIGN_DECISIONS.md): exploration first (only while the medtech map switch
+# is on), purchasing work next, hospital management info last.
 with st.sidebar:
     st.markdown(sidebar_brand_html(), unsafe_allow_html=True)
     st.page_link(home_page, label="홈", icon="🏠")
+    if medtech_enabled():
+        st.markdown(sidebar_group_html("탐색"), unsafe_allow_html=True)
+        st.page_link(medtech_page, label="의료기술 지도", icon="🗺️")
     st.markdown(sidebar_group_html("구매 업무"), unsafe_allow_html=True)
     st.page_link(price_page, label="가격 조사", icon="🔎")
     st.page_link(quote_detail_page, label="견적서 검토", icon="📋")

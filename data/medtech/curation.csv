@@ -1,0 +1,96 @@
+tech_id,easy_name,areas,kind,reviewed
+inno-3,조기 유방암 전이 위험 유전자 검사,breast_women,test,false
+inno-4,심근경색 후 줄기세포 심근 재생 치료,heart,procedure,false
+inno-5,유방보존술 맞춤형 3D 수술 가이드,breast_women,procedure,false
+inno-7,안와골절 수술용 맞춤형 임플란트 가이드,eye,procedure,false
+inno-8,MRI 영상 AI 뇌경색 유형 판별,brain,ai,false
+inno-10,만성 불면증 디지털 인지행동치료,mind,digital,false
+inno-11,심전도 AI 좌심실수축기능부전 선별,heart,ai,false
+inno-12,췌장암 오가노이드 항암제 감수성 검사,digestive,test,false
+inno-13,성인 만성 불면증 디지털 인지행동치료,mind,digital,false
+inno-14,CT 영상 AI 뇌출혈 검출,brain,ai,false
+inno-15,MR혈관조영 AI 뇌동맥류 검출,brain,ai,false
+inno-16,3D 바이오프린팅 자가 지방 상처 치료,etc,procedure,false
+inno-17,로봇 보조 요로 결석 제거술,kidney_urology,procedure,false
+inno-18,안저 영상 AI 안질환 진단 보조,eye,ai,false
+inno-19,관상동맥 CT 영상 기반 압력 측정,heart,test,false
+inno-20,흉부 X선 AI 이상 소견 검출 보조,lung,ai,false
+inno-21,심전도 AI 급성심근경색 진단 보조,heart,ai,false
+inno-22,응급 CT AI 뇌 대혈관 폐색 선별,brain,ai,false
+inno-23,심전도 AI 발작성 심방세동 진단 보조,heart,ai,false
+inno-24,척추 수술 로봇 보조 가이드,bone,procedure,false
+inno-25,호흡 재활 소프트웨어 운동 치료,lung,digital,false
+inno-26,가상현실 뇌졸중 시야 학습 훈련,brain,digital,false
+inno-27,혈관조영 CT AI 대동맥 박리 확인,heart,ai,false
+inno-28,안저 영상 AI 이상 소견 확인,eye,ai,false
+inno-29,CT 영상 AI 두개내출혈 진단 보조,brain,ai,false
+inno-30,CT 폐혈관 영상 AI 폐색전증 진단 보조,lung,ai,false
+inno-31,카테터 제어 로봇 관상동맥 중재술,heart,procedure,false
+inno-32,흉부 X선 AI 이상 소견 진단 보조,lung,ai,false
+inno-33,비조영 CT AI 요로 결석 진단 보조,kidney_urology,ai,false
+inno-34,뇌 MRI AI 맞춤형 경두개 직류자극술,brain,ai,false
+inno-35,대장암 미세잔존암 액체생검 검사,digestive,test,false
+inno-36,CT혈관조영 AI 뇌 대혈관폐색 선별,brain,ai,false
+inno-37,경도 인지장애 기억훈련 디지털 치료,brain,digital,false
+inno-38,유방 초음파 AI 유방암 진단 보조,breast_women,ai,false
+inno-39,MRI AI 뇌 미세출혈 검출,brain,ai,false
+inno-40,안저 영상 AI 안질환 의심 소견 확인,eye,ai,false
+inno-41,대장내시경 AI 용종·신생물 진단 보조,digestive,ai,false
+inno-42,니코틴 사용장애 디지털 인지행동치료,mind,digital,false
+inno-43,소아 ADHD 인지 훈련 디지털 치료,mind,digital,false
+inno-44,신장암 비가역적 전기천공술,kidney_urology,procedure,false
+inno-45,가상현실 성인 우울장애 인지행동치료,mind,digital,false
+inno-46,안저 영상 AI 안질환 선별 보조,eye,ai,false
+inno-47,턱관절장애 디지털 재활·인지행동치료,bone,digital,false
+inno-48,비조영 CT AI 뇌 대혈관폐색 선별 보조,brain,ai,false
+defer-6,타액 헬리코박터 파이로리 간이검사,digestive|infection,test,false
+defer-8,경두개 직류자극 우울장애 치료,mind,procedure,false
+defer-10,혈장 단백 유방암 선별 보조 검사,breast_women,test,false
+defer-11,일반병동 24시간 내 심정지 위험 감시,heart,digital,false
+defer-15,패혈증 사이토카인 제거 혈액관류,infection,procedure,false
+defer-16,중환자실 6시간 내 상태악화 위험 예측,etc,digital,false
+defer-17,일반병동 6시간 내 중증이벤트 위험 예측,etc,digital,false
+defer-18,일반병동 4시간 내 패혈증 위험 예측,infection,digital,false
+defer-19,SDC-2 메틸화 대장암 진단 보조 검사,digestive,test,false
+defer-20,망막 영상 AI 심혈관 사건 위험 예측,heart|eye,ai,false
+defer-21,코팅 막 혈액관류·지속적 신대체요법,infection|kidney_urology,procedure,false
+defer-22,플라즈마 활성수·LED 질 세정,breast_women,procedure,false
+defer-23,연골 손상 생체재료 미세골절술,bone,procedure,false
+defer-25,확장형 임플란트 척추 압박골절 보강,bone,procedure,false
+defer-30,추간판 제거술 중 O-arm 위치 확인,bone,procedure,false
+defer-31,4채널 전기자극 연하장애 치료,ent,procedure,false
+defer-32,POLE 돌연변이 자궁내막암 검사,breast_women,test,false
+defer-33,유방촬영 AI 의심 부위 검출,breast_women,ai,false
+defer-34,하이드로겔 수술 부위 지속 통증조절,etc,procedure,false
+defer-35,복부 대동맥류 이식편 고정술,heart,procedure,false
+defer-36,쯔쯔가무시병 유전자 검사,infection,test,false
+defer-37,위절제술 3D 모델 수술 시뮬레이션,digestive,procedure,false
+defer-38,알츠하이머병 혈장 단백 진단 보조 검사,brain,test,false
+defer-39,심전도 AI 심기능 이상 위험도 정보,heart,ai,false
+defer-40,심전도 AI 부정맥 위험 예측 보조,heart,ai,false
+defer-41,흉부 CT AI 폐암 진단 보조 검사,lung,ai,false
+defer-42,관절 활액 감염 병원체 유전자 검사,infection|bone,test,false
+defer-43,안면 영상 AI 갑상선 안병증 활동성 평가,eye,ai,false
+defer-44,"외상성 뇌손상 혈액 검사(GFAP, UCH-L1)",brain,test,false
+defer-45,인공무릎관절 MRI 맞춤형 수술 가이드,bone,procedure,false
+defer-46,안면 영상 AI 안구돌출 측정,eye,ai,false
+defer-47,심전도 AI 중증 대동맥판막 협착 선별,heart,ai,false
+defer-48,안저 영상 AI 심혈관질환 위험 평가,heart|eye,ai,false
+defer-49,인공고관절 수술 투시 영상 위치 확인,bone,procedure,false
+defer-50,항암 치료 중 두피 냉각 탈모 예방,breast_women,procedure,false
+defer-51,배아 영상 AI 이식 성공 가능성 평가,breast_women,ai,false
+defer-52,이명 디지털 인지행동치료,ent,digital,false
+defer-53,심전도 AI 심방세동 발생 위험 평가,heart,ai,false
+defer-54,흉부 X선 AI 골다공증 선별,bone,ai,false
+defer-55,대장내시경 AI 용종성 병변 검출 보조,digestive,ai,false
+defer-56,범불안장애 디지털 약물 보조 치료,mind,digital,false
+defer-57,주요우울장애 디지털 인지행동치료,mind,digital,false
+defer-58,심전도 AI 좌심실기능부전 선별,heart,ai,false
+defer-59,혈관조영 영상 AI 관상동맥 압력 추정,heart,ai,false
+defer-60,뇌종양 수술 중 형광 현미경 검사,brain,test,false
+defer-61,CT 관류영상 AI 급성 뇌경색 치료 결정 보조,brain,ai,false
+defer-62,PENK 메틸화 방광암 진단 보조 검사,kidney_urology,test,false
+defer-63,조기 유방암 재발 위험 유전자 검사,breast_women,test,false
+defer-64,슬개대퇴통증 디지털 재활·인지행동치료,bone,digital,false
+defer-65,턱관절장애 디지털 인지행동·재활치료,bone,digital,false
+defer-66,음성 AI 인지기능장애 선별 보조,brain,ai,false
