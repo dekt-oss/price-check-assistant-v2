@@ -262,8 +262,9 @@ def test_cli_writes_notices_and_reports_differences(tmp_path, monkeypatch, capsy
 
     # 두 번째 실행: 항목 하나를 지운 원문과 기간을 바꾼 원문 → 비교 출력
     texts["b.pdf"] = DEFER.replace("2026년 3월 5일까지", "2027년 3월 5일까지", 1)
-    texts["b.pdf"] = re.sub(r"^7\. .*\n", "7. 삭제 <2026. 1. 1.>\n가. 기술명\n", texts["b.pdf"],
-                            count=1, flags=re.M)
+    # 실제 고시처럼 삭제 항목은 한 줄만 남기고 본문을 모두 지운다
+    texts["b.pdf"] = re.sub(r"^7\. .*?(?=^8\. )", "7. 삭제 <2026. 1. 1.>\n", texts["b.pdf"],
+                            count=1, flags=re.M | re.S)
     assert build.main(_args(tmp_path, data_dir)) == 0
     out = capsys.readouterr().out
     assert "삭제된 항목 1건" in out and "- defer-7" in out
@@ -286,6 +287,43 @@ def test_cli_keeps_existing_file_when_an_item_number_is_missing(tmp_path, monkey
     (data_dir / "notices.json").write_text(existing, encoding="utf-8")
     last =_parse_defer(DEFER)[-1].number
     texts = {"a.pdf": INNO, "b.pdf": re.sub(rf"^{last}\. ", "", DEFER, count=1, flags=re.M)}
+    monkeypatch.setattr(build, "extract_pdf_text", lambda path: texts[Path(path).name])
+    assert build.main(_args(tmp_path, data_dir)) == 1
+    assert "멈춤" in capsys.readouterr().out
+    assert (data_dir / "notices.json").read_text(encoding="utf-8") == existing
+
+
+def _delete_second_to_last_and_drop_last_number(text, track):
+    """끝에서 둘째 항목을 실제 고시처럼 한 줄 삭제 항목으로 바꾸고, 맨 끝 항목의 번호 줄에서 번호를 지운 글.
+
+    번호 순서(1, 2, …)는 그대로라 번호 검사로는 못 잡고, 끝 항목의 본문이 삭제 항목에 흡수된다."""
+    last = build.parse_notice(text, track=track)[-1].number
+    out = re.sub(rf"^{last - 1}\. .*?(?=^{last}\. )", f"{last - 1}. 삭제 <2026. 1. 1.>\n", text,
+                 count=1, flags=re.M | re.S)
+    assert f"{last - 1}. 삭제" in out
+    return re.sub(rf"^{last}\. ", "", out, count=1, flags=re.M)
+
+
+@pytest.mark.parametrize("track", ["innovative_tech", "deferred"])
+def test_stops_when_number_after_a_deleted_item_is_missing(track):
+    text = {"innovative_tech": INNO, "deferred": DEFER}[track]
+    with pytest.raises(NoticeParseError, match="삭제 항목 뒤에 본문이 이어짐"):
+        build.parse_notice(_delete_second_to_last_and_drop_last_number(text, track), track=track)
+
+
+def test_one_line_deleted_item_before_the_last_item_still_parses():
+    last = _parse_defer(DEFER)[-1].number
+    text = re.sub(rf"^{last - 1}\. .*?(?=^{last}\. )", f"{last - 1}. 삭제 <2026. 1. 1.>\n", DEFER,
+                  count=1, flags=re.M | re.S)
+    assert len(_parse_defer(text)) == len(_parse_defer(DEFER)) - 1
+
+
+def test_cli_keeps_existing_file_when_number_after_deleted_item_is_missing(tmp_path, monkeypatch, capsys):
+    data_dir = tmp_path / "medtech"
+    data_dir.mkdir()
+    existing = '{"notices": []}\n'
+    (data_dir / "notices.json").write_text(existing, encoding="utf-8")
+    texts = {"a.pdf": INNO, "b.pdf": _delete_second_to_last_and_drop_last_number(DEFER, "deferred")}
     monkeypatch.setattr(build, "extract_pdf_text", lambda path: texts[Path(path).name])
     assert build.main(_args(tmp_path, data_dir)) == 1
     assert "멈춤" in capsys.readouterr().out

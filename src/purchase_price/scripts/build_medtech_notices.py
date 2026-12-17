@@ -328,10 +328,13 @@ def parse_notice_with_notes(text: str, *, track: Track) -> tuple[tuple[NoticeIte
     items: list[NoticeItem] = []
     notes: list[str] = []
     for k, (index, number) in enumerate(starts):
+        stop = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
         if _DELETED.match(lines[index].strip()):
+            # 실제 고시의 삭제 항목은 한 줄뿐이다. 칸 이름이나 날짜 문구가 붙어 있으면 바로 뒤 항목의 번호가 빠져 흡수된 것이다
+            if any(_LABEL.match(ln) or _DATE.search(ln) for ln in lines[index + 1 : stop]):
+                raise NoticeParseError(f"{_ID_PREFIX[track]}-{number}: 삭제 항목 뒤에 본문이 이어짐: 다음 항목의 번호가 빠졌을 수 있음")
             continue
         tech_id = f"{_ID_PREFIX[track]}-{number}"
-        stop = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
         block = lines[index:stop]
         found = _locate_labels(block, track, tech_id)
         heading = [re.sub(r"^\s*\d{1,3}\.\s+", "", block[0]), *block[1 : found[0]]]
