@@ -148,11 +148,31 @@ def item_from_json(row: Mapping) -> NoticeItem:
     )
 
 
-def _read_csv(path: Path) -> list[dict[str, str]]:
+_CURATION_HEADER = ["tech_id", "easy_name", "areas", "kind", "reviewed"]
+_SYNONYMS_HEADER = ["term", "same_as"]
+
+
+def _read_csv(path: Path, header: list[str]) -> list[dict[str, str]]:
+    """헤더·구문·줄마다의 열 수가 기대와 다르면 일부만 읽지 말고 자료 오류로 올린다. 빈 줄은 건너뛴다."""
     if not path.is_file():
         raise MedtechDataError(f"자료 파일이 없습니다: {path.name}")
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        return list(csv.DictReader(handle))
+    rows: list[dict[str, str]] = []
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.reader(handle, strict=True)
+            if next(reader, None) != header:
+                raise MedtechDataError(f"{path.name} 의 첫 줄(열 이름)이 {','.join(header)} 이어야 합니다")
+            for values in reader:
+                if not values:
+                    continue
+                if len(values) != len(header):
+                    raise MedtechDataError(
+                        f"{path.name} {reader.line_num}번째 줄: 열이 {len(values)}개입니다({len(header)}개여야 함)"
+                    )
+                rows.append(dict(zip(header, values)))
+    except csv.Error as exc:
+        raise MedtechDataError(f"{path.name} 을 읽지 못했습니다: {exc}") from exc
+    return rows
 
 
 def _load_notices(path: Path) -> list[tuple[dict, tuple[NoticeItem, ...]]]:
@@ -173,7 +193,7 @@ def _load_notices(path: Path) -> list[tuple[dict, tuple[NoticeItem, ...]]]:
 
 def _load_curation(path: Path, known_ids: set[str]) -> dict[str, Curation | None]:
     result: dict[str, Curation | None] = {}
-    for line_no, row in enumerate(_read_csv(path), start=2):
+    for line_no, row in enumerate(_read_csv(path, _CURATION_HEADER), start=2):
         tech_id = (row.get("tech_id") or "").strip()
         where = f"curation.csv {line_no}번째 줄 {tech_id!r}"
         if tech_id not in known_ids:
@@ -205,7 +225,7 @@ def load_catalog(data_dir: Path = DEFAULT_DATA_DIR) -> tuple[TechCard, ...]:
     if len(ids) != len(set(ids)):
         raise MedtechDataError("notices.json 에 tech_id 가 겹침")
     curation = _load_curation(data_dir / "curation.csv", set(ids))
-    _read_csv(data_dir / "synonyms.csv")  # 없으면 오류
+    _read_csv(data_dir / "synonyms.csv", _SYNONYMS_HEADER)  # 없거나 헤더가 깨지면 오류
     cards = []
     for notice, items in notices:
         try:
@@ -226,7 +246,7 @@ def load_synonyms(data_dir: Path = DEFAULT_DATA_DIR) -> dict[str, tuple[str, ...
     돌려주는 값: ``normalize_text(말)`` → 그 말을 뺀 같은 묶음의 말들(원문 그대로).
     """
     groups: dict[str, list[str]] = {}
-    for row in _read_csv(Path(data_dir) / "synonyms.csv"):
+    for row in _read_csv(Path(data_dir) / "synonyms.csv", _SYNONYMS_HEADER):
         members = [(row.get("term") or "").strip()]
         members += [m.strip() for m in (row.get("same_as") or "").split("|")]
         members = [m for m in members if normalize_text(m)]
@@ -300,14 +320,26 @@ def _permit_key(value: str) -> str:
 
 
 _PERMIT_NUMBER = re.compile(r"(\d+)\s*-\s*(\d+)")
+# 검색어 전체(공백 제거)가 허가번호 모양일 때만 허가번호 검색이다: [체외|D] + 제허·수허·제인·수인·제신·수신(원문 오타 체신 포함), 번호, 끝의 호.
+_PERMIT_QUERY = re.compile(
+    r"(?:(?:체외|d)?(?:제허|수허|제인|수인|제신|수신|체신))?\d+-\d+호?", re.IGNORECASE
+)
+
+
+def _is_permit_query(query: str) -> bool:
+    return _PERMIT_QUERY.fullmatch(re.sub(r"\s+", "", query)) is not None
 
 
 def _permit_hit(card: TechCard, query: str, query_key: str) -> bool:
-    """검색어의 `숫자-숫자` 가 제품 번호의 것과 똑같아야 하고, 앞말(제허, D)이 있으면 번호의 끝과 같아야 한다.
+    """허가번호 모양 검색어는 `숫자-숫자` 가 제품 번호의 것과 똑같고 앞말(제허, D)이 있으면 번호의 끝과 같아야 맞다.
 
-    `-` 가 없는 검색어(`제허24530호`)는 정리한 글자가 번호에 들어 있으면 맞다. 숫자가 없으면 쓰지 않는다.
+    허가번호 모양이 아닌 검색어 가운데 `-` 가 든 것(모델명 `GT-BC2-1`)은 여기서 맞지 않는다. `-` 가 없고 숫자가 든 검색어
+    (`제허24530호`)는 정리한 글자가 번호에 들어 있으면 맞다.
     """
-    number = _PERMIT_NUMBER.search(query)
+    shaped = _is_permit_query(query)
+    number = _PERMIT_NUMBER.search(re.sub(r"\s+", "", query))  # 판정과 같은 공백 제거 글자로 번호를 뽑는다
+    if number and not shaped:
+        return False
     for product in card.item.products:
         key = _permit_key(product.permit_number)
         if not number:
@@ -334,7 +366,7 @@ def _match_place(
     card: TechCard, alternatives: Sequence[Sequence[str]], query: str, query_key: str
 ) -> MatchedOn | None:
     permit_hit = _permit_hit(card, query, query_key)
-    if _PERMIT_NUMBER.search(query):  # 허가번호 검색은 제품 줄 원문의 부분 일치로 다시 맞게 하지 않는다
+    if _is_permit_query(query):  # 허가번호 검색은 제품 줄 원문의 부분 일치로 다시 맞게 하지 않는다
         return "product" if permit_hit else None
     places = _place_texts(card)
 

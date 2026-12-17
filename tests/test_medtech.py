@@ -313,6 +313,90 @@ def test_results_sort_by_place_then_active_then_newest_start():
     assert [h.card.item.tech_id for h in hits] == ["new", "old", "ended", "body"]
 
 
+MODEL_QUERIES = ("GT-BC2-1", "BI-700-02000", "CX100-1W1C775", "VN-C-12")
+
+
+def test_model_names_with_digit_dash_digit_are_searched_as_text_not_permits():
+    cards = [
+        _card(_item(f"m{n}", products=[_product(f"업체, 제품, {model}, 기타", permit="제허 24-530호")]))
+        for n, model in enumerate(MODEL_QUERIES)
+    ]
+    cards.append(_card(_item("permit-only", products=[_product("x", permit="제허 2-1호")])))
+    for n, query in enumerate(MODEL_QUERIES):
+        hits = _search(cards, query)
+        assert [(h.card.item.tech_id, h.matched_on) for h in hits] == [(f"m{n}", "product")], query
+        assert [h.card.item.tech_id for h in _search(cards, query.lower())] == [f"m{n}"]
+    # 모델명 끝의 `2-1` 이 허가번호 `제허 2-1호` 와 같아도 허가번호로 찾지 않는다
+    assert "permit-only" not in {h.card.item.tech_id for h in _search(cards, "GT-BC2-1")}
+
+
+def test_only_a_whole_permit_shaped_query_is_a_permit_search():
+    vuno = _card(_item("vuno", products=[_product("뷰노", permit="제허 24-530호")]))
+    ext = _card(_item("ext", products=[_product("x", permit="체외 제허 26-91호")]))
+    typo = _card(_item("typo", products=[_product("x", permit="체외 체신 25-3호")]))
+    cards = [vuno, ext, typo]
+    for query in ("24-530", "24-530호", " 제허 24-530 호 ", "제허24-530"):
+        assert [h.card.item.tech_id for h in _search(cards, query)] == ["vuno"], query
+    for query in ("체외 제허 26-91호", "체외제허26-91", "체외 제허26-91"):
+        assert [h.card.item.tech_id for h in _search(cards, query)] == ["ext"], query
+    assert [h.card.item.tech_id for h in _search(cards, "체외 체신 25-3호")] == ["typo"]
+    # 모양을 벗어난 앞말·뒷말이 붙으면 허가번호 검색이 아니라 보통 낱말 검색이다
+    assert _search(cards, "제허24-530 심전도") == ()
+    assert _search(cards, "XX제허24-530") == ()
+    assert _search(cards, "제허24-530A") == ()
+
+
+def test_permit_search_uses_the_same_space_free_text_to_judge_and_to_read_the_number():
+    vuno = _card(_item("vuno", products=[_product("뷰노", permit="제허 24-530호")]))
+    for query in ("제허 2 4-5 3 0호", "제 허 24 - 530 호", "2 4-530"):
+        assert [h.card.item.tech_id for h in _search([vuno], query)] == ["vuno"], query
+    assert _search([vuno], "제허 24-53호") == ()
+    assert _search([vuno], "제허 2 4-5 3호") == ()
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("curation.csv", "tech_id,easy,areas,kind,reviewed\n"),
+        ("curation.csv", ""),
+        ("synonyms.csv", "word,same_as\nAI,인공지능\n"),
+        ("synonyms.csv", ""),
+    ],
+)
+def test_broken_csv_header_is_a_data_error_not_an_empty_list(tmp_path, name, text):
+    data_dir = _write_data(tmp_path, [_item("defer-1")])
+    (data_dir / name).write_text(text, encoding="utf-8")
+    with pytest.raises(m.MedtechDataError, match="열 이름"):
+        m.load_catalog(data_dir)
+    if name == "synonyms.csv":
+        with pytest.raises(m.MedtechDataError, match="열 이름"):
+            m.load_synonyms(data_dir)
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("synonyms.csv", 'term,same_as\nAI,"인공지능\nCT,전산화단층촬영\n', "읽지 못했습니다"),
+        ("synonyms.csv", "term,same_as\nAI\nCT,전산화단층촬영\n", "열이 1개"),
+        ("synonyms.csv", "term,same_as\nAI,인공지능,남는열\n", "열이 3개"),
+        ("curation.csv", "tech_id,easy_name,areas,kind,reviewed\ndefer-1,이름,heart,test\n", "열이 4개"),
+    ],
+)
+def test_broken_csv_body_is_a_data_error_not_a_partial_read(tmp_path, name, text, message):
+    data_dir = _write_data(tmp_path, [_item("defer-1")])
+    (data_dir / name).write_text(text, encoding="utf-8")
+    with pytest.raises(m.MedtechDataError, match=message):
+        m.load_catalog(data_dir)
+    if name == "synonyms.csv":
+        with pytest.raises(m.MedtechDataError, match=message):
+            m.load_synonyms(data_dir)
+
+
+def test_blank_csv_lines_are_skipped(tmp_path):
+    data_dir = _write_data(tmp_path, [_item("defer-1")], synonyms="term,same_as\n\nAI,인공지능\n\n")
+    assert m.load_synonyms(data_dir)
+
+
 # ---------------------------------------------------------------- 실제 자료 (AC6)
 
 
