@@ -38,7 +38,7 @@ from statistics import median
 from typing import Any
 from urllib.parse import quote
 
-DEFAULT_URL = "https://bp-price-research.streamlit.app/"
+DEFAULT_URL = "https://bp-price-research-v2.streamlit.app/"
 # A dense model, a model without trades, a model with entry errors and outliers, a PC.
 DEFAULT_QUERIES = ("PNB-704", "SJ-DFM100", "HeartOn A16-DS", "NT960XJG-K72AG")
 APP_IFRAME = 'iframe[title="streamlitApp"]'

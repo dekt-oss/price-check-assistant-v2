@@ -23,7 +23,7 @@
 
 | 항목 | 값 | 확인 방법 |
 | --- | --- | --- |
-| 주소 | https://bp-price-research.streamlit.app | |
+| 주소 | https://bp-price-research-v2.streamlit.app | 2026-12-17 저장소 이전으로 새 주소. 옛 주소 `bp-price-research.streamlit.app` 은 `moved/streamlit_app.py` 안내 앱(새 주소 링크만 보여 줌) |
 | 호스팅 | Streamlit Community Cloud, 메모리 한도 약 3.2 GB | `?_memdiag=1` 의 MEMORY_DIAGNOSTIC 줄 |
 | Python | 3.14.9 (2026-10-28 v35에서 확인) | `?_memdiag=1` 의 RUNTIME 줄 |
 | OS | Debian GNU/Linux 13 (trixie), x86_64, glibc 2.41 | 같은 줄 |

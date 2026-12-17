@@ -38,7 +38,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
-    production_url = os.environ.get("PRODUCTION_URL", "https://bp-price-research.streamlit.app/")
+    production_url = os.environ.get("PRODUCTION_URL", "https://bp-price-research-v2.streamlit.app/")
     url = _diagnostic_url(production_url)
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
 

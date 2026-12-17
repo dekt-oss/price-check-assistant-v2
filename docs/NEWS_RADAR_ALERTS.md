@@ -38,7 +38,7 @@ Gmail 예시:
 2. 앱 설정 → 앱 키에서 **REST API 키** 확인.
 3. 제품 설정 → **카카오 로그인** 활성화, Redirect URI 등록(예: `https://localhost:8080/kakao`).
 4. 제품 설정 → 카카오 로그인 → 동의항목에서 **카카오톡 메시지 전송(talk_message)** 을 "선택 동의"로 설정.
-5. 앱 설정 → 플랫폼 → **Web** 에 `https://bp-price-research.streamlit.app` 등록(알림의 "News Radar 열기" 버튼 링크).
+5. 앱 설정 → 플랫폼 → **Web** 에 `https://bp-price-research-v2.streamlit.app` 등록(알림의 "News Radar 열기" 버튼 링크).
 6. 리프레시 토큰 받기(처음 한 번):
 
 ```bash

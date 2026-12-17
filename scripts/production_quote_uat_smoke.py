@@ -9,7 +9,7 @@ from typing import Any
 
 from openpyxl import Workbook
 
-PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://bp-price-research.streamlit.app/")
+PRODUCTION_URL = os.getenv("PRODUCTION_URL", "https://bp-price-research-v2.streamlit.app/")
 UAT_URL = PRODUCTION_URL.rstrip("/") + "/quote-extraction-uat"
 EXPECT_QUOTE_IMAGES = os.getenv("EXPECT_QUOTE_IMAGES", "").strip().casefold() in {
     "1",

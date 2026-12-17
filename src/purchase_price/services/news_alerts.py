@@ -36,7 +36,7 @@ import httpx
 from purchase_price.services import news_radar as radar
 
 PAGE_URL_ENV = "NEWS_RADAR_PAGE_URL"
-DEFAULT_PAGE_URL = "https://bp-price-research.streamlit.app/news-radar"
+DEFAULT_PAGE_URL = "https://bp-price-research-v2.streamlit.app/news-radar"
 MAX_ITEMS = 20
 KAKAO_MAX_MESSAGES = 5
 KAKAO_TEXT_LIMIT = 200
@@ -221,7 +221,7 @@ def send_kakao(
     """KakaoTalk 나에게 보내기: one text message per article (up to 5), button to the radar page.
 
     The button links to the News Radar page because Kakao only opens links on domains registered
-    in the app (register ``bp-price-research.streamlit.app`` under 플랫폼 > Web).
+    in the app (register ``bp-price-research-v2.streamlit.app`` under 플랫폼 > Web).
     """
 
     token = (refresh_token or env.get("KAKAO_REFRESH_TOKEN") or "").strip()

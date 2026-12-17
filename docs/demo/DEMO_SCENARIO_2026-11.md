@@ -1,6 +1,6 @@
 # 시연 시나리오 (2026-11, 약 12분)
 
-대상: 병원 구매·관리 담당자. 주소: https://bp-price-research.streamlit.app
+대상: 병원 구매·관리 담당자. 주소: https://bp-price-research-v2.streamlit.app
 
 이 문서의 숫자는 2026-11-15에 Production에서 모의 시연을 돌려서 확인한 값입니다. 나라장터 자료가
 매일 쌓이므로 시연 날에는 건수·금액이 조금 달라질 수 있습니다.
