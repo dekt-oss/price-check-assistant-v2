@@ -7,7 +7,7 @@ name: Price Search Timings
 
 on:
   schedule:
-    - cron: "17 0 * * *"  # 09:17 KST
+    - cron: "17 0 * * 1"  # Monday 09:17 KST
   workflow_dispatch:
     inputs:
       queries:

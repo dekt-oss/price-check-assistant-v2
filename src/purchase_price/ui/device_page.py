@@ -54,6 +54,8 @@ DEVICE_PAGE_ENTRY_ERRORS_V1 = True
 # 2026-10-10: the identity block and the trade card state the same period and count
 # ("같은 제품 거래 390건 (전체 기간) · 최근 3년 267건").
 DEVICE_PAGE_TRADE_PERIOD_V1 = True
+# 2026-12-18: the handoff notice says the fields were brought over ("가져온"), not confirmed.
+DEVICE_PAGE_HANDOFF_WORDING_V1 = True
 
 PAGE_TITLE = "의료기기 허가·안전"
 PAGE_SUBTITLE = (

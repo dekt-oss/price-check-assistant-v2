@@ -5,7 +5,7 @@ def test_supplemental_workflow_is_bounded_and_serialized_with_track_b_pipeline()
     text = Path(".github/workflows/track-b-supplemental.yml").read_text()
 
     assert "name: Track B Supplemental Collection" in text
-    assert 'cron: "40 19 * * 0"' in text
+    assert 'cron: "40 17 * * 0"' in text
     assert "track-b-r2-pipeline" in text
     assert "request_budget" in text
     assert "'50'" in text
@@ -13,10 +13,12 @@ def test_supplemental_workflow_is_bounded_and_serialized_with_track_b_pipeline()
     assert "DATABASE_URL" not in text
 
 
-def test_serving_index_runs_after_supplemental_collection() -> None:
+def test_serving_index_publishes_supplemental_with_the_daily_rebuild() -> None:
     text = Path(".github/workflows/track-b-r2-serving-index.yml").read_text()
 
-    assert '"Track B Supplemental Collection"' in text
+    # 2026-12-17: no separate rebuild after supplemental; it runs before the Sunday daily run instead.
+    assert '- "Track B Supplemental Collection"' not in text
+    assert '- "Track B Daily Backfill"' in text
     assert "track_b_supplemental_state.py" in text
 
 

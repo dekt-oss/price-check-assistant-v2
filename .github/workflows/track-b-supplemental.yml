@@ -10,8 +10,9 @@ on:
       - "src/purchase_price/services/track_b_supplemental_targets.py"
       - "src/purchase_price/scripts/sync_g2b_track_b_r2_index.py"
   schedule:
-    # 19:40 UTC Sunday = 04:40 KST Monday. Supplemental verified codes refresh weekly after the base cycle.
-    - cron: "40 19 * * 0"
+    # 17:40 UTC Sunday = 02:40 KST Monday, before the 18:10 UTC daily run, so the index rebuild after the
+    # daily run publishes both (the serving index no longer rebuilds after this workflow alone).
+    - cron: "40 17 * * 0"
   workflow_dispatch:
     inputs:
       request_budget:

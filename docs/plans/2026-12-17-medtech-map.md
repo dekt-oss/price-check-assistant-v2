@@ -248,7 +248,7 @@ def parse_notice(text: str, *, track: Track) -> tuple[NoticeItem, ...]
 5명 시험은 이 PC에서 스위치를 켜고 한다. 운영 앱에서 스위치를 켜면 누구나 볼 수 있으므로 그것이 곧 공개다.
 
 - 스위치의 기본을 켬으로 바꾼다. `PRICE_CHECK_MEDTECH_MAP=0`이면 꺼진다. 다른 스위치와 같은 관례다(`ui/equipment_radar.py:20`).
-- `requirements.txt`의 개정 줄을 고쳐 운영 앱이 다시 시작하게 한다. 다시 시작하지 않으면 이미 불러온 옛 모듈이 남아 꺼진 채로 있을 수 있다(`requirements.txt`의 Revision 주석).
+- `requirements.txt`의 개정 줄은 바꾸지 않는다(운영 재시작·인덱스 재다운로드, 리소스 한도 사고 전례). 운영 앱은 배포 뒤 옛 모듈을 붙들 수 있으므로, 바꾼 모듈에 표식 상수를 두고 그 모듈을 쓰는 화면의 `_UI_RUNTIME_MARKERS`에 넣어 다시 읽게 한다(`pages/4_의료기기_조회.py`와 같은 방식). 스위치를 읽는 `ui/medtech_map.py`가 이 대상이다.
 - `docs/operations/CURRENT_OPERATIONS.md`에 스위치와 월간 갱신을 한 줄씩 적는다.
 - 수용 기준: 기본값, `=0`, 기존 메뉴 시험, `SMOKE OK`. 운영 배포 뒤 확인할 순서를 보고한다.
 
