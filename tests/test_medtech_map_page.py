@@ -387,7 +387,7 @@ def test_every_html_function_escapes_script_text():
 # ---------------------------------------------------------------- AC8: 실제 자료
 
 
-def test_real_data_opens_with_everything_unclassified(monkeypatch):
+def test_real_data_opens_and_shows_the_state_its_curation_is_in(monkeypatch):
     monkeypatch.setenv(view.SWITCH, "1")
     for params in ({}, {"area": "heart"}, {"q": "심전도"}, {"q": "GT-BC2-1"}):
         app = AppTest.from_file(str(PAGE), default_timeout=30)
@@ -397,5 +397,8 @@ def test_real_data_opens_with_everything_unclassified(monkeypatch):
         assert not app.exception, params
         assert not app.error, params
     home = AppTest.from_file(str(PAGE), default_timeout=30).run()
-    assert any(e.label.startswith("분류 전 (") for e in home.expander)  # 건수는 고정하지 않는다
-    assert "이름과 분야를 확인하는 중입니다" in _text(home)
+    cards = m.load_catalog(m.DEFAULT_DATA_DIR)
+    unclassified = sum(card.curation is None for card in cards)
+    # 건수는 고정하지 않는다: 확인된 줄이 하나도 없을 때만 안내가 나오고, 확인 전 줄이 있을 때만 묶음이 있다.
+    assert ("이름과 분야를 확인하는 중입니다" in _text(home)) == (unclassified == len(cards))
+    assert any(e.label.startswith("분류 전 (") for e in home.expander) == (unclassified > 0)
