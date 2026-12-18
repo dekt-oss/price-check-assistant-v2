@@ -87,14 +87,16 @@ _LOOKUP_RESULT_KEYS = tuple(k for slot in _RESULT_SLOTS for k in (slot, f"{slot}
 def enabled() -> bool:
     """기본은 켬. `PRICE_CHECK_MEDTECH_MAP` 값(앞뒤 공백 뺀)이 `0` 일 때만 꺼진다(TOML 숫자 0 도).
 
-    환경변수가 없거나 공백뿐이면 st.secrets 를 본다. 다른 스위치와 같은 관례다(ui/equipment_radar.py).
+    Streamlit 설정값(st.secrets)을 먼저 보고, 없거나 공백뿐이면 환경변수를 본다. Streamlit 이 설정 파일의 최상위 값을
+    환경변수에 덮어쓰므로(secrets.py) 설정값이 먼저여야 계약이 실제 동작과 맞는다. 다른 스위치와 같은 관례다(ui/equipment_radar.py).
     """
-    value: object = os.environ.get(SWITCH)
+    value: object
+    try:
+        value = st.secrets.get(SWITCH)
+    except (FileNotFoundError, KeyError):
+        value = None
     if value is None or not str(value).strip():
-        try:
-            value = st.secrets.get(SWITCH)
-        except (FileNotFoundError, KeyError):
-            value = None
+        value = os.environ.get(SWITCH)
     return value is None or str(value).strip() != "0"
 
 

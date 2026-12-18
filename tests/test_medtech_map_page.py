@@ -86,7 +86,7 @@ def _text(app) -> str:
 )
 def test_switch_is_off_only_for_0(monkeypatch, env, expected):
     monkeypatch.setenv(view.SWITCH, env)
-    monkeypatch.setattr(view.st, "secrets", {view.SWITCH: "0"})  # 환경변수에 값이 있으면 secrets 는 보지 않는다
+    monkeypatch.setattr(view.st, "secrets", {})  # 설정값이 없으면 환경변수를 본다
     assert view.enabled() is expected
 
 
@@ -100,10 +100,12 @@ def test_switch_is_on_when_nothing_is_set(monkeypatch):
     ("env", "secret", "expected"),
     [
         (None, "0", False), (None, 0, False), (None, " 0 ", False), (None, "1", True), (None, 1, True),
-        ("", "0", False), ("   ", 0, False), ("", None, True), ("1", 0, True), ("0", 1, False),
+        ("", "0", False), ("   ", 0, False), ("", None, True),
+        ("1", 0, False), ("0", 1, True), ("1", "0", False), ("0", "1", True),  # 설정값이 환경변수보다 먼저
+        ("0", None, False), ("0", "", False), ("0", "  ", False), ("1", None, True),  # 설정값이 없거나 공백이면 환경변수
     ],
 )
-def test_switch_reads_secrets_when_the_environment_is_unset_or_blank(monkeypatch, env, secret, expected):
+def test_switch_reads_secrets_first_then_the_environment(monkeypatch, env, secret, expected):
     if env is None:
         monkeypatch.delenv(view.SWITCH, raising=False)
     else:
@@ -112,14 +114,60 @@ def test_switch_reads_secrets_when_the_environment_is_unset_or_blank(monkeypatch
     assert view.enabled() is expected
 
 
-def test_switch_is_on_when_the_secrets_file_is_missing(monkeypatch):
+def test_switch_falls_back_to_the_environment_when_the_secrets_file_is_missing(monkeypatch):
     class NoFile:
         def get(self, key):
             raise FileNotFoundError(key)
 
-    monkeypatch.delenv(view.SWITCH, raising=False)
     monkeypatch.setattr(view.st, "secrets", NoFile())
+    monkeypatch.delenv(view.SWITCH, raising=False)
     assert view.enabled() is True
+    monkeypatch.setenv(view.SWITCH, "0")
+    assert view.enabled() is False
+
+
+def _use_secrets_file(monkeypatch, tmp_path, text: str, env: str) -> None:
+    """실제 임시 secrets.toml 을 읽는 Streamlit 의 Secrets 로 바꾼다. Secrets 는 최상위 값을 os.environ 에 덮어쓴다.
+
+    환경변수는 monkeypatch 가 먼저 잡아 두므로 시험이 끝나면 덮어쓰기까지 함께 되돌아간다.
+    """
+    from streamlit import config
+    from streamlit.runtime.secrets import Secrets
+
+    path = tmp_path / "secrets.toml"
+    path.write_text(text, encoding="utf-8")
+    monkeypatch.setenv(view.SWITCH, env)
+    real_get_option = config.get_option
+    monkeypatch.setattr(config, "get_option", lambda key: [str(path)] if key == "secrets.files" else real_get_option(key))
+    monkeypatch.setattr(view.st, "secrets", Secrets())
+
+
+def test_secrets_file_value_0_beats_environment_1_for_menu_and_address(monkeypatch, tmp_path, fixture_dir):
+    _use_secrets_file(monkeypatch, tmp_path, f'{view.SWITCH} = "0"\n', env="1")
+    assert view.enabled() is False
+    home = AppTest.from_file(str(ROOT / "Home.py"), default_timeout=60).run()
+    assert not home.exception
+    assert not any("탐색" in str(el.value) for el in home.sidebar.markdown if "pc-navgroup" in str(el.value))
+    assert "의료기술 지도" not in [link.label for link in home.sidebar.get("page_link")]
+    page = AppTest.from_file(str(PAGE), default_timeout=30)
+    page.query_params["tech"] = "defer-58"
+    page.run()
+    assert not page.exception
+    assert [el.value for el in page.info] == [view.OFF_TEXT]
+    assert not page.button and not page.markdown
+
+
+def test_secrets_file_value_1_beats_environment_0_and_shows_the_map(monkeypatch, tmp_path, fixture_dir):
+    _use_secrets_file(monkeypatch, tmp_path, f'{view.SWITCH} = "1"\n', env="0")
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", fixture_dir)
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
+    assert view.enabled() is True
+    home = AppTest.from_file(str(ROOT / "Home.py"), default_timeout=60).run()
+    assert not home.exception
+    assert "의료기술 지도" in [link.label for link in home.sidebar.get("page_link")]
+    page = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not page.exception
+    assert view.OFF_TEXT not in _text(page) and "64건" in _text(page)
 
 
 def test_switch_off_shows_only_a_notice_even_with_a_tech_address(monkeypatch):
