@@ -32,9 +32,10 @@ on:
       - "alembic/versions/0004_track_b_delivery_conditions.py"
       - "alembic/versions/0006_track_b_business_name.py"
   workflow_run:
+    # Supplemental collection is not listed: it runs just before the Sunday daily run and the sync
+    # unions its pending keys, so the rebuild after the daily run publishes it (2026-12-17, Actions load).
     workflows:
       - "Track B Daily Backfill"
-      - "Track B Supplemental Collection"
       - "Track B History Backfill"
     types:
       - completed
