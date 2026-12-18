@@ -1,4 +1,4 @@
-"""의료기술 지도 화면의 순수 함수: 스위치, 화면 상태, 자료 읽기 열쇠, HTML 조각, 의료기기 화면으로 넘기는 값.
+"""신의료기술 고시 화면의 순수 함수: 스위치, 화면 상태, 자료 읽기 열쇠, HTML 조각, 의료기기 화면으로 넘기는 값.
 
 Streamlit 화면은 pages/23_의료기술_지도.py 다. 계약은 docs/plans/2026-12-17-medtech-map.md 6장 Run 2 와
 docs/metrics/medtech.md 를 따른다. 고시와 자료에서 온 글자는 모두 theme.esc() 를 거친다.
@@ -46,7 +46,7 @@ SWITCH = "PRICE_CHECK_MEDTECH_MAP"
 MEDTECH_MAP_DEFAULT_ON_V1 = True
 HANDOFF_SOURCE = "신의료기술 고시"
 LOAD_ERROR_TEXT = "자료를 읽지 못했습니다"
-OFF_TEXT = "의료기술 지도는 아직 공개되지 않았습니다."
+OFF_TEXT = "신의료기술 고시 화면은 아직 공개되지 않았습니다."
 UNCLASSIFIED = "분류 전"
 ALL_KINDS = "전체"
 
@@ -356,7 +356,7 @@ def confirming_html() -> str:
 
 
 def unknown_tech_html(tech_id: str) -> str:
-    return notice_html(f"'{esc(tech_id)}' 번호의 기술을 찾지 못했습니다. 지도로 돌아가 다시 골라 주세요.", "warn")
+    return notice_html(f"'{esc(tech_id)}' 번호의 기술을 찾지 못했습니다. 목록으로 돌아가 다시 골라 주세요.", "warn")
 
 
 def price_search_link_html(query: str) -> str:
