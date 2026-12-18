@@ -118,7 +118,7 @@ benchmark_page = st.Page(
 radar_page = st.Page("pages/22_주요장비_Radar.py", title="주요장비 레이더", icon="📡", url_path="equipment-radar")
 # Always registered; the switch (on unless PRICE_CHECK_MEDTECH_MAP=0) only shows the menu entry, and a
 # direct URL shows a short notice while it is off.
-medtech_page = st.Page("pages/23_의료기술_지도.py", title="의료기술 지도", icon="🗺️", url_path="medtech-map")
+medtech_page = st.Page("pages/23_의료기술_지도.py", title="신의료기술 고시", icon="📑", url_path="medtech-map")
 medical_page = st.Page("pages/4_의료기기_조회.py", title="의료기기 허가·안전", icon="🏥")
 quote_detail_page = st.Page("pages/2_견적_검토.py", title="견적서 검토", icon="📋")
 legacy_search_page = st.Page("pages/3_빠른_검색.py", title="상세 검색(이전 화면)", icon="🧭")
@@ -159,20 +159,19 @@ page = st.navigation(
 
 apply_app_theme()
 
-# Up to three groups (docs/design/DESIGN_DECISIONS.md): exploration first (unless the medtech map switch
-# is 0), purchasing work next, hospital management info last.
+# Up to three groups (docs/design/DESIGN_DECISIONS.md): home, purchasing work (the medtech notices page is
+# its last entry unless the switch is 0), hospital management info last.
 with st.sidebar:
     st.markdown(sidebar_brand_html(), unsafe_allow_html=True)
     st.page_link(home_page, label="홈", icon="🏠")
-    if medtech_enabled():
-        st.markdown(sidebar_group_html("탐색"), unsafe_allow_html=True)
-        st.page_link(medtech_page, label="의료기술 지도", icon="🗺️")
     st.markdown(sidebar_group_html("구매 업무"), unsafe_allow_html=True)
     st.page_link(price_page, label="가격 조사", icon="🔎")
     st.page_link(quote_detail_page, label="견적서 검토", icon="📋")
     st.page_link(medical_page, label="의료기기 허가·안전", icon="🏥")
     if radar_enabled():
         st.page_link(radar_page, label="주요장비 레이더", icon="📡")
+    if medtech_enabled():
+        st.page_link(medtech_page, label="신의료기술 고시", icon="📑")
     st.markdown(sidebar_group_html("병원 경영 정보"), unsafe_allow_html=True)
     st.page_link(news_page, label="병원 뉴스", icon="📰")
     st.page_link(benchmark_page, label="병원 경영 비교", icon="📈")
