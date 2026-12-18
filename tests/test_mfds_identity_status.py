@@ -52,7 +52,7 @@ def test_collection_plan_uses_two_daily_slots_only_during_first_backfill() -> No
     primary = choose_mfds_collection_plan(
         complete_cycles=0,
         event_name="schedule",
-        schedule="23 0 * * *",
+        schedule="23 0 * * 0",
     )
     secondary = choose_mfds_collection_plan(
         complete_cycles=0,
@@ -70,7 +70,7 @@ def test_collection_plan_auto_throttles_after_first_full_cycle() -> None:
     primary = choose_mfds_collection_plan(
         complete_cycles=1,
         event_name="schedule",
-        schedule="23 0 * * *",
+        schedule="23 0 * * 0",
     )
     secondary = choose_mfds_collection_plan(
         complete_cycles=1,
@@ -124,7 +124,7 @@ def test_collection_plan_fails_closed_when_operational_state_is_unavailable() ->
         status="unavailable",
         complete_cycles=0,
         event_name="schedule",
-        schedule="23 0 * * *",
+        schedule="23 0 * * 0",
     )
 
     assert plan.mode == "state_unknown"
@@ -151,7 +151,7 @@ def test_falsely_completed_cycle_stays_in_backfill_until_coverage_is_verified() 
     assert status.progress_percent is not None
     assert 53.2 < status.progress_percent < 53.3
 
-    for schedule in ("23 0 * * *", "23 12 * * *"):
+    for schedule in ("23 0 * * 0", "23 12 * * *"):
         plan = choose_mfds_collection_plan(
             complete_cycles=status.complete_cycles,
             verified_complete_cycles=status.verified_complete_cycles,
@@ -163,7 +163,7 @@ def test_falsely_completed_cycle_stays_in_backfill_until_coverage_is_verified() 
 
 
 def test_all_four_daily_slots_backfill_until_verified_then_only_primary_refreshes() -> None:
-    slots = ("23 0 * * *", "23 6 * * *", "23 12 * * *", "23 18 * * *")
+    slots = ("23 0 * * 0", "23 6 * * *", "23 12 * * *", "23 18 * * *")
     for slot in slots:
         plan = choose_mfds_collection_plan(
             complete_cycles=1,
@@ -184,7 +184,7 @@ def test_all_four_daily_slots_backfill_until_verified_then_only_primary_refreshe
         for slot in slots
     }
     assert modes == {
-        "23 0 * * *": "rolling_refresh",
+        "23 0 * * 0": "rolling_refresh",
         "23 6 * * *": "maintenance_skip",
         "23 12 * * *": "maintenance_skip",
         "23 18 * * *": "maintenance_skip",

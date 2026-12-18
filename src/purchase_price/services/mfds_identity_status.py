@@ -163,7 +163,7 @@ def get_mfds_identity_collection_status(
         )
 
 
-PRIMARY_COLLECTION_SCHEDULE = "23 0 * * *"
+PRIMARY_COLLECTION_SCHEDULE = "23 0 * * 0"
 
 
 def choose_mfds_collection_plan(

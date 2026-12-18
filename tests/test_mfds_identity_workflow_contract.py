@@ -4,8 +4,11 @@ from pathlib import Path
 def test_mfds_identity_workflow_uses_checkpointed_stable_backfill_mode() -> None:
     text = Path(".github/workflows/mfds-identity-index.yml").read_text(encoding="utf-8")
 
-    assert 'cron: "23 0 * * *"' in text
-    assert text.count("- cron:") == 1  # one slot per day since 2026-12-16
+    assert 'cron: "23 0 * * 0"' in text  # Sunday 09:23 KST since 2026-12-17
+    assert text.count("- cron:") == 1
+    from purchase_price.services.mfds_identity_status import PRIMARY_COLLECTION_SCHEDULE
+
+    assert f'cron: "{PRIMARY_COLLECTION_SCHEDULE}"' in text
     assert 'default: "5"' in text
     assert 'default: "600"' in text
     assert "gh workflow run" not in text  # no self-start

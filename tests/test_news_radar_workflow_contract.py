@@ -16,10 +16,11 @@ def _job(name: str) -> str:
 
 
 def test_schedules_and_manual_trigger() -> None:
-    assert 'cron: "7 * * * *"' in TEXT  # hourly, one pass
+    assert 'cron: "7 1-13/2,21,23 * * *"' in TEXT  # every 2 h, 06:07~22:07 KST, one pass
     assert 'cron: "30 23 * * *"' in TEXT  # 08:30 KST
     assert "workflow_dispatch:" in TEXT
-    assert "github.event.schedule == '7 * * * *'" in _job("collect")
+    assert len(re.findall(r"- cron:", TEXT)) == 2  # collect + digest only
+    assert "github.event.schedule != '30 23 * * *'" in _job("collect")
     assert "github.event.schedule == '30 23 * * *'" in _job("daily-digest")
 
 

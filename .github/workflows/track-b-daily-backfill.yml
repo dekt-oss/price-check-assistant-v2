@@ -8,9 +8,9 @@ on:
       - "src/purchase_price/services/track_b_pipeline_state.py"
       - "src/purchase_price/storage/r2_state.py"
   schedule:
-    # 18:10 UTC daily = 03:10 KST. One run walks all 5,208 codes for the rolling window (about 5,400
+    # 18:10 UTC on Sun/Tue/Thu = 03:10 KST Mon/Wed/Fri (cut from daily 2026-12-17). One run walks all 5,208 codes for the rolling window (about 5,400
     # calls, ~1.5 h) within the 100,000/day quota shared with the history backfill; see TRACK_B_DAILY_PIPELINE.md.
-    - cron: "10 18 * * *"
+    - cron: "10 18 * * 0,2,4"
   workflow_dispatch:
     inputs:
       request_budget:
