@@ -272,3 +272,21 @@ def test_a_failure_while_writing_leaves_the_old_file_and_no_temp_file(monkeypatc
     with pytest.raises(PermissionError):
         b.write_makers(path, [])
     assert path.read_text(encoding="utf-8") == "OLD" and sorted(p.name for p in tmp_path.iterdir()) == ["makers.csv"]
+
+
+def test_a_row_with_only_a_product_name_is_kept_and_an_error_keeps_every_field(tmp_path):
+    (tmp_path / "notices.json").write_text(_notices_json(["제허 1-1호"]), encoding="utf-8")
+    (tmp_path / "makers.csv").write_text(
+        "permit_number,company,product_name,source,checked_on\n제허 1-1호,,옛 제품만,옛 출처,2026-11-01\n", encoding="utf-8"
+    )
+    assert list(b.load_existing_makers(tmp_path / "makers.csv")) == [b.permit_key("제허 1-1호")]
+    rows = b.run(tmp_path, _flaky("제허 1-1 호"), "2026-12-19", sleep=lambda _s: None)
+    assert (rows[0].company, rows[0].product_name, rows[0].source, rows[0].checked_on) == ("", "옛 제품만", "옛 출처", "2026-11-01")
+    assert nv.load_makers(tmp_path)[nv.permit_key("제허 1-1호")] == nv.Maker("", "옛 제품만", "옛 출처", "2026-11-01")
+
+
+def test_a_csv_syntax_error_in_the_old_file_is_just_empty_not_a_half_read(tmp_path):
+    path = tmp_path / "makers.csv"
+    header = "permit_number,company,product_name,source,checked_on\n"
+    path.write_text(header + '제허 1-1호,"업체"x,제품,출처,2026-11-01\n', encoding="utf-8")  # 닫는 따옴표 뒤에 글자
+    assert b.load_existing_makers(path) == {}

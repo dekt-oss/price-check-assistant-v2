@@ -602,6 +602,7 @@ def test_every_html_function_escapes_script_text():
 
 def test_real_data_opens_and_the_unknown_company_rows_match_the_filled_makers(monkeypatch):
     monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(view, "today_kst", lambda: date(2026, 12, 19))  # 71건 같은 개수는 날짜에 달렸으니 고정
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.error
     cards = m.load_catalog(m.DEFAULT_DATA_DIR)
@@ -742,6 +743,18 @@ def test_a_damaged_makers_file_warns_and_keeps_the_table_with_notice_text_only(m
     assert not AppTest.from_file(str(PAGE), default_timeout=30).run().warning  # 파일이 없는 것은 경고가 아니다
 
 
+def test_makers_file_with_invalid_utf8_warns_and_keeps_the_table(monkeypatch, tmp_path):
+    monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", _write_data(tmp_path, _fixture_items()))
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
+    header = b"permit_number,company,product_name,source,checked_on\n"
+    (tmp_path / "makers.csv").write_bytes(header + b"\xff,a,b,c,d\n")  # UTF-8 이 아닌 바이트
+    assert nv.load_makers_safe(tmp_path) == ({}, nv.MAKERS_WARNING)
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not app.exception and not app.error
+    assert [w.value for w in app.warning] == [nv.MAKERS_WARNING] and len(_open_buttons(app)) == 64
+
+
 def test_load_makers_safe_returns_an_empty_table_and_a_warning_instead_of_raising(tmp_path):
     assert nv.load_makers_safe(tmp_path) == ({}, None)
     header = "permit_number,company,product_name,source,checked_on\n"
@@ -780,7 +793,8 @@ def test_search_finds_the_company_and_the_product_name_from_makers():
     assert nv.search_cards(cards, "없는이름", {}, makers, today=TODAY) == []
 
 
-def test_real_data_search_finds_companies_and_products_by_name():
+def test_real_data_search_finds_companies_and_products_by_name(monkeypatch):
+    monkeypatch.setattr(view, "today_kst", lambda: date(2026, 12, 19))
     cards = m.load_catalog(m.DEFAULT_DATA_DIR)
     makers = nv.load_makers(m.DEFAULT_DATA_DIR)
     synonyms = m.load_synonyms(m.DEFAULT_DATA_DIR)
@@ -1099,6 +1113,7 @@ def test_q_address_still_prefills_the_search_with_filters_at_their_defaults(monk
 
 def test_real_data_first_screen_has_the_four_filter_groups_and_71_rows(monkeypatch):
     monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(view, "today_kst", lambda: date(2026, 12, 19))
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.error and not app.warning
     assert len(_open_buttons(app)) == 71 and "조건에 맞는 기술 71건 / 전체 95건" in _text(app)

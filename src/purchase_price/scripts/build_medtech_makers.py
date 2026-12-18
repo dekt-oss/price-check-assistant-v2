@@ -133,7 +133,7 @@ def load_existing_makers(path: Path) -> dict[str, MakerRow]:
     """지금 makers.csv 의 채워진 줄(허가번호 열쇠 → 줄). 없거나 깨졌으면 빈 표: 오류 때 옛 값을 남기는 덤일 뿐이다."""
     try:
         with Path(path).open(encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
+            reader = csv.DictReader(handle, strict=True)
             if reader.fieldnames != HEADER:
                 return {}
             return {
@@ -142,7 +142,7 @@ def load_existing_makers(path: Path) -> dict[str, MakerRow]:
                 )
                 for r in reader
                 if None not in r and None not in r.values()  # 열이 모자라거나 넘치는 줄은 믿지 않는다
-                and r["company"].strip() and r["permit_number"].strip()
+                and (r["company"].strip() or r["product_name"].strip()) and r["permit_number"].strip()
             }
     except (OSError, UnicodeDecodeError, csv.Error):
         return {}

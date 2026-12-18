@@ -111,7 +111,7 @@ def load_makers_safe(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> tuple[dict[st
     """load_makers 가 깨진 파일 때문에 실패하면 (빈 표, 경고 글). 화면 전체를 멈추지 않는다(st.* 는 부르지 않는다)."""
     try:
         return load_makers(data_dir), None
-    except MedtechDataError:
+    except (MedtechDataError, OSError, UnicodeDecodeError, csv.Error):
         return {}, MAKERS_WARNING
 
 
