@@ -304,3 +304,14 @@ def test_peers_are_other_makers_in_the_same_detail_code_most_traded_first() -> N
                    stat("C1", "Samsung", "1", 70), stat("C2", "Samsung", "1", 60), stat("D1", "Mindray", "2", 500)])
     assert [p.model_name for p in s.peers("A1")] == ["C1", "B1"]
     assert s.peers("unknown") == []
+
+
+def test_a_retained_device_page_is_reloaded_for_the_handoff_wording() -> None:
+    """Production kept the old device_page after #10 and still said "확인한" until a manual reboot."""
+
+    from purchase_price.ui import device_page
+
+    source = (ROOT / "pages" / "4_의료기기_조회.py").read_text(encoding="utf-8")
+    assert device_page.DEVICE_PAGE_HANDOFF_WORDING_V1 is True
+    assert '("purchase_price.ui.device_page", "DEVICE_PAGE_HANDOFF_WORDING_V1"),' in source
+    assert "가져온 제품 정보" in device_page.handoff_notice_html("신의료기술 고시", "D 제허 26-3000호")
