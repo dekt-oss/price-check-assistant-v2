@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import importlib
 from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
@@ -17,6 +18,10 @@ from purchase_price.ui import medtech_map as view
 from purchase_price.ui import medtech_notices_view as nv
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import page_header_html
+
+if getattr(nv, "VIEW_VERSION", 0) < 5:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
+    importlib.invalidate_caches()
+    nv = importlib.reload(nv)
 
 hydrate_streamlit_runtime_secrets()
 
@@ -33,7 +38,7 @@ _COLUMN_WIDTHS = [1.3, 4, 2.4, 3.2, 0.7]
 
 @st.cache_data(show_spinner=False)
 def _load(
-    data_dir: str, stamp: tuple[int | None, ...], makers_stamp: int | None
+    data_dir: str, stamp: tuple[int | None, ...], makers_stamp: int | None, version: int
 ) -> tuple[
     tuple[medtech.TechCard, ...],
     dict[str, tuple[str, ...]],
@@ -168,7 +173,7 @@ _markdown(page_header_html(nv.TITLE, nv.SUBTITLE, nv.EYEBROW))
 try:
     _data_dir = medtech.DEFAULT_DATA_DIR
     _cards, _synonyms, _makers, _metas, _makers_warning = _load(
-        str(_data_dir), view.data_stamp(_data_dir), nv.makers_stamp(_data_dir)
+        str(_data_dir), view.data_stamp(_data_dir), nv.makers_stamp(_data_dir), nv.VIEW_VERSION
     )
 except Exception as exc:  # 자료가 없거나 깨짐: 0건으로 보이지 않게 오류로 멈춘다
     _markdown(view.load_error_html(type(exc).__name__))

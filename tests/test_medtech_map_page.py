@@ -270,6 +270,17 @@ def test_home_reloads_an_old_medtech_module_that_lacks_the_marker(monkeypatch):
     assert MENU_LABEL in [link.label for link in app.sidebar.get("page_link")]
 
 
+def test_page_reloads_an_old_notices_view_module(monkeypatch, fixture_dir):
+    """재시작 없는 배포로 Run 4 의 옛 모듈(FILTER_KEYS·VIEW_VERSION 없음)이 남아 있어도 페이지가 다시 읽고 열린다."""
+    monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", fixture_dir)
+    monkeypatch.delattr(nv, "VIEW_VERSION")
+    monkeypatch.delattr(nv, "FILTER_KEYS")
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not app.exception
+    assert nv.VIEW_VERSION >= 5 and nv.FILTER_KEYS  # 다시 읽어서 돌아왔다
+
+
 # ---------------------------------------------------------------- 화면 상태, 자료 열쇠
 
 

@@ -500,3 +500,8 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
     for r in rows:
         writer.writerow([_csv_cell(c) for c in (r.start_text, r.tech_text, r.company, r.product)])
     return buffer.getvalue().encode("utf-8-sig")
+
+
+# 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
+# 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
+VIEW_VERSION = 5
