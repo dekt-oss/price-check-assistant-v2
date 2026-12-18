@@ -104,6 +104,11 @@ def test_page_explains_how_to_get_issues_when_old_index_has_none(stored_list) ->
     assert any("다음 자동 확인" in item.value for item in app.info)
 
 
+def test_stale_warning_threshold_covers_the_overnight_pause() -> None:
+    assert "STALE_AFTER = timedelta(hours=10)" in PAGE.read_text(encoding="utf-8")
+    assert "06~22시 2시간마다 자동 확인" in PAGE.read_text(encoding="utf-8")
+
+
 def test_status_survives_a_new_session(stored_list) -> None:
     app = _run()
     app.selectbox[0].set_value(radar.STATUS_IMPORTANT).run()

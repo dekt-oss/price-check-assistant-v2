@@ -51,7 +51,8 @@ jobs:
   collect:
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # 30 days took 8 min (2026-12-17); Monday's 180 days is 26 vs 5 windows (~42 min). Manual long backfills: split by `end`.
+    timeout-minutes: 60
     env:
       G2B_RESEARCH_SERVICE_KEY: ${{ secrets.G2B_RESEARCH_SERVICE_KEY }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

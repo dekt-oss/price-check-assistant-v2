@@ -60,7 +60,7 @@ SESSION_STATUSES_KEY = "news_radar_session_statuses"
 SAVED_STATUSES_KEY = "news_radar_saved_statuses"
 STATUS_SESSION_ONLY_KEY = "news_radar_status_session_only"
 INDEX_CACHE_SECONDS = 300
-STALE_AFTER = timedelta(hours=1)
+STALE_AFTER = timedelta(hours=10)  # 2-hour runs, paused 00:00~06:00 KST (8 h gap)
 SORT_EXPLANATIONS = {
     "중요도순": "중요도순: 제목에 키워드가 있는 기사, 우리병원·경쟁병원 기사, 의학·병원 전문지 기사를 앞에 둡니다.",
     "최신순": "최신순: 기사가 나온 시간이 최근인 것부터 보여 줍니다.",
@@ -366,13 +366,13 @@ with st.expander("상세 필터", expanded=False):
             last_text = radar.seoul_time_text(last_run.finished_at, "%H:%M" if same_day else "%m-%d %H:%M")
             status_text = (
                 f"자동 수집 상태: 마지막 자동 확인 {last_text} · 키워드 {last_run.keyword_count}개 중 "
-                f"{last_run.ok_count}개 확인 · 새 기사 {last_run.new_count}건 · 30분마다 자동 확인"
+                f"{last_run.ok_count}개 확인 · 새 기사 {last_run.new_count}건 · 06~22시 2시간마다 자동 확인(밤 12시~아침 6시 쉼)"
             )
             if last_run.failed_keywords:
                 status_text += " · 확인 못 한 키워드: " + ", ".join(last_run.failed_keywords)
             st.caption(status_text)
             if datetime.now(UTC) - last_run.finished_at > STALE_AFTER:
-                st.warning("자동 확인이 1시간 넘게 멈춰 있습니다. 새 기사 확인 버튼으로 직접 확인할 수 있습니다.")
+                st.warning(f"자동 확인이 {int(STALE_AFTER.total_seconds() // 3600)}시간 넘게 멈춰 있습니다. 새 기사 확인 버튼으로 직접 확인할 수 있습니다.")
         if st.session_state.get(STATUS_SESSION_ONLY_KEY):
             st.caption("읽음·중요 표시는 이 화면을 연 동안만 유지됩니다 (저장 권한이 없는 연결).")
         else:

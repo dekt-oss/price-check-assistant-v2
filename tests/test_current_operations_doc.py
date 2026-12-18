@@ -23,6 +23,8 @@ def test_workflow_rows_match_the_workflow_files() -> None:
         cron = row["cron"].strip()
         if cron.startswith("`"):
             assert f'cron: "{cron.strip("`")}"' in workflow, row["file"]
+        if "수동 실행만" in cron:
+            assert "schedule:" not in workflow, row["file"]
         assert f"timeout-minutes: {row['timeout']}" in workflow, row["file"]
 
 
