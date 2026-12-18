@@ -5,6 +5,7 @@
 제품명은 PRDT_NM_INFO 만 쓴다(품목명 PRDLST_NM 은 제품명이 아니다). 요청은 허가번호 하나에 한 번씩 순서대로 보낸다.
 서버 거르기를 믿지 않고, 돌아온 줄의 PERMIT_NO 가 고시의 허가번호와 공백을 뺀 글자로 같은 줄만 쓴다.
 못 채운 허가번호는 빈 칸으로 두고 이유를 출력한다. 서비스키는 출력하지 않는다.
+조회가 오류로 실패한 허가번호(없다는 답이 아니라 오류)는 전에 채워 둔 줄을 그대로 둔다. 결과는 임시 파일에 쓴 뒤 바꿔 넣는다.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
 import sys
 import time
@@ -127,14 +129,38 @@ def lookup_permit(
     return MakerRow(permit, company, product, SOURCE, checked_on, reason)
 
 
+def load_existing_makers(path: Path) -> dict[str, MakerRow]:
+    """지금 makers.csv 의 채워진 줄(허가번호 열쇠 → 줄). 없거나 깨졌으면 빈 표: 오류 때 옛 값을 남기는 덤일 뿐이다."""
+    try:
+        with Path(path).open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if reader.fieldnames != HEADER:
+                return {}
+            return {
+                permit_key(r["permit_number"]): MakerRow(
+                    r["permit_number"], r["company"], r["product_name"], r["source"], r["checked_on"]
+                )
+                for r in reader
+                if None not in r and None not in r.values()  # 열이 모자라거나 넘치는 줄은 믿지 않는다
+                and r["company"].strip() and r["permit_number"].strip()
+            }
+    except (OSError, UnicodeDecodeError, csv.Error):
+        return {}
+
+
 def build_rows(
     client: _JsonClient,
     permits: Sequence[tuple[str, str]],
     checked_on: str,
     *,
     sleep: Callable[[float], None] = time.sleep,
+    existing: dict[str, MakerRow] | None = None,
 ) -> list[MakerRow]:
-    """허가번호마다 순서대로 한 번씩. 연속 오류가 MAX_CONSECUTIVE_ERRORS 번이면 LookupStopped."""
+    """허가번호마다 순서대로 한 번씩. 연속 오류가 MAX_CONSECUTIVE_ERRORS 번이면 LookupStopped.
+
+    한 번 오류가 난 허가번호에 existing 의 채워진 줄이 있으면 그 줄을 그대로(업체·제품명·출처·조회일) 쓴다.
+    """
+    kept = existing or {}
     rows: list[MakerRow] = []
     errors = 0
     for index, (permit, model_name) in enumerate(permits):
@@ -149,16 +175,29 @@ def build_rows(
                 raise LookupStopped(
                     f"{errors}번 연속 조회에 실패해 멈춥니다(마지막: {type(exc).__name__}). makers.csv 는 바꾸지 않았습니다."
                 ) from exc
-            rows.append(MakerRow(permit, "", "", "", checked_on, f"조회 오류({type(exc).__name__})"))
+            old = kept.get(permit_key(permit))
+            if old:
+                reason = f"조회 오류({type(exc).__name__}) — 전에 채운 값을 그대로 둠"
+                rows.append(MakerRow(permit, old.company, old.product_name, old.source, old.checked_on, reason))
+            else:
+                rows.append(MakerRow(permit, "", "", "", checked_on, f"조회 오류({type(exc).__name__})"))
     return rows
 
 
 def write_makers(path: Path, rows: Iterable[MakerRow]) -> None:
-    with Path(path).open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        writer.writerow(HEADER)
-        for row in rows:
-            writer.writerow([row.permit_number, row.company, row.product_name, row.source, row.checked_on])
+    """같은 폴더의 임시 파일에 다 쓴 뒤 바꿔 넣는다. 쓰다 실패하면 임시 파일을 지우고 옛 파일은 그대로다."""
+    path = Path(path)
+    temp = path.with_name(path.name + ".tmp")
+    try:
+        with temp.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(HEADER)
+            for row in rows:
+                writer.writerow([row.permit_number, row.company, row.product_name, row.source, row.checked_on])
+        os.replace(temp, path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def summary_lines(rows: Sequence[MakerRow]) -> list[str]:
@@ -181,8 +220,9 @@ def run(
     data_dir: Path, client: _JsonClient, checked_on: str, *, sleep: Callable[[float], None] = time.sleep
 ) -> list[MakerRow]:
     permits = permits_from_notices(Path(data_dir) / "notices.json")
-    rows = build_rows(client, permits, checked_on, sleep=sleep)
-    write_makers(Path(data_dir) / "makers.csv", rows)
+    path = Path(data_dir) / "makers.csv"
+    rows = build_rows(client, permits, checked_on, sleep=sleep, existing=load_existing_makers(path))
+    write_makers(path, rows)
     return rows
 
 

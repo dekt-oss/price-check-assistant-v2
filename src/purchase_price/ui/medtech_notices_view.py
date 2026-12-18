@@ -1,8 +1,8 @@
-"""「신의료기술 고시」 첫 화면(표 한 장)의 순수 함수: 업체·제품 자료 읽기, 표 줄 만들기, 검색, 엑셀(CSV) 받기.
+"""「신의료기술 고시」 첫 화면(표 한 장)의 순수 함수: 업체·제품 자료 읽기, 표 줄 만들기, 검색, 거르기·정렬, 엑셀(CSV) 받기.
 
-Streamlit 화면은 pages/23_의료기술_지도.py 다. 계약은 docs/plans/2026-12-17-medtech-map.md 의 Run 4 장을 따른다.
+Streamlit 화면은 pages/23_의료기술_지도.py 다. 계약은 docs/plans/2026-12-17-medtech-map.md 의 Run 4·5 장을 따른다.
 이미 떠 있는 프로세스는 services/medtech.py·ui/medtech_map.py 의 옛 모듈을 들고 있을 수 있다(Home.py 가 medtech_map 만 다시 읽는다).
-그래서 Run 4 에서 새로 생긴 것은 이 새 모듈에만 둔다. 고시와 자료에서 온 글자는 모두 esc() 를 거친다.
+그래서 Run 4·5 에서 새로 생긴 것은 이 새 모듈에만 둔다. 고시와 자료에서 온 글자는 모두 esc() 를 거친다.
 """
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ SUBTITLE = (
     "이 장비·검사가 고시된 기술인가, 어느 회사 제품인가를 확인할 때 쓰세요."
 )
 SEARCH_PLACEHOLDER = "기술 이름, 업체, 제품 이름으로 찾기"
-SHOW_ENDED_LABEL = "기간 끝난 기술도 보기"
 DOWNLOAD_LABEL = "엑셀로 받기"
 DOWNLOAD_FILE_NAME = "신의료기술_고시.csv"
 BACK_TEXT = "← 목록으로"
@@ -43,6 +42,7 @@ NO_PRODUCT = "고시에 제품 없음(병원 신고제)"
 NO_COMPANY = "—"
 COLUMN_TITLES = ("시작일", "기술", "업체", "제품")
 OPEN_BUTTON = "›"
+MAKERS_WARNING = "업체·제품 자료(makers.csv)를 읽지 못해 이 화면에서는 고시 글만으로 업체·제품을 보여 줍니다."
 
 STATUS_TEXT: dict[PeriodStatus, tuple[str, str]] = {
     "active": ("기간 중", "ok"),
@@ -105,6 +105,14 @@ def load_makers(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> dict[str, Maker]:
             row["company"].strip(), row["product_name"].strip(), row["source"].strip(), row["checked_on"].strip()
         )
     return makers
+
+
+def load_makers_safe(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> tuple[dict[str, Maker], str | None]:
+    """load_makers 가 깨진 파일 때문에 실패하면 (빈 표, 경고 글). 화면 전체를 멈추지 않는다(st.* 는 부르지 않는다)."""
+    try:
+        return load_makers(data_dir), None
+    except MedtechDataError:
+        return {}, MAKERS_WARNING
 
 
 def load_notice_meta(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> tuple[NoticeMeta, ...]:
@@ -192,7 +200,10 @@ def company_cell(card: TechCard, makers: Mapping[str, Maker]) -> str:
     """겹치지 않는 업체 이름 가운데 첫 번째 + ' 외 k'. 제품 줄이 없으면 「—」, 업체를 모르면 「확인 안 됨」."""
     if not card.item.products:
         return NO_COMPANY
-    names = _unique(product_company(p, makers) for p in card.item.products)
+    # 한 허가번호에 업체가 여럿이면 makers.csv 에 " / " 로 이어 적혀 있다: 회사마다 한 번씩 센다
+    names = _unique(
+        part.strip() for p in card.item.products for part in product_company(p, makers).split(" / ")
+    )
     if not names:
         return UNKNOWN
     return names[0] + (f" 외 {len(names) - 1}" if len(names) > 1 else "")
@@ -220,6 +231,7 @@ class TableRow:
     original: str  # 고시 기술명 원문
     company: str
     product: str
+    end: date | None = None  # 종료일 정렬용. 화면·CSV 에는 쓰지 않는다
 
     @property
     def start_text(self) -> str:
@@ -252,6 +264,7 @@ def table_row(card: TechCard, makers: Mapping[str, Maker], today: date) -> Table
         original=item.title,
         company=company_cell(card, makers),
         product=product_cell(card, makers),
+        end=item.end,
     )
 
 
@@ -264,9 +277,109 @@ def table_rows(
         for card in cards
         if include_ended or period_status(card.item, today) != "ended"
     ]
-    rows.sort(key=lambda r: r.tech_id)
-    rows.sort(key=lambda r: r.start, reverse=True)
-    return rows
+    return sort_rows(rows, DEFAULT_SORT)
+
+
+# ---------------------------------------------------------------- 거르기·정렬 (Run 5)
+
+NONE_CODE = "none"
+NONE_LABEL = "분류 전"
+FILTER_KEYS = ("track", "kind", "area", "status")  # 화면에 나오는 순서
+FILTER_TITLES = {"track": "제도", "kind": "종류", "area": "분야", "status": "기간"}
+AREA_EXPANDER = "분야 고르기"
+DEFAULT_OFF = {"status": ("ended",)}  # 처음에는 꺼 두는 선택지(기간 끝남): 전의 화면과 같다
+SORT_LABELS = {
+    "start_desc": "시작일 최신순",
+    "start_asc": "시작일 오래된순",
+    "end_asc": "종료일 가까운순",
+    "name": "기술 이름순",
+}
+DEFAULT_SORT = "start_desc"
+SORT_LABEL = "정렬"
+RESET_LABEL = "조건 초기화"
+_KIND_ORDER = ("ai", "test", "procedure", "digital")
+
+
+@dataclass(frozen=True)
+class FilterGroup:
+    key: str
+    title: str
+    codes: tuple[str, ...]
+    labels: Mapping[str, str]  # 코드 → 「AI (44)」: 건수는 전체 기술 기준(거른 결과로 다시 세지 않는다)
+
+
+def card_codes(card: TechCard, today: date) -> dict[str, tuple[str, ...]]:
+    """카드 하나가 갖는 그룹별 코드. 분류(curation)가 없으면 종류·분야는 「분류 전」."""
+    cur = card.curation
+    return {
+        "track": (card.item.track,),
+        "kind": (cur.kind,) if cur else (NONE_CODE,),
+        "area": cur.areas if cur else (NONE_CODE,),
+        "status": (period_status(card.item, today),),
+    }
+
+
+def filter_groups(cards: Sequence[TechCard], today: date) -> tuple[FilterGroup, ...]:
+    """네 그룹의 선택지와 건수. 「분류 전」은 그런 카드가 있을 때만 종류·분야에 붙는다."""
+    coded = [card_codes(c, today) for c in cards]
+    names: dict[str, dict[str, str]] = {
+        "track": dict(medtech.TRACK_LABELS),
+        "kind": {k: medtech.KIND_LABELS[k] for k in _KIND_ORDER},
+        "area": dict(medtech.AREA_LABELS),
+        "status": {k: text for k, (text, _tone) in STATUS_TEXT.items()},
+    }
+    groups = []
+    for key in FILTER_KEYS:
+        labels = names[key]
+        if key in ("kind", "area") and any(NONE_CODE in c[key] for c in coded):
+            labels[NONE_CODE] = NONE_LABEL
+        counts = {code: sum(code in c[key] for c in coded) for code in labels}
+        groups.append(
+            FilterGroup(key, FILTER_TITLES[key], tuple(labels), {c: f"{n} ({counts[c]})" for c, n in labels.items()})
+        )
+    return tuple(groups)
+
+
+def default_selection(groups: Iterable[FilterGroup]) -> dict[str, list[str]]:
+    """처음 화면: 모두 켬, 다만 기간 끝남은 끔."""
+    return {g.key: [c for c in g.codes if c not in DEFAULT_OFF.get(g.key, ())] for g in groups}
+
+
+def filter_cards(
+    cards: Iterable[TechCard], today: date, groups: Iterable[FilterGroup], selection: Mapping[str, Sequence[str]]
+) -> list[TechCard]:
+    """그룹마다 고른 코드 가운데 하나라도 카드에 있으면 맞다(그룹끼리는 AND). 선택지를 모두 켠 그룹은 거르지 않는다."""
+    narrowed = {
+        g.key: set(selection.get(g.key, ())) for g in groups if not set(g.codes) <= set(selection.get(g.key, ()))
+    }
+    return [c for c in cards if all(set(card_codes(c, today)[k]) & chosen for k, chosen in narrowed.items())]
+
+
+def sort_rows(rows: Iterable[TableRow], sort: str) -> list[TableRow]:
+    """모르는 sort 는 시작일 최신순. 같으면 tech_id 순."""
+    items = list(rows)
+    if sort == "start_asc":
+        items.sort(key=lambda r: (r.start, r.tech_id))
+    elif sort == "end_asc":  # 기간 끝난 줄과 종료일 없는 줄은 뒤로
+        items.sort(key=lambda r: (r.status == "ended", r.end is None, r.end or date.max, r.tech_id))
+    elif sort == "name":
+        items.sort(key=lambda r: (r.name.casefold(), r.tech_id))
+    else:
+        items.sort(key=lambda r: r.tech_id)
+        items.sort(key=lambda r: r.start, reverse=True)
+    return items
+
+
+def select_rows(
+    cards: Iterable[TechCard],
+    makers: Mapping[str, Maker],
+    today: date,
+    groups: Sequence[FilterGroup],
+    selection: Mapping[str, Sequence[str]],
+    sort: str,
+) -> list[TableRow]:
+    """검색을 거친 카드에 선택을 적용해 정렬한 표 줄."""
+    return sort_rows((table_row(c, makers, today) for c in filter_cards(cards, today, groups, selection)), sort)
 
 
 def unknown_company_count(rows: Iterable[TableRow]) -> int:
@@ -364,21 +477,26 @@ def source_html(metas: Sequence[NoticeMeta]) -> str:
     return '<div class="pc-subtitle">' + "<br>".join(parts) + "</div>"
 
 
-def count_text(rows: Sequence[TableRow], *, include_ended: bool, query: str) -> str:
-    scope = "전체" if include_ended else "기간 중·예정"
-    return f"'{query}' 검색 결과 {len(rows)}건" if query else f"{scope} 기술 {len(rows)}건"
+def count_text(shown: int, total: int, query: str) -> str:
+    text = f"조건에 맞는 기술 {shown}건 / 전체 {total}건"
+    return f"{text} · '{query}' 검색 결과 {shown}건" if query else text
 
 
 def empty_html(query: str) -> str:
     where = f"'{esc(query)}'을(를) " if query else ""
-    return f"<div class='pc-subtitle'>{where}찾지 못했습니다. 다른 낱말로 찾거나 「{esc(SHOW_ENDED_LABEL)}」를 켜 보세요.</div>"
+    return f"<div class='pc-subtitle'>{where}찾지 못했습니다. 다른 낱말로 찾거나 「{esc(RESET_LABEL)}」를 눌러 보세요.</div>"
+
+
+def _csv_cell(text: str) -> str:
+    """엑셀이 수식으로 읽는 글자(= + - @)로 시작하는 칸은 앞에 '를 붙인다."""
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
 
 
 def csv_bytes(rows: Sequence[TableRow]) -> bytes:
-    """지금 보이는 표를 그대로(열 이름·칸 글자 모두 화면과 같다). 엑셀에서 한글이 깨지지 않게 utf-8-sig."""
+    """지금 보이는 표를 그대로(열 이름·칸 글자 모두 화면과 같다, 수식 방지 ' 만 예외). 엑셀에서 한글이 깨지지 않게 utf-8-sig."""
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(COLUMN_TITLES)
     for r in rows:
-        writer.writerow([r.start_text, r.tech_text, r.company, r.product])
+        writer.writerow([_csv_cell(c) for c in (r.start_text, r.tech_text, r.company, r.product)])
     return buffer.getvalue().encode("utf-8-sig")

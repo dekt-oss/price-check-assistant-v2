@@ -164,3 +164,111 @@ def test_committed_makers_csv_covers_every_permit_in_the_real_notices():
     assert (len(filled), len(rows) - len(filled)) == (53, 20)
     secrets = [v for v in ("DATA_GO_KR", "serviceKey", "ServiceKey") if v in (data_dir / "makers.csv").read_text(encoding="utf-8")]
     assert not secrets  # 키 흔적이 없다
+
+
+# ---------------------------------------------------------------- Run 5: 오류 때 옛 줄 유지, 임시 파일 후 교체
+
+
+OLD_CSV = (
+    "permit_number,company,product_name,source,checked_on\n"
+    "제허 1-1호,옛 업체 가,옛 제품 가,옛 출처,2026-11-01\n"
+    "제허 2-2호,,,,2026-11-01\n"
+    "제허 3-3호,옛 업체 다,옛 제품 다,옛 출처,2026-11-01\n"
+)
+
+
+def _flaky(*bad: str, **by_permit):
+    """bad 에 든 허가번호(식약처 모양)만 한 번 오류를 낸다."""
+
+    class Flaky(FakeClient):
+        def get_json(self, base_url, endpoint, **params):
+            if params.get("PERMIT_NO") in bad:
+                raise PublicDataClientError("once")
+            return super().get_json(base_url, endpoint, **params)
+
+    return Flaky(by_permit)
+
+
+def test_a_lookup_error_keeps_the_previously_filled_row_while_not_found_and_success_follow_the_new_answer(tmp_path):
+    (tmp_path / "notices.json").write_text(_notices_json(["제허 1-1호", "제허 2-2호", "제허 3-3호"]), encoding="utf-8")
+    (tmp_path / "makers.csv").write_text(OLD_CSV, encoding="utf-8")
+    client = _flaky("제허 1-1 호", **{"제허 3-3 호": [_item("제허 3-3 호", "새 업체 다", "새 제품 다")]})
+    rows = b.run(tmp_path, client, "2026-12-19", sleep=lambda _s: None)
+    kept, blank, fresh = rows
+    assert (kept.company, kept.product_name, kept.source, kept.checked_on) == ("옛 업체 가", "옛 제품 가", "옛 출처", "2026-11-01")
+    assert "조회 오류" in kept.reason and "그대로" in kept.reason  # 출력에는 남긴다
+    assert (blank.company, blank.checked_on) == ("", "2026-12-19")  # 옛 줄도 비어 있었으면 빈 칸(새 조회일)
+    assert (fresh.company, fresh.checked_on) == ("새 업체 다", "2026-12-19")  # 성공은 새 값
+    loaded = nv.load_makers(tmp_path)
+    assert loaded[nv.permit_key("제허 1-1호")] == nv.Maker("옛 업체 가", "옛 제품 가", "옛 출처", "2026-11-01")
+    assert any("제허 1-1호" in line and "조회 오류" in line for line in b.summary_lines(rows))
+
+
+def test_not_found_is_an_answer_so_it_clears_the_old_row_but_an_error_does_not(tmp_path):
+    (tmp_path / "notices.json").write_text(_notices_json(["제허 1-1호", "제허 3-3호"]), encoding="utf-8")
+    (tmp_path / "makers.csv").write_text(OLD_CSV, encoding="utf-8")
+    rows = b.run(tmp_path, _flaky("제허 3-3 호"), "2026-12-19", sleep=lambda _s: None)  # 1-1 은 서버가 「없음」, 3-3 은 오류
+    assert rows[0].company == "" and "없음" in rows[0].reason
+    assert rows[1].company == "옛 업체 다"
+
+
+def test_an_error_without_any_old_row_stays_blank_as_before(tmp_path):
+    (tmp_path / "notices.json").write_text(_notices_json(["제허 1-1호"]), encoding="utf-8")
+    rows = b.run(tmp_path, _flaky("제허 1-1 호"), "2026-12-19", sleep=lambda _s: None)
+    assert (rows[0].company, rows[0].source) == ("", "") and "조회 오류" in rows[0].reason
+
+
+def test_existing_makers_are_read_leniently_and_a_broken_file_is_just_empty(tmp_path):
+    path = tmp_path / "makers.csv"
+    assert b.load_existing_makers(path) == {}  # 없음
+    path.write_text(OLD_CSV, encoding="utf-8")
+    old = b.load_existing_makers(path)
+    assert list(old) == [b.permit_key("제허 1-1호"), b.permit_key("제허 3-3호")]  # 채워진 줄만
+    for text in ("OLD", "permit_number,company\n제허 1-1호,x\n", "", "permit_number,company,product_name,source,checked_on\n제허 1-1호\n"):
+        path.write_text(text, encoding="utf-8")
+        assert b.load_existing_makers(path) == {}, text
+    path.write_bytes(b"\xff\xfe\x00bad")
+    assert b.load_existing_makers(path) == {}
+    path.write_text("permit_number,company,product_name,source,checked_on\n제허 1-1호,업체\n", encoding="utf-8")
+    assert b.load_existing_makers(path) == {}  # 열이 모자란 줄은 믿지 않는다
+
+
+def test_a_damaged_old_makers_file_does_not_stop_a_new_run(tmp_path):
+    (tmp_path / "notices.json").write_text(_notices_json(["제허 1-1호"]), encoding="utf-8")
+    (tmp_path / "makers.csv").write_text("OLD", encoding="utf-8")
+    rows = b.run(tmp_path, FakeClient({"제허 1-1 호": [_item("제허 1-1 호", "업체", "제품")]}), "2026-12-19", sleep=lambda _s: None)
+    assert rows[0].company == "업체" and nv.load_makers(tmp_path)[nv.permit_key("제허 1-1호")].company == "업체"
+
+
+def test_makers_csv_is_replaced_through_a_temp_file_in_the_same_folder(monkeypatch, tmp_path):
+    path = tmp_path / "makers.csv"
+    path.write_text("OLD", encoding="utf-8")
+    seen = {}
+    real_replace = b.os.replace
+
+    def spy(src, dst):
+        seen["src"], seen["dst"], seen["old_still_there"] = Path(src), Path(dst), path.read_text(encoding="utf-8") == "OLD"
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(b.os, "replace", spy)
+    b.write_makers(path, [b.MakerRow("제허 1-1호", "업체", "제품", b.SOURCE, "2026-12-19")])
+    assert seen["old_still_there"] and seen["src"].parent == seen["dst"].parent == tmp_path and seen["src"] != seen["dst"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["makers.csv"]  # 임시 파일이 남지 않는다
+    assert path.read_text(encoding="utf-8").splitlines()[1].startswith("제허 1-1호,업체,제품")
+
+
+def test_a_failure_while_writing_leaves_the_old_file_and_no_temp_file(monkeypatch, tmp_path):
+    path = tmp_path / "makers.csv"
+    path.write_text("OLD", encoding="utf-8")
+
+    def broken_rows():
+        yield b.MakerRow("제허 1-1호", "업체", "제품", b.SOURCE, "2026-12-19")
+        raise OSError("disk full")
+
+    with pytest.raises(OSError):
+        b.write_makers(path, broken_rows())
+    assert path.read_text(encoding="utf-8") == "OLD" and sorted(p.name for p in tmp_path.iterdir()) == ["makers.csv"]
+    monkeypatch.setattr(b.os, "replace", lambda *a: (_ for _ in ()).throw(PermissionError("locked")))
+    with pytest.raises(PermissionError):
+        b.write_makers(path, [])
+    assert path.read_text(encoding="utf-8") == "OLD" and sorted(p.name for p in tmp_path.iterdir()) == ["makers.csv"]
