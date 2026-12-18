@@ -15,6 +15,7 @@
 | 병원 경영 회계 | `data/hospital_financial.csv` (KHIDI 공시 2016~2024) | 같은 파일 | 병상수는 심평원 키 활성화 대기 |
 | 뉴스 | R2 `news/v1/` | 같은 곳 | 21일 보관 |
 | 제품→나라장터 분류 매핑 | `data/g2b_product_mappings.csv` | 같은 파일 | 21개 중 **verified 10개** (테스트가 CSV와 대조) |
+| 신의료기술 고시(의료기술 지도) | `data/medtech/` (고시 원문에서 만든 JSON·CSV) | 같은 파일 | 고시는 매달 사람이 수동으로 갱신한다: [`docs/operations/MEDTECH_REFRESH.md`](MEDTECH_REFRESH.md) |
 
 `docs/R2_RAW_EVIDENCE_STORAGE_V1.md`의 "PostgreSQL이 serving을 담당" 문장은 2026-09 설계안이며, 지금 운영의
 나라장터 검색은 위 표처럼 R2의 SQLite 인덱스를 쓴다.
@@ -30,6 +31,7 @@
 | 주요 패키지 | streamlit 1.66.1 · pandas 2.3.3 · SQLAlchemy 2.1.6 · pydantic 2.14.1 · pypdfium2 5.14.0 · tesseract-bin 1.1.0 | 같은 줄 (requirements.txt가 범위만 정하므로 재시작 때 바뀔 수 있다) |
 | 패키지 설치 | `requirements.txt` (cloud가 uv로 설치) | |
 | 배포 확인 | `pages/1_대시보드.py`의 숨은 표식 `purchase-workspace-runtime-vNN` | Production Browser Smoke가 머지 뒤 이 표식을 기다린다 |
+| 의료기술 지도 스위치 | `PRICE_CHECK_MEDTECH_MAP`: 기본 켬, 값이 `0`이면 꺼짐(환경변수 우선, 없으면 Streamlit 설정값). 운영에는 값을 넣지 않는다 | `/medtech-map` 이 지도를 보여 주고 메뉴 「탐색」 묶음에 지도가 보인다 |
 
 CI는 두 가지 Python에서 돈다: 개발 기준 3.11(`ci.yml`의 `test`)과 운영과 같은 Python(`test-production-python`, 3.14).
 `streamlit-cloud-build.yml`은 운영과 같은 `python:3.14-trixie` 컨테이너에서 requirements 설치를 재현한다.

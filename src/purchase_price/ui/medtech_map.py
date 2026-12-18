@@ -42,6 +42,8 @@ from purchase_price.services.medtech import (
 from purchase_price.ui.theme import esc, notice_html
 
 SWITCH = "PRICE_CHECK_MEDTECH_MAP"
+# 표식: 이 값이 없는 옛 모듈(값이 1 일 때만 켜지는 enabled)이 운영 프로세스에 남아 있으면 Home.py 가 다시 읽는다.
+MEDTECH_MAP_DEFAULT_ON_V1 = True
 HANDOFF_SOURCE = "신의료기술 고시"
 LOAD_ERROR_TEXT = "자료를 읽지 못했습니다"
 OFF_TEXT = "의료기술 지도는 아직 공개되지 않았습니다."
@@ -83,14 +85,17 @@ _LOOKUP_RESULT_KEYS = tuple(k for slot in _RESULT_SLOTS for k in (slot, f"{slot}
 
 
 def enabled() -> bool:
-    """`PRICE_CHECK_MEDTECH_MAP` 이 1 일 때만 켜진다. 환경변수를 먼저, 없으면 st.secrets(TOML 의 숫자 1 도 켜짐)."""
+    """기본은 켬. `PRICE_CHECK_MEDTECH_MAP` 값(앞뒤 공백 뺀)이 `0` 일 때만 꺼진다(TOML 숫자 0 도).
+
+    환경변수가 없거나 공백뿐이면 st.secrets 를 본다. 다른 스위치와 같은 관례다(ui/equipment_radar.py).
+    """
     value: object = os.environ.get(SWITCH)
-    if not value:
+    if value is None or not str(value).strip():
         try:
             value = st.secrets.get(SWITCH)
         except (FileNotFoundError, KeyError):
             value = None
-    return str(value or "").strip() == "1"
+    return value is None or str(value).strip() != "0"
 
 
 @dataclass(frozen=True)
@@ -366,6 +371,6 @@ def load_error_html(error_name: str) -> str:
 
 
 def footer_html(as_of: date) -> str:
-    """맨 아래 안내. 누락 신고 연락처는 아직 정해지지 않아 넣지 않는다."""
+    """맨 아래 안내. 누락 신고 연락처 줄은 소유자 결정(2026-12-18)으로 넣지 않는다."""
     lines = (f"자료 기준일 · {date_text(as_of)}", *FOOTER_TEXTS)
     return '<div class="pc-sidefoot">' + "<br>".join(esc(line) for line in lines) + "</div>"

@@ -81,24 +81,49 @@ def _text(app) -> str:
 # ---------------------------------------------------------------- AC1: 스위치
 
 
-@pytest.mark.parametrize(("env", "expected"), [("1", True), (" 1 ", True), ("0", False), ("true", False)])
-def test_switch_is_on_only_for_1(monkeypatch, env, expected):
+@pytest.mark.parametrize(
+    ("env", "expected"), [("1", True), (" 1 ", True), ("0", False), (" 0 ", False), ("true", True), ("off", True)]
+)
+def test_switch_is_off_only_for_0(monkeypatch, env, expected):
     monkeypatch.setenv(view.SWITCH, env)
-    monkeypatch.setattr(view.st, "secrets", {view.SWITCH: "1"})  # 환경변수가 있으면 secrets 는 보지 않는다
+    monkeypatch.setattr(view.st, "secrets", {view.SWITCH: "0"})  # 환경변수에 값이 있으면 secrets 는 보지 않는다
     assert view.enabled() is expected
 
 
-def test_switch_falls_back_to_secrets_and_accepts_a_toml_number(monkeypatch):
+def test_switch_is_on_when_nothing_is_set(monkeypatch):
     monkeypatch.delenv(view.SWITCH, raising=False)
-    monkeypatch.setattr(view.st, "secrets", {view.SWITCH: 1})
-    assert view.enabled() is True
     monkeypatch.setattr(view.st, "secrets", {})
-    assert view.enabled() is False
+    assert view.enabled() is True
+
+
+@pytest.mark.parametrize(
+    ("env", "secret", "expected"),
+    [
+        (None, "0", False), (None, 0, False), (None, " 0 ", False), (None, "1", True), (None, 1, True),
+        ("", "0", False), ("   ", 0, False), ("", None, True), ("1", 0, True), ("0", 1, False),
+    ],
+)
+def test_switch_reads_secrets_when_the_environment_is_unset_or_blank(monkeypatch, env, secret, expected):
+    if env is None:
+        monkeypatch.delenv(view.SWITCH, raising=False)
+    else:
+        monkeypatch.setenv(view.SWITCH, env)
+    monkeypatch.setattr(view.st, "secrets", {} if secret is None else {view.SWITCH: secret})
+    assert view.enabled() is expected
+
+
+def test_switch_is_on_when_the_secrets_file_is_missing(monkeypatch):
+    class NoFile:
+        def get(self, key):
+            raise FileNotFoundError(key)
+
+    monkeypatch.delenv(view.SWITCH, raising=False)
+    monkeypatch.setattr(view.st, "secrets", NoFile())
+    assert view.enabled() is True
 
 
 def test_switch_off_shows_only_a_notice_even_with_a_tech_address(monkeypatch):
-    monkeypatch.delenv(view.SWITCH, raising=False)
-    monkeypatch.setattr(view.st, "secrets", {})
+    monkeypatch.setenv(view.SWITCH, "0")
     app = AppTest.from_file(str(PAGE), default_timeout=30)
     app.query_params["tech"] = "defer-58"
     app.run()
@@ -114,7 +139,9 @@ def test_home_registers_the_page_always_and_shows_the_menu_group_only_when_on():
     assert 'if medtech_enabled():\n        st.markdown(sidebar_group_html("탐색")' in text
 
 
-def test_menu_shows_the_explore_group_only_when_the_switch_is_on(monkeypatch):
+def test_menu_shows_the_explore_group_unless_the_switch_is_0(monkeypatch):
+    monkeypatch.setattr(view.st, "secrets", {})  # 이 PC 의 설정 파일이 끼어들지 않게
+
     def sidebar(value):
         if value is None:
             monkeypatch.delenv(view.SWITCH, raising=False)
@@ -125,11 +152,51 @@ def test_menu_shows_the_explore_group_only_when_the_switch_is_on(monkeypatch):
         groups = [str(el.value) for el in app.sidebar.markdown if "pc-navgroup" in str(el.value)]
         return groups, [link.label for link in app.sidebar.get("page_link")]
 
+    groups_default, links_default = sidebar(None)  # 값이 없으면 켜진다
+    assert "탐색" in groups_default[0] and links_default[:2] == ["홈", "의료기술 지도"]
     groups_on, links_on = sidebar("1")
-    assert "탐색" in groups_on[0] and links_on[:2] == ["홈", "의료기술 지도"]
-    groups_off, links_off = sidebar(None)
-    assert not any("탐색" in g for g in groups_off) and "의료기술 지도" not in links_off
-    assert [x for x in links_on if x != "의료기술 지도"] == links_off  # 나머지 메뉴는 그대로
+    assert (groups_on, links_on) == (groups_default, links_default)
+    for off in ("0", " 0 "):
+        groups_off, links_off = sidebar(off)
+        assert not any("탐색" in g for g in groups_off) and "의료기술 지도" not in links_off
+        assert [x for x in links_on if x != "의료기술 지도"] == links_off  # 나머지 메뉴는 그대로
+    monkeypatch.delenv(view.SWITCH, raising=False)
+    monkeypatch.setattr(view.st, "secrets", {view.SWITCH: 0})  # TOML 숫자 0
+    groups_secret, links_secret = sidebar(None)
+    assert not any("탐색" in g for g in groups_secret) and "의료기술 지도" not in links_secret
+
+
+def test_default_on_page_opens_without_any_setting(monkeypatch, fixture_dir):
+    monkeypatch.delenv(view.SWITCH, raising=False)
+    monkeypatch.setattr(view.st, "secrets", {})
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", fixture_dir)
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not app.exception
+    assert view.OFF_TEXT not in _text(app) and "64건" in _text(app)
+
+
+def test_footer_has_no_contact_line():
+    html = view.footer_html(TODAY)
+    for word in ("연락", "신고", "@", "문의"):
+        assert word not in html
+
+
+def test_home_names_the_marker_and_the_module_has_it():
+    assert "MEDTECH_MAP_DEFAULT_ON_V1" in (ROOT / "Home.py").read_text(encoding="utf-8")
+    assert view.MEDTECH_MAP_DEFAULT_ON_V1 is True
+
+
+def test_home_reloads_an_old_medtech_module_that_lacks_the_marker(monkeypatch):
+    """운영 프로세스에 남은 옛 모듈(표식 없음)을 Home.py 가 다시 읽는다. 실제 모듈에서 표식만 지운다(가짜 모듈 아님)."""
+    monkeypatch.delenv(view.SWITCH, raising=False)
+    monkeypatch.setattr(view.st, "secrets", {})
+    monkeypatch.delattr(view, "MEDTECH_MAP_DEFAULT_ON_V1")
+    assert not hasattr(view, "MEDTECH_MAP_DEFAULT_ON_V1")
+    app = AppTest.from_file(str(ROOT / "Home.py"), default_timeout=60).run()
+    assert not app.exception
+    assert view.MEDTECH_MAP_DEFAULT_ON_V1 is True  # 다시 읽어서 돌아왔다
+    assert "의료기술 지도" in [link.label for link in app.sidebar.get("page_link")]
 
 
 # ---------------------------------------------------------------- 화면 상태, 자료 열쇠
