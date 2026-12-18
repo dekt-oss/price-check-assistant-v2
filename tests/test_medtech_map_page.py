@@ -173,7 +173,7 @@ def test_secrets_file_value_1_beats_environment_0_and_shows_the_map(monkeypatch,
     assert MENU_LABEL in [link.label for link in home.sidebar.get("page_link")]
     page = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not page.exception
-    assert view.OFF_TEXT not in _text(page) and "기간 중·예정 기술 64건" in _text(page)
+    assert view.OFF_TEXT not in _text(page) and "조건에 맞는 기술 64건 / 전체 94건" in _text(page)
 
 
 def test_empty_secrets_value_with_environment_0_turns_the_map_on_for_menu_and_address(monkeypatch, tmp_path, fixture_dir):
@@ -187,7 +187,7 @@ def test_empty_secrets_value_with_environment_0_turns_the_map_on_for_menu_and_ad
     assert MENU_LABEL in [link.label for link in home.sidebar.get("page_link")]
     page = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not page.exception
-    assert view.OFF_TEXT not in _text(page) and "기간 중·예정 기술 64건" in _text(page)
+    assert view.OFF_TEXT not in _text(page) and "조건에 맞는 기술 64건 / 전체 94건" in _text(page)
 
 
 def test_switch_off_shows_only_a_notice_even_with_a_tech_address(monkeypatch):
@@ -244,7 +244,7 @@ def test_default_on_page_opens_without_any_setting(monkeypatch, fixture_dir):
     monkeypatch.setattr(view, "today_kst", lambda: TODAY)
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception
-    assert view.OFF_TEXT not in _text(app) and "기간 중·예정 기술 64건" in _text(app)
+    assert view.OFF_TEXT not in _text(app) and "조건에 맞는 기술 64건 / 전체 94건" in _text(app)
 
 
 def test_footer_has_no_contact_line():
@@ -318,10 +318,18 @@ def _write_data_dir_for_synonyms() -> Path:
     return _write_data(Path(tempfile.mkdtemp()), [])
 
 
+def _pills(app, group):
+    return next(p for p in app.get("button_group") if p.key == f"medtech_f_{group}")
+
+
 def _set(app, **widgets):
-    """검색칸과 체크를 채우고 다시 돌린다."""
-    for key, value in widgets.items():
-        {"query": app.text_input[0], "ended": app.checkbox[0]}[key].set_value(value)
+    """검색칸·정렬·「기간 끝남」 선택을 채우고 다시 돌린다."""
+    if "query" in widgets:
+        app.text_input[0].set_value(widgets["query"])
+    if "ended" in widgets:
+        (_pills(app, "status").select if widgets["ended"] else _pills(app, "status").unselect)("ended")
+    if "sort" in widgets:
+        app.selectbox(key="medtech_sort").set_value(widgets["sort"])
     return app.run()
 
 
@@ -335,22 +343,28 @@ def test_first_screen_is_the_notice_table_with_no_map_wording_or_area_filters(fi
     text = _text(app)
     assert nv.TITLE in text and nv.SUBTITLE in text and nv.EYEBROW in text
     assert "제2026-1호" in text and "https://example.test/notice" in text and "자료 기준일 2026.12.17" in text
-    assert "기간 중·예정 기술 64건" in text  # 기본은 기간 중·예정만
+    assert "조건에 맞는 기술 64건 / 전체 94건" in text  # 기본은 기간 중·예정만
     assert [t.placeholder for t in app.text_input] == [nv.SEARCH_PLACEHOLDER]
-    assert [c.label for c in app.checkbox] == [nv.SHOW_ENDED_LABEL] and app.checkbox[0].value is False
-    assert not app.radio and not app.expander and not app.sidebar.radio  # 종류 라디오·분류 전 접기 없음
-    assert not [b for b in app.button if str(b.key).startswith("area::")]  # 분야 칩 없음
+    assert not app.checkbox and not app.radio and not app.sidebar.radio  # 체크칸·라디오 대신 선택 버튼(pills)
+    assert [p.label for p in app.get("button_group")] == [nv.FILTER_TITLES[k] for k in nv.FILTER_KEYS]
+    assert [e.label for e in app.expander] == [nv.AREA_EXPANDER]  # 분야만 접혀 있다
+    assert [p.key for p in app.expander[0].get("button_group")] == ["medtech_f_area"]
+    assert [s.label for s in app.selectbox] == [nv.SORT_LABEL] and app.selectbox[0].value == nv.DEFAULT_SORT
+    assert [b.label for b in app.button if str(b.key) == "medtech_reset"] == [nv.RESET_LABEL]
+    assert not [b for b in app.button if str(b.key).startswith("area::")]  # 분야 칩 버튼 없음(분야는 접힌 선택 버튼 안)
     assert len(_open_buttons(app)) == 64
-    assert "지도" not in text and "분야별" not in text
+    assert "지도" not in text and "분야별" not in text and not app.warning
     for banned in ("미지정", "기간 안", "분류 전", "이름과 분야를 확인하는 중입니다"):
         assert banned not in text
     assert app.get("download_button")[0].label == nv.DOWNLOAD_LABEL
 
 
-def test_ended_items_show_only_when_the_checkbox_is_on(fixture_app):
-    app = _set(fixture_app(), ended=True)
+def test_ended_items_show_only_when_the_period_ended_option_is_on(fixture_app):
+    app = fixture_app()
+    assert _pills(app, "status").value == ["active", "upcoming"]  # 기간 끝남은 처음에 꺼져 있다
+    app = _set(app, ended=True)
     assert not app.exception
-    assert "전체 기술 94건" in _text(app) and len(_open_buttons(app)) == 94
+    assert "조건에 맞는 기술 94건 / 전체 94건" in _text(app) and len(_open_buttons(app)) == 94
     assert len(_open_buttons(_set(app, ended=False))) == 64
 
 
@@ -399,7 +413,7 @@ def test_direct_address_with_q_prefills_the_search_box(fixture_app):
     assert [b.key for b in _open_buttons(app)] == [b.key for b in _open_buttons(typed)] and _open_buttons(app)
     assert "'심전도' 검색 결과" in _text(app) and view.price_search_link_html("심전도") in _text(app)
     cleared = _set(app, query="")  # 비우면 ?q= 가 다시 채우지 않는다
-    assert cleared.text_input[0].value == "" and "기간 중·예정 기술 64건" in _text(cleared)
+    assert cleared.text_input[0].value == "" and "조건에 맞는 기술 64건 / 전체 94건" in _text(cleared)
     assert fixture_app(q="  ").text_input[0].value == ""
 
 
@@ -588,6 +602,7 @@ def test_every_html_function_escapes_script_text():
 
 def test_real_data_opens_and_the_unknown_company_rows_match_the_filled_makers(monkeypatch):
     monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(view, "today_kst", lambda: date(2026, 12, 19))  # 71건 같은 개수는 날짜에 달렸으니 고정
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.error
     cards = m.load_catalog(m.DEFAULT_DATA_DIR)
@@ -609,7 +624,8 @@ def test_real_data_opens_and_the_unknown_company_rows_match_the_filled_makers(mo
     assert by_id["defer-44"].company == "(주)이지다이아텍 외 1"  # (주)·㈜ 두 모양은 한 회사, 한국애보트(유)가 둘째
     assert "외" not in by_id["defer-45"].company and "외" not in by_id["defer-60"].company  # 스카이브·브이픽스메디칼은 한 회사
     visible = nv.table_rows(cards, makers, today, include_ended=False)
-    assert f"기간 중·예정 기술 {len(visible)}건" in _text(app) and len(_open_buttons(app)) == len(visible)
+    assert f"조건에 맞는 기술 {len(visible)}건 / 전체 {len(cards)}건" in _text(app) and len(_open_buttons(app)) == len(visible)
+    assert len(visible) == 71  # 실제 자료의 처음 화면(2026-12-19 기준: 기간 중·예정)
     for query in ("심전도", "GT-BC2-1", "뷰노", "Lunit"):
         found = _set(AppTest.from_file(str(PAGE), default_timeout=30).run(), query=query)
         assert not found.exception and not found.error, query
@@ -711,12 +727,44 @@ def test_load_makers_missing_file_is_empty_but_a_damaged_file_is_an_error(tmp_pa
             nv.load_makers(tmp_path)
 
 
-def test_a_damaged_makers_file_shows_an_error_not_an_empty_company_column(monkeypatch, tmp_path):
+def test_a_damaged_makers_file_warns_and_keeps_the_table_with_notice_text_only(monkeypatch, tmp_path):
     monkeypatch.setenv(view.SWITCH, "1")
     monkeypatch.setattr(m, "DEFAULT_DATA_DIR", _write_data(tmp_path, _fixture_items()))
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
     (tmp_path / "makers.csv").write_text("permit_number\n제허 1-1호\n", encoding="utf-8")
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
-    assert not app.exception and view.LOAD_ERROR_TEXT in _text(app) and not app.button
+    assert not app.exception and not app.error
+    assert [w.value for w in app.warning] == [nv.MAKERS_WARNING]  # 경고 한 줄
+    assert view.LOAD_ERROR_TEXT not in _text(app) and len(_open_buttons(app)) == 64  # 표는 그대로
+    detail = AppTest.from_file(str(PAGE), default_timeout=30)
+    detail.query_params["tech"] = "defer-58"
+    assert [w.value for w in detail.run().warning] == [nv.MAKERS_WARNING]  # 상세에도 같은 경고
+    (tmp_path / "makers.csv").unlink()
+    assert not AppTest.from_file(str(PAGE), default_timeout=30).run().warning  # 파일이 없는 것은 경고가 아니다
+
+
+def test_makers_file_with_invalid_utf8_warns_and_keeps_the_table(monkeypatch, tmp_path):
+    monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", _write_data(tmp_path, _fixture_items()))
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
+    header = b"permit_number,company,product_name,source,checked_on\n"
+    (tmp_path / "makers.csv").write_bytes(header + b"\xff,a,b,c,d\n")  # UTF-8 이 아닌 바이트
+    assert nv.load_makers_safe(tmp_path) == ({}, nv.MAKERS_WARNING)
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not app.exception and not app.error
+    assert [w.value for w in app.warning] == [nv.MAKERS_WARNING] and len(_open_buttons(app)) == 64
+
+
+def test_load_makers_safe_returns_an_empty_table_and_a_warning_instead_of_raising(tmp_path):
+    assert nv.load_makers_safe(tmp_path) == ({}, None)
+    header = "permit_number,company,product_name,source,checked_on\n"
+    (tmp_path / "makers.csv").write_text(header + "제허 1-1호,업체,제품,출처,2026-12-18\n", encoding="utf-8")
+    loaded, warning = nv.load_makers_safe(tmp_path)
+    assert warning is None and loaded[nv.permit_key("제허 1-1호")].company == "업체"
+    (tmp_path / "makers.csv").write_text(header + "제허 1-1호,a,b,c,d\n제허 1-1호,a,b,c,d\n", encoding="utf-8")
+    assert nv.load_makers_safe(tmp_path) == ({}, nv.MAKERS_WARNING)
+    with pytest.raises(m.MedtechDataError):
+        nv.load_makers(tmp_path)  # 엄격한 읽기는 그대로 오류를 낸다
 
 
 def test_notice_meta_has_the_notice_number_effective_date_and_link(tmp_path):
@@ -745,7 +793,8 @@ def test_search_finds_the_company_and_the_product_name_from_makers():
     assert nv.search_cards(cards, "없는이름", {}, makers, today=TODAY) == []
 
 
-def test_real_data_search_finds_companies_and_products_by_name():
+def test_real_data_search_finds_companies_and_products_by_name(monkeypatch):
+    monkeypatch.setattr(view, "today_kst", lambda: date(2026, 12, 19))
     cards = m.load_catalog(m.DEFAULT_DATA_DIR)
     makers = nv.load_makers(m.DEFAULT_DATA_DIR)
     synonyms = m.load_synonyms(m.DEFAULT_DATA_DIR)
@@ -819,3 +868,257 @@ def test_detail_shows_the_company_and_product_name_from_makers(monkeypatch, tmp_
     assert "업체(식약처) · 주식회사 시험업체" in text and "제품명(식약처) · 시험제품명" in text
     listing = _set(AppTest.from_file(str(PAGE), default_timeout=30).run(), query="시험업체")  # 업체 이름으로 찾는다
     assert [b.key for b in _open_buttons(listing)] == ["open::list::defer-58"]
+
+
+# ---------------------------------------------------------------- Run 5: 분류별 거르기·정렬, 업체 나누기, 엑셀 수식 방지
+
+
+def _curated(tech_id, kind, *areas, start=date(2026, 6, 1), end=date(2028, 5, 31), track="deferred", name=None):
+    item = m.NoticeItem(
+        tech_id, track, 1, f"원래-{tech_id}", "", "", "", start, end, "", "", ()
+    )
+    curation = m.Curation(name or f"쉬운-{tech_id}", tuple(areas), kind) if kind else None
+    return m.TechCard(item, curation, "n", "u", TODAY)
+
+
+def _mini_cards():
+    return (
+        _curated("a", "ai", "heart", "brain", start=date(2026, 3, 1), end=date(2028, 1, 1)),
+        _curated("b", "test", "heart", start=date(2026, 5, 1), end=date(2027, 1, 1), track="innovative_tech"),
+        _curated("c", "procedure", "eye", start=date(2026, 4, 1), end=date(2028, 12, 1)),
+        _curated("d", None, start=date(2026, 2, 1), end=date(2028, 6, 1)),  # 분류 전
+        _curated("e", "ai", "etc", start=date(2024, 1, 1), end=date(2026, 6, 1)),  # 기간 끝남
+        _curated("f", "ai", "heart", start=date(2027, 1, 1), end=date(2029, 1, 1)),  # 예정
+    )
+
+
+def _by_key(groups):
+    return {g.key: g for g in groups}
+
+
+def test_filter_groups_count_every_option_over_all_cards_and_add_the_not_yet_classified_option_only_when_needed():
+    groups = _by_key(nv.filter_groups(_mini_cards(), TODAY))
+    assert list(groups) == ["track", "kind", "area", "status"] and [g.title for g in groups.values()] == ["제도", "종류", "분야", "기간"]
+    assert groups["track"].labels == {"innovative_tech": "혁신의료기술 (1)", "deferred": "평가유예 신의료기술 (5)"}
+    assert groups["kind"].codes == ("ai", "test", "procedure", "digital", "none")  # 종류 순서: AI·검사·시술·디지털, 끝에 분류 전
+    assert groups["kind"].labels["ai"] == "의료 AI (3)" and groups["kind"].labels["digital"] == "디지털 치료·소프트웨어 (0)"
+    assert groups["kind"].labels["none"] == "분류 전 (1)"
+    assert tuple(groups["area"].codes[:-1]) == tuple(m.AREA_LABELS) and groups["area"].codes[-1] == "none"
+    assert groups["area"].labels["heart"] == "심장·혈관 (3)" and groups["area"].labels["brain"] == "뇌·신경 (1)"  # 분야가 둘이면 둘 다에 센다
+    assert groups["status"].labels == {"active": "기간 중 (4)", "upcoming": "예정 (1)", "ended": "기간 끝남 (1)"}
+    classified = nv.filter_groups(_mini_cards()[:3], TODAY)
+    assert all(nv.NONE_CODE not in g.codes for g in classified)  # 분류 전 줄이 없으면 선택지도 없다
+
+
+def test_default_selection_is_everything_on_except_the_ended_period():
+    groups = nv.filter_groups(_mini_cards(), TODAY)
+    chosen = nv.default_selection(groups)
+    assert chosen["status"] == ["active", "upcoming"] and chosen["track"] == ["innovative_tech", "deferred"]
+    assert chosen["kind"] == list(_by_key(groups)["kind"].codes) and "none" in chosen["area"]
+    shown = nv.filter_cards(_mini_cards(), TODAY, groups, chosen)
+    assert [c.item.tech_id for c in shown] == ["a", "b", "c", "d", "f"]  # 기간 끝난 e 만 빠진다
+
+
+def test_unticking_hides_rows_and_groups_combine_with_and_while_areas_match_any():
+    cards, groups = _mini_cards(), nv.filter_groups(_mini_cards(), TODAY)
+    base = nv.default_selection(groups)
+
+    def ids(**changes):
+        return [c.item.tech_id for c in nv.filter_cards(cards, TODAY, groups, {**base, **changes})]
+
+    assert ids(track=["deferred"]) == ["a", "c", "d", "f"]  # 제도: b(혁신) 숨김
+    assert ids(kind=["ai"]) == ["a", "f"]  # 종류를 좁히면 분류 전(d)도 빠진다
+    assert ids(kind=["ai", "none"]) == ["a", "d", "f"]
+    assert ids(area=["brain"]) == ["a"]  # 분야는 하나라도 맞으면 보인다(a 는 심장·뇌)
+    assert ids(area=["heart", "eye"]) == ["a", "b", "c", "f"]
+    assert ids(area=["none"]) == ["d"]
+    assert ids(status=["ended"]) == ["e"] and ids(status=["active", "upcoming", "ended"]) == ["a", "b", "c", "d", "e", "f"]
+    assert ids(track=["deferred"], kind=["ai"], area=["heart"]) == ["a", "f"]  # AND
+    assert ids(track=[]) == [] and ids(status=[]) == []  # 모두 끄면 0건
+
+
+def test_unclassified_cards_pass_a_group_only_while_every_option_of_it_is_on():
+    cards = _mini_cards()
+    groups = nv.filter_groups(cards, TODAY)
+    base = nv.default_selection(groups)
+    all_kinds = _by_key(groups)["kind"].codes
+    assert "d" in [c.item.tech_id for c in nv.filter_cards(cards, TODAY, groups, {**base, "kind": list(all_kinds)})]
+    narrowed = [k for k in all_kinds if k != "none"]  # 분류 전만 끄면 d 가 사라진다
+    assert "d" not in [c.item.tech_id for c in nv.filter_cards(cards, TODAY, groups, {**base, "kind": narrowed})]
+    only_other = [k for k in all_kinds if k != "ai"]  # AI 만 끄면 분류 전은 남는다
+    assert "d" in [c.item.tech_id for c in nv.filter_cards(cards, TODAY, groups, {**base, "kind": only_other})]
+
+
+def test_sort_orders_follow_the_contract_and_the_default_is_newest_start_first():
+    rows = [nv.table_row(c, {}, TODAY) for c in _mini_cards()]
+    order = lambda sort: [r.tech_id for r in nv.sort_rows(rows, sort)]  # noqa: E731
+    assert order("start_desc") == ["f", "b", "c", "a", "d", "e"] == order("no-such-sort") == order(nv.DEFAULT_SORT)
+    assert order("start_asc") == ["e", "d", "a", "c", "b", "f"]
+    assert order("end_asc") == ["b", "a", "d", "c", "f", "e"]  # 종료일이 가까운 순, 기간 끝난 줄(e)은 마지막
+    assert order("name") == [r.tech_id for r in sorted(rows, key=lambda r: r.name)] and order("name")[-1] == "d"  # 이름순
+    no_end = nv.TableRow("x", date(2026, 1, 1), "active", "x", "t", "x", "c", "p", None)
+    assert [r.tech_id for r in nv.sort_rows([no_end, rows[0]], "end_asc")] == ["a", "x"]  # 종료일이 없으면 뒤
+    tie = [nv.TableRow(t, date(2026, 1, 1), "active", "같은", "t", "같은", "c", "p", date(2027, 1, 1)) for t in ("z", "y")]
+    assert [r.tech_id for r in nv.sort_rows(tie, "end_asc")] == ["y", "z"] == [r.tech_id for r in nv.sort_rows(tie, "name")]
+
+
+def test_count_text_names_matching_and_total_and_the_search_when_there_is_one():
+    assert nv.count_text(64, 94, "") == "조건에 맞는 기술 64건 / 전체 94건"
+    assert nv.count_text(0, 94, "심전도") == "조건에 맞는 기술 0건 / 전체 94건 · '심전도' 검색 결과 0건"
+
+
+def test_company_cell_splits_several_companies_of_one_permit_and_counts_each_once():
+    makers = {
+        nv.permit_key("제허 1-1호"): nv.Maker("(주)가나 / 다라(주)", "", "", ""),
+        nv.permit_key("제허 2-2호"): nv.Maker("주식회사 가나 / 마바", "", "", ""),
+    }
+    one = _card(_product("x", "제허 1-1호"))
+    assert nv.company_cell(one, makers) == "(주)가나 외 1"  # 한 허가번호의 두 회사
+    two = _card(_product("x", "제허 1-1호"), _product("y", "제허 2-2호"))
+    assert nv.company_cell(two, makers) == "(주)가나 외 2"  # (주)가나=주식회사 가나, 다라, 마바
+    single = {nv.permit_key("제허 1-1호"): nv.Maker("가나 / 가나", "", "", "")}
+    assert nv.company_cell(_card(_product("x", "제허 1-1호")), single) == "가나"
+
+
+@pytest.mark.parametrize("lead", ["=", "+", "-", "@"])
+def test_csv_prefixes_an_apostrophe_to_cells_that_start_like_a_formula(lead):
+    row = nv.TableRow("t", date(2026, 1, 1), "active", f"{lead}SUM(A1)", "트랙", f"{lead}SUM(A1)", f"{lead}cmd|x", f"{lead}1+1")
+    parsed = list(csv.reader(io.StringIO(nv.csv_bytes([row]).decode("utf-8-sig"))))
+    assert parsed[1][0] == "2026.01.01 기간 중"
+    assert parsed[1][1].startswith(f"'{lead}SUM(A1)\n") and parsed[1][2] == f"'{lead}cmd|x" and parsed[1][3] == f"'{lead}1+1"
+    plain = nv.TableRow("t", date(2026, 1, 1), "active", "정상", "트랙", "정상", "(주)가", "제품-1")
+    assert list(csv.reader(io.StringIO(nv.csv_bytes([plain]).decode("utf-8-sig"))))[1][2:] == ["(주)가", "제품-1"]  # 보통 글자는 그대로
+    assert nv.NO_COMPANY == "—" and not nv._csv_cell(nv.NO_COMPANY).startswith("'")
+
+
+def _curated_app(monkeypatch, tmp_path):
+    """고정 자료의 앞 몇 건에 분류를 붙인 시험용 화면. 나머지는 「분류 전」."""
+    monkeypatch.setenv(view.SWITCH, "1")
+    items = _fixture_items()
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", _write_data(tmp_path, items))
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
+    ids = [i.tech_id for i in items if m.period_status(i, TODAY) != "ended"]
+    (tmp_path / "curation.csv").write_text(
+        "tech_id,easy_name,areas,kind,reviewed\n"
+        f"{ids[0]},쉬운이름하나,heart|brain,ai,true\n{ids[1]},쉬운이름둘,eye,test,true\n",
+        encoding="utf-8",
+    )
+    return ids, lambda: AppTest.from_file(str(PAGE), default_timeout=30).run()
+
+
+def test_page_filters_hide_rows_with_counts_on_every_option(monkeypatch, tmp_path):
+    ids, run = _curated_app(monkeypatch, tmp_path)
+    app = run()
+    assert not app.exception and len(_open_buttons(app)) == 64
+    assert _pills(app, "kind").options == ["의료 AI (1)", "검사 (1)", "시술·치료 (0)", "디지털 치료·소프트웨어 (0)", "분류 전 (92)"]
+    assert _pills(app, "track").options == ["혁신의료기술 (43)", "평가유예 신의료기술 (51)"]
+    assert len(_pills(app, "area").options) == len(m.AREA_LABELS) + 1 and "심장·혈관 (1)" in _pills(app, "area").options
+    assert _pills(app, "status").options == ["기간 중 (64)", "예정 (0)", "기간 끝남 (30)"]
+    for code, expected in (("none", 2), ("ai", 63), ("test", 63)):  # 하나씩 끄면 그 값을 가진 줄이 사라진다
+        assert len(_open_buttons(_set_pills(run(), "kind", unselect=code))) == expected, code
+    only_ai = _set_pills(run(), "kind", value=["ai"])
+    assert [b.key for b in _open_buttons(only_ai)] == [f"open::list::{ids[0]}"] and "조건에 맞는 기술 1건 / 전체 94건" in _text(only_ai)
+    heart = _set_pills(run(), "area", value=["heart"])
+    assert [b.key for b in _open_buttons(heart)] == [f"open::list::{ids[0]}"]  # 분야가 둘(심장·뇌)이어도 하나만 맞으면 보인다
+    brain_only = _set_pills(run(), "area", value=["brain"])
+    assert [b.key for b in _open_buttons(brain_only)] == [f"open::list::{ids[0]}"]
+    assert not _open_buttons(_set_pills(run(), "track", value=[]))  # 모두 끄면 줄이 없다
+
+
+def _set_pills(app, group, *, value=None, unselect=None):
+    pills = _pills(app, group)
+    if value is not None:
+        pills.set_value(value)
+    if unselect is not None:
+        pills.unselect(unselect)
+    return app.run()
+
+
+def test_page_sort_select_orders_the_table_and_the_csv(monkeypatch, tmp_path):
+    ids, run = _curated_app(monkeypatch, tmp_path)
+    by_id = {i.tech_id: i for i in _fixture_items()}
+    default = run()
+    assert default.selectbox[0].value == "start_desc" and default.selectbox[0].options == list(nv.SORT_LABELS.values())
+    keys = lambda app: [b.key.rsplit("::", 1)[1] for b in _open_buttons(app)]  # noqa: E731
+    oldest = _set(run(), sort="start_asc")
+    assert [by_id[t].start for t in keys(oldest)] == sorted(by_id[t].start for t in keys(oldest)) and len(keys(oldest)) == 64
+    soon = _set(run(), sort="end_asc")
+    ends = [by_id[t].end for t in keys(soon)]
+    assert ends == sorted(ends)
+    named = _set(run(), sort="name")
+    cards = {c.item.tech_id: c for c in m.load_catalog(m.DEFAULT_DATA_DIR)}
+    names = [cards[t].curation.easy_name if cards[t].curation else cards[t].item.title for t in keys(named)]
+    assert [n.casefold() for n in names] == sorted(n.casefold() for n in names)
+    ended_last = _set(_set_pills(run(), "status", value=["active", "upcoming", "ended"]), sort="end_asc")
+    flags = [m.period_status(by_id[t], TODAY) == "ended" for t in keys(ended_last)]
+    assert flags == sorted(flags) and any(flags)  # 기간 끝난 줄은 모두 뒤
+
+
+def test_search_and_filters_combine_and_the_csv_follows_the_shown_rows(monkeypatch, tmp_path):
+    ids, run = _curated_app(monkeypatch, tmp_path)
+    shown = {}
+    original = nv.csv_bytes
+    monkeypatch.setattr(nv, "csv_bytes", lambda rows: (shown.update(rows=list(rows)), original(rows))[1])
+    searched = _set(run(), query="심전도")
+    count_search = len(_open_buttons(searched))
+    assert count_search >= 8
+    narrowed = _set_pills(searched, "track", value=["deferred"])  # 검색 + 제도: 둘 다 맞는 줄만
+    both = [b.key.rsplit("::", 1)[1] for b in _open_buttons(narrowed)]
+    assert 0 < len(both) < count_search and all(t.startswith("defer-") for t in both)
+    assert f"조건에 맞는 기술 {len(both)}건 / 전체 94건" in _text(narrowed) and "'심전도' 검색 결과" in _text(narrowed)
+    assert [r.tech_id for r in shown["rows"]] == both  # 엑셀에는 보이는 줄만, 같은 순서로
+    resorted = _set(narrowed, sort="start_asc")
+    assert [r.tech_id for r in shown["rows"]] == [b.key.rsplit("::", 1)[1] for b in _open_buttons(resorted)]
+    assert [r.start for r in shown["rows"]] == sorted(r.start for r in shown["rows"])
+
+
+def test_reset_button_restores_the_defaults_and_clears_the_search(monkeypatch, tmp_path):
+    ids, run = _curated_app(monkeypatch, tmp_path)
+    app = _set(run(), query="심전도", sort="name", ended=True)
+    app = _set_pills(app, "track", value=["deferred"])
+    app = _set_pills(app, "kind", value=["ai"])
+    assert len(_open_buttons(app)) < 64
+    app.button(key="medtech_reset").click().run()
+    assert not app.exception and app.text_input[0].value == "" and app.selectbox[0].value == nv.DEFAULT_SORT
+    assert _pills(app, "status").value == ["active", "upcoming"] and _pills(app, "track").value == ["innovative_tech", "deferred"]
+    assert set(_pills(app, "kind").value) == {"ai", "test", "procedure", "digital", "none"} and len(_open_buttons(app)) == 64
+    assert "조건에 맞는 기술 64건 / 전체 94건" in _text(app)
+
+
+def test_filters_and_sort_survive_the_detail_view_and_back(monkeypatch, tmp_path):
+    ids, run = _curated_app(monkeypatch, tmp_path)
+    app = _set(run(), query="심전도", sort="end_asc", ended=True)
+    app = _set_pills(app, "track", value=["deferred"])
+    app = _set_pills(app, "area", value=["heart", "none"])
+    expected = [b.key for b in _open_buttons(app)]
+    assert expected
+    app.button(key=expected[0]).click().run()
+    assert not app.exception and app.query_params["tech"] == expected[0].rsplit("::", 1)[1] and not app.get("button_group")
+    app.button(key="back-top").click().run()
+    assert not app.exception and "tech" not in app.query_params
+    assert app.text_input[0].value == "심전도" and app.selectbox[0].value == "end_asc"
+    assert _pills(app, "track").value == ["deferred"] and _pills(app, "area").value == ["heart", "none"]
+    assert _pills(app, "status").value == ["active", "upcoming", "ended"]
+    assert [b.key for b in _open_buttons(app)] == expected  # 같은 줄, 같은 순서
+
+
+def test_q_address_still_prefills_the_search_with_filters_at_their_defaults(monkeypatch, tmp_path):
+    ids, run = _curated_app(monkeypatch, tmp_path)
+    app = AppTest.from_file(str(PAGE), default_timeout=30)
+    app.query_params["q"] = "심전도"
+    app.run()
+    assert app.text_input[0].value == "심전도" and _pills(app, "status").value == ["active", "upcoming"]
+    assert len(_open_buttons(app)) >= 8
+
+
+def test_real_data_first_screen_has_the_four_filter_groups_and_71_rows(monkeypatch):
+    monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(view, "today_kst", lambda: date(2026, 12, 19))
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not app.exception and not app.error and not app.warning
+    assert len(_open_buttons(app)) == 71 and "조건에 맞는 기술 71건 / 전체 95건" in _text(app)
+    assert _pills(app, "kind").options[0] == "의료 AI (44)"
+    assert _pills(app, "track").options == ["혁신의료기술 (44)", "평가유예 신의료기술 (51)"]
+    assert len(_pills(app, "area").options) >= len(m.AREA_LABELS) and not app.checkbox
+    narrowed = _set_pills(app, "track", unselect="innovative_tech")
+    assert 0 < len(_open_buttons(narrowed)) < 71
