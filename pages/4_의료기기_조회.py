@@ -17,6 +17,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.device_page", "DEVICE_PAGE_IDENTITY_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_ENTRY_ERRORS_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_TRADE_PERIOD_V1"),
+    ("purchase_price.ui.device_page", "DEVICE_PAGE_HANDOFF_WORDING_V1"),
 )
 for _name, _marker in _UI_RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
