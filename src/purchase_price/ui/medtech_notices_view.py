@@ -228,8 +228,8 @@ class TableRow:
 
     @property
     def tech_text(self) -> str:
-        """기술 칸의 글: 쉬운 이름과 그 아래 작은 글."""
-        return f"{self.name} ({self.sub})"
+        """기술 칸의 글: 쉬운 이름과 그 아래 작은 글을 줄바꿈으로 이은 것(화면 칸과 같다)."""
+        return f"{self.name}\n{self.sub}"
 
     @property
     def sub(self) -> str:

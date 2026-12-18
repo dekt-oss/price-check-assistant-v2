@@ -27,7 +27,7 @@
    ```
    끝에 「채운 허가번호 n / 전체 m」과 못 채운 이유가 나온다. 못 채운 줄은 빈 칸으로 남고 화면은 고시 글의 업체나 「확인 안 됨」을 보인다. 연속 3번 실패하면 멈추고 `makers.csv` 는 바뀌지 않는다. 봇 차단 같은 오류가 계속되면 우회하지 말고 멈춘다. 다 돌린 뒤 `tests/test_medtech_makers.py` 의 채운 수/못 채운 수(`(53, 20)`)를 새 결과로 고친다. 이 시험은 `makers.csv` 가 바뀌면 일부러 실패하도록 숫자를 고정해 둔 것이므로, 숫자 수정은 `data/medtech/` 를 바꾸는 같은 PR 에 함께 담는다(7번).
 6. **시험을 돌린다.** `.venv/Scripts/python.exe -m pytest tests/test_medtech.py tests/test_medtech_notice_parser.py tests/test_medtech_makers.py tests/test_medtech_map_page.py`. 실제 자료가 규칙대로 읽히는지(`curation.csv` 의 없는 tech_id, 분야, 종류, 중복, `makers.csv` 가 고시의 허가번호를 모두 담는지)를 함께 본다.
-7. **PR 하나로 올린다.** `data/medtech/` 의 바뀐 파일과 위 고정 숫자 시험(`tests/test_medtech_makers.py`)만 담는다. 화면의 자료 기준일은 `notices.json` 의 `data_as_of` 다. 머지는 소유자가 한다.
+7. **PR 하나로 올린다.** `data/medtech/` 의 바뀐 파일과, 그 때문에 바뀌는 실제 자료 기대값을 같은 PR 에 담는다. 기대값은 `tests/test_medtech_makers.py` 의 고정 숫자(채운 수/못 채운 수)와 `tests/test_medtech_map_page.py` 의 실제 자료 시험(업체 「확인 안 됨」 줄 수 `== 0` 과 기술 번호 `defer-44`·`defer-45`·`defer-60` 의 업체 칸)이다. 「같은 회사는 한 번만 센다」 규칙은 실제 자료가 아니라 고정 입력으로 확인하므로(`test_same_company_written_two_ways_counts_once`) 갱신 때 건드리지 않는다. 화면의 자료 기준일은 `notices.json` 의 `data_as_of` 다. 머지는 소유자가 한다.
 
 ## 알아 둘 것
 

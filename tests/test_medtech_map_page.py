@@ -8,6 +8,7 @@ import io
 import json
 import re
 from datetime import date
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -776,7 +777,10 @@ def test_csv_holds_exactly_the_rows_and_columns_the_table_shows(monkeypatch, fix
     first = by_id[ids[0]]
     assert parsed[1] == [first.start_text, first.tech_text, first.company, first.product]
     assert first.start_text == f"{nv.date_dots(first.start)} {nv.STATUS_TEXT[first.status][0]}"  # 상태는 시작일 칸 안에
-    assert first.name in first.tech_text and first.original in first.tech_text and first.track in first.tech_text
+    pieces = [unescape(t) for t in re.findall(r">([^<]+)<", nv.tech_cell_html(first))]  # 화면 칸의 글 조각 둘
+    assert len(pieces) == 2 and pieces == [first.name, first.sub]
+    assert parsed[1][1] == "\n".join(pieces) == first.tech_text  # CSV 칸 전체가 화면 글과 같다(괄호 등 덧붙임 없음)
+    assert first.original in first.tech_text and first.track in first.tech_text
     shown_text = _text(app)  # 칸의 글자가 화면에 그대로 있다
     assert nv.date_dots(first.start) in shown_text and esc(first.name) in shown_text and first.product in shown_text
     assert original(shown["rows"]).startswith(b"\xef\xbb\xbf")  # 엑셀에서 한글이 깨지지 않는 utf-8-sig
