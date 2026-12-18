@@ -379,7 +379,27 @@ def test_search_with_no_match_says_so_in_the_table_screen(fixture_app):
     assert not app.exception
     text = _text(app)
     assert "'없는기술이름' 검색 결과 0건" in text and "'없는기술이름'을(를) 찾지 못했습니다" in text
+    assert "./?q=%EC%97%86%EB%8A%94%EA%B8%B0%EC%88%A0%EC%9D%B4%EB%A6%84" in text  # 가격 조사 링크
     assert not _open_buttons(app) and not app.exception
+
+
+def test_search_hits_also_end_with_the_price_research_link(fixture_app):
+    app = _set(fixture_app(), query="심전도")
+    assert not app.exception and _open_buttons(app)
+    assert view.price_search_link_html("심전도") in _text(app)
+    assert "가격 조사에서" not in _text(fixture_app())  # 검색어가 없으면 링크도 없다
+
+
+def test_direct_address_with_q_prefills_the_search_box(fixture_app):
+    typed = _set(fixture_app(), query="심전도")
+    app = fixture_app(q="심전도")
+    assert not app.exception
+    assert app.text_input[0].value == "심전도"
+    assert [b.key for b in _open_buttons(app)] == [b.key for b in _open_buttons(typed)] and _open_buttons(app)
+    assert "'심전도' 검색 결과" in _text(app) and view.price_search_link_html("심전도") in _text(app)
+    cleared = _set(app, query="")  # 비우면 ?q= 가 다시 채우지 않는다
+    assert cleared.text_input[0].value == "" and "기간 중·예정 기술 64건" in _text(cleared)
+    assert fixture_app(q="  ").text_input[0].value == ""
 
 
 # ---------------------------------------------------------------- AC3, AC4: 카드와 검색
@@ -584,6 +604,9 @@ def test_real_data_opens_and_the_unknown_company_rows_match_the_filled_makers(mo
         )
     ]
     assert nv.unknown_company_count(rows) == len(unknown) == 0  # makers.csv 가 업체 없던 17줄을 모두 채웠다
+    by_id = {r.tech_id: r for r in rows}
+    assert by_id["defer-44"].company == "(주)이지다이아텍 외 1"  # (주)·㈜ 두 모양은 한 회사, 한국애보트(유)가 둘째
+    assert "외" not in by_id["defer-45"].company and "외" not in by_id["defer-60"].company  # 스카이브·브이픽스메디칼은 한 회사
     visible = nv.table_rows(cards, makers, today, include_ended=False)
     assert f"기간 중·예정 기술 {len(visible)}건" in _text(app) and len(_open_buttons(app)) == len(visible)
     for query in ("심전도", "GT-BC2-1", "뷰노", "Lunit"):
@@ -647,6 +670,21 @@ def test_company_and_product_cells_follow_the_order_makers_then_notice_then_unkn
     none = _card()
     assert nv.product_cell(none, makers) == "고시에 제품 없음(병원 신고제)" == nv.NO_PRODUCT
     assert nv.company_cell(none, makers) == nv.NO_COMPANY
+
+
+def test_same_company_written_two_ways_counts_once():
+    makers = {
+        nv.permit_key("제허 1-1호"): nv.Maker("(주)이지다이아텍", "", "src", "2026-12-18"),
+        nv.permit_key("제허 2-2호"): nv.Maker("㈜ 이지다이아텍", "", "src", "2026-12-18"),
+        nv.permit_key("제허 3-3호"): nv.Maker("이지다이아텍 주식회사", "", "src", "2026-12-18"),
+        nv.permit_key("제허 4-4호"): nv.Maker("한국애보트(유)", "", "src", "2026-12-18"),
+        nv.permit_key("제허 5-5호"): nv.Maker("한국애보트 유한회사", "", "src", "2026-12-18"),
+    }
+    p = [_product(f"x(제허 {n}-{n}호, 2020.1.1.)", f"제허 {n}-{n}호") for n in range(1, 6)]
+    assert nv.company_cell(_card(*p[:3]), makers) == "(주)이지다이아텍"  # 처음 쓴 모양 그대로, 외 0
+    assert nv.company_cell(_card(*p), makers) == "(주)이지다이아텍 외 1"  # 다른 회사 하나
+    assert nv.company_cell(_card(p[3], p[4]), makers) == "한국애보트(유)"
+    assert nv.company_key("주식회사") == "주식회사"  # 이름이 표시뿐이면 그대로 비교한다
 
 
 def test_makers_key_ignores_spaces_so_the_server_form_matches_the_notice_form():
@@ -731,11 +769,16 @@ def test_csv_holds_exactly_the_rows_and_columns_the_table_shows(monkeypatch, fix
     ids = [b.key.rsplit("::", 1)[1] for b in _open_buttons(app)]
     assert [r.tech_id for r in shown["rows"]] == ids and len(ids) >= 8  # 보이는 줄과 같은 줄·같은 순서
     parsed = list(csv.reader(io.StringIO(original(shown["rows"]).decode("utf-8-sig"))))
-    assert tuple(parsed[0]) == nv.CSV_HEADER and len(parsed) == len(ids) + 1
-    assert all(len(line) == len(nv.CSV_HEADER) for line in parsed)
+    headers = [c.value for c in app.caption if c.value in nv.COLUMN_TITLES]
+    assert headers == list(nv.COLUMN_TITLES) and tuple(parsed[0]) == nv.COLUMN_TITLES  # 화면의 열 이름과 같다
+    assert len(parsed) == len(ids) + 1 and all(len(line) == 4 for line in parsed)
     by_id = {r.tech_id: r for r in shown["rows"]}
     first = by_id[ids[0]]
-    assert parsed[1] == [nv.date_dots(first.start), nv.STATUS_TEXT[first.status][0], first.name, first.track, first.original, first.company, first.product]
+    assert parsed[1] == [first.start_text, first.tech_text, first.company, first.product]
+    assert first.start_text == f"{nv.date_dots(first.start)} {nv.STATUS_TEXT[first.status][0]}"  # 상태는 시작일 칸 안에
+    assert first.name in first.tech_text and first.original in first.tech_text and first.track in first.tech_text
+    shown_text = _text(app)  # 칸의 글자가 화면에 그대로 있다
+    assert nv.date_dots(first.start) in shown_text and esc(first.name) in shown_text and first.product in shown_text
     assert original(shown["rows"]).startswith(b"\xef\xbb\xbf")  # 엑셀에서 한글이 깨지지 않는 utf-8-sig
     ended = _set(app, ended=True)
     assert [r.tech_id for r in shown["rows"]] == [b.key.rsplit("::", 1)[1] for b in _open_buttons(ended)]

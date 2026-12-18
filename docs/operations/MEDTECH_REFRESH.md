@@ -19,15 +19,15 @@
 3. **출력을 읽는다.** 새 항목, 삭제된 항목, 기간이 바뀐 항목이 나온다. 고시 원문과 한 번 대조한다. 「눈으로 확인할 기술명」이 나오면 그 항목의 기술명 줄바꿈과 띄어쓰기를 원문에서 본다. 머리말이 있는 PDF라면 `--notice-no` 와 머리말의 번호가 다를 때 경고도 나온다.
 4. **`curation.csv` 를 맞춘다. 빠뜨릴 수 없다.** 스크립트가 알려 준 두 줄을 처리한다.
    - 「curation 에만 있는 tech_id」: `curation.csv` 에서 그 줄을 지운다. 지우지 않으면 시험이 실패한다. 고시가 삭제한 항목이다.
-   - 「curation 에 없는 새 tech_id」: 줄을 더한다. 쉬운 이름·분야·종류를 초안으로 적고 `reviewed` 는 `false` 로 둔다. 줄이 없어도 지도는 열리고 그 항목은 「분류 전」으로 보인다.
+   - 「curation 에 없는 새 tech_id」: 줄을 더한다. 쉬운 이름·분야·종류를 초안으로 적고 `reviewed` 는 `false` 로 둔다. 줄이 없어도 화면은 열리고, 그 항목은 표의 「기술」 칸에 고시 기술명(notices.json 의 제목) 그대로 보인다. 쉬운 이름이 없을 뿐 빠지지 않는다.
    - 이름과 분야를 확인한 사람이 승인한 줄만 `reviewed` 를 `true` 로 바꾼다. 고시에 없는 효과를 쓰지 않는다. 「검출 보조」를 「진단」으로 바꾸지 않는다.
 5. **업체·제품 이름을 채운다(`makers.csv`).** 새 고시의 허가번호를 식약처 공개 자료로 조회한다. 허가번호 수만큼(약 70번) 순서대로 읽기만 하고 돈은 들지 않는다. 서비스키는 `.env` 의 `DATA_GO_KR_SERVICE_KEY`(없으면 다른 식약처 키)를 쓰고 출력하지 않는다.
    ```
    .venv/Scripts/python.exe -m purchase_price.scripts.build_medtech_makers
    ```
-   끝에 「채운 허가번호 n / 전체 m」과 못 채운 이유가 나온다. 못 채운 줄은 빈 칸으로 남고 화면은 고시 글의 업체나 「확인 안 됨」을 보인다. 연속 3번 실패하면 멈추고 `makers.csv` 는 바뀌지 않는다. 봇 차단 같은 오류가 계속되면 우회하지 말고 멈춘다. 다 돌린 뒤 `tests/test_medtech_makers.py` 의 채운 수/못 채운 수(`(53, 20)`)를 새 결과로 고친다.
+   끝에 「채운 허가번호 n / 전체 m」과 못 채운 이유가 나온다. 못 채운 줄은 빈 칸으로 남고 화면은 고시 글의 업체나 「확인 안 됨」을 보인다. 연속 3번 실패하면 멈추고 `makers.csv` 는 바뀌지 않는다. 봇 차단 같은 오류가 계속되면 우회하지 말고 멈춘다. 다 돌린 뒤 `tests/test_medtech_makers.py` 의 채운 수/못 채운 수(`(53, 20)`)를 새 결과로 고친다. 이 시험은 `makers.csv` 가 바뀌면 일부러 실패하도록 숫자를 고정해 둔 것이므로, 숫자 수정은 `data/medtech/` 를 바꾸는 같은 PR 에 함께 담는다(7번).
 6. **시험을 돌린다.** `.venv/Scripts/python.exe -m pytest tests/test_medtech.py tests/test_medtech_notice_parser.py tests/test_medtech_makers.py tests/test_medtech_map_page.py`. 실제 자료가 규칙대로 읽히는지(`curation.csv` 의 없는 tech_id, 분야, 종류, 중복, `makers.csv` 가 고시의 허가번호를 모두 담는지)를 함께 본다.
-7. **PR 하나로 올린다.** `data/medtech/` 의 바뀐 파일만 담는다. 화면의 자료 기준일은 `notices.json` 의 `data_as_of` 다. 머지는 소유자가 한다.
+7. **PR 하나로 올린다.** `data/medtech/` 의 바뀐 파일과 위 고정 숫자 시험(`tests/test_medtech_makers.py`)만 담는다. 화면의 자료 기준일은 `notices.json` 의 `data_as_of` 다. 머지는 소유자가 한다.
 
 ## 알아 둘 것
 

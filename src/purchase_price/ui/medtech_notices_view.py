@@ -42,7 +42,6 @@ UNKNOWN = "확인 안 됨"
 NO_PRODUCT = "고시에 제품 없음(병원 신고제)"
 NO_COMPANY = "—"
 COLUMN_TITLES = ("시작일", "기술", "업체", "제품")
-CSV_HEADER = ("시작일", "상태", "기술", "제도", "원래 기술명", "업체", "제품")
 OPEN_BUTTON = "›"
 
 STATUS_TEXT: dict[PeriodStatus, tuple[str, str]] = {
@@ -130,6 +129,7 @@ def load_notice_meta(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> tuple[NoticeM
 # ---------------------------------------------------------------- 업체·제품 이름 정하기
 
 _COMPANY_MARK = re.compile(r"㈜|\(주\)|주식회사|\(유\)|유한회사")
+_LEGAL_MARK = re.compile(r"㈜|\(주\)|주식회사|\(유\)|유한회사|\(재\)|재단법인|\(사\)|사단법인|\(합\)|합자회사")
 _PERMIT_TAIL = re.compile(r"\s*\(\s*(?:D\s*)?(?:체외\s*)?(?:제허|수허|제인|수인|제신|수신|체신)")
 _FIRST_SEGMENT = re.compile(r"[ㆍ,]|\.\s")
 
@@ -171,10 +171,19 @@ def product_label(product: NoticeProduct, makers: Mapping[str, Maker], *, short:
     return notice_product_text(product.raw_text)
 
 
+def company_key(name: str) -> str:
+    """같은 회사인지 보는 열쇠: 법인 표시((주)·㈜·주식회사 …)와 공백을 뺀다. 화면에는 쓰지 않는다."""
+    bare = "".join(_LEGAL_MARK.sub("", name).split()).casefold()
+    return bare or "".join(name.split()).casefold()
+
+
 def _unique(values: Iterable[str]) -> list[str]:
+    """겹치지 않는 값(company_key 기준). 처음 쓴 모양 그대로 남긴다."""
+    seen: set[str] = set()
     out: list[str] = []
     for value in values:
-        if value and value not in out:
+        if value and company_key(value) not in seen:
+            seen.add(company_key(value))
             out.append(value)
     return out
 
@@ -211,6 +220,16 @@ class TableRow:
     original: str  # 고시 기술명 원문
     company: str
     product: str
+
+    @property
+    def start_text(self) -> str:
+        """시작일 칸의 글: 날짜와 상태."""
+        return f"{date_dots(self.start)} {STATUS_TEXT[self.status][0]}"
+
+    @property
+    def tech_text(self) -> str:
+        """기술 칸의 글: 쉬운 이름과 그 아래 작은 글."""
+        return f"{self.name} ({self.sub})"
 
     @property
     def sub(self) -> str:
@@ -356,12 +375,10 @@ def empty_html(query: str) -> str:
 
 
 def csv_bytes(rows: Sequence[TableRow]) -> bytes:
-    """지금 보이는 표를 그대로. 엑셀에서 한글이 깨지지 않게 utf-8-sig."""
+    """지금 보이는 표를 그대로(열 이름·칸 글자 모두 화면과 같다). 엑셀에서 한글이 깨지지 않게 utf-8-sig."""
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\r\n")
-    writer.writerow(CSV_HEADER)
+    writer.writerow(COLUMN_TITLES)
     for r in rows:
-        writer.writerow(
-            [date_dots(r.start), STATUS_TEXT[r.status][0], r.name, r.track, r.original, r.company, r.product]
-        )
+        writer.writerow([r.start_text, r.tech_text, r.company, r.product])
     return buffer.getvalue().encode("utf-8-sig")

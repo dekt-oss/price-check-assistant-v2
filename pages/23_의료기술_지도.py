@@ -1,7 +1,7 @@
 """신의료기술 고시: 고시에 실린 최신 신의료기술과 해당 업체·제품을 표 한 장으로 본다 (plan 2026-12-17 Run 4).
 
 저장소 안의 data/medtech/ 만 읽는다. 스위치 PRICE_CHECK_MEDTECH_MAP 값이 0 이면 꺼지고(기본은 켬) 안내 글만 나온다.
-첫 화면은 표다. 줄의 「›」를 누르면 `?tech=` 주소의 상세 화면이 열리고, 「← 목록으로」로 돌아온다.
+첫 화면은 표다(`?q=낱말` 로 들어오면 검색칸이 채워진다). 줄의 「›」를 누르면 `?tech=` 주소의 상세 화면이 열리고, 「← 목록으로」로 돌아온다.
 """
 
 from __future__ import annotations
@@ -103,6 +103,8 @@ def _render_list(
     today: date,
 ) -> None:
     _markdown(nv.source_html(metas))
+    if _QUERY_KEY not in st.session_state:  # 주소로 바로 들어온 ?q=낱말 은 검색칸을 미리 채운다
+        st.session_state[_QUERY_KEY] = (st.query_params.get("q", "") or "").strip()
     query = st.text_input(
         "검색어", key=_QUERY_KEY, placeholder=nv.SEARCH_PLACEHOLDER, label_visibility="collapsed"
     ).strip()
@@ -114,9 +116,15 @@ def _render_list(
         nv.DOWNLOAD_LABEL, data=nv.csv_bytes(rows), file_name=nv.DOWNLOAD_FILE_NAME, mime="text/csv"
     )
     st.caption(nv.count_text(rows, include_ended=include_ended, query=query))
-    if not rows:
+    if rows:
+        _render_table(rows)
+    else:
         _markdown(nv.empty_html(query))
-        return
+    if query:
+        _markdown(view.price_search_link_html(query))
+
+
+def _render_table(rows: list[nv.TableRow]) -> None:
     for column, title in zip(st.columns(_COLUMN_WIDTHS), (*nv.COLUMN_TITLES, "")):
         column.caption(title)
     for row in rows:
