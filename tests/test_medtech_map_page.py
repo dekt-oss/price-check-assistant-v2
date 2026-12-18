@@ -102,7 +102,8 @@ def test_switch_is_on_when_nothing_is_set(monkeypatch):
         (None, "0", False), (None, 0, False), (None, " 0 ", False), (None, "1", True), (None, 1, True),
         ("", "0", False), ("   ", 0, False), ("", None, True),
         ("1", 0, False), ("0", 1, True), ("1", "0", False), ("0", "1", True),  # 설정값이 환경변수보다 먼저
-        ("0", None, False), ("0", "", False), ("0", "  ", False), ("1", None, True),  # 설정값이 없거나 공백이면 환경변수
+        ("0", None, False), ("1", None, True),  # 설정 파일에 키가 없을 때만 환경변수
+        ("0", "", True), ("0", "  ", True), ("1", "", True), ("1", "  ", True),  # 키가 있으면 빈 값·공백도 설정값이 이긴다(켬)
     ],
 )
 def test_switch_reads_secrets_first_then_the_environment(monkeypatch, env, secret, expected):
@@ -159,6 +160,20 @@ def test_secrets_file_value_0_beats_environment_1_for_menu_and_address(monkeypat
 
 def test_secrets_file_value_1_beats_environment_0_and_shows_the_map(monkeypatch, tmp_path, fixture_dir):
     _use_secrets_file(monkeypatch, tmp_path, f'{view.SWITCH} = "1"\n', env="0")
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", fixture_dir)
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
+    assert view.enabled() is True
+    home = AppTest.from_file(str(ROOT / "Home.py"), default_timeout=60).run()
+    assert not home.exception
+    assert "의료기술 지도" in [link.label for link in home.sidebar.get("page_link")]
+    page = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not page.exception
+    assert view.OFF_TEXT not in _text(page) and "64건" in _text(page)
+
+
+def test_empty_secrets_value_with_environment_0_turns_the_map_on_for_menu_and_address(monkeypatch, tmp_path, fixture_dir):
+    # 설정 파일의 빈 값은 Streamlit 이 환경변수를 지우므로(여기서는 환경변수 0 이 이미 덮어써진 상태) 켜진다.
+    _use_secrets_file(monkeypatch, tmp_path, f'{view.SWITCH} = ""\n', env="0")
     monkeypatch.setattr(m, "DEFAULT_DATA_DIR", fixture_dir)
     monkeypatch.setattr(view, "today_kst", lambda: TODAY)
     assert view.enabled() is True
