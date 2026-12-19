@@ -534,8 +534,27 @@ def tech_cell_html(row: TableRow) -> str:
     return f'<div><b>{esc(row.name)}</b></div><div class="pc-subtitle">{esc(row.sub)}</div>'
 
 
-def plain_cell_html(text: str) -> str:
-    return f"<div>{esc(text)}</div>"
+# 폭 640px 이하에서 Streamlit 은 열을 세로로 쌓는다: 머리줄은 숨기고 칸마다 이름을 붙인다
+_TABLE_CSS = (
+    "<style>.mt-thead{display:grid;gap:1rem;font-size:.875rem;opacity:.6}"
+    ".mt-label{display:none}"
+    "@media (max-width:640px){.mt-thead{display:none}"
+    ".mt-label{display:inline;font-size:.8rem;opacity:.6}}</style>"
+)
+
+
+def table_head_html(widths: Sequence[float]) -> str:
+    """표 머리줄. st.columns 와 같은 비율의 격자라 넓은 화면에서 칸과 줄이 맞는다."""
+    if len(widths) != len(COLUMN_TITLES) + 1:  # 마지막은 열기 버튼 칸
+        raise ValueError("widths must have one entry per column plus the open button")
+    grid = " ".join(f"{w}fr" for w in widths)
+    cells = "".join(f"<div>{esc(t)}</div>" for t in (*COLUMN_TITLES, ""))
+    return f'{_TABLE_CSS}<div class="mt-thead" style="grid-template-columns:{grid}">{cells}</div>'
+
+
+def plain_cell_html(text: str, label: str = "") -> str:
+    head = f'<span class="mt-label">{esc(label)} · </span>' if label else ""
+    return f"<div>{head}{esc(text)}</div>"
 
 
 def maker_html(product: NoticeProduct, makers: Mapping[str, Maker]) -> str:
@@ -676,4 +695,4 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 6
+VIEW_VERSION = 7
