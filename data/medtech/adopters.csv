@@ -1,0 +1,63 @@
+tech_id,kind,name,detail,since,source,checked_on
+inno-8,product,JBS-01K,제이엘케이,,https://www.mt.co.kr/stock/2024/04/29/2024042909047038392,2026-12-19
+inno-8,hospital,고려대학교 구로병원,,2024-04,https://www.mt.co.kr/stock/2024/04/29/2024042909047038392,2026-12-19
+inno-14,product,AVIEW NeuroCAD(에이뷰 뉴로캐드),코어라인소프트,,https://www.dailymedi.com/news/news_view.php?wr_id=910944,2026-12-19
+inno-14,hospital,강북삼성병원,,2024-07,https://www.dailymedi.com/news/news_view.php?wr_id=914459,2026-12-19
+inno-15,product,딥뉴로(DeepNeuro),딥노이드,,https://www.newsis.com/view/NISX20240927_0002901556,2026-12-19
+inno-16,product,당뇨발 AI 재생치료(AI 바이오프린팅 자가 미세지방 패치),로킷헬스케어,,https://www.dailymedi.com/news/news_view.php?wr_id=931321,2026-12-19
+inno-17,product,자메닉스(Zamenix),로엔서지컬,,https://medicaltimes.com/Main/News/NewsView.html?ID=1168036,2026-12-19
+inno-19,product,하트메디플러스(HeartMedi+),에이아이메딕(아이메딕),,https://medigatenews.com/news/1000568215,2026-12-19
+inno-19,hospital,고려대학교 안암병원,,2024-12,https://medigatenews.com/news/1000568215,2026-12-19
+inno-19,hospital,인제대학교 해운대백병원,,2024-12,https://medigatenews.com/news/1000568215,2026-12-19
+inno-19,hospital,제주대학교병원,,2024-12,https://medigatenews.com/news/1000568215,2026-12-19
+inno-19,hospital,조선대학교병원,,2024-12,https://medigatenews.com/news/1000568215,2026-12-19
+inno-21,product,AiTiMI(에티아 엠아이),메디컬에이아이,,https://dailymedi.com/news/news_view.php?wr_id=902852,2026-12-19
+inno-22,product,휴런 스트로케어 스위트(Heuron StroCare Suite),휴런,,https://www.dailymedi.com/news/news_view.php?wr_id=911091,2026-12-19
+inno-22,hospital,순천향대학교 부천병원,,2024-06,https://dailymedi.com/news/news_view.php?wr_id=913136,2026-12-19
+inno-23,product,SmartECG-AF,딥카디오,,https://medigatenews.com/news/1210304388,2026-12-19
+inno-24,product,큐비스-스파인(CUVIS-spine),큐렉소,,https://www.hankyung.com/article/202606168377P,2026-12-19
+inno-24,hospital,중앙대학교병원,,2026-06,https://www.hankyung.com/article/202606168377P,2026-12-19
+inno-24,hospital,양산부산대학교병원,,2026-06,https://www.hankyung.com/article/202606168377P,2026-12-19
+inno-26,product,비비드브레인(VIVID Brain),뉴냅스,,https://dailymedi.com/news/news_view.php?wr_id=916812,2026-12-19
+inno-26,hospital,서울아산병원,,2024-09,https://dailymedi.com/news/news_view.php?wr_id=916812,2026-12-19
+inno-27,product,에이뷰 에이올타(AVIEW Aorta),코어라인소프트,,https://medicaltimes.com/Main/News/NewsView.html?ID=1157705,2026-12-19
+inno-27,hospital,강남하트스캔,,2026-07,https://medicaltimes.com/Mobile/News/NewsView.html?ID=1169634,2026-12-19
+inno-30,product,AVIEW PE,코어라인소프트,,https://www.dailymedi.com/news/news_view.php?wr_id=915197,2026-12-19
+inno-34,product,뉴로핏 개인 맞춤형 tDCS 솔루션,뉴로핏,,https://dailymedi.com/news/news_view.php?wr_id=925642,2026-12-19
+inno-34,hospital,삼성서울병원,,2025-11,https://dailymedi.com/news/news_view.php?wr_id=931415,2026-12-19
+inno-34,hospital,서울아산병원,,2026-09,https://dailypharm.com/user/news/342890,2026-12-19
+inno-36,product,JLK-LVO,제이엘케이,,https://medigatenews.com/news/2515441330,2026-12-19
+inno-36,hospital,유성선병원,,2026-10,https://medigatenews.com/news/2515441330,2026-12-19
+inno-39,product,아쿠아 AD 플러스,뉴로핏,,https://dailymedi.com/news/news_view.php?wr_id=929023,2026-12-19
+inno-42,product,닥터진 니코지니,이너웨이브,,https://medigatenews.com/news/1166556216,2026-12-19
+defer-34,product,PF72 (판매사 온힐),티젤바이오,,https://www.asiae.co.kr/en/article/2026041614230840800,2026-12-19
+defer-38,product,AlzPlus(알츠플러스),퀀타매트릭스,,https://www.asiae.co.kr/en/article/2023080708412315166,2026-12-19
+defer-41,product,AVIEW LCS,코어라인소프트,,https://dailypharm.com/user/news/338675,2026-12-19
+defer-41,hospital,양산부산대학교병원,,2026-05,https://dailypharm.com/user/news/338675,2026-12-19
+defer-41,hospital,경기도의료원 파주병원,,2026-05,https://dailypharm.com/user/news/338675,2026-12-19
+defer-41,hospital,경기도의료원 안성병원,,2026-05,https://dailypharm.com/user/news/338675,2026-12-19
+defer-41,hospital,인천보훈병원,,2026-05,https://dailypharm.com/user/news/338675,2026-12-19
+defer-45,product,Kneevigate(니비게이트),스카이브,,https://dailymedi.com/news/news_view.php?wr_id=928052,2026-12-19
+defer-47,product,AiTiA(에티아),메디컬에이아이,,https://www.newsis.com/view/NISX20251002_0003354954,2026-12-19
+defer-47,hospital,순천향대학교 서울병원,,2026-07,https://view.asiae.co.kr/article/2026070810094873211,2026-12-19
+defer-48,product,XAIMED Retina AI DL-FAS,자이메드,,https://m.etnews.com/20240703000120,2026-12-19
+defer-50,product,PAXMAN Scalp Cooling System,Paxman / 휴모스트,,https://www.dailymedi.com/news/news_view.php?wr_id=939547,2026-12-19
+defer-50,hospital,가톨릭대학교 성빈센트병원,,,https://www.dailymedi.com/news/news_view.php?wr_id=939420,2026-12-19
+defer-50,hospital,대림성모병원,,,https://www.dailymedi.com/news/news_view.php?wr_id=939547,2026-12-19
+defer-51,product,Vita Embryo(비타 엠브리오),카이헬스,,https://www.dailymedi.com/news/news_view.php?wr_id=927830,2026-12-19
+defer-51,hospital,분당서울대학교병원,,2026-11,https://www.medigatenews.com/news/369611955,2026-12-19
+defer-52,product,SoriCLEAR(소리클리어),뉴라이브,,https://www.dailymedi.com/news/news_view.php?wr_id=921542,2026-12-19
+defer-54,product,Osteo Signal(오스테오시그널),프로메디우스,,https://www.hankyung.com/article/202608275640i,2026-12-19
+defer-56,product,엥자이렉스(Engzyrex),하이,,https://www.mt.co.kr/future/2025/04/10/2025040917160732713,2026-12-19
+defer-57,product,BlueKare(블루케어-티),히포티앤씨,,https://www.asiae.co.kr/en/article/2026041316560412986,2026-12-19
+defer-58,product,VUNO Med-DeepECG LVSD,뷰노,,https://www.dailymedi.com/news/news_view.php?wr_id=936364,2026-12-19
+defer-58,product,AiTiA LVSD(에티아),메디컬에이아이,,https://www.newsis.com/view/NISX20251002_0003354954,2026-12-19
+defer-60,product,cCeLL (씨셀) Ex vivo,브이픽스메디칼,,https://www.newsis.com/view/NISX20260506_0003617769,2026-12-19
+defer-61,product,JLK-CTP,제이엘케이,,https://www.mt.co.kr/article/2026060909592644763,2026-12-19
+defer-61,hospital,분당서울대학교병원,,2026-08,https://www.dailymedi.com/news/news_view.php?wr_id=939715,2026-12-19
+defer-61,hospital,건국대학교병원,,2026-08,https://www.dailymedi.com/news/news_view.php?wr_id=939715,2026-12-19
+defer-61,hospital,중앙대학교병원,,2026-08,https://www.dailymedi.com/news/news_view.php?wr_id=939715,2026-12-19
+defer-61,hospital,한림대학교성심병원,,2026-08,https://www.dailymedi.com/news/news_view.php?wr_id=939715,2026-12-19
+defer-63,product,OncoFREE(온코프리),디시젠,,https://www.dailymedi.com/news/news_view.php?wr_id=923852,2026-12-19
+defer-64,product,MORA Cure(모라 큐어),에버엑스,,https://www.dailypharm.com/user/news/334403,2026-12-19
+defer-65,product,클릭리스(Clickless),비욘드메디슨,,https://www.etnews.com/20260210000338,2026-12-19

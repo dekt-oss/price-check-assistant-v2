@@ -1,7 +1,8 @@
 """신의료기술 고시: 고시에 실린 최신 신의료기술과 해당 업체·제품을 표 한 장으로 본다 (plan 2026-12-17 Run 4·5).
 
 저장소 안의 data/medtech/ 만 읽는다. 스위치 PRICE_CHECK_MEDTECH_MAP 값이 0 이면 꺼지고(기본은 켬) 안내 글만 나온다.
-첫 화면은 표다(`?q=낱말` 로 들어오면 검색칸이 채워진다). 표 위에 제도·종류·분야·기간 체크와 정렬이 있다. 줄의 「›」를 누르면 `?tech=` 주소의 상세 화면이 열리고, 「← 목록으로」로 돌아온다.
+첫 화면은 표다(`?q=낱말` 로 들어오면 검색칸이 채워진다). 표 위에 두 제도 설명(접는 칸), 제도·종류·분야·기간 체크와 정렬이 있다.
+표의 「도입 병원」과 고시에 제품이 없는 기술의 업체·제품은 data/medtech/adopters.csv(언론 보도 조사, 줄마다 출처)에서 온다. 줄의 「›」를 누르면 `?tech=` 주소의 상세 화면이 열리고, 「← 목록으로」로 돌아온다.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from purchase_price.ui import medtech_notices_view as nv
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import page_header_html
 
-if getattr(nv, "VIEW_VERSION", 0) < 5:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
+if getattr(nv, "VIEW_VERSION", 0) < 6:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
     importlib.invalidate_caches()
     nv = importlib.reload(nv)
 
@@ -33,26 +34,33 @@ _QUERY_KEY = "medtech_query"
 _SORT_KEY = "medtech_sort"
 _KEEP_KEY = "medtech_keep"
 _STATE_KEYS = (_QUERY_KEY, _SORT_KEY, *(f"medtech_f_{key}" for key in nv.FILTER_KEYS))  # 상세에 다녀와도 남길 값
-_COLUMN_WIDTHS = [1.3, 4, 2.4, 3.2, 0.7]
+_COLUMN_WIDTHS = [1.2, 3.6, 2.2, 2.8, 2.4, 0.6]
 
 
 @st.cache_data(show_spinner=False)
 def _load(
-    data_dir: str, stamp: tuple[int | None, ...], makers_stamp: int | None, version: int
+    data_dir: str,
+    stamp: tuple[int | None, ...],
+    makers_stamp: int | None,
+    adopters_stamp: int | None,
+    version: int,
 ) -> tuple[
     tuple[medtech.TechCard, ...],
     dict[str, tuple[str, ...]],
     dict[str, nv.Maker],
+    dict[str, tuple[nv.Adopter, ...]],
     tuple[nv.NoticeMeta, ...],
-    str | None,
+    tuple[str, ...],
 ]:
-    """stamp(세 파일)와 makers_stamp(makers.csv)는 캐시 열쇠다. 매달 바꾼 자료가 옛 값으로 남지 않는다."""
+    """stamp(세 파일)·makers_stamp·adopters_stamp 는 캐시 열쇠다. 매달 바꾼 자료가 옛 값으로 남지 않는다."""
     path = Path(data_dir)
     cards = medtech.load_catalog(path)
     if not cards:
         raise medtech.MedtechDataError("고시 항목이 하나도 없습니다")
     makers, warning = nv.load_makers_safe(path)  # makers.csv 만 깨졌으면 경고하고 계속(st.* 는 캐시 밖에서)
-    return cards, medtech.load_synonyms(path), makers, nv.load_notice_meta(path), warning
+    adopters, adopters_warning = nv.load_adopters_safe(path)
+    warnings = tuple(w for w in (warning, adopters_warning) if w)
+    return cards, medtech.load_synonyms(path), makers, adopters, nv.load_notice_meta(path), warnings
 
 
 def _go(**params: str) -> None:
@@ -87,7 +95,11 @@ def _reset(defaults: dict[str, list[str]]) -> None:
 
 
 def _render_tech(
-    cards: tuple[medtech.TechCard, ...], tech_id: str, today: date, makers: dict[str, nv.Maker]
+    cards: tuple[medtech.TechCard, ...],
+    tech_id: str,
+    today: date,
+    makers: dict[str, nv.Maker],
+    adopters: dict[str, tuple[nv.Adopter, ...]],
 ) -> None:
     card = next((c for c in cards if c.item.tech_id == tech_id), None)
     st.button(nv.BACK_TEXT, key="back-top", on_click=_back)
@@ -107,6 +119,7 @@ def _render_tech(
             view.stage_handoff(st.session_state, view.product_handoff(product))
             st.switch_page("pages/4_의료기기_조회.py")
         note_col.markdown(view.handoff_note_html(product), unsafe_allow_html=True)
+    _markdown(nv.adopters_html(tech_id, adopters))
     _markdown(view.card_period_html(card, today))
     _markdown(view.card_institution_html(card))
     _markdown(view.card_source_html(card))
@@ -116,10 +129,13 @@ def _render_list(
     cards: tuple[medtech.TechCard, ...],
     synonyms: dict[str, tuple[str, ...]],
     makers: dict[str, nv.Maker],
+    adopters: dict[str, tuple[nv.Adopter, ...]],
     metas: tuple[nv.NoticeMeta, ...],
     today: date,
 ) -> None:
     _markdown(nv.source_html(metas))
+    with st.expander(nv.TRACK_HELP_TITLE):
+        _markdown(nv.track_help_html())
     if _QUERY_KEY not in st.session_state:  # 주소로 바로 들어온 ?q=낱말 은 검색칸을 미리 채운다
         st.session_state[_QUERY_KEY] = (st.query_params.get("q", "") or "").strip()
     query = st.text_input(
@@ -140,8 +156,8 @@ def _render_list(
         nv.SORT_LABEL, list(nv.SORT_LABELS), format_func=nv.SORT_LABELS.__getitem__, key=_SORT_KEY
     )
 
-    found = nv.search_cards(cards, query, synonyms, makers, today=today)
-    rows = nv.select_rows(found, makers, today, groups, selection, sort)
+    found = nv.search_cards(cards, query, synonyms, makers, today=today, adopters=adopters)
+    rows = nv.select_rows(found, makers, today, groups, selection, sort, adopters)
     left, right = st.columns(2)
     left.button(nv.RESET_LABEL, key="medtech_reset", on_click=_reset, args=(defaults,))
     right.download_button(
@@ -165,30 +181,35 @@ def _render_table(rows: list[nv.TableRow]) -> None:
         cells[1].markdown(nv.tech_cell_html(row), unsafe_allow_html=True)
         cells[2].markdown(nv.plain_cell_html(row.company), unsafe_allow_html=True)
         cells[3].markdown(nv.plain_cell_html(row.product), unsafe_allow_html=True)
-        cells[4].button(nv.OPEN_BUTTON, key=f"open::list::{row.tech_id}", on_click=_open, args=(row.tech_id,))
+        cells[4].markdown(nv.plain_cell_html(row.hospitals), unsafe_allow_html=True)
+        cells[5].button(nv.OPEN_BUTTON, key=f"open::list::{row.tech_id}", on_click=_open, args=(row.tech_id,))
 
 
 _markdown(page_header_html(nv.TITLE, nv.SUBTITLE, nv.EYEBROW))
 
 try:
     _data_dir = medtech.DEFAULT_DATA_DIR
-    _cards, _synonyms, _makers, _metas, _makers_warning = _load(
-        str(_data_dir), view.data_stamp(_data_dir), nv.makers_stamp(_data_dir), nv.VIEW_VERSION
+    _cards, _synonyms, _makers, _adopters, _metas, _warnings = _load(
+        str(_data_dir),
+        view.data_stamp(_data_dir),
+        nv.makers_stamp(_data_dir),
+        nv.adopters_stamp(_data_dir),
+        nv.VIEW_VERSION,
     )
 except Exception as exc:  # 자료가 없거나 깨짐: 0건으로 보이지 않게 오류로 멈춘다
     _markdown(view.load_error_html(type(exc).__name__))
     st.stop()
 
-if _makers_warning:
-    st.warning(_makers_warning)
+for _warning in _warnings:
+    st.warning(_warning)
 
 _today = view.today_kst()
 _as_of = max(c.data_as_of for c in _cards)
 _tech = (st.query_params.get("tech", "") or "").strip()
 
 if _tech:
-    _render_tech(_cards, _tech, _today, _makers)
+    _render_tech(_cards, _tech, _today, _makers, _adopters)
 else:
-    _render_list(_cards, _synonyms, _makers, _metas, _today)
+    _render_list(_cards, _synonyms, _makers, _adopters, _metas, _today)
 
 _markdown(view.footer_html(_as_of))
