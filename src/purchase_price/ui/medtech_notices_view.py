@@ -40,7 +40,7 @@ BACK_TEXT = "← 목록으로"
 UNKNOWN = "확인 안 됨"
 NO_PRODUCT = "고시에 제품 없음(병원 신고제)"
 NO_COMPANY = "—"
-COLUMN_TITLES = ("시작일", "기술", "업체", "제품")
+COLUMN_TITLES = ("시작일", "기술", "업체", "제품", "도입 병원")
 OPEN_BUTTON = "›"
 MAKERS_WARNING = "업체·제품 자료(makers.csv)를 읽지 못해 이 화면에서는 고시 글만으로 업체·제품을 보여 줍니다."
 
@@ -113,6 +113,72 @@ def load_makers_safe(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> tuple[dict[st
         return load_makers(data_dir), None
     except (MedtechDataError, OSError, UnicodeDecodeError, csv.Error):
         return {}, MAKERS_WARNING
+
+
+ADOPTERS_FILE = "adopters.csv"
+_ADOPTERS_HEADER = ["tech_id", "kind", "name", "detail", "since", "source", "checked_on"]
+ADOPTERS_WARNING = "제품·도입 병원 조사 자료(adopters.csv)를 읽지 못해 이 화면에서는 고시 내용만 보여 줍니다."
+REPORTED = "보도 기준"
+
+
+@dataclass(frozen=True)
+class Adopter:
+    """기사·보도자료로 확인한 실제 제품(kind=product, detail=회사) 또는 도입 병원(kind=hospital, detail=병원 종류)."""
+
+    kind: str
+    name: str
+    detail: str
+    since: str
+    source: str
+    checked_on: str
+
+
+def adopters_stamp(data_dir: Path) -> int | None:
+    try:
+        return (Path(data_dir) / ADOPTERS_FILE).stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def load_adopters(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> dict[str, tuple[Adopter, ...]]:
+    """tech_id → 조사 줄들(파일 순서). 파일이 없으면 빈 표. 근거 주소(http/https)가 없는 줄은 자료 오류."""
+    path = Path(data_dir) / ADOPTERS_FILE
+    if not path.is_file():
+        return {}
+    found: dict[str, list[Adopter]] = {}
+    for line_no, row in enumerate(medtech._read_csv(path, _ADOPTERS_HEADER), start=2):
+        values = {k: v.strip() for k, v in row.items()}
+        if values["kind"] not in ("product", "hospital") or not values["tech_id"] or not values["name"]:
+            raise MedtechDataError(f"{ADOPTERS_FILE} {line_no}번째 줄: tech_id·kind(product|hospital)·name 이 필요함")
+        if not values["source"].lower().startswith(("https://", "http://")):
+            raise MedtechDataError(f"{ADOPTERS_FILE} {line_no}번째 줄: 근거 주소가 없음")
+        found.setdefault(values["tech_id"], []).append(
+            Adopter(values["kind"], values["name"], values["detail"], values["since"], values["source"], values["checked_on"])
+        )
+    return {k: tuple(v) for k, v in found.items()}
+
+
+def load_adopters_safe(
+    data_dir: Path = medtech.DEFAULT_DATA_DIR,
+) -> tuple[dict[str, tuple[Adopter, ...]], str | None]:
+    try:
+        return load_adopters(data_dir), None
+    except (MedtechDataError, OSError, UnicodeDecodeError, csv.Error):
+        return {}, ADOPTERS_WARNING
+
+
+def adopters_of(adopters: Mapping[str, Sequence[Adopter]], tech_id: str, kind: str) -> list[Adopter]:
+    """같은 이름은 한 번만(먼저 적힌 줄). 병원은 이름에 「대학」이 든 곳을 앞에(그 안에서는 파일 순서)."""
+    seen: set[str] = set()
+    out = []
+    for a in adopters.get(tech_id, ()):
+        key = company_key(a.name)
+        if a.kind == kind and key not in seen:
+            seen.add(key)
+            out.append(a)
+    if kind == "hospital":
+        out.sort(key=lambda a: "대학" not in a.name)
+    return out
 
 
 def load_notice_meta(data_dir: Path = medtech.DEFAULT_DATA_DIR) -> tuple[NoticeMeta, ...]:
@@ -196,26 +262,44 @@ def _unique(values: Iterable[str]) -> list[str]:
     return out
 
 
-def company_cell(card: TechCard, makers: Mapping[str, Maker]) -> str:
-    """겹치지 않는 업체 이름 가운데 첫 번째 + ' 외 k'. 제품 줄이 없으면 「—」, 업체를 모르면 「확인 안 됨」."""
+def _first_and_rest(names: Sequence[str]) -> str:
+    return names[0] + (f" 외 {len(names) - 1}" if len(names) > 1 else "")
+
+
+def company_cell(
+    card: TechCard, makers: Mapping[str, Maker], adopters: Mapping[str, Sequence[Adopter]] | None = None
+) -> str:
+    """겹치지 않는 업체 이름 가운데 첫 번째 + ' 외 k'. 제품 줄이 없으면 보도로 확인한 회사(「(보도 기준)」), 그것도 없으면 「—」.
+    업체를 모르면 「확인 안 됨」."""
     if not card.item.products:
-        return NO_COMPANY
+        names = _unique(a.detail for a in adopters_of(adopters or {}, card.item.tech_id, "product") if a.detail)
+        return f"{_first_and_rest(names)} ({REPORTED})" if names else NO_COMPANY
     # 한 허가번호에 업체가 여럿이면 makers.csv 에 " / " 로 이어 적혀 있다: 회사마다 한 번씩 센다
     names = _unique(
         part.strip() for p in card.item.products for part in product_company(p, makers).split(" / ")
     )
     if not names:
         return UNKNOWN
-    return names[0] + (f" 외 {len(names) - 1}" if len(names) > 1 else "")
+    return _first_and_rest(names)
 
 
-def product_cell(card: TechCard, makers: Mapping[str, Maker]) -> str:
-    """첫 제품 + ' 외 n'(n = 나머지 제품 줄 수). 제품 줄이 없으면 「고시에 제품 없음(병원 신고제)」."""
+def product_cell(
+    card: TechCard, makers: Mapping[str, Maker], adopters: Mapping[str, Sequence[Adopter]] | None = None
+) -> str:
+    """첫 제품 + ' 외 n'(n = 나머지 제품 줄 수). 제품 줄이 없으면 보도로 확인한 제품(「(보도 기준)」),
+    그것도 없으면 「고시에 제품 없음(병원 신고제)」."""
     products = card.item.products
     if not products:
-        return NO_PRODUCT
+        names = [a.name for a in adopters_of(adopters or {}, card.item.tech_id, "product")]
+        return f"{_first_and_rest(names)} ({REPORTED})" if names else NO_PRODUCT
     first = product_label(products[0], makers, short=True) or UNKNOWN
     return first + (f" 외 {len(products) - 1}" if len(products) > 1 else "")
+
+
+def hospital_cell(tech_id: str, adopters: Mapping[str, Sequence[Adopter]] | None) -> str:
+    """보도로 확인한 도입 병원 첫 곳 + ' 외 k'. 없으면 「—」."""
+    names = [a.name for a in adopters_of(adopters or {}, tech_id, "hospital")]
+    return _first_and_rest(names) if names else NO_COMPANY
 
 
 # ---------------------------------------------------------------- 표 줄
@@ -232,6 +316,7 @@ class TableRow:
     company: str
     product: str
     end: date | None = None  # 종료일 정렬용. 화면·CSV 에는 쓰지 않는다
+    hospitals: str = NO_COMPANY  # 도입 병원 칸(보도 기준)
 
     @property
     def start_text(self) -> str:
@@ -253,7 +338,9 @@ def date_dots(value: date) -> str:
     return f"{value.year}.{value.month:02d}.{value.day:02d}"
 
 
-def table_row(card: TechCard, makers: Mapping[str, Maker], today: date) -> TableRow:
+def table_row(
+    card: TechCard, makers: Mapping[str, Maker], today: date, adopters: Mapping[str, Sequence[Adopter]] | None = None
+) -> TableRow:
     item = card.item
     return TableRow(
         tech_id=item.tech_id,
@@ -262,9 +349,10 @@ def table_row(card: TechCard, makers: Mapping[str, Maker], today: date) -> Table
         name=card.curation.easy_name if card.curation else item.title,
         track=medtech.TRACK_LABELS[item.track],
         original=item.title,
-        company=company_cell(card, makers),
-        product=product_cell(card, makers),
+        company=company_cell(card, makers, adopters),
+        product=product_cell(card, makers, adopters),
         end=item.end,
+        hospitals=hospital_cell(item.tech_id, adopters),
     )
 
 
@@ -377,9 +465,12 @@ def select_rows(
     groups: Sequence[FilterGroup],
     selection: Mapping[str, Sequence[str]],
     sort: str,
+    adopters: Mapping[str, Sequence[Adopter]] | None = None,
 ) -> list[TableRow]:
     """검색을 거친 카드에 선택을 적용해 정렬한 표 줄."""
-    return sort_rows((table_row(c, makers, today) for c in filter_cards(cards, today, groups, selection)), sort)
+    return sort_rows(
+        (table_row(c, makers, today, adopters) for c in filter_cards(cards, today, groups, selection)), sort
+    )
 
 
 def unknown_company_count(rows: Iterable[TableRow]) -> int:
@@ -396,6 +487,7 @@ def search_cards(
     makers: Mapping[str, Maker],
     *,
     today: date,
+    adopters: Mapping[str, Sequence[Adopter]] | None = None,
 ) -> list[TechCard]:
     """기술명·제품·본문 검색(medtech.search)에 식약처에서 받은 업체·제품명도 대상으로 더한다. 빈 검색어는 전체.
 
@@ -419,6 +511,8 @@ def search_cards(
             maker = makers.get(permit_key(product.permit_number))
             if maker:
                 texts.extend(t for t in (maker.company, maker.product_name) if t)
+        for a in (adopters or {}).get(card.item.tech_id, ()):  # 병원 줄의 detail(병원 종류)은 찾지 않는다
+            texts.extend(t for t in ((a.name, a.detail) if a.kind == "product" else (a.name,)) if t)
         if all(any(medtech._word_in_text(a, t) for a in alts for t in texts) for alts in alternatives):
             found.append(card)
     return found
@@ -477,6 +571,84 @@ def source_html(metas: Sequence[NoticeMeta]) -> str:
     return '<div class="pc-subtitle">' + "<br>".join(parts) + "</div>"
 
 
+TRACK_HELP_TITLE = "혁신의료기술 · 평가유예 신의료기술이란?"
+_TRACK_HELP = (
+    (
+        "혁신의료기술",
+        (
+            "안전성은 확인됐지만 효과를 입증할 임상 근거가 아직 부족한 기술 가운데, 가치가 커서 먼저 쓰도록 허용한 기술입니다.",
+            "고시에 정한 기간 동안, 신청인이 한국보건의료연구원에 신고·접수한 병원에서만 씁니다(기술에 따라 종합병원·상급종합병원만).",
+            "쓰는 동안 근거를 모으고 기간이 끝나면 다시 평가받습니다. 고시에 제품 이름이 없어, 일부만 언론 보도로 회사·제품을 확인했습니다.",
+        ),
+    ),
+    (
+        "평가유예 신의료기술",
+        (
+            "식약처 허가를 받은 의료기기를 쓰는 기술을, 신의료기술평가를 받기 전에 먼저 쓰게 한 제도입니다.",
+            "병원은 처음 쓴 날부터 30일 안에 요양급여 결정을 신청해야 하고, 환자에게 미리 설명하고 비급여 비용을 알린 뒤 문서로 동의를 받아야 합니다.",
+            "유예 기간은 고시마다 다르고 연장되기도 합니다. 고시에 제품(허가번호)이 적혀 있어 업체를 바로 알 수 있습니다.",
+        ),
+    ),
+)
+_TRACK_HELP_SOURCES = (
+    ("고시 원문(위 「원문 보기」)의 실시기관·비고", ""),
+    ("보건복지부 보도자료(2022.1.27, 평가유예 제도 개선)", "https://m.korea.kr/briefing/pressReleaseView.do?newsId=156493684"),
+    ("한국보건의료연구원 「한눈에 보는 선진입 의료기술」", "https://www.neca.re.kr/download.do?uuid=a6dbb8e6-1de3-48c6-b51e-b0d62490387c.pdf"),
+)
+
+
+def _link(text: str, url: str) -> str:
+    if url.lower().startswith(("https://", "http://")):
+        return f'<a href="{esc(url)}" target="_blank" rel="noopener noreferrer">{esc(text)}</a>'
+    return esc(text)
+
+
+def track_help_html() -> str:
+    """목록 위 접는 칸: 두 제도의 뜻과 출처."""
+    parts = []
+    for name, lines in _TRACK_HELP:
+        items = "".join(f"<li>{esc(line)}</li>" for line in lines)
+        parts.append(f"<p><b>{esc(name)}</b></p><ul>{items}</ul>")
+    sources = " · ".join(_link(text, url) for text, url in _TRACK_HELP_SOURCES)
+    parts.append(f'<div class="pc-subtitle">출처: {sources}</div>')
+    return "".join(parts)
+
+
+ADOPTERS_TITLE = "실제 제품·도입 병원 (언론 보도 기준)"
+ADOPTERS_NOTE = "언론 보도·보도자료로 확인한 것만 적었습니다. 지금도 쓰는지, 다른 병원도 쓰는지는 업체에 확인하세요."
+ADOPTERS_EMPTY = "언론 보도에서 확인한 제품·도입 병원이 아직 없습니다."
+
+
+def adopters_html(tech_id: str, adopters: Mapping[str, Sequence[Adopter]]) -> str:
+    """상세 화면: 보도로 확인한 제품과 도입 병원, 줄마다 출처 링크."""
+    products = adopters_of(adopters, tech_id, "product")
+    hospitals = adopters_of(adopters, tech_id, "hospital")
+    body = []
+    if products:
+        items = "".join(
+            f"<li>{esc(a.name)}{' — ' + esc(a.detail) if a.detail else ''} · {_link('출처', a.source)}</li>"
+            for a in products
+        )
+        body.append(f"<p><b>제품</b></p><ul>{items}</ul>")
+    if hospitals:
+        items = "".join(
+            f"<li>{esc(a.name)}"
+            + (f" ({esc(', '.join(x for x in (a.detail, a.since and a.since + ' 보도') if x))})" if a.detail or a.since else "")
+            + f" · {_link('출처', a.source)}</li>"
+            for a in hospitals
+        )
+        body.append(f"<p><b>도입 병원</b></p><ul>{items}</ul>")
+    if not body:
+        body.append(f"<p>{esc(ADOPTERS_EMPTY)}</p>")
+    checked = max((a.checked_on for a in (*products, *hospitals)), default="")
+    note = ADOPTERS_NOTE + (f" (확인일 {checked})" if checked else "")
+    return (
+        f'<div class="pc-section-title">{esc(ADOPTERS_TITLE)}</div>'
+        + "".join(body)
+        + f'<div class="pc-subtitle">{esc(note)}</div>'
+    )
+
+
 def count_text(shown: int, total: int, query: str) -> str:
     text = f"조건에 맞는 기술 {shown}건 / 전체 {total}건"
     return f"{text} · '{query}' 검색 결과 {shown}건" if query else text
@@ -498,10 +670,10 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(COLUMN_TITLES)
     for r in rows:
-        writer.writerow([_csv_cell(c) for c in (r.start_text, r.tech_text, r.company, r.product)])
+        writer.writerow([_csv_cell(c) for c in (r.start_text, r.tech_text, r.company, r.product, r.hospitals)])
     return buffer.getvalue().encode("utf-8-sig")
 
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 5
+VIEW_VERSION = 6

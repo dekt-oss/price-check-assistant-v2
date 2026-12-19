@@ -278,7 +278,9 @@ def test_page_reloads_an_old_notices_view_module(monkeypatch, fixture_dir):
     monkeypatch.delattr(nv, "FILTER_KEYS")
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception
-    assert nv.VIEW_VERSION >= 5 and nv.FILTER_KEYS  # 다시 읽어서 돌아왔다
+    assert nv.VIEW_VERSION >= 5 and nv.FILTER_KEYS
+    page_number = int(re.search(r'getattr\(nv, "VIEW_VERSION", 0\) < (\d+)', PAGE.read_text(encoding="utf-8")).group(1))
+    assert page_number == nv.VIEW_VERSION  # 페이지와 모듈의 숫자를 같이 올렸다  # 다시 읽어서 돌아왔다
 
 
 # ---------------------------------------------------------------- 화면 상태, 자료 열쇠
@@ -358,8 +360,8 @@ def test_first_screen_is_the_notice_table_with_no_map_wording_or_area_filters(fi
     assert [t.placeholder for t in app.text_input] == [nv.SEARCH_PLACEHOLDER]
     assert not app.checkbox and not app.radio and not app.sidebar.radio  # 체크칸·라디오 대신 선택 버튼(pills)
     assert [p.label for p in app.get("button_group")] == [nv.FILTER_TITLES[k] for k in nv.FILTER_KEYS]
-    assert [e.label for e in app.expander] == [nv.AREA_EXPANDER]  # 분야만 접혀 있다
-    assert [p.key for p in app.expander[0].get("button_group")] == ["medtech_f_area"]
+    assert [e.label for e in app.expander] == [nv.TRACK_HELP_TITLE, nv.AREA_EXPANDER]  # 제도 설명과 분야만 접혀 있다
+    assert [p.key for p in app.expander[1].get("button_group")] == ["medtech_f_area"]
     assert [s.label for s in app.selectbox] == [nv.SORT_LABEL] and app.selectbox[0].value == nv.DEFAULT_SORT
     assert [b.label for b in app.button if str(b.key) == "medtech_reset"] == [nv.RESET_LABEL]
     assert not [b for b in app.button if str(b.key).startswith("area::")]  # 분야 칩 버튼 없음(분야는 접힌 선택 버튼 안)
@@ -832,10 +834,10 @@ def test_csv_holds_exactly_the_rows_and_columns_the_table_shows(monkeypatch, fix
     parsed = list(csv.reader(io.StringIO(original(shown["rows"]).decode("utf-8-sig"))))
     headers = [c.value for c in app.caption if c.value in nv.COLUMN_TITLES]
     assert headers == list(nv.COLUMN_TITLES) and tuple(parsed[0]) == nv.COLUMN_TITLES  # 화면의 열 이름과 같다
-    assert len(parsed) == len(ids) + 1 and all(len(line) == 4 for line in parsed)
+    assert len(parsed) == len(ids) + 1 and all(len(line) == len(nv.COLUMN_TITLES) for line in parsed)
     by_id = {r.tech_id: r for r in shown["rows"]}
     first = by_id[ids[0]]
-    assert parsed[1] == [first.start_text, first.tech_text, first.company, first.product]
+    assert parsed[1] == [first.start_text, first.tech_text, first.company, first.product, first.hospitals]
     assert first.start_text == f"{nv.date_dots(first.start)} {nv.STATUS_TEXT[first.status][0]}"  # 상태는 시작일 칸 안에
     pieces = [unescape(t) for t in re.findall(r">([^<]+)<", nv.tech_cell_html(first))]  # 화면 칸의 글 조각 둘
     assert len(pieces) == 2 and pieces == [first.name, first.sub]
@@ -998,7 +1000,7 @@ def test_csv_prefixes_an_apostrophe_to_cells_that_start_like_a_formula(lead):
     assert parsed[1][0] == "2026.01.01 기간 중"
     assert parsed[1][1].startswith(f"'{lead}SUM(A1)\n") and parsed[1][2] == f"'{lead}cmd|x" and parsed[1][3] == f"'{lead}1+1"
     plain = nv.TableRow("t", date(2026, 1, 1), "active", "정상", "트랙", "정상", "(주)가", "제품-1")
-    assert list(csv.reader(io.StringIO(nv.csv_bytes([plain]).decode("utf-8-sig"))))[1][2:] == ["(주)가", "제품-1"]  # 보통 글자는 그대로
+    assert list(csv.reader(io.StringIO(nv.csv_bytes([plain]).decode("utf-8-sig"))))[1][2:] == ["(주)가", "제품-1", "—"]  # 보통 글자는 그대로(도입 병원 없음은 —)
     assert nv.NO_COMPANY == "—" and not nv._csv_cell(nv.NO_COMPANY).startswith("'")
 
 
@@ -1133,3 +1135,104 @@ def test_real_data_first_screen_has_the_four_filter_groups_and_71_rows(monkeypat
     assert len(_pills(app, "area").options) >= len(m.AREA_LABELS) and not app.checkbox
     narrowed = _set_pills(app, "track", unselect="innovative_tech")
     assert 0 < len(_open_buttons(narrowed)) < 71
+
+
+# ---------------------------------------------------------------- Run 6: 제도 설명, 실제 제품·도입 병원(언론 보도 조사)
+
+_ADOPTERS_HEAD = "tech_id,kind,name,detail,since,source,checked_on\n"
+
+
+def _adopters(tmp_path, body: str) -> dict:
+    (tmp_path / nv.ADOPTERS_FILE).write_text(_ADOPTERS_HEAD + body, encoding="utf-8")
+    return nv.load_adopters(tmp_path)
+
+
+def test_load_adopters_needs_a_kind_a_name_and_an_evidence_link(tmp_path):
+    assert nv.load_adopters(tmp_path) == {}  # 파일이 없으면 빈 표
+    got = _adopters(
+        tmp_path,
+        "inno-1,product,브랜드,(주)회사,,https://a.test/1,2026-12-19\n"
+        "inno-1,hospital,가나대학교병원,상급종합,2026-05,https://a.test/2,2026-12-19\n",
+    )
+    assert [a.kind for a in got["inno-1"]] == ["product", "hospital"]
+    for bad in ("inno-1,product,브랜드,회사,,,2026-12-19\n", "inno-1,maker,브랜드,회사,,https://a.test,x\n",
+                "inno-1,hospital,,상급종합,,https://a.test,x\n", "inno-1,hospital,병원,,,javascript:x,x\n"):
+        with pytest.raises(m.MedtechDataError):
+            _adopters(tmp_path, bad)
+        assert nv.load_adopters_safe(tmp_path) == ({}, nv.ADOPTERS_WARNING)
+
+
+def test_cells_use_reported_products_only_when_the_notice_has_none_and_list_hospitals():
+    adopters = {
+        "defer-1": (
+            nv.Adopter("product", "보도브랜드", "(주)보도회사", "", "https://a.test", "2026-12-19"),
+            nv.Adopter("hospital", "가나대학교병원", "상급종합", "2026-05", "https://a.test", "2026-12-19"),
+            nv.Adopter("hospital", "다라병원", "", "", "https://a.test", "2026-12-19"),
+            nv.Adopter("hospital", "가나대학교병원", "", "", "https://b.test", "2026-12-19"),  # 같은 병원은 한 번
+        )
+    }
+    none = _card()
+    assert nv.product_cell(none, {}, adopters) == "보도브랜드 (보도 기준)"
+    assert nv.company_cell(none, {}, adopters) == "(주)보도회사 (보도 기준)"
+    assert nv.product_cell(none, {}) == nv.NO_PRODUCT and nv.company_cell(none, {}) == nv.NO_COMPANY  # 조사 자료 없음
+    listed = _card(_product("고시회사 주식회사, 고시제품(제허 1-1호, 2020.1.1.)"), tech_id="defer-1")
+    other = _card(_product("고시회사 주식회사, 고시제품(제허 1-1호, 2020.1.1.)"), tech_id="defer-2")
+    assert "보도" not in nv.product_cell(listed, {}, adopters)  # 고시에 제품이 있으면 고시가 먼저
+    assert nv.hospital_cell("defer-1", adopters) == "가나대학교병원 외 1"
+    assert nv.hospital_cell("defer-2", adopters) == nv.hospital_cell("defer-1", None) == nv.NO_COMPANY
+    assert nv.table_row(none, {}, TODAY, adopters).hospitals == "가나대학교병원 외 1"
+    assert nv.search_cards((none, other), "가나대학교병원", {}, {}, today=TODAY, adopters=adopters) == [none]
+
+
+def test_adopter_and_track_help_html_escape_text_and_link_only_http():
+    bad = {"t": (nv.Adopter("hospital", SCRIPT, SCRIPT, SCRIPT, "https://a.test/?x=<b>", "2026-12-19"),)}
+    html_text = nv.adopters_html("t", bad)
+    assert "<script" not in html_text.lower() and "&lt;script&gt;" in html_text and 'href="https://a.test/?x=&lt;b&gt;"' in html_text
+    assert nv.ADOPTERS_EMPTY in nv.adopters_html("none", bad)
+    help_html = nv.track_help_html()
+    assert "혁신의료기술" in help_html and "평가유예 신의료기술" in help_html and "<script" not in help_html.lower()
+
+
+def test_page_shows_the_track_help_the_hospital_column_and_the_detail_section(monkeypatch, tmp_path):
+    monkeypatch.setenv(view.SWITCH, "1")
+    monkeypatch.setattr(m, "DEFAULT_DATA_DIR", _write_data(tmp_path, _fixture_items()))
+    monkeypatch.setattr(view, "today_kst", lambda: TODAY)
+    _adopters(tmp_path, "defer-58,hospital,가나대학교병원,상급종합,2026-05,https://a.test/h,2026-12-19\n")
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not app.exception and not app.warning
+    assert app.expander[0].label == nv.TRACK_HELP_TITLE and "평가유예 신의료기술" in _text(app)
+    assert "도입 병원" in [c.value for c in app.caption] and "가나대학교병원" in _text(app)
+    detail = AppTest.from_file(str(PAGE), default_timeout=30)
+    detail.query_params["tech"] = "defer-58"
+    shown = _text(detail.run())
+    assert nv.ADOPTERS_TITLE in shown and "가나대학교병원 (상급종합, 2026-05 보도)" in shown
+    (tmp_path / nv.ADOPTERS_FILE).write_text("tech_id\nx\n", encoding="utf-8")  # 깨진 조사 파일: 경고하고 표는 그대로
+    broken = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert not broken.exception and [w.value for w in broken.warning] == [nv.ADOPTERS_WARNING]
+    assert len(_open_buttons(broken)) == 64
+
+
+def test_real_adopters_file_points_at_real_techs_with_links():
+    adopters = nv.load_adopters(m.DEFAULT_DATA_DIR)
+    ids = {c.item.tech_id for c in m.load_catalog(m.DEFAULT_DATA_DIR)}
+    assert adopters and set(adopters) <= ids
+    rows = [a for group in adopters.values() for a in group]
+    assert all(a.source.startswith("https://") and a.checked_on for a in rows)
+    assert any(a.kind == "hospital" for a in rows) and any(a.kind == "product" for a in rows)
+
+
+def test_hospitals_with_university_in_the_name_come_first():
+    rows = tuple(
+        nv.Adopter("hospital", name, "", "", "https://a.test", "2026-12-19") for name in ("가병원", "나대학교병원", "다의원")
+    )
+    assert nv.hospital_cell("t", {"t": rows}) == "나대학교병원 외 2"
+    assert [a.name for a in nv.adopters_of({"t": rows}, "t", "hospital")] == ["나대학교병원", "가병원", "다의원"]
+
+
+def test_real_adopters_hospital_reports_are_not_older_than_the_technology():
+    """기술 시작 전 보도는 임상시험·다른 제품일 수 있어 넣지 않는다."""
+    starts = {c.item.tech_id: c.item.start for c in m.load_catalog(m.DEFAULT_DATA_DIR)}
+    for tech_id, group in nv.load_adopters(m.DEFAULT_DATA_DIR).items():
+        for a in group:
+            if a.kind == "hospital" and a.since:
+                assert a.since >= starts[tech_id].isoformat()[:7], (tech_id, a.name)
