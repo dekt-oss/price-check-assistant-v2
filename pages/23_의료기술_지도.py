@@ -20,7 +20,7 @@ from purchase_price.ui import medtech_notices_view as nv
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import page_header_html
 
-if getattr(nv, "VIEW_VERSION", 0) < 6:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
+if getattr(nv, "VIEW_VERSION", 0) < 7:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
     importlib.invalidate_caches()
     nv = importlib.reload(nv)
 
@@ -34,7 +34,7 @@ _QUERY_KEY = "medtech_query"
 _SORT_KEY = "medtech_sort"
 _KEEP_KEY = "medtech_keep"
 _STATE_KEYS = (_QUERY_KEY, _SORT_KEY, *(f"medtech_f_{key}" for key in nv.FILTER_KEYS))  # 상세에 다녀와도 남길 값
-_COLUMN_WIDTHS = [1.2, 3.6, 2.2, 2.8, 2.4, 0.6]
+_COLUMN_WIDTHS = [1.2, 3.6, 2.2, 2.8, 2.0, 0.9]  # 마지막 칸이 좁으면 › 글자가 잘린다
 
 
 @st.cache_data(show_spinner=False)
@@ -173,15 +173,14 @@ def _render_list(
 
 
 def _render_table(rows: list[nv.TableRow]) -> None:
-    for column, title in zip(st.columns(_COLUMN_WIDTHS), (*nv.COLUMN_TITLES, "")):
-        column.caption(title)
+    _markdown(nv.table_head_html(_COLUMN_WIDTHS))
     for row in rows:
         cells = st.columns(_COLUMN_WIDTHS)
         cells[0].markdown(nv.start_cell_html(row), unsafe_allow_html=True)
         cells[1].markdown(nv.tech_cell_html(row), unsafe_allow_html=True)
-        cells[2].markdown(nv.plain_cell_html(row.company), unsafe_allow_html=True)
-        cells[3].markdown(nv.plain_cell_html(row.product), unsafe_allow_html=True)
-        cells[4].markdown(nv.plain_cell_html(row.hospitals), unsafe_allow_html=True)
+        cells[2].markdown(nv.plain_cell_html(row.company, nv.COLUMN_TITLES[2]), unsafe_allow_html=True)
+        cells[3].markdown(nv.plain_cell_html(row.product, nv.COLUMN_TITLES[3]), unsafe_allow_html=True)
+        cells[4].markdown(nv.plain_cell_html(row.hospitals, nv.COLUMN_TITLES[4]), unsafe_allow_html=True)
         cells[5].button(nv.OPEN_BUTTON, key=f"open::list::{row.tech_id}", on_click=_open, args=(row.tech_id,))
 
 

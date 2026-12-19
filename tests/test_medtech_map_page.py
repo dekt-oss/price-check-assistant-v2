@@ -832,7 +832,8 @@ def test_csv_holds_exactly_the_rows_and_columns_the_table_shows(monkeypatch, fix
     ids = [b.key.rsplit("::", 1)[1] for b in _open_buttons(app)]
     assert [r.tech_id for r in shown["rows"]] == ids and len(ids) >= 8  # 보이는 줄과 같은 줄·같은 순서
     parsed = list(csv.reader(io.StringIO(original(shown["rows"]).decode("utf-8-sig"))))
-    headers = [c.value for c in app.caption if c.value in nv.COLUMN_TITLES]
+    head = next(m.value for m in app.markdown if 'class="mt-thead"' in m.value)
+    headers = [t for t in nv.COLUMN_TITLES if f"<div>{t}</div>" in head]
     assert headers == list(nv.COLUMN_TITLES) and tuple(parsed[0]) == nv.COLUMN_TITLES  # 화면의 열 이름과 같다
     assert len(parsed) == len(ids) + 1 and all(len(line) == len(nv.COLUMN_TITLES) for line in parsed)
     by_id = {r.tech_id: r for r in shown["rows"]}
@@ -1201,7 +1202,8 @@ def test_page_shows_the_track_help_the_hospital_column_and_the_detail_section(mo
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.warning
     assert app.expander[0].label == nv.TRACK_HELP_TITLE and "평가유예 신의료기술" in _text(app)
-    assert "도입 병원" in [c.value for c in app.caption] and "가나대학교병원" in _text(app)
+    assert "<div>도입 병원</div>" in _text(app) and "가나대학교병원" in _text(app)
+    assert '<span class="mt-label">도입 병원 · </span>가나대학교병원' in _text(app)  # 좁은 화면용 칸 이름
     detail = AppTest.from_file(str(PAGE), default_timeout=30)
     detail.query_params["tech"] = "defer-58"
     shown = _text(detail.run())
@@ -1236,3 +1238,13 @@ def test_real_adopters_hospital_reports_are_not_older_than_the_technology():
         for a in group:
             if a.kind == "hospital" and a.since:
                 assert a.since >= starts[tech_id].isoformat()[:7], (tech_id, a.name)
+
+
+def test_table_head_matches_column_widths_and_labels_show_only_on_narrow_screens():
+    head = nv.table_head_html([1.2, 3.6, 2.2, 2.8, 2.0, 0.9])
+    assert "grid-template-columns:1.2fr 3.6fr 2.2fr 2.8fr 2.0fr 0.9fr" in head
+    assert all(f"<div>{t}</div>" in head for t in nv.COLUMN_TITLES) and "@media (max-width:640px)" in head
+    assert nv.plain_cell_html("<b>", "업체") == '<div><span class="mt-label">업체 · </span>&lt;b&gt;</div>'
+    assert nv.plain_cell_html("x") == "<div>x</div>"
+    with pytest.raises(ValueError):
+        nv.table_head_html([1, 2, 3])  # 열 수와 폭 수가 다르면 머리줄과 칸이 어긋난다
