@@ -70,8 +70,8 @@ PURCHASE_CARDS = (
         "🏥",
     ),
     (
-        "주요장비 레이더",
-        "대학병원의 장비 사전규격·입찰·낙찰 공고를 매일 모아 보여 줍니다.",
+        "장비 마켓 인사이트",
+        "대학병원 장비 공고·도입 동향과 식약처 허가·회수·UDI를 한곳에서 봅니다.",
         "pages/22_주요장비_Radar.py",
         "📡",
     ),
@@ -382,7 +382,9 @@ st.markdown(
 st.markdown('<div class="pc-home-group">구매 업무</div>', unsafe_allow_html=True)
 if recent:
     st.markdown(recent_links_html(recent), unsafe_allow_html=True)
-_purchase_cards = PURCHASE_CARDS if radar_enabled() else tuple(c for c in PURCHASE_CARDS if '22_주요장비' not in c[2])
+# 장비 마켓 인사이트가 켜져 있으면 허가·안전은 그 안의 탭이라 카드 하나로, 꺼져 있으면 허가·안전 카드만
+_hidden_card = '4_의료기기_조회' if radar_enabled() else '22_주요장비'
+_purchase_cards = tuple(c for c in PURCHASE_CARDS if _hidden_card not in c[2])
 _card_row(_purchase_cards, per_row=len(_purchase_cards))
 
 st.markdown('<div class="pc-home-group">병원 경영 정보</div>', unsafe_allow_html=True)
