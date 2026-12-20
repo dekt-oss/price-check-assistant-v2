@@ -44,7 +44,7 @@ THEME_CSS = f"""
   --pc-warning:{WARNING}; --pc-danger:{DANGER}; --pc-bg:{BACKGROUND}; --pc-surface:{SURFACE};
   --pc-subtle:{SUBTLE}; --pc-border:{BORDER}; --pc-text:{TEXT}; --pc-muted:{MUTED};
 }}
-.block-container {{max-width:1240px; padding-top:2rem; padding-bottom:3rem;}}
+.block-container {{max-width:1240px; padding-top:4.5rem; padding-bottom:3rem;}}
 h1 {{letter-spacing:-0.9px; color:var(--pc-navy);}}
 h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 [data-testid="stVerticalBlockBorderWrapper"] {{background:var(--pc-surface);}}
