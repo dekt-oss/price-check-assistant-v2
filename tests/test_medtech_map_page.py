@@ -1248,3 +1248,19 @@ def test_table_head_matches_column_widths_and_labels_show_only_on_narrow_screens
     assert nv.plain_cell_html("x") == "<div>x</div>"
     with pytest.raises(ValueError):
         nv.table_head_html([1, 2, 3])  # 열 수와 폭 수가 다르면 머리줄과 칸이 어긋난다
+
+
+def test_company_cell_marks_notices_that_list_only_one_company():
+    one = _card(
+        _product("고시회사 주식회사, 제품A(제허 1-1호, 2020.1.1.)"),
+        _product("고시회사 주식회사, 제품B(제허 1-2호, 2020.1.1.)"),
+    )
+    two = _card(_product("가회사 주식회사, 제품A(제허 1-1호, 2020.1.1.)"), _product("나회사 주식회사, 제품B(제허 2-1호, 2020.1.1.)"))
+    none = _card()
+    assert nv.table_row(one, {}, TODAY).notice_company_count == 1  # 제품이 둘이어도 업체가 하나면 1곳
+    assert nv.table_row(two, {}, TODAY).notice_company_count == 2 and nv.table_row(none, {}, TODAY).notice_company_count == 0
+    assert nv.SOLE_COMPANY_TAG in nv.company_cell_html(nv.table_row(one, {}, TODAY))
+    assert nv.SOLE_COMPANY_TAG not in nv.company_cell_html(nv.table_row(two, {}, TODAY))
+    assert nv.SOLE_COMPANY_TAG not in nv.company_cell_html(nv.table_row(none, {}, TODAY))
+    unknown = _card(_product("고시회사 주식회사, 제품A(제허 1-1호, 2020.1.1.)"), _product("(제허 9-9호, 2020.1.1.)"))
+    assert nv.table_row(unknown, {}, TODAY).notice_company_count == 0  # 업체 모르는 줄이 있으면 1곳이라 하지 않는다

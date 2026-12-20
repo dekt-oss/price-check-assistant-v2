@@ -25,7 +25,7 @@ from purchase_price.services.medtech import (
     TechCard,
     period_status,
 )
-from purchase_price.ui.theme import esc
+from purchase_price.ui.theme import esc, pill_html
 
 TITLE = "최신 신의료기술 고시"
 EYEBROW = "구매 업무"
@@ -274,13 +274,25 @@ def company_cell(
     if not card.item.products:
         names = _unique(a.detail for a in adopters_of(adopters or {}, card.item.tech_id, "product") if a.detail)
         return f"{_first_and_rest(names)} ({REPORTED})" if names else NO_COMPANY
-    # 한 허가번호에 업체가 여럿이면 makers.csv 에 " / " 로 이어 적혀 있다: 회사마다 한 번씩 센다
-    names = _unique(
-        part.strip() for p in card.item.products for part in product_company(p, makers).split(" / ")
-    )
+    names = notice_companies(card, makers)
     if not names:
         return UNKNOWN
     return _first_and_rest(names)
+
+
+def notice_company_count(card: TechCard, makers: Mapping[str, Maker]) -> int:
+    """고시 업체 수. 업체를 모르는 제품 줄이 하나라도 있으면 0(셀 수 없음): 1곳이라고 단정하지 않는다."""
+    if any(not product_company(p, makers).strip() for p in card.item.products):
+        return 0
+    return len(notice_companies(card, makers))
+
+
+def notice_companies(card: TechCard, makers: Mapping[str, Maker]) -> list[str]:
+    """고시 제품 줄에 적힌 업체(겹치지 않게). 보도로 찾은 회사는 넣지 않는다."""
+    # 한 허가번호에 업체가 여럿이면 makers.csv 에 " / " 로 이어 적혀 있다: 회사마다 한 번씩 센다
+    return _unique(
+        part.strip() for p in card.item.products for part in product_company(p, makers).split(" / ")
+    )
 
 
 def product_cell(
@@ -317,6 +329,7 @@ class TableRow:
     product: str
     end: date | None = None  # 종료일 정렬용. 화면·CSV 에는 쓰지 않는다
     hospitals: str = NO_COMPANY  # 도입 병원 칸(보도 기준)
+    notice_company_count: int = 0  # 고시에 적힌 업체 수(0 = 고시에 업체 없음 또는 확인 안 됨)
 
     @property
     def start_text(self) -> str:
@@ -353,6 +366,7 @@ def table_row(
         product=product_cell(card, makers, adopters),
         end=item.end,
         hospitals=hospital_cell(item.tech_id, adopters),
+        notice_company_count=notice_company_count(card, makers),
     )
 
 
@@ -552,9 +566,19 @@ def table_head_html(widths: Sequence[float]) -> str:
     return f'{_TABLE_CSS}<div class="mt-thead" style="grid-template-columns:{grid}">{cells}</div>'
 
 
-def plain_cell_html(text: str, label: str = "") -> str:
+SOLE_COMPANY_TAG = "고시 업체 1곳"
+
+
+def company_cell_html(row: TableRow, label: str = "") -> str:
+    """업체 칸. 고시에 업체가 한 곳뿐이면 작은 표시를 붙인다."""
+    tag = " " + pill_html(SOLE_COMPANY_TAG, "info") if row.notice_company_count == 1 else ""
+    return plain_cell_html(row.company, label, tag)
+
+
+def plain_cell_html(text: str, label: str = "", tail_html: str = "") -> str:
+    """tail_html 은 이 모듈이 만든 HTML 만 받는다(이스케이프하지 않음)."""
     head = f'<span class="mt-label">{esc(label)} · </span>' if label else ""
-    return f"<div>{head}{esc(text)}</div>"
+    return f"<div>{head}{esc(text)}{tail_html}</div>"
 
 
 def maker_html(product: NoticeProduct, makers: Mapping[str, Maker]) -> str:
@@ -590,7 +614,7 @@ def source_html(metas: Sequence[NoticeMeta]) -> str:
     return '<div class="pc-subtitle">' + "<br>".join(parts) + "</div>"
 
 
-TRACK_HELP_TITLE = "혁신의료기술 · 평가유예 신의료기술이란?"
+TRACK_HELP_TITLE = "혁신의료기술 · 평가유예 신의료기술이란? (청구·업체 표시 기준)"
 _TRACK_HELP = (
     (
         "혁신의료기술",
@@ -598,6 +622,11 @@ _TRACK_HELP = (
             "안전성은 확인됐지만 효과를 입증할 임상 근거가 아직 부족한 기술 가운데, 가치가 커서 먼저 쓰도록 허용한 기술입니다.",
             "고시에 정한 기간 동안, 신청인이 한국보건의료연구원에 신고·접수한 병원에서만 씁니다(기술에 따라 종합병원·상급종합병원만).",
             "쓰는 동안 근거를 모으고 기간이 끝나면 다시 평가받습니다. 고시에 제품 이름이 없어, 일부만 언론 보도로 회사·제품을 확인했습니다.",
+            "청구(인공지능 기반 기술): 급여·비급여는 업체가 골라 정하고, 결정신청은 병원이 합니다(업체가 병원을 모아 한꺼번에 낼 수도 있음). "
+            "병원은 처음 쓴 날부터 30일 안에 결정신청을 해야 하며, 그 안에 신청하면 수가가 고시될 때까지 한시적 비급여로 받습니다. "
+            "심평원 평가 뒤 급여·비급여 목록에 올라갑니다.",
+            "비급여로 정해진 인공지능 기술은 병원이 적용 금액을 심평원에 신고하고(바뀌면 다시 신고), "
+            "청구서에는 비급여 코드를 금액 0원으로 적어 냅니다. 인공지능이 아닌 기술의 청구 기준은 여기서 확인하지 못했습니다.",
         ),
     ),
     (
@@ -606,6 +635,18 @@ _TRACK_HELP = (
             "식약처 허가를 받은 의료기기를 쓰는 기술을, 신의료기술평가를 받기 전에 먼저 쓰게 한 제도입니다.",
             "병원은 처음 쓴 날부터 30일 안에 요양급여 결정을 신청해야 하고, 환자에게 미리 설명하고 비급여 비용을 알린 뒤 문서로 동의를 받아야 합니다.",
             "유예 기간은 고시마다 다르고 연장되기도 합니다. 고시에 제품(허가번호)이 적혀 있어 업체를 바로 알 수 있습니다.",
+            "청구: 유예 기간에는 비급여로 받고, 결정신청 결과에 따라 급여 여부가 정해집니다.",
+        ),
+    ),
+    (
+        "고시에 업체·제품이 적히는 기준",
+        (
+            "평가유예 신의료기술은 특정 의료기기를 쓰는 기술이라, 고시 별표의 「평가 유예 대상 의료기기 목록」에 업체·제품·허가번호가 적힙니다.",
+            "같은 기술에 다른 회사 제품이 나중에 함께 오르기도 합니다(예: 심정지 위험 감시 기술에 두 회사 제품).",
+            "혁신의료기술 고시는 기술·목적·대상·방법·기간·실시기관만 정하고 제품은 적지 않습니다. "
+            "실시기관이 신청인이 신고한 병원이라, 실제로는 신청한 회사 제품을 쓰는 경우가 많은 것으로 보입니다(추정).",
+            "표의 「고시 업체 1곳」은 고시 목록에 업체가 한 곳뿐이라는 뜻입니다. 「단독 공급」이라는 공식 제도는 찾지 못했으니, "
+            "다른 제품도 쓸 수 있는지는 고시 원문과 업체에 확인하세요.",
         ),
     ),
 )
@@ -613,6 +654,12 @@ _TRACK_HELP_SOURCES = (
     ("고시 원문(위 「원문 보기」)의 실시기관·비고", ""),
     ("보건복지부 보도자료(2022.1.27, 평가유예 제도 개선)", "https://m.korea.kr/briefing/pressReleaseView.do?newsId=156493684"),
     ("한국보건의료연구원 「한눈에 보는 선진입 의료기술」", "https://www.neca.re.kr/download.do?uuid=a6dbb8e6-1de3-48c6-b51e-b0d62490387c.pdf"),
+    (
+        "심평원 「혁신의료기술의 요양급여 여부 평가 가이드라인 – 인공지능 기반」(2023.8)",
+        "https://www.hira.or.kr/bbs/157/2023/08/BZ202308259003306.pdf",
+    ),
+    ("평가유예 신의료기술 고시 별표(법제처)", "https://www.law.go.kr/LSW/flDownload.do?flSeq=170546073"),
+    ("평가유예 고시 전문(법제처, 여러 업체가 함께 오른 예)", "https://www.law.go.kr/LSW/flDownload.do?flSeq=170520357"),
 )
 
 
@@ -695,4 +742,4 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 7
+VIEW_VERSION = 8

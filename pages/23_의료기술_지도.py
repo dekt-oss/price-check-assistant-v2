@@ -20,7 +20,7 @@ from purchase_price.ui import medtech_notices_view as nv
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import page_header_html
 
-if getattr(nv, "VIEW_VERSION", 0) < 7:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
+if getattr(nv, "VIEW_VERSION", 0) < 8:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
     importlib.invalidate_caches()
     nv = importlib.reload(nv)
 
@@ -178,7 +178,7 @@ def _render_table(rows: list[nv.TableRow]) -> None:
         cells = st.columns(_COLUMN_WIDTHS)
         cells[0].markdown(nv.start_cell_html(row), unsafe_allow_html=True)
         cells[1].markdown(nv.tech_cell_html(row), unsafe_allow_html=True)
-        cells[2].markdown(nv.plain_cell_html(row.company, nv.COLUMN_TITLES[2]), unsafe_allow_html=True)
+        cells[2].markdown(nv.company_cell_html(row, nv.COLUMN_TITLES[2]), unsafe_allow_html=True)
         cells[3].markdown(nv.plain_cell_html(row.product, nv.COLUMN_TITLES[3]), unsafe_allow_html=True)
         cells[4].markdown(nv.plain_cell_html(row.hospitals, nv.COLUMN_TITLES[4]), unsafe_allow_html=True)
         cells[5].button(nv.OPEN_BUTTON, key=f"open::list::{row.tech_id}", on_click=_open, args=(row.tech_id,))
