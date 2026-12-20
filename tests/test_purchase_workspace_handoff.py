@@ -55,26 +55,19 @@ def test_quote_and_home_pages_share_purchase_workspace_handoff_contract() -> Non
     assert 'search_state["origin"] = "quote_review"' in home_source
     assert "_render_quote_review_strip(search_state)" in home_source
     assert 'search_text=(handoff.model_name or handoff.product_name)' in home_source
-    assert "_render_quote_items(search_state)" in home_source
 
 
-def test_home_quote_upload_auto_routes_first_item_through_unified_search() -> None:
+def test_home_quote_upload_opens_the_quote_review_with_every_item() -> None:
+    """2026-12-21 소유자 결정: 견적서는 견적서 검토 한 곳에서 본다. 가격 조사에서 올려도 읽은 뒤 그 화면으로 간다."""
     home_source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
+    upload_flow = home_source.split("if uploaded is not None:", 1)[1].split("\nif submitted:", 1)[0]
 
-    assert "QUOTE_AUTO_ROUTE_FILE_SESSION_KEY" in home_source
-    assert "1번 품목을 조사하고 있습니다" in home_source
-    assert "quote_result = _execute_search(" in home_source
-    assert 'search_text=(item.model_name or item.product_name or "")' in home_source
-    assert 'product_name=""' in home_source
-    assert 'manufacturer=""' in home_source
-    assert 'model_name=""' in home_source
-    assert 'specification=""' in home_source
-    assert 'quote_result["origin"] = "quote"' in home_source
-    assert 'quote_result["quote_item_index"] = 0' in home_source
-    assert 'st.session_state[HOME_SEARCH_STATE_KEY] = quote_result' in home_source
-    assert 'st.page_link("pages/2_견적_검토.py", label="견적 상세 검증 열기"' in home_source
-    assert 'st.switch_page("pages/2_견적_검토.py")' not in home_source
-
+    assert "_store_extraction(uploaded, fresh)" in upload_flow  # 새 상태에 읽어, 실패해도 보던 견적서는 그대로
+    assert "if fresh.extraction is not None:" in upload_flow
+    assert "and not needs_extraction(uploaded, quote_state):" in upload_flow  # 지금 올린 파일을 읽었을 때만 넘어간다
+    assert 'st.switch_page("pages/2_견적_검토.py")' in upload_flow
+    assert "_execute_search(" not in upload_flow  # 1번 품목만 따로 검색하지 않는다
+    assert "_render_quote_items" not in home_source
 
 def test_quote_batch_page_is_explicitly_summary_not_second_search_engine() -> None:
     quote_source = Path("src/purchase_price/ui/quote_market_research.py").read_text(

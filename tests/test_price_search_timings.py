@@ -102,7 +102,8 @@ def test_dashboard_reports_each_stage_and_emits_the_v2_marker() -> None:
     # Review D-02: the same-품목 models and market are timed where they are built, after the card.
     assert '"same_item_models": round(' in source
     assert '"category_market": round(' in source
-    assert source.count("progress=_stage_reporter(status)") >= 5
+    # 2026-12-21: 가격 조사 안의 견적서 품목 목록(따로 검색하던 곳)을 지워 하나 줄었다
+    assert source.count("progress=_stage_reporter(status)") >= 4
     for key in m.TIMING_KEYS:
         assert key.replace("-", "_") in source
 

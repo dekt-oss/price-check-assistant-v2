@@ -159,29 +159,6 @@ def test_collected_counts_note_names_the_collection_date():
     assert rs.has_banned_term(note) is None
 
 
-def test_quote_item_rows_mark_the_item_shown_below():
-    items = [
-        SimpleNamespace(product_name="심장충격기", model_name="DFM100", unit_price=Decimal("12000000")),
-        SimpleNamespace(product_name="환자감시장치", model_name="M40", unit_price=None),
-    ]
-    rows = rs.quote_item_rows(items, {}, current_index=1)
-    assert rows[1]["품목·모델"] == "▶ 환자감시장치 · M40"
-    assert rows[0]["품목·모델"] == "심장충격기 · DFM100"
-
-
-def test_quote_item_rows_mark_unopened_items():
-    items = [
-        SimpleNamespace(product_name="심장충격기", model_name="DFM100", unit_price=Decimal("12000000")),
-        SimpleNamespace(product_name="소모품", model_name=None, unit_price=None),
-    ]
-    results = {0: {"median_price": Decimal("10000000"), "direct_count": 8}}
-    rows = rs.quote_item_rows(items, results)
-    assert rows[0]["중앙값 대비"] == "+20.0%"
-    assert rows[0]["상태"] == "확인됨"
-    assert rows[1]["중앙값 대비"] == "선택하면 조사"
-    assert rows[1]["견적 단가"] == "미확인"
-
-
 def test_short_basis_line():
     line = rs.short_basis_line(
         track_b_data_as_of="2026-09-18",
