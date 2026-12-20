@@ -271,13 +271,21 @@ def company_cell(
 ) -> str:
     """겹치지 않는 업체 이름 가운데 첫 번째 + ' 외 k'. 제품 줄이 없으면 보도로 확인한 회사(「(보도 기준)」), 그것도 없으면 「—」.
     업체를 모르면 「확인 안 됨」."""
+    names = company_names(card, makers, adopters)
     if not card.item.products:
-        names = _unique(a.detail for a in adopters_of(adopters or {}, card.item.tech_id, "product") if a.detail)
         return f"{_first_and_rest(names)} ({REPORTED})" if names else NO_COMPANY
-    names = notice_companies(card, makers)
     if not names:
         return UNKNOWN
     return _first_and_rest(names)
+
+
+def company_names(
+    card: TechCard, makers: Mapping[str, Maker], adopters: Mapping[str, Sequence[Adopter]] | None = None
+) -> list[str]:
+    """업체 칸의 모든 이름: 고시 업체, 고시에 제품이 없으면 보도로 확인한 회사."""
+    if not card.item.products:
+        return _unique(a.detail for a in adopters_of(adopters or {}, card.item.tech_id, "product") if a.detail)
+    return notice_companies(card, makers)
 
 
 def notice_company_count(card: TechCard, makers: Mapping[str, Maker]) -> int:
@@ -300,18 +308,29 @@ def product_cell(
 ) -> str:
     """첫 제품 + ' 외 n'(n = 나머지 제품 줄 수). 제품 줄이 없으면 보도로 확인한 제품(「(보도 기준)」),
     그것도 없으면 「고시에 제품 없음(병원 신고제)」."""
-    products = card.item.products
-    if not products:
-        names = [a.name for a in adopters_of(adopters or {}, card.item.tech_id, "product")]
+    names = product_names(card, makers, adopters)
+    if not card.item.products:
         return f"{_first_and_rest(names)} ({REPORTED})" if names else NO_PRODUCT
-    first = product_label(products[0], makers, short=True) or UNKNOWN
-    return first + (f" 외 {len(products) - 1}" if len(products) > 1 else "")
+    return _first_and_rest(names)
+
+
+def product_names(
+    card: TechCard, makers: Mapping[str, Maker], adopters: Mapping[str, Sequence[Adopter]] | None = None
+) -> list[str]:
+    """제품 칸의 모든 이름: 고시 제품 줄마다 하나(모르면 「확인 안 됨」), 고시에 없으면 보도로 확인한 제품."""
+    if not card.item.products:
+        return [a.name for a in adopters_of(adopters or {}, card.item.tech_id, "product")]
+    return [product_label(p, makers, short=True) or UNKNOWN for p in card.item.products]
 
 
 def hospital_cell(tech_id: str, adopters: Mapping[str, Sequence[Adopter]] | None) -> str:
     """보도로 확인한 도입 병원 첫 곳 + ' 외 k'. 없으면 「—」."""
-    names = [a.name for a in adopters_of(adopters or {}, tech_id, "hospital")]
+    names = hospital_names(tech_id, adopters)
     return _first_and_rest(names) if names else NO_COMPANY
+
+
+def hospital_names(tech_id: str, adopters: Mapping[str, Sequence[Adopter]] | None) -> list[str]:
+    return [a.name for a in adopters_of(adopters or {}, tech_id, "hospital")]
 
 
 # ---------------------------------------------------------------- 표 줄
@@ -330,6 +349,10 @@ class TableRow:
     end: date | None = None  # 종료일 정렬용. 화면·CSV 에는 쓰지 않는다
     hospitals: str = NO_COMPANY  # 도입 병원 칸(보도 기준)
     notice_company_count: int = 0  # 고시에 적힌 업체 수(0 = 고시에 업체 없음 또는 확인 안 됨)
+    # 「외 k」를 눌러 펼칠 때 보이는 전체 이름(화면 전용, CSV 에는 쓰지 않는다)
+    company_list: tuple[str, ...] = ()
+    product_list: tuple[str, ...] = ()
+    hospital_list: tuple[str, ...] = ()
 
     @property
     def start_text(self) -> str:
@@ -367,6 +390,9 @@ def table_row(
         end=item.end,
         hospitals=hospital_cell(item.tech_id, adopters),
         notice_company_count=notice_company_count(card, makers),
+        company_list=tuple(company_names(card, makers, adopters)),
+        product_list=tuple(product_names(card, makers, adopters)),
+        hospital_list=tuple(hospital_names(item.tech_id, adopters)),
     )
 
 
@@ -552,6 +578,8 @@ def tech_cell_html(row: TableRow) -> str:
 _TABLE_CSS = (
     "<style>.mt-thead{display:grid;gap:1rem;font-size:.875rem;opacity:.6}"
     ".mt-label{display:none}"
+    ".mt-more{display:inline}.mt-more summary{cursor:pointer;color:var(--pc-primary,#2459DF)}"
+    ".mt-more ul{margin:.25rem 0 0 1rem;padding:0}"
     "@media (max-width:640px){.mt-thead{display:none}"
     ".mt-label{display:inline;font-size:.8rem;opacity:.6}}</style>"
 )
@@ -570,9 +598,21 @@ SOLE_COMPANY_TAG = "고시 업체 1곳"
 
 
 def company_cell_html(row: TableRow, label: str = "") -> str:
-    """업체 칸. 고시에 업체가 한 곳뿐이면 작은 표시를 붙인다."""
+    """업체 칸. 고시에 업체가 한 곳뿐이면 작은 표시를 붙이고, 여럿이면 눌러서 모두 본다."""
     tag = " " + pill_html(SOLE_COMPANY_TAG, "info") if row.notice_company_count == 1 else ""
-    return plain_cell_html(row.company, label, tag)
+    return list_cell_html(row.company, row.company_list, label, tag)
+
+
+def list_cell_html(text: str, names: Sequence[str], label: str = "", tail_html: str = "") -> str:
+    """「첫 이름 외 k」 칸. 이름이 둘 이상이면 눌러서 나머지를 펼친다(HTML details, 다시 그리지 않음)."""
+    if len(names) < 2:
+        return plain_cell_html(text, label, tail_html)
+    head = f'<span class="mt-label">{esc(label)} · </span>' if label else ""
+    items = "".join(f"<li>{esc(n)}</li>" for n in names)
+    return (
+        f'<div>{head}<details class="mt-more"><summary>{esc(text)}</summary>'
+        f"<ul>{items}</ul></details>{tail_html}</div>"
+    )
 
 
 def plain_cell_html(text: str, label: str = "", tail_html: str = "") -> str:
@@ -742,4 +782,4 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 8
+VIEW_VERSION = 9
