@@ -9,6 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import streamlit as st
+from streamlit.errors import StreamlitPageNotFoundError
 
 from purchase_price.config import get_settings
 from purchase_price.services import equipment_radar as radar
@@ -16,11 +17,16 @@ from purchase_price.services import equipment_trends as trends
 from purchase_price.ui import equipment_radar as view
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 
+if not hasattr(view, "INSIGHT_TABS"):  # 재시작 없는 배포: 옛 모듈을 다시 읽는다
+    import importlib
+
+    view = importlib.reload(view)
+
 hydrate_streamlit_runtime_secrets()
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-equipment-radar"
 
 
-@st.cache_data(ttl=600, show_spinner="레이더 자료를 불러오는 중…")
+@st.cache_data(ttl=600, show_spinner="공고 자료를 불러오는 중…")
 def _load() -> tuple[list[dict], dict[str, str]] | None:
     found = radar.download_current(get_settings(), _CACHE_DIR)
     if found is None:
@@ -29,11 +35,17 @@ def _load() -> tuple[list[dict], dict[str, str]] | None:
     return rows, meta
 
 
-st.title("주요장비 레이더")
+st.title(view.INSIGHT_TITLE)
 
 if not view.enabled():
-    st.info("주요장비 레이더가 꺼져 있습니다.")
+    st.info(f"{view.INSIGHT_TITLE}가 꺼져 있습니다.")
     st.stop()
+
+for _column, (_path, _label) in zip(st.columns([1.3, 1.3, 5]), view.INSIGHT_TABS):
+    try:
+        _column.page_link(_path, label=_label)
+    except StreamlitPageNotFoundError:  # 이 화면만 따로 실행될 때(시작 시험): 글자로만
+        _column.caption(_label)
 
 
 @st.cache_data(ttl=3600, show_spinner="도입 추세 자료를 불러오는 중…")
@@ -81,10 +93,10 @@ def _render_feed() -> None:
     try:
         loaded = _load()
     except Exception as exc:  # R2 missing or unreadable: say so, never break other pages
-        st.warning(f"레이더 자료를 불러오지 못했습니다 ({type(exc).__name__}). 잠시 뒤 다시 열어 주세요.")
+        st.warning(f"공고 자료를 불러오지 못했습니다 ({type(exc).__name__}). 잠시 뒤 다시 열어 주세요.")
         return
     if loaded is None:
-        st.info("레이더 자료를 준비하는 중입니다. 첫 수집이 끝나면 여기에 공고가 보입니다.")
+        st.info("공고 자료를 준비하는 중입니다. 첫 수집이 끝나면 여기에 공고가 보입니다.")
         return
 
     rows, meta = loaded

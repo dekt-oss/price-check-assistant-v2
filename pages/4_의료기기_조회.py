@@ -4,6 +4,7 @@ import sys
 
 import pandas as pd
 import streamlit as st
+from streamlit.errors import StreamlitPageNotFoundError
 
 # A Streamlit process that started before a deploy keeps the old copies of imported modules (the page
 # file updates, its imports do not). Reload the ones this page uses, in dependency order, so the 거래가격
@@ -81,14 +82,26 @@ from purchase_price.services.safety_support import (
 )
 from purchase_price.services.track_b_quote_with_live import lookup_track_b_quote_with_live
 from purchase_price.ui import device_page as dev
+from purchase_price.ui import equipment_radar as equipment_radar_view
 from purchase_price.ui.production_runtime_compat import (
     mfds_recall_exception_result,
     normalize_mfds_recall_lookup,
 )
 from purchase_price.ui.theme import TONE_WARN, metric_card_html, notice_html, page_header_html
 
+if not hasattr(equipment_radar_view, "INSIGHT_TABS"):  # 재시작 없는 배포: 옛 모듈을 다시 읽는다
+    import importlib
+
+    equipment_radar_view = importlib.reload(equipment_radar_view)
+
 st.set_page_config(page_title=dev.PAGE_TITLE, page_icon="🏥", layout="wide")
 st.markdown(dev.DEVICE_CSS, unsafe_allow_html=True)
+if equipment_radar_view.enabled():  # 「장비 마켓 인사이트」 아래 화면: 같은 탭 버튼을 위에 둔다
+    for _column, (_path, _label) in zip(st.columns([1.3, 1.3, 5]), equipment_radar_view.INSIGHT_TABS):
+        try:
+            _column.page_link(_path, label=_label)
+        except StreamlitPageNotFoundError:  # 이 화면만 따로 실행될 때(시작 시험): 글자로만
+            _column.caption(_label)
 st.markdown(page_header_html(dev.PAGE_TITLE, subtitle=dev.PAGE_SUBTITLE), unsafe_allow_html=True)
 
 settings = get_settings()

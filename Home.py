@@ -115,7 +115,7 @@ benchmark_page = st.Page(
     icon="📈",
     url_path="hospital-benchmark",
 )
-radar_page = st.Page("pages/22_주요장비_Radar.py", title="주요장비 레이더", icon="📡", url_path="equipment-radar")
+radar_page = st.Page("pages/22_주요장비_Radar.py", title="장비 마켓 인사이트", icon="📡", url_path="equipment-radar")
 # Always registered; the switch (on unless PRICE_CHECK_MEDTECH_MAP=0) only shows the menu entry, and a
 # direct URL shows a short notice while it is off.
 medtech_page = st.Page("pages/23_의료기술_지도.py", title="신의료기술 고시", icon="📑", url_path="medtech-map")
@@ -167,9 +167,11 @@ with st.sidebar:
     st.markdown(sidebar_group_html("구매 업무"), unsafe_allow_html=True)
     st.page_link(price_page, label="가격 조사", icon="🔎")
     st.page_link(quote_detail_page, label="견적서 검토", icon="📋")
-    st.page_link(medical_page, label="의료기기 허가·안전", icon="🏥")
+    # 의료기기 허가·안전은 「장비 마켓 인사이트」 안의 탭(두 화면 맨 위 버튼). 그 메뉴가 꺼지면 따로 보인다.
     if radar_enabled():
-        st.page_link(radar_page, label="주요장비 레이더", icon="📡")
+        st.page_link(radar_page, label="장비 마켓 인사이트", icon="📡")
+    else:
+        st.page_link(medical_page, label="의료기기 허가·안전", icon="🏥")
     if medtech_enabled():
         st.page_link(medtech_page, label="신의료기술 고시", icon="📑")
     st.markdown(sidebar_group_html("병원 경영 정보"), unsafe_allow_html=True)

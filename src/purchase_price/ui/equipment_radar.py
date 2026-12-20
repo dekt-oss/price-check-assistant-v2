@@ -16,6 +16,14 @@ CAPTION = (
 )
 
 
+# 메뉴 한 줄 「장비 마켓 인사이트」 아래 두 화면. 두 화면 맨 위에 같은 순서의 탭 버튼으로 보인다.
+INSIGHT_TITLE = "장비 마켓 인사이트"
+INSIGHT_TABS = (
+    ("pages/22_주요장비_Radar.py", "공고·도입 동향"),
+    ("pages/4_의료기기_조회.py", "허가·안전 조회"),
+)
+
+
 def enabled() -> bool:
     return os.environ.get("PRICE_CHECK_EQUIPMENT_RADAR", "1").strip() != "0"
 
