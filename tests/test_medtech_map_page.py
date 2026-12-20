@@ -1264,3 +1264,31 @@ def test_company_cell_marks_notices_that_list_only_one_company():
     assert nv.SOLE_COMPANY_TAG not in nv.company_cell_html(nv.table_row(none, {}, TODAY))
     unknown = _card(_product("고시회사 주식회사, 제품A(제허 1-1호, 2020.1.1.)"), _product("(제허 9-9호, 2020.1.1.)"))
     assert nv.table_row(unknown, {}, TODAY).notice_company_count == 0  # 업체 모르는 줄이 있으면 1곳이라 하지 않는다
+
+
+def test_cells_with_several_names_open_to_show_all_of_them():
+    two = _card(_product("가회사 주식회사, 제품A(제허 1-1호, 2020.1.1.)"), _product("나<b>회사 주식회사, 제품B(제허 2-1호, 2020.1.1.)"))
+    row = nv.table_row(two, {}, TODAY)
+    assert len(row.company_list) == 2 and len(row.product_list) == 2 and row.company.endswith("외 1")
+    cell = nv.company_cell_html(row, "업체")
+    assert '<details class="mt-more"><summary>' in cell and cell.count("<li>") == 2
+    assert "나&lt;b&gt;회사" in cell and "<b>회사" not in cell  # 이름은 이스케이프
+    one = nv.table_row(_card(_product("가회사 주식회사, 제품A(제허 1-1호, 2020.1.1.)")), {}, TODAY)
+    assert "<details" not in nv.company_cell_html(one) and nv.SOLE_COMPANY_TAG in nv.company_cell_html(one)
+    assert nv.list_cell_html("—", ()) == "<div>—</div>"
+
+
+def test_product_hospital_and_reported_cells_also_open_with_the_same_text_as_before():
+    adopters = {
+        "defer-1": (
+            nv.Adopter("product", "보도제품A", "보도회사A", "", "https://a.test", "2026-12-19"),
+            nv.Adopter("product", "보도제품B", "보도회사B", "", "https://a.test", "2026-12-19"),
+            nv.Adopter("hospital", "가나대학교병원", "", "", "https://a.test", "2026-12-19"),
+            nv.Adopter("hospital", "다라병원", "", "", "https://a.test", "2026-12-19"),
+        )
+    }
+    row = nv.table_row(_card(tech_id="defer-1"), {}, TODAY, adopters)
+    assert row.company == "보도회사A 외 1 (보도 기준)" and row.product == "보도제품A 외 1 (보도 기준)"
+    for text, names in ((row.product, row.product_list), (row.hospitals, row.hospital_list)):
+        cell = nv.list_cell_html(text, names, "제품")
+        assert f"<summary>{text}</summary>" in cell and cell.count("<li>") == 2
