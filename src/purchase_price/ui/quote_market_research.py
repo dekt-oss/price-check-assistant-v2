@@ -1226,6 +1226,9 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         key="quote_auto_market_upload",
         help="PDF · Excel(.xlsx/.xls) · PNG · JPG/JPEG 견적서를 올릴 수 있습니다.",
     )
+    if uploaded is None and state.extraction is not None and state.file_name:
+        # 가격 조사에서 올렸거나 다른 화면에 다녀오면 칸은 비어 보여도 견적서는 그대로 있다
+        st.caption(f"지금 보는 견적서: {state.file_name} · 다른 견적서를 보려면 위 칸에 올리세요.")
     st.caption(
         "올린 파일은 품목을 읽은 뒤 바로 지우고, 원문을 외부 AI 서비스로 보내지 않습니다."
     )

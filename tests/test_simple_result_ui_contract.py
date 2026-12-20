@@ -105,11 +105,10 @@ def test_full_tables_are_one_expander_away() -> None:
     assert "same_item_summary_rows(" in source
 
 
-def test_quote_upload_opens_items_in_place() -> None:
+def test_quote_upload_goes_to_the_quote_review() -> None:
     source = DASHBOARD.read_text(encoding="utf-8")
-    assert "_render_quote_items(search_state)" in source
-    assert 'selection_mode="single-row"' in source
-    assert 'st.switch_page("pages/2_견적_검토.py")' not in source
+    assert "_render_quote_items" not in source
+    assert 'st.switch_page("pages/2_견적_검토.py")' in source
 
 
 def test_sidebar_groups_business_pages_and_hides_validation_tools() -> None:
