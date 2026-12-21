@@ -96,7 +96,7 @@ if not hasattr(equipment_radar_view, "INSIGHT_TABS"):  # 재시작 없는 배포
 
 st.set_page_config(page_title=dev.PAGE_TITLE, page_icon="🏥", layout="wide")
 st.markdown(dev.DEVICE_CSS, unsafe_allow_html=True)
-if equipment_radar_view.enabled():  # 「장비 마켓 인사이트」 아래 화면: 같은 탭 버튼을 위에 둔다
+if equipment_radar_view.enabled():  # 「의료장비 최신동향」 아래 화면: 같은 탭 버튼을 위에 둔다
     for _column, (_path, _label) in zip(st.columns([1.3, 1.3, 5]), equipment_radar_view.INSIGHT_TABS):
         try:
             _column.page_link(_path, label=_label)
