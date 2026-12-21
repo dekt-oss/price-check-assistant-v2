@@ -166,7 +166,7 @@ with st.sidebar:
     st.page_link(home_page, label="홈", icon="🏠")
     st.markdown(sidebar_group_html("구매 업무"), unsafe_allow_html=True)
     st.page_link(price_page, label="가격 조사", icon="🔎")
-    st.page_link(quote_detail_page, label="견적서 검토", icon="📋")
+    # 견적서 검토는 가격 조사의 결과 화면(견적서를 올리면 넘어감)이라 메뉴에 따로 두지 않는다(2026-12-21 소유자 결정).
     # 의료기기 허가·안전은 「장비 마켓 인사이트」 안의 탭(두 화면 맨 위 버튼). 그 메뉴가 꺼지면 따로 보인다.
     if radar_enabled():
         st.page_link(radar_page, label="장비 마켓 인사이트", icon="📡")

@@ -108,3 +108,38 @@ def test_only_a_real_quote_review_handoff_shows_the_quote_strip() -> None:
         < branch.index('search_state["origin"] = "quote_review"')
     )
     assert '"의료기기 허가·안전에서 연 제품입니다", "pages/4_의료기기_조회.py"' in home
+
+
+def _price_page_with(session: dict) -> str:
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "Home.py"), default_timeout=60)
+    for key, value in session.items():
+        app.session_state[key] = value
+    app.run()
+    assert not app.exception
+    return " ".join(str(m.value) for m in app.markdown)
+
+
+def test_price_page_links_back_to_a_loaded_quote_since_the_menu_has_no_quote_entry() -> None:
+    """2026-12-21 소유자 결정: 메뉴는 「가격 조사」 하나. 견적서를 읽어 둔 동안 가격 조사가 그 품목표로 가는 띠를 보인다."""
+    from purchase_price.services.quote_extraction import QuoteExtractionResult, QuoteItem
+    from purchase_price.ui.quote_review_state import (
+        QUOTE_REVIEW_STATE_SESSION_KEY,
+        QuoteReviewState,
+    )
+
+    items = tuple(QuoteItem(source_sheet="표1", source_row=i, product_name=f"품목{i}", unit_price=1000) for i in range(3))
+    state = QuoteReviewState(file_name="견적서A.pdf", extraction=QuoteExtractionResult(items=items, warnings=()))
+
+    assert "보던 견적서" not in _price_page_with({})
+    shown = _price_page_with({QUOTE_REVIEW_STATE_SESSION_KEY: state})
+    assert "보던 견적서" in shown and "견적서A.pdf" in shown and "3개 품목" in shown
+
+
+def test_loaded_quote_strip_never_stacks_with_another_back_strip() -> None:
+    source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
+    strips = source.split("\nif isinstance(search_state, dict):", 1)[1].split("    if search_state.get(\"route\")", 1)[0]
+    # 견적서 검토·허가 조회에서 연 결과는 그 띠만, 그 밖의 결과에만 보던 견적서 띠
+    assert strips.index("_render_quote_review_strip") < strips.index('== "device"') < strips.index("else:")
+    assert strips.index("else:") < strips.index("_render_loaded_quote_strip()")
