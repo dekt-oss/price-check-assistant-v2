@@ -55,6 +55,9 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   display:grid; place-items:center; background:linear-gradient(135deg,#2459DF,{TEAL});}}
 .pc-navgroup {{color:#8391A3; font-size:12px; font-weight:700; letter-spacing:.4px; margin:16px 0 4px 4px;}}
 .pc-sidefoot {{color:#8D98A8; font-size:11px; line-height:1.6; margin-top:24px;}}
+/* Streamlit colours only the open page's link; a sub-tab (허가·안전 조회) borrows that look for its parent menu. */
+.st-key-side_insight_current [data-testid="stPageLink-NavLink"] {{background-color:#EAF1FF;}}
+.st-key-side_insight_current [data-testid="stPageLink-NavLink"] p {{font-weight:700;}}
 .pc-card {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
   box-shadow:0 2px 11px rgba(23,52,89,.035); padding:16px 18px;}}
 .pc-eyebrow {{color:var(--pc-teal); font-weight:800; font-size:12px; margin-bottom:8px;}}
