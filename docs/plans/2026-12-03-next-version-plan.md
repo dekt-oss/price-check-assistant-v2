@@ -213,7 +213,7 @@
 ## 6. 작은 별도 작업 (핵심 PR과 섞지 않는다 — 12장 지적 6)
 
 - **S1 워크플로 정리:** 지운 브랜치를 기다리는 워크플로 5개 삭제(`track-b-db-real-validation`, `track-b-postgres-full-validation`,
-  `workspace-v3-phase0-b-validation`, `workspace-v3-phase1-evidence-validation`, `workspace-v3-phase1-shell-validation`). 반나절, 언제든.
+  `workspace-v3-phase0-b-validation`, `workspace-v3-phase1-evidence-validation`, `workspace-v3-phase1-shell-validation`). 2026-12-22 삭제 완료.
 - **S2 익명 사용 통계:** 따로 계획서를 쓴다. 날짜별 건수만, 측정 봇 제외, 전용 쓰기 버킷, 기록 실패가 화면을 막지 않음, 끄는 스위치.
   A·R 기능이 운영에 나간 뒤에 넣어 클릭 수를 센다.
 
