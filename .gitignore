@@ -31,6 +31,9 @@ Thumbs.db
 # 사례로 담은 것은 싣지 않는다(2026-11-10, 하네스 배달로 들어온 12종을 되돌림). 완료 보고 스킬만 허용한다.
 .claude/skills/*
 !.claude/skills/work-completion-report/
+# 2026-12-21 소유자 결정: 매매·주문 기록이 없는 데이터 정리 스킬 두 개는 허용한다.
+!.claude/skills/row-merge-reference-coverage/
+!.claude/skills/bulk-change-approval-ledger/
 
 # Codex 리뷰 결과(공통 하네스 ORCHESTRATE.md)
 outputs/
