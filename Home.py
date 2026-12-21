@@ -156,6 +156,8 @@ page = st.navigation(
     ],
     position="hidden",
 )
+# 브라우저 탭 제목을 지금 화면 이름으로. 제목을 따로 정하지 않은 화면이 앞 화면(가격 조사) 제목을 물려받지 않게 한다.
+st.set_page_config(page_title=page.title, page_icon=page.icon, layout="wide")
 
 apply_app_theme()
 
@@ -169,7 +171,10 @@ with st.sidebar:
     # 견적서 검토는 가격 조사의 결과 화면(견적서를 올리면 넘어감)이라 메뉴에 따로 두지 않는다(2026-12-21 소유자 결정).
     # 의료기기 허가·안전은 「의료장비 최신동향」 안의 탭(두 화면 맨 위 버튼). 그 메뉴가 꺼지면 따로 보인다.
     if radar_enabled():
-        st.page_link(radar_page, label="의료장비 최신동향", icon="📡")
+        # 허가·안전 조회는 이 메뉴 아래 탭이라, 그 화면에서도 이 메뉴를 지금 위치로 칠한다
+        on_device_tab = page.url_path == medical_page.url_path  # 칠하는 규칙은 theme.py
+        with st.container(key="side_insight_current" if on_device_tab else "side_insight"):
+            st.page_link(radar_page, label="의료장비 최신동향", icon="📡")
     else:
         st.page_link(medical_page, label="의료기기 허가·안전", icon="🏥")
     if medtech_enabled():
