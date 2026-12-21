@@ -46,6 +46,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.quote_market_research", "NEGOTIATION_CARD_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_EXCEL_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_EXCEL_V1"),
+    # 판정 기준 문장을 쉬운 말로: quote_market_research imports rule_sentence by name.
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_PLAIN_RULE_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_PLAIN_RULE_V1"),
 )
 
 
