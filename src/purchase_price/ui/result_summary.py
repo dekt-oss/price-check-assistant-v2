@@ -37,8 +37,7 @@ G2B_LINK_COLUMN_V1 = True
 BUSINESS_NAME_V1 = True
 BUSINESS_NAME_MAX_CHARS = 40
 OVERVIEW_ROW_LIMIT = 10
-# Runtime marker (2026-10-09 acceptance fixes): overview_model_keys, collected-count labels,
-# quote_item_rows(current_index=...).
+# Runtime marker (2026-10-09 acceptance fixes): overview_model_keys, collected-count labels.
 RESULT_SUMMARY_V3 = True
 # Runtime marker (2026-10-10): entry_error_line / entry_error_notice and the excluded count in the
 # conclusion; 입력 오류 의심 trades never enter a price.
@@ -578,55 +577,6 @@ def collected_counts_note(track_b_data_as_of: str | None) -> str:
         f"건수는 {when}의 전체 기간 기준입니다. 모델을 열면 그 뒤 며칠의 실시간 거래와 고른 거래 기간이 "
         "반영돼 건수가 조금 다를 수 있습니다."
     )
-
-
-def quote_item_rows(
-    items: Sequence[Any],
-    results: Mapping[int, Mapping[str, object]],
-    *,
-    current_index: int | None = None,
-) -> list[dict[str, object]]:
-    """Master table for an uploaded quote. Items not opened yet show what happens on click;
-    the item shown below the table is marked with ▶."""
-
-    rows: list[dict[str, object]] = []
-    for index, item in enumerate(items):
-        title = " · ".join(
-            str(part)
-            for part in (getattr(item, "product_name", None), getattr(item, "model_name", None))
-            if part
-        ) or f"품목 {index + 1}"
-        if index == current_index:
-            title = f"▶ {title}"
-        quote = getattr(item, "unit_price", None)
-        result = results.get(index)
-        if result is None:
-            median_text, position, status = "—", "선택하면 조사", "조사 전"
-        elif result.get("needs_choice"):
-            median_text, position, status = "—", "—", "제품 고르기 필요"
-        else:
-            median_value = result.get("median_price")
-            median_text = _won(median_value) if median_value is not None else "—"
-            direct = int(result.get("direct_count") or 0)
-            if direct == 0:
-                position, status = "비교 불가", "같은 제품 거래 0건"
-            elif quote is None or median_value is None:
-                position, status = "—", "확인됨"
-            elif direct < 3:
-                position, status = f"{_percent(Decimal(str(quote)), median_value):+,.1f}%", f"거래 {direct}건뿐"
-            else:
-                position, status = f"{_percent(Decimal(str(quote)), median_value):+,.1f}%", "확인됨"
-        rows.append(
-            {
-                "#": index + 1,
-                "품목·모델": title,
-                "견적 단가": _won(Decimal(str(quote))) if quote is not None else "미확인",
-                "거래 중앙값": median_text,
-                "중앙값 대비": position,
-                "상태": status,
-            }
-        )
-    return rows
 
 
 def has_banned_term(text: str) -> str | None:

@@ -1,6 +1,6 @@
 """병원 구매정보 도우미 홈.
 
-구매 업무(가격 조사 · 견적서 검토 · 의료기기 허가·안전)와 병원 경영 정보(병원 뉴스 · 병원 경영 비교)로
+구매 업무(가격 조사 · 의료기기 허가·안전)와 병원 경영 정보(병원 뉴스 · 병원 경영 비교)로
 들어가는 한 화면. 숫자는 모두 이 세션에서 실제로 확인된 것만 보여 주고, 아직 연계되지 않은 자료는 그렇게 말한다.
 """
 
@@ -53,15 +53,9 @@ BRIEFING_PEER_KIND = PEER_REGION
 PURCHASE_CARDS = (
     (
         "가격 조사",
-        "제품명·모델명으로 나라장터 거래가격과 공급업체를 찾습니다.",
+        "제품명·모델명을 검색하거나 견적서를 올려 나라장터 거래가격과 비교합니다.",
         "pages/1_대시보드.py",
         "🔎",
-    ),
-    (
-        "견적서 검토",
-        "견적서 파일을 올리면 품목마다 나라장터 거래가격과 나란히 비교합니다.",
-        "pages/2_견적_검토.py",
-        "📋",
     ),
     (
         "의료기기 허가·안전",
@@ -70,8 +64,8 @@ PURCHASE_CARDS = (
         "🏥",
     ),
     (
-        "주요장비 레이더",
-        "대학병원의 장비 사전규격·입찰·낙찰 공고를 매일 모아 보여 줍니다.",
+        "의료장비 최신동향",
+        "대학병원 장비 공고·도입 동향과 식약처 허가·회수·UDI를 한곳에서 봅니다.",
         "pages/22_주요장비_Radar.py",
         "📡",
     ),
@@ -382,7 +376,9 @@ st.markdown(
 st.markdown('<div class="pc-home-group">구매 업무</div>', unsafe_allow_html=True)
 if recent:
     st.markdown(recent_links_html(recent), unsafe_allow_html=True)
-_purchase_cards = PURCHASE_CARDS if radar_enabled() else tuple(c for c in PURCHASE_CARDS if '22_주요장비' not in c[2])
+# 의료장비 최신동향가 켜져 있으면 허가·안전은 그 안의 탭이라 카드 하나로, 꺼져 있으면 허가·안전 카드만
+_hidden_card = '4_의료기기_조회' if radar_enabled() else '22_주요장비'
+_purchase_cards = tuple(c for c in PURCHASE_CARDS if _hidden_card not in c[2])
 _card_row(_purchase_cards, per_row=len(_purchase_cards))
 
 st.markdown('<div class="pc-home-group">병원 경영 정보</div>', unsafe_allow_html=True)

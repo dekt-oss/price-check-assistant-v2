@@ -530,7 +530,6 @@ HOME_RECENT_SEARCHES_KEY = "home_recent_searches"
 HOME_RECENT_SEARCH_LIMIT = 5
 HOME_EXAMPLE_QUERIES = ("HeartOn A16-DS", "DFM100", "심장충격기")
 HOME_WORKSPACE_VIEW_KEY = "home_workspace_view"
-QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 
 def _parse_quote(value: str) -> Decimal | None:
@@ -2919,7 +2918,6 @@ def _render_diagnostic_markers(state: dict[str, Any]) -> None:
         )
 
 
-QUOTE_ITEM_RESULTS_SESSION_KEY = "quote_item_results_v1"
 ENTRY_ERROR_SHOWN = 5
 
 
@@ -3018,88 +3016,6 @@ def _apply_search_period(track_b: Any, direct_rows, reference_rows, *, slot, quo
     )
 
 
-def _quote_item_summary(result: dict[str, Any]) -> dict[str, object]:
-    if result.get("route") != "workspace":
-        return {"needs_choice": True}
-    stats_track_b, _split = _main_unit_view(result.get("track_b"))
-    stats = build_purchase_workspace_stats(
-        track_b=stats_track_b,
-        market_bundle=None,
-        quote_unit_price=None,
-    )
-    return {"median_price": stats.median_price, "direct_count": stats.direct_count}
-
-
-def _open_quote_item(quote_state: QuoteReviewState, index: int, file_name: str) -> None:
-    item = quote_state.items[index]
-    try:
-        with _search_status(f"{index + 1}번 품목을 조사하고 있습니다...") as status:
-            result = _execute_search(
-                progress=_stage_reporter(status),
-                search_text=(item.model_name or item.product_name or ""),
-                product_name="",
-                manufacturer="",
-                model_name="",
-                specification="",
-                quote_text=(str(item.unit_price) if item.unit_price is not None else ""),
-                lookback_days=quote_state.lookback_days,
-            )
-            status.update(label=f"{index + 1}번 품목 조사 완료", state="complete")
-    except ValueError as exc:
-        st.warning(f"{index + 1}번 품목은 품명이나 모델명이 없어 조사하지 못했습니다. ({exc})")
-        return
-    result["origin"] = "quote"
-    result["quote_file_name"] = file_name
-    result["quote_item_index"] = index
-    st.session_state[HOME_SEARCH_STATE_KEY] = result
-    st.rerun()
-
-
-def _render_quote_items(state: dict[str, Any]) -> None:
-    """Uploaded quote: one row per item; clicking a row opens that item below."""
-
-    quote_state = st.session_state.get(QUOTE_REVIEW_STATE_SESSION_KEY)
-    if not isinstance(quote_state, QuoteReviewState) or not quote_state.items:
-        st.page_link("pages/2_견적_검토.py", label="견적서 전체 품목 · 상세 검증 열기", icon="📋")
-        return
-    file_name = str(state.get("quote_file_name") or quote_state.file_name or "견적서")
-    # Keyed by the file's bytes: a revised quote under the same name must not reuse item results.
-    file_key = quote_state.file_fingerprint or file_name
-    cache = st.session_state.get(QUOTE_ITEM_RESULTS_SESSION_KEY)
-    if not isinstance(cache, dict) or cache.get("file") != file_key:
-        cache = {"file": file_key, "results": {}}
-        st.session_state[QUOTE_ITEM_RESULTS_SESSION_KEY] = cache
-    current_index = state.get("quote_item_index")
-    if isinstance(current_index, int):
-        cache["results"][current_index] = _quote_item_summary(state)
-
-    st.divider()
-    st.markdown(f"**견적서 {file_name}** · 품목 {len(quote_state.items)}개")
-    rows = result_summary_ui.quote_item_rows(
-        quote_state.items,
-        cache["results"],
-        current_index=current_index if isinstance(current_index, int) else None,
-    )
-    event = st.dataframe(
-        rows,
-        use_container_width=True,
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        key=f"quote_items::{file_key[:16]}",
-    )
-    selected = list(getattr(getattr(event, "selection", None), "rows", []) or [])
-    if selected and 0 <= selected[0] < len(quote_state.items) and selected[0] != current_index:
-        _open_quote_item(quote_state, selected[0], file_name)
-    note_col, link_col = st.columns([3, 2], vertical_alignment="center")
-    note_col.caption(
-        "행을 누르면 그 품목의 결과가 아래에 나옵니다."
-        + (f" 지금은 {current_index + 1}번 품목입니다." if isinstance(current_index, int) else "")
-    )
-    with link_col:
-        st.page_link("pages/2_견적_검토.py", label="추출 내용 확인·수정 · 상세 검증", icon="📋")
-
-
 def _match_quote_item(items: Any, handoff: Any) -> int | None:
     """Index of the 견적서 검토 item that was handed over (same model or name and unit price)."""
 
@@ -3132,6 +3048,29 @@ def _render_quote_review_strip(state: dict[str, Any]) -> None:
     if isinstance(index, int):
         parts.append(f"{index + 1}번 품목" + (f" (전체 {count}개)" if isinstance(count, int) else ""))
     _render_back_strip(" · ".join(parts), "pages/2_견적_검토.py", "견적서 검토로 돌아가기", "📋")
+
+
+def _loaded_quote_note() -> str:
+    """'보던 견적서 · <file> · N개 품목' (escaped) while a quote is loaded, else ''."""
+
+    quote_state = st.session_state.get(QUOTE_REVIEW_STATE_SESSION_KEY)
+    extraction = getattr(quote_state, "extraction", None) if isinstance(quote_state, QuoteReviewState) else None
+    if extraction is None or not extraction.items:
+        return ""
+    parts = ["보던 견적서"]
+    file_name = str(quote_state.file_name or "").strip()
+    if file_name:
+        parts.append(f"<b>{result_layout_ui.esc(file_name)}</b>")
+    parts.append(f"{len(extraction.items)}개 품목")
+    return " · ".join(parts)
+
+
+def _render_loaded_quote_strip() -> None:
+    """견적서 검토 is not in the menu: while a quote is loaded, 가격 조사 links back to its item table."""
+
+    note = _loaded_quote_note()
+    if note:
+        _render_back_strip(note, "pages/2_견적_검토.py", "견적서 검토로 돌아가기", "📋")
 
 
 # The note and its link share one row; Streamlit's markdown/page-link blocks carry their own
@@ -5366,8 +5305,6 @@ if result_mode:
     if reset_requested:
         st.session_state.pop(HOME_SEARCH_STATE_KEY, None)
         st.session_state.pop(HOME_WORKSPACE_VIEW_KEY, None)
-        st.session_state.pop(QUOTE_AUTO_ROUTE_FILE_SESSION_KEY, None)
-        st.session_state.pop(QUOTE_ITEM_RESULTS_SESSION_KEY, None)
         st.query_params.clear()
         st.rerun()
 
@@ -5410,7 +5347,7 @@ else:
         st.markdown(
             '<div class="pc-eyebrow pc-muted">구매 업무</div>'
             '<div class="pc-feature"><h4>견적서로 시작하기</h4>'
-            "<p>PDF · Excel · 사진 견적서를 올리면 품목을 뽑아 품목마다 나라장터 거래가를 찾습니다.</p></div>",
+            "<p>PDF · Excel · 사진 견적서를 올리면 견적서 검토로 넘어가 모든 품목을 나라장터 거래가와 나란히 비교합니다.</p></div>",
             unsafe_allow_html=True,
         )
         uploaded = st.file_uploader(
@@ -5419,64 +5356,28 @@ else:
             label_visibility="collapsed",
             key="home_quote_upload",
         )
+        # 견적서 검토는 메뉴에 없다: 읽어 둔 견적서가 있으면 여기서 그 품목표로 돌아간다
+        loaded_note = _loaded_quote_note()
+        if loaded_note:
+            st.markdown(f'<div class="pc-muted">{loaded_note}</div>', unsafe_allow_html=True)
+            st.page_link("pages/2_견적_검토.py", label="견적서 검토로 돌아가기", icon="📋")
     with other_col:
         _render_home_other_work()
     _render_home_recent()
 
 if uploaded is not None:
-    if QUOTE_REVIEW_STATE_SESSION_KEY not in st.session_state:
-        st.session_state[QUOTE_REVIEW_STATE_SESSION_KEY] = QuoteReviewState()
-    quote_state: QuoteReviewState = st.session_state[QUOTE_REVIEW_STATE_SESSION_KEY]
-    newly_extracted = needs_extraction(uploaded, quote_state)
-    if newly_extracted:
+    # 견적서는 견적서 검토 한 곳에서 모든 품목을 본다. 여기서 올려도 읽은 뒤 그 화면으로 넘어간다(2026-12-21 소유자 결정).
+    quote_state = st.session_state.get(QUOTE_REVIEW_STATE_SESSION_KEY)
+    if not isinstance(quote_state, QuoteReviewState) or needs_extraction(uploaded, quote_state):
+        # 새 상태에 읽는다: 못 읽으면 여기서 오류만 보이고, 보던 견적서는 그대로 둔다
+        fresh = QuoteReviewState()
         with st.spinner("견적서에서 품목을 뽑고 있습니다..."):
-            _store_extraction(uploaded, quote_state)
-        st.session_state.pop(QUOTE_AUTO_ROUTE_FILE_SESSION_KEY, None)
-        st.session_state.pop(QUOTE_ITEM_RESULTS_SESSION_KEY, None)
-
-    if quote_state.items:
-        already_routed = (
-            st.session_state.get(QUOTE_AUTO_ROUTE_FILE_SESSION_KEY) == quote_state.file_fingerprint
-        )
-        if not already_routed:
-            item = quote_state.items[0]
-            try:
-                with st.status(
-                    f"품목 {len(quote_state.items)}개를 찾았습니다. 1번 품목을 조사하고 있습니다...",
-                    expanded=False,
-                ) as status:
-                    quote_result = _execute_search(
-                        search_text=(item.model_name or item.product_name or ""),
-                        product_name="",
-                        manufacturer="",
-                        model_name="",
-                        specification="",
-                        quote_text=(
-                            str(item.unit_price) if item.unit_price is not None else ""
-                        ),
-                        lookback_days=quote_state.lookback_days,
-                    )
-                    quote_result["origin"] = "quote"
-                    quote_result["quote_file_name"] = uploaded.name
-                    quote_result["quote_item_index"] = 0
-                    st.session_state[HOME_SEARCH_STATE_KEY] = quote_result
-                    st.session_state[QUOTE_AUTO_ROUTE_FILE_SESSION_KEY] = quote_state.file_fingerprint
-                    st.session_state[HOME_SEARCH_DETAILS_KEY] = False
-                    status.update(label="1번 품목 조사 완료", state="complete")
-                st.rerun()
-            except ValueError as exc:
-                st.session_state[QUOTE_AUTO_ROUTE_FILE_SESSION_KEY] = quote_state.file_fingerprint
-                st.warning(
-                    "1번 품목에 품명이나 모델명이 없어 바로 조사하지 못했습니다. "
-                    f"아래 '견적 상세 검증'에서 추출 내용을 확인하세요. ({exc})"
-                )
-                st.page_link("pages/2_견적_검토.py", label="견적 상세 검증 열기", icon="📋")
-    else:
-        st.warning(
-            "견적서에서 품목을 찾지 못했습니다. 모델명을 검색창에 직접 넣거나, "
-            "'견적 상세 검증'에서 품목을 직접 입력하세요."
-        )
-        st.page_link("pages/2_견적_검토.py", label="견적 상세 검증 열기", icon="📋")
+            _store_extraction(uploaded, fresh)
+        if fresh.extraction is not None:
+            fresh.lookback_days = G2B_DEFAULT_LOOKBACK_DAYS
+            st.session_state[QUOTE_REVIEW_STATE_SESSION_KEY] = quote_state = fresh
+    if isinstance(quote_state, QuoteReviewState) and not needs_extraction(uploaded, quote_state):
+        st.switch_page("pages/2_견적_검토.py")  # 지금 올린 파일을 읽어 둔 상태일 때만 넘어간다
 
 if submitted:
     try:
@@ -5510,12 +5411,13 @@ if submitted:
 
 search_state = st.session_state.get(HOME_SEARCH_STATE_KEY)
 if isinstance(search_state, dict):
-    if search_state.get("origin") == "quote":
-        _render_quote_items(search_state)
-    elif search_state.get("origin") == "quote_review":
+    # "quote" 는 배포 전 세션(가격 조사 안 품목 목록)에 남은 값: 견적서 검토로 돌아가는 띠를 같이 쓴다
+    if search_state.get("origin") in ("quote_review", "quote"):
         _render_quote_review_strip(search_state)
     elif search_state.get("origin") == "device":
         _render_back_strip("의료기기 허가·안전에서 연 제품입니다", "pages/4_의료기기_조회.py", "의료기기 허가·안전으로 돌아가기", "🏥")
+    else:
+        _render_loaded_quote_strip()  # 견적서 검토는 메뉴에 없어 보던 견적서로 돌아가는 길을 여기 둔다
     if search_state.get("route") == "candidate_selection":
         _render_identity_candidate_selection(search_state)
     elif search_state.get("route") in overview_ui.OVERVIEW_ROUTES:
