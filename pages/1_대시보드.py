@@ -3050,6 +3050,29 @@ def _render_quote_review_strip(state: dict[str, Any]) -> None:
     _render_back_strip(" · ".join(parts), "pages/2_견적_검토.py", "견적서 검토로 돌아가기", "📋")
 
 
+def _loaded_quote_note() -> str:
+    """'보던 견적서 · <file> · N개 품목' (escaped) while a quote is loaded, else ''."""
+
+    quote_state = st.session_state.get(QUOTE_REVIEW_STATE_SESSION_KEY)
+    extraction = getattr(quote_state, "extraction", None) if isinstance(quote_state, QuoteReviewState) else None
+    if extraction is None or not extraction.items:
+        return ""
+    parts = ["보던 견적서"]
+    file_name = str(quote_state.file_name or "").strip()
+    if file_name:
+        parts.append(f"<b>{result_layout_ui.esc(file_name)}</b>")
+    parts.append(f"{len(extraction.items)}개 품목")
+    return " · ".join(parts)
+
+
+def _render_loaded_quote_strip() -> None:
+    """견적서 검토 is not in the menu: while a quote is loaded, 가격 조사 links back to its item table."""
+
+    note = _loaded_quote_note()
+    if note:
+        _render_back_strip(note, "pages/2_견적_검토.py", "견적서 검토로 돌아가기", "📋")
+
+
 # The note and its link share one row; Streamlit's markdown/page-link blocks carry their own
 # vertical margins, which put the text a few pixels below the link (2026-10-09 acceptance).
 BACK_STRIP_CSS = """
@@ -5333,6 +5356,11 @@ else:
             label_visibility="collapsed",
             key="home_quote_upload",
         )
+        # 견적서 검토는 메뉴에 없다: 읽어 둔 견적서가 있으면 여기서 그 품목표로 돌아간다
+        loaded_note = _loaded_quote_note()
+        if loaded_note:
+            st.markdown(f'<div class="pc-muted">{loaded_note}</div>', unsafe_allow_html=True)
+            st.page_link("pages/2_견적_검토.py", label="견적서 검토로 돌아가기", icon="📋")
     with other_col:
         _render_home_other_work()
     _render_home_recent()
@@ -5388,6 +5416,8 @@ if isinstance(search_state, dict):
         _render_quote_review_strip(search_state)
     elif search_state.get("origin") == "device":
         _render_back_strip("의료기기 허가·안전에서 연 제품입니다", "pages/4_의료기기_조회.py", "의료기기 허가·안전으로 돌아가기", "🏥")
+    else:
+        _render_loaded_quote_strip()  # 견적서 검토는 메뉴에 없어 보던 견적서로 돌아가는 길을 여기 둔다
     if search_state.get("route") == "candidate_selection":
         _render_identity_candidate_selection(search_state)
     elif search_state.get("route") in overview_ui.OVERVIEW_ROUTES:

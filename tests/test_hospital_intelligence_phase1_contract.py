@@ -33,8 +33,11 @@ def test_root_url_still_opens_the_price_search() -> None:
     assert 'url_path="home"' in source
     assert 'url_path="news-radar"' in source
     assert 'url_path="hospital-benchmark"' in source
-    for label in ("홈", "가격 조사", "견적서 검토", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
+    for label in ("홈", "가격 조사", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
         assert f'label="{label}"' in source
+    # 2026-12-21: 견적서 검토 is 가격 조사's result screen, registered but not a menu entry
+    assert 'label="견적서 검토"' not in source
+    assert 'st.Page("pages/2_견적_검토.py", title="견적서 검토"' in source
 
 
 def test_home_management_card_states_the_loaded_fiscal_year_not_pending_wording() -> None:
@@ -54,13 +57,12 @@ def test_home_uses_the_app_name_and_the_new_menu_names() -> None:
     assert "page_header_html(APP_NAME" in source
     for old in ("AI Hospital Intelligence", "구매가격 조사", "News Radar", "Benchmark 열기", "병원 경영 Benchmark"):
         assert old not in source
-    for name in ("가격 조사", "견적서 검토", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
+    for name in ("가격 조사", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
         assert f'"{name}"' in source
     # two groups, in the same order as the sidebar
     assert source.index("구매 업무") < source.index("병원 경영 정보")
     for target in (
         "pages/1_대시보드.py",
-        "pages/2_견적_검토.py",
         "pages/4_의료기기_조회.py",
         "pages/20_병원_News_Radar.py",
         "pages/21_병원_경영_Benchmark.py",
