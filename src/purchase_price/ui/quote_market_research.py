@@ -118,6 +118,8 @@ QUOTE_MODEL_ALIAS_V1 = True
 NEGOTIATION_CARD_V1 = True
 # 2026-12 A3: 검토 결과 Excel (imports build_quote_review_workbook).
 QUOTE_REVIEW_EXCEL_V1 = True
+# 판정 기준 문장을 쉬운 말로 (rule_sentence 를 다시 가져오게 하는 표지)
+QUOTE_REVIEW_PLAIN_RULE_V1 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(
