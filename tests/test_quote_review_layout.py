@@ -61,7 +61,8 @@ def test_rule_constants_are_named_and_stated_in_plain_words() -> None:
     assert MIN_COMPARABLE_TRADES == 3
     sentence = rule_sentence()
     assert "3건 이상" in sentence
-    assert "20% 넘게 높거나 20% 넘게 낮으면" in sentence
+    assert "20% 넘게 비싸거나 20% 넘게 싸면" in sentence
+    assert "80만~120만 원은 범위 안" in sentence
     assert "단위·수량·구성" in sentence
     assert "비교 근거 부족" in sentence
     assert "거래 범위 안 (조건 미확인)" in sentence

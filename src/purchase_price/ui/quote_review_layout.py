@@ -69,19 +69,25 @@ VERDICT_TABLE_COLORS = {
 }
 
 
+# Runtime marker: the 판정 기준 sentence was rewritten in plain words with an example (2026-12-21).
+QUOTE_REVIEW_PLAIN_RULE_V1 = True
+
+
 def rule_sentence(
     threshold: Decimal = QUOTE_CHECK_THRESHOLD_PERCENT,
     min_trades: int = MIN_COMPARABLE_TRADES,
 ) -> str:
     """The verdict rule in plain words, shown on the screen under the summary cards."""
 
+    low, high = 100 - threshold, 100 + threshold
     return (
-        f"같은 제품 거래가 {min_trades}건 이상일 때만 판정합니다. 견적 단가가 거래 가운데 값(중앙값)보다 "
-        f"{threshold:g}% 넘게 높거나 {threshold:g}% 넘게 낮으면 '{VERDICT_CHECK}', 그 사이면 "
-        f"'{VERDICT_IN_RANGE}'입니다. 낮은 쪽은 단위·수량·구성(설치·옵션 포함 여부)이 거래와 "
-        "같은지 확인하라는 뜻입니다. "
-        f"거래가 {min_trades}건 미만이거나 견적 단가가 없으면 '{VERDICT_INSUFFICIENT}'으로 둡니다. "
-        "어느 경우든 VAT·설치·구성 조건이 같은지는 따로 확인해야 합니다."
+        "나라장터에서 같은 제품이 팔린 값들의 한가운데 값(중앙값)을 '보통 값'으로 잡고 견적 단가와 비교합니다. "
+        f"보통 값보다 {threshold:g}% 넘게 비싸거나 {threshold:g}% 넘게 싸면 '{VERDICT_CHECK}', "
+        f"그 사이면 '{VERDICT_IN_RANGE}'입니다 "
+        f"(예: 보통 값이 100만 원이면 {low:g}만~{high:g}만 원은 범위 안, 그 밖은 확인 필요). "
+        "너무 싼 것도 확인하는 까닭은 설치비·옵션이 빠졌거나 단위·수량·구성이 다를 때가 많아서입니다. "
+        f"같은 제품 거래가 {min_trades}건 이상일 때만 판정하고, 그보다 적거나 견적 단가가 없으면 "
+        f"'{VERDICT_INSUFFICIENT}'으로 둡니다. 어느 경우든 부가세·설치비 포함 여부와 구성이 같은지는 직접 확인해 주세요."
     )
 
 
