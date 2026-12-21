@@ -67,3 +67,94 @@ def test_real_csv_parsing_labels_blank_models_and_rejects_bad_counts(tmp_path: P
         except ValueError:
             continue
         raise AssertionError(f"accepted 장비수 {bad!r}")
+
+
+def _permit_row(inst, model, count, permit, major="B301"):
+    row = _row(inst, model, count, major=major)
+    row[10] = permit
+    return row
+
+
+def _index(tmp_path: Path, pairs) -> Path:
+    import sqlite3
+
+    path = tmp_path / "mfds.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE mfds_identity (permit_number TEXT, registered_company TEXT)")
+        db.executemany("INSERT INTO mfds_identity VALUES (?, ?)", pairs)
+    db.close()
+    return path
+
+
+def test_permit_key_matches_spelling_variants() -> None:
+    same = ["제허 19-527 호", "제허19-527", "제허 제19-0527호", "제허19527호"]
+    assert len({trends.permit_key(v) for v in same}) == 1
+    assert trends.permit_key("수허1-1") == trends.permit_key("수허 1-1 호")  # 1자리 연도는 글자 비교
+    assert trends.permit_key("임시-3") != trends.permit_key("제허 19-527 호")
+
+
+def test_company_is_the_one_with_most_matched_devices_and_unmatched_stay_blank(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 19-527 호", "에이상사"), ("제허 20-1 호", "비상사"), ("제허 20-1 호", "  ")])
+    frames = {2025: _frame([
+        _permit_row("A", "Vida", 2, "제허19-527"),       # 에이상사 2대
+        _permit_row("B", "Vida", 5, "제허20-1호"),        # 비상사 5대 -> 최다
+        _permit_row("C", "Vida", 90, "임시-9"),           # 미일치 90대는 업체 선정에 안 들어간다
+        _permit_row("A", "Avanto", 3, "임시-1"),
+        _permit_row("A", "모델명 미기재", 4, "제허19-527호"),           # 모델명 미기재는 업체 없음
+    ])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    by_model = {r["model"]: r["registered_company"] for r in rows}
+    assert by_model == {"Vida": "비상사", "Avanto": "", "모델명 미기재": ""}
+    path = tmp_path / "t.sqlite"
+    trends.write_sqlite(rows, path, years=[2025], source="test")
+    table = {r["모델"]: r for r in trends.model_table(trends.rows_for(path, "B301"), major_code="B301", kinds=["상급종합병원"])}
+    assert table["Vida"]["허가업체"] == "비상사" and table["Avanto"]["허가업체"] == ""
+
+
+def test_company_ties_go_by_name_and_do_not_depend_on_kind_filter(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 1-1 호", "다상사"), ("제허 1-2 호", "가상사")])
+    frames = {2025: _frame([_permit_row("A", "Vida", 1, "제허1-1"), _permit_row("B", "Vida", 1, "제허1-2")])}
+    frames[2025].loc[1, "kind"] = "의원"
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    only_clinic = trends.model_table(rows, major_code="B301", kinds=["의원"])
+    assert only_clinic[0]["허가업체"] == "가상사"  # 필터로 걸러진 행이 아니라 전체 행에서 정한 값
+
+
+def test_old_snapshot_without_company_column_still_reads_and_hides_the_column(tmp_path: Path) -> None:
+    import sqlite3
+
+    path = tmp_path / "old.sqlite"
+    old = tuple(c for c in trends.COLUMNS if c != "registered_company")
+    with sqlite3.connect(path) as db:
+        db.execute(f"CREATE TABLE trends ({', '.join(old)})")
+        db.execute(f"INSERT INTO trends VALUES ({', '.join('?' for _ in old)})", (2025, "상급종합병원", "B301", "MRI", "3T", "Vida", 3, 1, 3))
+        db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        db.executemany("INSERT INTO meta VALUES (?, ?)", [("schema", trends.TRENDS_SCHEMA), ("years", "2025")])
+    db.close()
+    rows, _ = trends.read_sqlite(path)
+    assert trends.model_table(rows, major_code="B301", kinds=["상급종합병원"]) == [{"모델": "Vida", "2025년": 3}]
+
+
+def test_publish_dry_run_joins_company_from_given_index_and_needs_an_index_file(tmp_path: Path, monkeypatch, capsys) -> None:
+    import json
+    import sys
+
+    from purchase_price.scripts import publish_equipment_trends as publish
+
+    csv = _csv(tmp_path, [_permit_row("A", "Vida", 2, "제허19-527"), _permit_row("B", "Avanto", 1, "임시-1")])
+    index = _index(tmp_path, [("제허 19-527 호", "에이상사")])
+    out = tmp_path / "out.sqlite"
+    monkeypatch.setattr(sys, "argv", ["x", str(csv), "--dry-run", "--output", str(out), "--mfds-index", str(index)])
+    publish.main()
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["models_with_company"] == 1 and summary["models_without_company"] == 1
+    assert trends.meta(out)["schema"] == trends.TRENDS_SCHEMA
+    assert {r["model"]: r["registered_company"] for r in trends.query(out, "SELECT * FROM trends")} == {"Vida": "에이상사", "Avanto": ""}
+
+    monkeypatch.setattr(sys, "argv", ["x", str(csv), "--dry-run", "--mfds-index", str(tmp_path / "missing.sqlite")])
+    try:
+        publish.main()
+    except SystemExit as exc:
+        assert "색인" in str(exc)
+    else:
+        raise AssertionError("missing index file must stop the publish")

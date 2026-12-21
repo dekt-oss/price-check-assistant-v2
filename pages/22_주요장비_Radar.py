@@ -1,26 +1,40 @@
 """주요장비 레이더 (plan 2026-12-03 R2): 대학병원 사전규격·입찰·낙찰 feed from the R2 snapshot the daily
 Equipment Radar Collect job publishes. Read-only; no 외부 AI, no price judgement."""
 
+# ruff: noqa: E402  (imports follow the stale-module refresh below)
 from __future__ import annotations
 
+import importlib
+import sys
 import tempfile
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import streamlit as st
 from streamlit.errors import StreamlitPageNotFoundError
 
+# 재시작 없는 배포: Home.py 가 옛 ui.equipment_radar 를 먼저 읽어 두므로, 표식이 없는 옛 모듈은 의존 순서대로 다시 읽는다.
+_RUNTIME_MARKERS = (
+    ("purchase_price.services.equipment_trends", "EQUIPMENT_TRENDS_COMPANY_V1"),
+    ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
+    ("purchase_price.ui.equipment_radar", "PERIOD_QUARTERS_V1"),
+)
+for _name, _marker in _RUNTIME_MARKERS:
+    _stale = sys.modules.get(_name)
+    if _stale is not None and not hasattr(_stale, _marker):
+        try:
+            importlib.invalidate_caches()
+            importlib.reload(_stale)
+        except Exception:
+            pass
+
 from purchase_price.config import get_settings
 from purchase_price.services import equipment_radar as radar
 from purchase_price.services import equipment_trends as trends
 from purchase_price.ui import equipment_radar as view
+from purchase_price.ui import model_links
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
-
-if not hasattr(view, "INSIGHT_TABS"):  # 재시작 없는 배포: 옛 모듈을 다시 읽는다
-    import importlib
-
-    view = importlib.reload(view)
 
 hydrate_streamlit_runtime_secrets()
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-equipment-radar"
@@ -67,7 +81,13 @@ def _render_trends(path: Path) -> None:
     table = trends.model_table(
         trends.rows_for(path, major), major_code=major, kinds=kinds, minor=None if minor == "전체" else minor, years=years
     )
-    st.dataframe(table, hide_index=True)
+    st.dataframe(
+        view.with_price_links(table),
+        hide_index=True,
+        column_config={
+            model_links.LINK_COLUMN: st.column_config.LinkColumn(model_links.LINK_COLUMN, display_text=model_links.LINK_TEXT, width=110)
+        },
+    )
     st.caption(view.trend_caption(meta))
 
 
@@ -103,12 +123,14 @@ def _render_feed() -> None:
     today = datetime.now(ZoneInfo("Asia/Seoul")).date()
     st.caption(f"자료 기준일 {meta.get('data_as_of', '미확인')} · 공고 {len(rows):,}건")
 
-    left, middle, right = st.columns([2, 2, 1])
+    left, middle, right = st.columns([2, 2, 1.3])
     categories = left.multiselect(
         "구분", list(view.CATEGORY_LABELS), default=["equipment"], format_func=view.CATEGORY_LABELS.get
     )
     kinds = middle.multiselect("단계", list(view.KIND_LABELS), default=list(view.KIND_LABELS), format_func=view.KIND_LABELS.get)
-    period = right.selectbox("기간", (30, 90, 180, 0), format_func=lambda d: f"최근 {d}일" if d else "전체")
+    periods = view.period_options(rows)  # 구분·단계를 바꿔도 선택지가 사라지지 않게 전체 공고로 만든다
+    period = right.selectbox("기간", periods, index=periods.index(view.default_period(periods, today)), format_func=view.period_label)
+    since, until = view.period_range(period)
     institutions = st.multiselect("기관", sorted({r["institution"] for r in rows}), placeholder="전체 기관")
     text = st.text_input("공고명·세부품명 검색", placeholder="예: 초음파, MRI, 인공호흡기")
 
@@ -127,7 +149,8 @@ def _render_feed() -> None:
         categories=categories,
         kinds=kinds,
         institutions=institutions,
-        since=today - timedelta(days=period) if period else None,
+        since=since,
+        until=until,
         text=text,
     )
     st.markdown(f"**{len(shown):,}건**")

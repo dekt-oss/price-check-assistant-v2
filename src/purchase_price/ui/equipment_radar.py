@@ -8,6 +8,11 @@ from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from typing import Any
 
+from purchase_price.services.equipment_trends import UNKNOWN_MODEL
+from purchase_price.ui import model_links
+
+PERIOD_QUARTERS_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
+
 KIND_LABELS = {"prespec": "사전규격", "bid": "입찰공고", "award": "낙찰"}
 CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
 CAPTION = (
@@ -35,6 +40,7 @@ def filter_rows(
     kinds: Iterable[str],
     institutions: Iterable[str] = (),
     since: date | None = None,
+    until: date | None = None,
     text: str = "",
 ) -> list[Mapping[str, Any]]:
     categories, kinds, institutions = set(categories), set(kinds), set(institutions)
@@ -45,12 +51,58 @@ def filter_rows(
             continue
         if institutions and row["institution"] not in institutions:
             continue
-        if since and (row["posted"] or "") < since.isoformat():
-            continue
+        if since or until:  # 기간이 걸리면 날짜가 없거나 날짜가 아닌 행은 뺀다
+            posted = _posted(row)
+            if posted is None or (since and posted < since) or (until and posted > until):
+                continue
         if needle and needle not in f"{row['title']} {row['detail_name']}".casefold():
             continue
         out.append(row)
     return out
+
+
+def _posted(row: Mapping[str, Any]) -> date | None:
+    try:
+        return date.fromisoformat(str(row.get("posted") or ""))
+    except ValueError:
+        return None
+
+
+PERIOD_ALL: tuple = ("all",)  # 기간 선택지 키: ("all",) · ("year", 연도) · ("quarter", 연도, 분기)
+
+
+def period_options(rows: Iterable[Mapping[str, Any]]) -> list[tuple]:
+    """전체, 연도(최신순), 분기(최신순). 공고 날짜가 실제로 있는 연도·분기만."""
+
+    dates = {d for r in rows if (d := _posted(r))}
+    years = sorted({d.year for d in dates}, reverse=True)
+    quarters = sorted({(d.year, (d.month - 1) // 3 + 1) for d in dates}, reverse=True)
+    return [PERIOD_ALL, *(("year", y) for y in years), *(("quarter", y, q) for y, q in quarters)]
+
+
+def period_label(key: tuple) -> str:
+    if key[0] == "year":
+        return f"{key[1]}년"
+    return f"{key[1]}년 {key[2]}분기" if key[0] == "quarter" else "전체"
+
+
+def period_range(key: tuple) -> tuple[date | None, date | None]:
+    """선택한 기간의 (시작일, 끝일), 둘 다 포함. 달력 분기."""
+
+    if key[0] == "year":
+        return date(key[1], 1, 1), date(key[1], 12, 31)
+    if key[0] == "quarter":
+        year, month = key[1], 3 * key[2] - 2
+        after = date(year + 1, 1, 1) if month == 10 else date(year, month + 3, 1)
+        return date(year, month, 1), after - timedelta(days=1)
+    return None, None
+
+
+def default_period(options: list[tuple], today: date) -> tuple:
+    """올해가 선택지에 있으면 올해, 없으면 가장 최근 연도, 그것도 없으면 전체."""
+
+    years = [o for o in options if o[0] == "year"]
+    return ("year", today.year) if ("year", today.year) in years else (years[0] if years else PERIOD_ALL)
 
 
 def _amount(row: Mapping[str, Any]) -> str:
@@ -89,6 +141,16 @@ def closing_soon(rows: Iterable[Mapping[str, Any]], *, today: date, days: int = 
     return sorted(soon, key=lambda r: r["deadline"])
 
 
+def with_price_links(table: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """도입 추세 표 행마다 가격 조사 화면(`./?q=모델`) 링크 열을 붙인다. 모델명 미기재 행은 링크 없음."""
+
+    out = []
+    for entry in table:
+        url = None if entry["모델"] == UNKNOWN_MODEL else model_links.model_search_url(str(entry["모델"])) or None
+        out.append({"모델": entry["모델"], model_links.LINK_COLUMN: url, **{k: v for k, v in entry.items() if k != "모델"}})
+    return out
+
+
 TREND_KINDS = ["상급종합병원", "종합병원", "병원", "요양병원", "의원", "치과병원", "치과의원", "한방병원", "한의원", "보건소"]
 
 
@@ -96,5 +158,6 @@ def trend_caption(meta: Mapping[str, str]) -> str:
     return (
         f"출처: {meta.get('source', '건강보험심사평가원 의료장비 상세 현황')} · 기준 연도 {meta.get('years', '')}. "
         "요양기관이 신고한 보유 대수(연 1회)이며 구입 시점이나 가격이 아닙니다. "
+        "허가업체는 식약처 허가번호로 이은 허가업체(수입사·제조사)이며 해외 제조사와 다를 수 있습니다. "
         "증감은 세 해 모두 자료가 있는 같은 기관만 센 값이라, 새로 생기거나 빠진 기관 때문에 생기는 변화는 들어가지 않습니다."
     )

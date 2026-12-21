@@ -17,12 +17,40 @@ from typing import Any
 
 import pandas as pd
 
+from purchase_price.services.matching import normalize_text
+from purchase_price.services.search_routing import parse_permit_number
+
+EQUIPMENT_TRENDS_COMPANY_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
+UNKNOWN_MODEL = "모델명 미기재"
 TRENDS_SCHEMA = "equipment-trends-sqlite-v1"
 TRENDS_PREFIX = "derived/v1/equipment-trends"
 TRENDS_STATE_NAME = "equipment-trends-current"
 HIRA_COLUMNS = ["inst_id", "inst", "kind", "sido", "sigungu", "major", "major_code", "minor", "minor_code", "model",
                 "permit", "count"]
-COLUMNS = ("year", "kind", "major_code", "major", "minor", "model", "devices", "institutions", "cohort_devices")
+COLUMNS = ("year", "kind", "major_code", "major", "minor", "model", "devices", "institutions", "cohort_devices",
+           "registered_company")
+COMPANY_COLUMN = "허가업체"
+
+
+def permit_key(value: object) -> str:
+    """같은 허가번호를 같은 글자로: 식약처 형식이면 parse_permit_number 의 key, 아니면 글자만 남기고 '호' 를 뗀다."""
+
+    parsed = parse_permit_number(value)
+    return parsed.key if parsed else normalize_text(str(value or "")).removesuffix("호")
+
+
+def load_permit_companies(index_path: Path) -> dict[str, str]:
+    """식약처 품목 식별 색인(읽기 전용) -> {허가번호 키: 허가업체(수입사·제조사)}."""
+
+    companies: dict[str, str] = {}
+    with sqlite3.connect(f"file:{index_path.as_posix()}?mode=ro", uri=True) as db:
+        for number, company in db.execute(
+            "SELECT DISTINCT permit_number, registered_company FROM mfds_identity "
+            "WHERE permit_number IS NOT NULL AND TRIM(registered_company) != '' ORDER BY permit_number, registered_company"
+        ):
+            companies.setdefault(permit_key(number), company.strip())
+    db.close()
+    return companies
 
 
 def read_hira_csv(path: Path) -> pd.DataFrame:
@@ -35,14 +63,31 @@ def read_hira_csv(path: Path) -> pd.DataFrame:
     if bad.any():  # a broken file must not be published as a real snapshot
         raise ValueError(f"{path.name}: {int(bad.sum())} rows with a missing, negative or fractional 장비수")
     frame["count"] = numbers.astype(int)
-    frame["model"] = frame["model"].fillna("").str.strip().replace("", "모델명 미기재")
+    frame["model"] = frame["model"].fillna("").str.strip().replace("", UNKNOWN_MODEL)
     frame["minor"] = frame["minor"].fillna("").str.strip()
     return frame
 
 
-def aggregate(frames: Mapping[int, pd.DataFrame]) -> list[dict[str, Any]]:
-    """Rows per (year, 요양종별, 대분류, 세분류, 모델); needs at least one year."""
+def _model_companies(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, str]) -> dict[tuple[str, str], str]:
+    """(대분류 코드, 모델) -> 식약처와 이어진 장비 대수 합이 가장 큰 업체(동률이면 이름순). 이어지지 않으면 키가 없다."""
 
+    totals: dict[tuple[str, str], dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for frame in frames.values():
+        for code, model, permit, count in zip(
+            frame["major_code"].fillna(""), frame["model"], frame["permit"].fillna(""), frame["count"], strict=True
+        ):
+            company = permit_companies.get(permit_key(permit), "")
+            if company and model not in ("", UNKNOWN_MODEL):
+                totals[(code, model)][company] += int(count)
+    return {key: min(by_company, key=lambda c: (-by_company[c], c)) for key, by_company in totals.items()}
+
+
+def aggregate(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """Rows per (year, 요양종별, 대분류, 세분류, 모델); needs at least one year.
+
+    `permit_companies` ({permit_key: 업체}) 가 있으면 모델마다 허가업체 하나를 모든 행에 같은 값으로 붙인다."""
+
+    company_of = _model_companies(frames, permit_companies or {})
     cohort = set.intersection(*(set(frame["inst_id"]) for frame in frames.values()))
     rows: list[dict[str, Any]] = []
     for year, frame in sorted(frames.items()):
@@ -54,7 +99,8 @@ def aggregate(frames: Mapping[int, pd.DataFrame]) -> list[dict[str, Any]]:
             cohort_devices=("cohort_count", "sum"),
         )
         for key, values in grouped.iterrows():
-            rows.append({**dict(zip(keys, key, strict=True)), "year": year, **{k: int(v) for k, v in values.items()}})
+            row = {**dict(zip(keys, key, strict=True)), "year": year, **{k: int(v) for k, v in values.items()}}
+            rows.append({**row, "registered_company": company_of.get((row["major_code"], row["model"]), "")})
     return rows
 
 
@@ -64,7 +110,7 @@ def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, years: Sequen
     with sqlite3.connect(path) as db:
         db.execute(f"CREATE TABLE trends ({', '.join(COLUMNS)})")
         db.executemany(f"INSERT INTO trends VALUES ({', '.join('?' for _ in COLUMNS)})",
-                       [tuple(row[c] for c in COLUMNS) for row in rows])
+                       [tuple({"registered_company": "", **row}[c] for c in COLUMNS) for row in rows])
         db.execute("CREATE INDEX trends_major ON trends (major_code, year)")
         db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
         db.executemany("INSERT INTO meta VALUES (?, ?)", [
@@ -99,6 +145,7 @@ def model_table(
     kinds = set(kinds)
     devices: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     cohort: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    company: dict[str, str] = {}
     rows = list(rows)
     # The snapshot's years, not just those left after filtering: a model gone in the newest year shows 0.
     all_years: set[int] = set(years) if years else {row["year"] for row in rows}
@@ -109,13 +156,18 @@ def model_table(
         seen.add(row["year"])
         devices[row["model"]][row["year"]] += row["devices"]
         cohort[row["model"]][row["year"]] += row["cohort_devices"]
+        # 모델마다 발행 때 정한 값이 모든 행에 같다. 옛 스냅샷에는 칸이 없다.
+        company[row["model"]] = company.get(row["model"]) or row.get("registered_company") or ""
     if not seen or not all_years:
         return []
     years = all_years
     first, last = min(years), max(years)
+    show_company = any(company.values())  # 옛 스냅샷이면 열을 숨긴다
     table = []
     for model, by_year in devices.items():
         entry: dict[str, Any] = {"모델": model}
+        if show_company:
+            entry[COMPANY_COLUMN] = company[model]
         entry.update({f"{year}년": by_year.get(year, 0) for year in sorted(years)})
         if first != last:
             entry[f"증감({first}→{last}, 같은 기관)"] = cohort[model].get(last, 0) - cohort[model].get(first, 0)
