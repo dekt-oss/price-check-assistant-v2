@@ -20,7 +20,7 @@ from purchase_price.config import get_settings
 from purchase_price.services import equipment_trends as trends
 
 
-def _permit_companies(index: Path | None) -> dict[str, str]:
+def _permit_companies(index: Path | None) -> dict[str, dict[str, set[str]]]:
     if index is None:
         from purchase_price.services.mfds_identity_r2 import _local_index_path
 

@@ -35,7 +35,7 @@ def test_cohort_change_ignores_hospitals_that_enter_the_survey(tmp_path: Path) -
 def test_kind_filter_and_single_year_has_no_change_column(tmp_path: Path) -> None:
     rows = trends.aggregate({2025: _frame([_row("A", "Vida", 1), _row("D", "Vida", 4, kind="의원")])})
     table = trends.model_table(rows, major_code="B301", kinds=["상급종합병원"])
-    assert table == [{"모델": "Vida", "2025년": 1}]
+    assert table == [{"모델": "Vida", "허가업체": "", "2025년": 1}]  # 새 스냅샷은 업체가 빈칸이어도 열이 보인다
 
 
 
@@ -80,8 +80,8 @@ def _index(tmp_path: Path, pairs) -> Path:
 
     path = tmp_path / "mfds.sqlite"
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE mfds_identity (permit_number TEXT, registered_company TEXT)")
-        db.executemany("INSERT INTO mfds_identity VALUES (?, ?)", pairs)
+        db.execute("CREATE TABLE mfds_identity (permit_number TEXT, registered_company TEXT, model_name TEXT)")
+        db.executemany("INSERT INTO mfds_identity VALUES (?, ?, ?)", [(*p, None) if len(p) == 2 else p for p in pairs])
     db.close()
     return path
 
@@ -158,3 +158,21 @@ def test_publish_dry_run_joins_company_from_given_index_and_needs_an_index_file(
         assert "색인" in str(exc)
     else:
         raise AssertionError("missing index file must stop the publish")
+
+
+def test_permit_shared_by_two_companies_resolves_by_model_or_stays_blank(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 95-1 호", "서치메디컬", "봉합사 A"), ("제허 95-1 호", "에이상사", "IRH-3000")])
+    frames = {2025: _frame([
+        _permit_row("A", "IRH-3000", 7, "제허95-1호"),   # 모델이 에이상사 행과만 맞는다 -> 에이상사
+        _permit_row("A", "F202 Other", 9, "제허95-1호"),  # 어느 행과도 안 맞는다 -> 빈칸
+    ])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    assert {r["model"]: r["registered_company"] for r in rows} == {"IRH-3000": "에이상사", "F202 Other": ""}
+
+
+def test_company_column_stays_when_new_snapshot_has_no_match_but_hides_for_old(tmp_path: Path) -> None:
+    rows = trends.aggregate({2025: _frame([_permit_row("A", "Vida", 2, "임시-1")])}, permit_companies={})
+    table = trends.model_table(rows, major_code="B301", kinds=["상급종합병원"])
+    assert table[0]["허가업체"] == ""
+    old = [{k: v for k, v in r.items() if k != "registered_company"} for r in rows]
+    assert "허가업체" not in trends.model_table(old, major_code="B301", kinds=["상급종합병원"])[0]

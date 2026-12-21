@@ -39,18 +39,31 @@ def permit_key(value: object) -> str:
     return parsed.key if parsed else normalize_text(str(value or "")).removesuffix("호")
 
 
-def load_permit_companies(index_path: Path) -> dict[str, str]:
-    """식약처 품목 식별 색인(읽기 전용) -> {허가번호 키: 허가업체(수입사·제조사)}."""
+def load_permit_companies(index_path: Path) -> dict[str, dict[str, set[str]]]:
+    """식약처 품목 식별 색인(읽기 전용) -> {허가번호 키: {허가업체(수입사·제조사): {그 번호의 모델명 정규화 값}}}."""
 
-    companies: dict[str, str] = {}
+    companies: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     with sqlite3.connect(f"file:{index_path.as_posix()}?mode=ro", uri=True) as db:
-        for number, company in db.execute(
-            "SELECT DISTINCT permit_number, registered_company FROM mfds_identity "
-            "WHERE permit_number IS NOT NULL AND TRIM(registered_company) != '' ORDER BY permit_number, registered_company"
+        columns = {r[1] for r in db.execute("PRAGMA table_info(mfds_identity)")}
+        model_sql = "model_name" if "model_name" in columns else "NULL"
+        for number, company, model_name in db.execute(
+            f"SELECT DISTINCT permit_number, registered_company, {model_sql} FROM mfds_identity "
+            "WHERE permit_number IS NOT NULL AND TRIM(registered_company) != ''"
         ):
-            companies.setdefault(permit_key(number), company.strip())
+            companies[permit_key(number)][company.strip()].add(normalize_text(model_name))
     db.close()
     return companies
+
+
+def _resolve_company(by_company: Mapping[str, set[str]] | None, model: str) -> str:
+    """허가번호 하나의 업체가 하나면 그 업체. 여럿이면 색인의 그 번호 모델 행과 모델명이 맞는 업체가 정확히 하나일 때만, 아니면 빈칸."""
+
+    if not by_company:
+        return ""
+    if len(by_company) == 1:
+        return next(iter(by_company))
+    hits = [c for c, models in by_company.items() if normalize_text(model) in models]
+    return hits[0] if len(hits) == 1 else ""
 
 
 def read_hira_csv(path: Path) -> pd.DataFrame:
@@ -68,7 +81,7 @@ def read_hira_csv(path: Path) -> pd.DataFrame:
     return frame
 
 
-def _model_companies(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, str]) -> dict[tuple[str, str], str]:
+def _model_companies(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, Mapping[str, set[str]]]) -> dict[tuple[str, str], str]:
     """(대분류 코드, 모델) -> 식약처와 이어진 장비 대수 합이 가장 큰 업체(동률이면 이름순). 이어지지 않으면 키가 없다."""
 
     totals: dict[tuple[str, str], dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -76,16 +89,16 @@ def _model_companies(frames: Mapping[int, pd.DataFrame], permit_companies: Mappi
         for code, model, permit, count in zip(
             frame["major_code"].fillna(""), frame["model"], frame["permit"].fillna(""), frame["count"], strict=True
         ):
-            company = permit_companies.get(permit_key(permit), "")
+            company = _resolve_company(permit_companies.get(permit_key(permit)), model)
             if company and model not in ("", UNKNOWN_MODEL):
                 totals[(code, model)][company] += int(count)
     return {key: min(by_company, key=lambda c: (-by_company[c], c)) for key, by_company in totals.items()}
 
 
-def aggregate(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+def aggregate(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, Mapping[str, set[str]]] | None = None) -> list[dict[str, Any]]:
     """Rows per (year, 요양종별, 대분류, 세분류, 모델); needs at least one year.
 
-    `permit_companies` ({permit_key: 업체}) 가 있으면 모델마다 허가업체 하나를 모든 행에 같은 값으로 붙인다."""
+    `permit_companies` ({permit_key: {업체: 모델명 집합}}) 가 있으면 모델마다 허가업체 하나를 모든 행에 같은 값으로 붙인다."""
 
     company_of = _model_companies(frames, permit_companies or {})
     cohort = set.intersection(*(set(frame["inst_id"]) for frame in frames.values()))
@@ -150,19 +163,21 @@ def model_table(
     # The snapshot's years, not just those left after filtering: a model gone in the newest year shows 0.
     all_years: set[int] = set(years) if years else {row["year"] for row in rows}
     seen: set[int] = set()
+    has_company_key = False
     for row in rows:
         if row["major_code"] != major_code or row["kind"] not in kinds or (minor and row["minor"] != minor):
             continue
         seen.add(row["year"])
         devices[row["model"]][row["year"]] += row["devices"]
         cohort[row["model"]][row["year"]] += row["cohort_devices"]
+        has_company_key = has_company_key or "registered_company" in row
         # 모델마다 발행 때 정한 값이 모든 행에 같다. 옛 스냅샷에는 칸이 없다.
         company[row["model"]] = company.get(row["model"]) or row.get("registered_company") or ""
     if not seen or not all_years:
         return []
     years = all_years
     first, last = min(years), max(years)
-    show_company = any(company.values())  # 옛 스냅샷이면 열을 숨긴다
+    show_company = has_company_key  # 칸이 없는 옛 스냅샷만 열을 숨긴다(새 스냅샷은 모두 빈칸이어도 보인다)
     table = []
     for model, by_year in devices.items():
         entry: dict[str, Any] = {"모델": model}
