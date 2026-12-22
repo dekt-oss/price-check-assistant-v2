@@ -74,3 +74,20 @@ def test_default_period_is_this_year_else_latest_year_else_all() -> None:
     assert view.default_period(options, date(2026, 1, 2)) == ("year", 2026)
     assert view.default_period(options, date(2027, 1, 2)) == ("year", 2026)  # 묵은 스냅샷
     assert view.default_period(view.period_options(_dated(None)), date(2026, 1, 2)) == view.PERIOD_ALL
+
+
+def test_award_budget_ratio_joins_bid_budget_by_notice_and_flags_small_groups() -> None:
+    rows = [
+        _row(notice_no="N1", budget=100_000_000),
+        _row(notice_no="N1", kind="award", detail_name="", award_amount=95_000_000),
+        _row(notice_no="N2", budget=None),
+        _row(notice_no="N2", kind="award", detail_name="", award_amount=50_000_000),  # 예산 없음: 빠짐
+        _row(notice_no="N3", kind="award", detail_name="", award_amount=10_000_000),  # 입찰공고 없음: 빠짐
+    ]
+    pairs = view.award_budget_ratios([r for r in rows if r["kind"] == "award"], rows)
+    assert pairs == [("인공호흡기", 0.95)]
+    table = view.award_budget_table(pairs + [("초음파", 0.9)] * 5)
+    assert [(r["세부품명"], r["건수"], r["예산 대비 낙찰액(가운데 값, %)"], r["참고"]) for r in table] == [
+        ("초음파", 5, 90.0, ""),
+        ("인공호흡기", 1, 95.0, "참고용(건수 적음)"),
+    ]
