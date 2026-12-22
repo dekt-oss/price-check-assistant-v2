@@ -1,0 +1,10 @@
+{
+  "source": "건강보험심사평가원_의료장비 상세 현황 (data.go.kr 15051055, 공공누리 1유형)",
+  "data_as_of": "2025-12-31",
+  "source_rows": 711808,
+  "used_rows": 677697,
+  "skipped_rows": 34111,
+  "permits": 13191,
+  "permit_class_rows": 15315,
+  "classes": 286
+}
