@@ -36,6 +36,7 @@ from purchase_price.services.track_b_quote_with_live import lookup_track_b_quote
 from purchase_price.services.unified_search_intent import lookup_identity_with_model_alias
 
 # 금액검증 wording shared with the 가격 조사 tables (one definition, re-exported here).
+from purchase_price.ui import hira_report as hira_report_ui
 from purchase_price.ui.amount_check import AMOUNT_CHECK_LABELS, amount_check_label  # noqa: F401
 from purchase_price.ui.market_research import (
     render_external_research_links,
@@ -104,6 +105,8 @@ QUOTE_REVIEW_ACCEPTANCE_V3 = True
 HANDOFF_SOURCE_V1 = True
 # The selected-item card shows 견적서에 적힌 값 / 확인된 제품 grids (2026-10-10).
 QUOTE_REVIEW_IDENTITY_V1 = True
+# 2026-12-22: 심평원 신고 사례 line per item and the last two columns of the Excel summary.
+QUOTE_REVIEW_HIRA_REPORT_V1 = True
 # Runtime marker: re-imports track_b_transactions / quote_review_layout (입력 오류 의심 trades left out).
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # The per-item status row is wrapping cards with a short value instead of cut-off st.metric text.
@@ -628,6 +631,7 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
             st.caption("납품업체(나라장터) · " + " / ".join(intelligence.supplier_names[:5]))
         if intelligence.permit_numbers:
             st.caption("허가번호 · " + " / ".join(intelligence.permit_numbers[:5]))
+        st.caption(hira_report_ui.short_report_html(mfds_identity), unsafe_allow_html=True)
         if safety_lookup is not None and safety_lookup.status in {
             "success",
             "not_authorized",
@@ -1156,6 +1160,7 @@ def quote_review_export_rows(
 
     summary = []
     for row, comparison in zip(quote_review_table_rows(comparisons, state.items), comparisons, strict=True):
+        hira = hira_report_ui.short_report(state.mfds_identity.get(comparison.index))
         summary.append(
             {
                 **{key: value for key, value in row.items() if key != "판정"},
@@ -1163,6 +1168,8 @@ def quote_review_export_rows(
                 "판정 이유": comparison.verdict.reason,
                 "같은 제품 거래": comparison.comparable_count,
                 "비교 기간": comparison.period_label,
+                "심평원 신고 사례": hira.status,
+                "심평원 신고 분류": hira.classes,
             }
         )
     trades: list[dict[str, object]] = []
@@ -1196,7 +1203,7 @@ def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemC
         summary, trades, negotiation = quote_review_export_rows(state, comparisons, _chosen_suppliers(len(state.items)))
         data = build_quote_review_workbook(
             file_name=state.file_name or "", rule=rule_sentence(), summary_rows=summary, trade_rows=trades,
-            negotiation_rows=negotiation,
+            negotiation_rows=negotiation, hira_note=hira_report_ui.excel_note(),
         )
     except Exception:  # noqa: BLE001 - the download is optional; the review itself stays usable
         logging.getLogger(__name__).exception("quote review Excel build failed")

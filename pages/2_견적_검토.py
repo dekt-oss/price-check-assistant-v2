@@ -49,6 +49,10 @@ _UI_RUNTIME_MARKERS = (
     # 판정 기준 문장을 쉬운 말로: quote_market_research imports rule_sentence by name.
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_PLAIN_RULE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_PLAIN_RULE_V1"),
+    # 2026-12-22 심평원 신고 사례: 품목마다 한 줄, Excel 요약의 마지막 두 열과 안내.
+    ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
+    ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
 )
 
 

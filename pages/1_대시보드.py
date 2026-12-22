@@ -126,6 +126,7 @@ from purchase_price.services.unified_search_intent import (
     interpret_unified_search,
 )
 from purchase_price.ui import category_market as category_market_ui
+from purchase_price.ui import hira_report as hira_report_ui
 from purchase_price.ui import model_links as model_links_ui
 from purchase_price.ui import number_columns as number_columns_ui
 from purchase_price.ui import price_trend as price_trend_ui
@@ -323,6 +324,10 @@ _UI_RUNTIME_MARKERS = (
     # A2 같은 분류 다른 제조사 모델: Suggester.peers, then the HTML helper's basis/element_id arguments.
     ("purchase_price.services.model_suggestions", "MODEL_PEERS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_PEERS_V1"),
+    # 2026-12-22 심평원 신고 사례: the permit row's short text, and the quote review that uses it.
+    ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
+    ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
 )
 
 
@@ -3788,6 +3793,7 @@ def _official_name_rows(
     price_card: Any,
     category_market: category_market_service.CategoryMarket | None,
     market_pending: bool,
+    hira_label: str,
 ) -> tuple[list[product_identity_ui.OfficialRow], str]:
     """The product as official names (2026-11): each name searches itself in a new tab, and says
     what the whole name costs (품목) or holds (분류 · 허가 · 업체). Returns the rows and a footnote."""
@@ -3838,7 +3844,7 @@ def _official_name_rows(
     # A 나라장터 medical class (42…) opens its market; other classes have no search page yet.
     detail_href = search_url(detail_name) if code and code.group(1).startswith("42") else ""
     permit, grade = field("permit"), field("grade")
-    permit_line = " · ".join(part for part in (grade.value, permit.note) if part)
+    permit_line = " · ".join(part for part in (grade.value, permit.note, hira_label) if part)
     company = field("company")
     rows = [
         product_identity_ui.OfficialRow(
@@ -4317,10 +4323,12 @@ def _render_search_result(state: dict[str, Any]) -> None:
         other_units=unit_split.other_units,
     )
     head_slot = head_title.empty()
+    hira_label = hira_report_ui.short_report(indexed_identity).label
 
     def draw_head(market: category_market_service.CategoryMarket | None, *, pending: bool) -> None:
         rows, rows_note = _official_name_rows(
-            identity_fields, price_card=price_header_card, category_market=market, market_pending=pending
+            identity_fields, price_card=price_header_card, category_market=market, market_pending=pending,
+            hira_label=hira_label,
         )
         head_slot.markdown(
             product_identity_ui.official_rows_html(
@@ -5107,6 +5115,7 @@ st.markdown(
     '<span id="purchase-workspace-runtime-v38" style="display:none">purchase-workspace-runtime-v38</span>'
     '<span id="purchase-workspace-runtime-v39" style="display:none">purchase-workspace-runtime-v39</span>'
     '<span id="purchase-workspace-runtime-v41" style="display:none">purchase-workspace-runtime-v41</span>'
+    '<span id="purchase-workspace-runtime-v42" style="display:none">purchase-workspace-runtime-v42</span>'
     '<span id="purchase-workspace-mfds-v1" style="display:none">purchase-workspace-mfds-v1</span>'
     '<span id="purchase-workspace-mfds-v2" style="display:none">purchase-workspace-mfds-v2</span>'
     '<span id="purchase-workspace-quote-v1" style="display:none">purchase-workspace-quote-v1</span>'

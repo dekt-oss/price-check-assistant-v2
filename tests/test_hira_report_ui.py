@@ -1,4 +1,6 @@
+import ast
 import importlib
+import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +10,7 @@ from purchase_price.services.hira_report import ReportStatus
 from purchase_price.services.mfds_identity_index import MfdsIdentityLookup, MfdsIdentityRecord
 from purchase_price.ui import device_page as dev
 from purchase_price.ui import hira_report as view
+from purchase_price.ui import product_identity
 from purchase_price.ui.result_summary import has_banned_term
 
 AppTest = importlib.import_module("streamlit.testing.v1").AppTest
@@ -127,17 +130,71 @@ def test_several_permits_stay_separate_and_each_status_is_explained_once() -> No
     assert html.count("출처:") == 1
 
 
+# --- 가격 조사·견적서 검토의 짧은 글 ---
+
+
+@pytest.mark.parametrize(("identity", "label"), [
+    (_identity("제인 23-5024 호"), "심평원 신고 사례 있음(지속적 혈압측정기)"),
+    (_identity("제허97-91호"), "심평원 신고 사례 있음 · 분류 갈림(적외선조사기 73.9% 외 1개 분류)"),
+    (_identity("제허99-99999호"), "심평원 신고 사례 없음"),
+    (_identity("제인 23-5024 호", "제허97-91호"), "심평원 신고 사례 · 허가번호 2건 · 번호별 확인 필요"),
+    (_identity("제인 23-5024 호", "제인23-5024호"), "심평원 신고 사례 있음(지속적 혈압측정기)"),
+    (_identity("제인 23-5024 호", match_type="product"), "심평원 신고 사례 · 확인할 허가번호 없음"),
+    (_identity(status="unavailable", match_type=None), "심평원 신고 사례 · 확인 전"),
+    (None, "심평원 신고 사례 · 확인 전"),
+])
+def test_short_label(identity, label) -> None:
+    assert view.short_report(identity).label == label
+
+
+def test_short_html_has_the_note_and_the_source() -> None:
+    html = view.short_report_html(_identity("제허99-99999호"))
+    assert "신고 대상이 아니라는 뜻이 아닙니다." in html and SOURCE_TEXT in html
+    assert "&lt;b&gt;" not in html
+    assert "제허99-99999호 · " in html  # 어느 번호의 결과인지
+
+
+def test_short_html_names_the_list_it_searched_when_nothing_matched() -> None:
+    html = view.short_report_html(_identity(status="success_0", match_type=None))
+    assert "식약처 전체 허가 목록에서" in html and "직접 찾아보세요" in html and "신고 사례 없음" not in html
+
+
+def test_dashboard_permit_row_carries_the_label(monkeypatch) -> None:
+    """가격 조사의 허가번호 줄 끝에 붙는다. 페이지 전체를 돌리지 않고 그 함수만 꺼내 부른다."""
+    source = (ROOT / "pages" / "1_대시보드.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_official_name_rows")
+    names = {
+        "result_layout_ui": importlib.import_module("purchase_price.ui.result_layout"),
+        "product_identity_ui": product_identity, "model_links_ui": importlib.import_module("purchase_price.ui.model_links"),
+        "re": re,
+    }
+    monkeypatch.setattr(names["model_links_ui"], "app_base_url", lambda: "")
+    code = "from __future__ import annotations\n" + ast.get_source_segment(source, node)
+    exec(compile(code, "page", "exec"), names)  # noqa: S102 - 저장소 안의 페이지 코드
+    fields = product_identity.product_fields(model="M1", permit_numbers=["제인 23-5024 호"], grade="2")
+    rows, _note = names["_official_name_rows"](
+        fields, price_card=None, category_market=None, market_pending=False,
+        hira_label=view.short_report(_identity("제인 23-5024 호")).label,
+    )
+    assert {r.key: r.line for r in rows}["permit"] == "2등급 · 심평원 신고 사례 있음(지속적 혈압측정기)"
+    assert "hira_report_ui.short_report(indexed_identity).label" in source
+
+
 # --- 자료 오류, 문구 ---
 
 
 def test_broken_data_never_reads_as_no_report(broken_data) -> None:
-    for html in (view.search_view("제허14-388").notice, view.search_view("초음파").notice, _line(_identity("제허14-388"))):
+    short = view.short_report(_identity("제허14-388"))
+    assert short.label == view.DATA_ERROR_TEXT and view.excel_note() == view.DATA_ERROR_TEXT
+    for html in (view.short_report_html(_identity("제허14-388")), view.search_view("제허14-388").notice, view.search_view("초음파").notice, _line(_identity("제허14-388"))):
         assert "자료를 읽지 못했습니다" in html
         assert "사례 없음" not in html and "0건" not in html
 
 
 def test_forbidden_words_are_not_in_the_screen_code() -> None:
-    for path in (UI_SOURCE, PAGE):
+    screens = (ROOT / "pages" / "1_대시보드.py", ROOT / "src" / "purchase_price" / "ui" / "quote_market_research.py")
+    for path in (UI_SOURCE, PAGE, *screens):
         text = path.read_text(encoding="utf-8")
         for word in ("신고 대상입니다", "비대상", "신고 불필요", "신고 의무 없음"):
             assert word not in text, (path.name, word)

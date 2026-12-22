@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -13,6 +14,9 @@ from typing import Any
 from purchase_price.services import hira_report as report
 from purchase_price.services.hira_report import HiraReportDataError, ReportLookup, ReportStatus
 from purchase_price.ui.theme import TONE_INFO, TONE_MUTED, TONE_WARN, esc, notice_html
+
+# 표식: 가격 조사·견적서 검토가 쓰는 short_report 가 들어 있다(옛 모듈이 남아 있으면 두 페이지가 다시 읽는다).
+HIRA_REPORT_SHORT_V1 = True
 
 SEARCH_LABEL = "허가번호 또는 장비 종류 이름"
 SEARCH_PLACEHOLDER = "예: 제인 23-5024 호 / 인공호흡기"
@@ -70,11 +74,15 @@ def data_error_html() -> str:
     )
 
 
-def source_html() -> str:
+def source_text() -> str:
     return (
-        '<div class="pc-dev-hint">출처: 건강보험심사평가원 의료장비 상세 현황 · '
-        f"기준일 {esc(report.load_meta().data_as_of)} · 이후 바뀐 내용은 반영되지 않음</div>"
+        "출처: 건강보험심사평가원 의료장비 상세 현황 · "
+        f"기준일 {report.load_meta().data_as_of} · 이후 바뀐 내용은 반영되지 않음"
     )
+
+
+def source_html() -> str:
+    return f'<div class="pc-dev-hint">{esc(source_text())}</div>'
 
 
 def search_view(text: str) -> ReportView:
@@ -155,6 +163,76 @@ def confirmed_permits_html(identity: Any, *, model_name: str) -> str:
     return notice_html("심평원 신고 사례<br>" + "<br>".join([*lines, *notes]), tone, icon="i") + source
 
 
+@dataclass(frozen=True)
+class ShortReport:
+    """가격 조사와 견적서 검토의 한 줄. 모두 태그 없는 글자라, HTML 에 넣을 때 esc 를 거친다."""
+
+    status: str
+    classes: str = ""  # 가장 많이 신고된 분류
+    note: str = ""
+    permit: str = ""  # 이 결과를 찾은 허가번호. 화면에는 다른 조회가 찾은 번호도 함께 보일 수 있다
+
+    @property
+    def label(self) -> str:
+        """'심평원 신고 사례 있음(지속적 혈압측정기)'"""
+
+        if self.status == DATA_ERROR_TEXT:
+            return self.status
+        prefix = "심평원 " if self.status.startswith("신고 사례") else "심평원 신고 사례 · "
+        return prefix + self.status + (f"({self.classes})" if self.classes else "")
+
+
+def short_report(identity: Any) -> ShortReport:
+    """정확히 확인된 허가번호가 하나일 때만 결과를 적는다. 여러 개면 합치지 않고 번호별 확인을 알린다."""
+
+    permits = confirmed_permits(identity)
+    if permits is None:
+        return ShortReport(PENDING_TEXT, note="식약처 전체 허가 목록을 아직 확인하지 못했습니다. 신고 사례가 없다는 뜻이 아닙니다.")
+    if not permits:
+        return ShortReport(
+            STATUS_TEXT[ReportStatus.UNSUPPORTED],
+            note="식약처 전체 허가 목록에서 정확히 같은 모델을 찾지 못했습니다. "
+            "위에 허가번호가 보이면 의료기기 허가·안전 화면의 ‘심평원 신고 사례’ 탭에서 직접 찾아보세요.",
+        )
+    if len(permits) > 1:
+        return ShortReport(
+            f"허가번호 {len(permits)}건 · 번호별 확인 필요",
+            note="의료기기 허가·안전 화면의 ‘심평원 신고 사례’ 탭에서 번호마다 찾아보세요.",
+        )
+    try:
+        lookup = report.lookup_permit(permits[0])
+    except HiraReportDataError:
+        return ShortReport(DATA_ERROR_TEXT, note="신고 기록이 있는지 확인하지 못했습니다.")
+    return ShortReport(STATUS_TEXT[lookup.status], _class_text(lookup), _plain(STATUS_NOTE_HTML[lookup.status]), permits[0])
+
+
+def short_report_html(identity: Any) -> str:
+    """견적서 검토의 한 줄: 결과, 안내 문구, 출처. <div> 안이라 분류 이름의 기호가 서식으로 바뀌지 않는다."""
+
+    short = short_report(identity)
+    try:
+        source = f" · {esc(source_text())}"
+    except HiraReportDataError:
+        source = ""
+    permit = f"{esc(short.permit)} · " if short.permit else ""
+    return f"<div><b>{esc(short.label)}</b> · {permit}{esc(short.note)}{source}</div>"
+
+
+def excel_note() -> str:
+    """Excel 「안내」 시트에 넣는 상태별 뜻과 출처. 요약 표의 두 열은 상태와 분류만 담는다."""
+
+    try:
+        source = source_text()
+    except HiraReportDataError:
+        return DATA_ERROR_TEXT
+    notes = [f"{STATUS_TEXT[status]}: {_plain(note)}" for status, note in STATUS_NOTE_HTML.items()]
+    return "\n".join([*notes, source])
+
+
+def _plain(html: str) -> str:
+    return re.sub(r"<[^>]+>", "", html)
+
+
 def _in_order(statuses: Iterable[ReportStatus]) -> list[ReportStatus]:
     found = set(statuses)
     return [status for status in ReportStatus if status in found]
@@ -169,10 +247,19 @@ def _summary_html(lookup: ReportLookup) -> str:
 
     parts = [esc(lookup.permit.strip()), f"<b>{STATUS_TEXT[lookup.status]}</b>"]
     if lookup.classes:
-        first = lookup.classes[0]
-        # 버림으로 적는다. 반올림하면 분류가 갈린 99.97%가 100%로, 89.96%가 90%로 보인다.
-        share = first.rows * 1000 // sum(c.rows for c in lookup.classes) / 10
-        others = len(lookup.classes) - 1
         parts.append(f"신고 기관 {lookup.institutions:,}곳")
-        parts.append(esc(first.minor) + (f" {share}% 외 {others}개 분류" if others else ""))
+        parts.append(esc(_class_text(lookup)))
     return " · ".join(parts)
+
+
+def _class_text(lookup: ReportLookup) -> str:
+    """'지속적 혈압측정기' / '적외선조사기 73.9% 외 1개 분류' / 분류가 없으면 빈 글자."""
+
+    if not lookup.classes:
+        return ""
+    first, others = lookup.classes[0], len(lookup.classes) - 1
+    if not others:
+        return first.minor
+    # 버림으로 적는다. 반올림하면 분류가 갈린 99.97%가 100%로, 89.96%가 90%로 보인다.
+    share = first.rows * 1000 // sum(c.rows for c in lookup.classes) / 10
+    return f"{first.minor} {share}% 외 {others}개 분류"
