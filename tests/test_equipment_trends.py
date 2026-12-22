@@ -170,6 +170,15 @@ def test_permit_shared_by_two_companies_resolves_by_model_or_stays_blank(tmp_pat
     assert {r["model"]: r["registered_company"] for r in rows} == {"IRH-3000": "에이상사", "F202 Other": ""}
 
 
+def test_shared_permit_with_blank_hira_model_key_stays_blank(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 95-1 호", "에이상사"), ("제허 95-1 호", "비상사", "IRH-3000")])  # 에이상사는 model_name NULL
+    frames = {2025: _frame([_permit_row("A", "-", 7, "제허95-1호")])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    path = tmp_path / "t.sqlite"
+    trends.write_sqlite(rows, path, years=[2025], source="test")
+    assert {r["model"]: r["registered_company"] for r in trends.rows_for(path, "B301")} == {"-": ""}
+
+
 def test_company_column_stays_when_new_snapshot_has_no_match_but_hides_for_old(tmp_path: Path) -> None:
     rows = trends.aggregate({2025: _frame([_permit_row("A", "Vida", 2, "임시-1")])}, permit_companies={})
     table = trends.model_table(rows, major_code="B301", kinds=["상급종합병원"])

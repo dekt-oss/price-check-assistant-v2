@@ -62,7 +62,10 @@ def _resolve_company(by_company: Mapping[str, set[str]] | None, model: str) -> s
         return ""
     if len(by_company) == 1:
         return next(iter(by_company))
-    hits = [c for c, models in by_company.items() if normalize_text(model) in models]
+    key = normalize_text(model)
+    if not key:  # 빈 키는 색인의 빈 모델명과 "일치"로 잡히면 안 된다
+        return ""
+    hits = [c for c, models in by_company.items() if key in models]
     return hits[0] if len(hits) == 1 else ""
 
 
