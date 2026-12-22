@@ -5,6 +5,7 @@ Equipment Radar Collect job publishes. Read-only; no 외부 AI, no price judgeme
 from __future__ import annotations
 
 import importlib
+import statistics
 import sys
 import tempfile
 from datetime import datetime
@@ -18,7 +19,7 @@ from streamlit.errors import StreamlitPageNotFoundError
 _RUNTIME_MARKERS = (
     ("purchase_price.services.equipment_trends", "EQUIPMENT_TRENDS_COMPANY_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "PERIOD_QUARTERS_V1"),
+    ("purchase_price.ui.equipment_radar", "AWARD_BUDGET_V1"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -159,6 +160,19 @@ def _render_feed() -> None:
         hide_index=True,
         column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
     )
+
+    # 단계 선택과 상관없이, 같은 구분·기관·기간·검색어의 낙찰만 센다
+    awards = view.filter_rows(
+        rows, categories=categories, kinds=["award"], institutions=institutions, since=since, until=until, text=text
+    )
+    pairs = view.award_budget_ratios(awards, rows)
+    if pairs:
+        overall = statistics.median(ratio for _, ratio in pairs)
+        with st.expander(f"예산 대비 낙찰액 비율 · {len(pairs):,}건 · 가운데 값 {overall:.1%}"):
+            st.caption(view.AWARD_BUDGET_CAPTION)
+            st.dataframe(view.award_budget_table(pairs), hide_index=True)
+    elif awards:
+        st.caption("예산 대비 낙찰액 비율: 이 조건의 낙찰 중 배정예산과 이어지는 공고가 없습니다.")
 
 
 with feed_tab:
