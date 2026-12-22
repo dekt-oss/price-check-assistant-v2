@@ -56,27 +56,6 @@ def test_track_b_failure_on_one_item_does_not_block_later_items(monkeypatch) -> 
     assert 1 not in state.item_research_failures
 
 
-def test_mfds_failure_on_one_item_does_not_erase_other_item_results(monkeypatch) -> None:
-    state = QuoteReviewState(items=[_item("품목A", "FAIL"), _item("품목B", "OK")])
-    state.track_b_db = {
-        0: SimpleNamespace(status="success_0", candidates=(), reference_candidates=()),
-        1: SimpleNamespace(status="success_0", candidates=(), reference_candidates=()),
-    }
-
-    def fake_mfds(query, track_b):
-        if query.model_name == "FAIL":
-            raise ValueError("bad mfds")
-        return SimpleNamespace(status="success_0")
-
-    monkeypatch.setattr(module, "research_mfds_for_workspace", fake_mfds)
-
-    module._ensure_mfds_workspace(state)
-
-    assert 0 not in state.mfds_workspace
-    assert 1 in state.mfds_workspace
-    assert state.item_research_failures[0]["식약처"] == "ValueError"
-
-
 def test_clear_research_clears_failure_state_for_explicit_full_retry() -> None:
     state = QuoteReviewState(items=[_item("품목A", "A")])
     state.item_research_failures = {0: {"나라장터 가격": "RuntimeError"}}
@@ -138,47 +117,29 @@ def test_processing_counts_are_mutually_exclusive() -> None:
         1: SimpleNamespace(status="success_0"),
     }
     state.item_research_failures = {
-        1: {"식약처": "RuntimeError"},
+        1: {"Safety": "RuntimeError"},
     }
 
     assert module._quote_processing_counts(state) == (3, 1, 1, 1)
 
 
-def test_retrying_mfds_failure_preserves_price_result() -> None:
-    state = QuoteReviewState(items=[_item("품목A", "A")])
-    price_result = SimpleNamespace(status="success_0")
-    state.track_b_db = {0: price_result}
-    state.mfds_workspace = {0: SimpleNamespace(status="failure")}
-    state.item_research_failures = {0: {"식약처": "RuntimeError"}}
-
-    module._retry_failed_stage(state, 0, "식약처")
-
-    assert state.track_b_db[0] is price_result
-    assert 0 not in state.mfds_workspace
-    assert state.item_research_failures == {}
-
-
-def test_retrying_track_b_failure_invalidates_dependent_mfds_only() -> None:
+def test_retrying_track_b_failure_keeps_external_research() -> None:
     state = QuoteReviewState(items=[_item("품목A", "A")])
     state.track_b_db = {0: SimpleNamespace(status="success")}
-    state.mfds_workspace = {0: SimpleNamespace(status="success")}
     state.search_runs = {0: SimpleNamespace(results=[])}
     state.item_research_failures = {0: {"나라장터 가격": "RuntimeError"}}
 
     module._retry_failed_stage(state, 0, "나라장터 가격")
 
     assert 0 not in state.track_b_db
-    assert 0 not in state.mfds_workspace
     assert 0 in state.search_runs
     assert state.item_research_failures == {}
 
 
-def test_retrying_external_research_preserves_track_b_and_mfds() -> None:
+def test_retrying_external_research_preserves_track_b() -> None:
     state = QuoteReviewState(items=[_item("품목A", "A")])
     track_b = SimpleNamespace(status="success")
-    mfds = SimpleNamespace(status="success")
     state.track_b_db = {0: track_b}
-    state.mfds_workspace = {0: mfds}
     state.search_runs = {0: SimpleNamespace(results=[])}
     state.discoveries = {0: object()}
     state.market_bundles = {0: object()}
@@ -187,7 +148,6 @@ def test_retrying_external_research_preserves_track_b_and_mfds() -> None:
     module._retry_failed_stage(state, 0, "추가 공개자료")
 
     assert state.track_b_db[0] is track_b
-    assert state.mfds_workspace[0] is mfds
     assert 0 not in state.search_runs
     assert 0 not in state.discoveries
     assert 0 not in state.market_bundles

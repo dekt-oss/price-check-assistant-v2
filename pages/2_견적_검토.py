@@ -53,6 +53,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
+    # 2026-12-23: 느린 식약처 형명 API 를 자동으로 부르지 않는다 (인자가 바뀌어 둘을 함께 다시 읽는다).
+    ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
 )
 
 

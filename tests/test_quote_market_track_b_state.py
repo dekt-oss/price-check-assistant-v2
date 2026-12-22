@@ -41,10 +41,8 @@ def test_auto_quote_flow_loads_db_comparison_and_invalidates_it(monkeypatch) -> 
     assert calls == [("MA-045DT", Decimal("100"))]
     assert state.track_b_db[0] is expected
 
-    state.mfds_workspace[0] = object()
     quote_market_research._clear_research(state)
     assert state.track_b_db == {}
-    assert state.mfds_workspace == {}
 
 
 def test_track_b_table_exposes_purchase_transaction_context() -> None:
@@ -121,29 +119,54 @@ def test_money_input_uses_comma_separators() -> None:
 
 
 
-def test_quote_flow_auto_checks_mfds_after_track_b(monkeypatch) -> None:
-    state = QuoteReviewState(items=[QuoteItem(
-        source_sheet="sheet",
-        source_row=1,
-        product_name="심장충격기",
-        model_name="Efficia DFM100",
-        unit_price=Decimal("12500000"),
-    )])
-    track_b = TrackBQuoteComparison("success_0", (), 0)
-    state.track_b_db[0] = track_b
-    expected = object()
+def test_quote_page_never_waits_for_the_slow_mfds_model_info_api(monkeypatch) -> None:
+    # 형명 API 는 쪽당 28~60초가 걸려 견적서 결과를 1분 넘게 붙잡았다(운영 2026-12-23: 63.5초). 가격 조사의 버튼으로만 부른다.
+    from types import SimpleNamespace
+
+    from streamlit.testing.v1 import AppTest
+
+    from purchase_price.services import mfds_workspace
+    from purchase_price.services.mfds_identity_index import MfdsIdentityLookup
+    from purchase_price.services.mfds_recall import MfdsRecallLookupResult
+
     calls = []
 
-    def research(query, comparison):
-        calls.append((query.product_name, query.model_name, comparison))
-        return expected
+    class SlowModelInfo:
+        def __init__(self, *_args, **_kwargs) -> None: ...
 
-    monkeypatch.setattr(quote_market_research, "research_mfds_for_workspace", research)
+        def search_models(self, product_name, **_kwargs):
+            calls.append(product_name)
+            return ()
 
-    quote_market_research._ensure_mfds_workspace(state)
+    monkeypatch.setattr(mfds_workspace, "MfdsModelInfoClient", SlowModelInfo)
+    monkeypatch.setattr(mfds_workspace, "mfds_service_key_candidates", lambda _settings: ("key",))
+    monkeypatch.setattr(mfds_workspace, "should_query_mfds", lambda _query, _track_b: True)
+    monkeypatch.setattr(
+        quote_market_research, "lookup_mfds_identity_from_r2",
+        lambda query, **_kwargs: MfdsIdentityLookup("success_0", query, None, ()),
+    )
+    monkeypatch.setattr(
+        quote_market_research, "lookup_track_b_quote_with_live",
+        _with_live(lambda _query, *, quote_unit_price: TrackBQuoteComparison("success_0", (), 0)),
+    )
+    monkeypatch.setattr(
+        quote_market_research, "lookup_mfds_recall",
+        lambda **_kwargs: MfdsRecallLookupResult(status="success_0", query_type="model", query="DFM100"),
+    )
+    monkeypatch.setattr(quote_market_research, "_run_external_research_for_empty_items", lambda _state: None)
 
-    assert calls == [("심장충격기", "Efficia DFM100", track_b)]
-    assert state.mfds_workspace[0] is expected
+    def page(state):
+        from purchase_price.ui.quote_market_research import render_quote_market_research
 
-    quote_market_research._ensure_mfds_workspace(state)
-    assert len(calls) == 1
+        render_quote_market_research(state)
+
+    state = QuoteReviewState(
+        file_name="quote.xlsx",
+        extraction=SimpleNamespace(warnings=()),
+        items=[QuoteItem(source_sheet="sheet", source_row=1, product_name="심장충격기", model_name="DFM100", unit_price=Decimal("12000000"))],
+    )
+    app = AppTest.from_function(page, default_timeout=30, args=(state,)).run()
+
+    assert not app.exception
+    assert any("품목별 비교표" in block.value for block in app.markdown)
+    assert calls == []

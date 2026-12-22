@@ -18,7 +18,6 @@ from purchase_price.services.g2b_search_policy import (
 from purchase_price.services.market_survey_export import build_quote_review_workbook
 from purchase_price.services.mfds_identity_r2 import lookup_mfds_identity_from_r2
 from purchase_price.services.mfds_recall import lookup_mfds_recall
-from purchase_price.services.mfds_workspace import research_mfds_for_workspace
 from purchase_price.services.price_conditions import build_price_condition_profile
 from purchase_price.services.pricing import assess_prices
 from purchase_price.services.purchase_workspace_handoff import (
@@ -123,6 +122,8 @@ NEGOTIATION_CARD_V1 = True
 QUOTE_REVIEW_EXCEL_V1 = True
 # 판정 기준 문장을 쉬운 말로 (rule_sentence 를 다시 가져오게 하는 표지)
 QUOTE_REVIEW_PLAIN_RULE_V1 = True
+# 2026-12-23: 식약처 형명 API(쪽당 28~60초)를 자동으로 부르지 않는다. 허가 대조는 R2 허가 목록으로 하고, 그 API 는 가격 조사의 버튼으로만 부른다.
+QUOTE_REVIEW_NO_MODEL_INFO_V1 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(
@@ -239,7 +240,6 @@ def _clear_research(state: QuoteReviewState) -> None:
     state.discoveries.clear()
     state.market_bundles.clear()
     state.track_b_db.clear()
-    state.mfds_workspace.clear()
     state.mfds_identity.clear()
     state.safety_lookup.clear()
     state.item_research_failures.clear()
@@ -288,9 +288,6 @@ def _quote_processing_counts(state: QuoteReviewState) -> tuple[int, int, int, in
 def _retry_failed_stage(state: QuoteReviewState, index: int, stage: str) -> None:
     if stage == "나라장터 가격":
         state.track_b_db.pop(index, None)
-        state.mfds_workspace.pop(index, None)
-    elif stage == "식약처":
-        state.mfds_workspace.pop(index, None)
     elif stage == "추가 공개자료":
         state.search_runs.pop(index, None)
         state.discoveries.pop(index, None)
@@ -485,26 +482,6 @@ def _ensure_track_b_comparison(state: QuoteReviewState) -> None:
         _clear_item_failure(state, index, "나라장터 가격")
 
 
-def _ensure_mfds_workspace(state: QuoteReviewState) -> None:
-    if not state.items:
-        return
-    for index, item in enumerate(state.items):
-        if index in state.mfds_workspace:
-            continue
-        track_b = state.track_b_db.get(index)
-        if track_b is None:
-            continue
-        try:
-            state.mfds_workspace[index] = research_mfds_for_workspace(
-                _quote_item_unified_query(state, index),
-                track_b,
-            )
-        except Exception as exc:
-            _record_item_failure(state, index, "식약처", exc)
-            continue
-        _clear_item_failure(state, index, "식약처")
-
-
 def _ensure_mfds_identity(state: QuoteReviewState) -> None:
     if not state.items:
         return
@@ -601,13 +578,11 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
     discovery = state.discoveries.get(index)
     market_bundle = state.market_bundles.get(index)
     track_b = state.track_b_db.get(index)
-    mfds = state.mfds_workspace.get(index)
     mfds_identity = state.mfds_identity.get(index)
     safety_lookup = state.safety_lookup.get(index)
     intelligence = build_quote_item_intelligence_summary(
         item=item,
         track_b=track_b,
-        mfds_workspace=mfds,
         mfds_identity=mfds_identity,
         safety_lookup=safety_lookup,
     )
@@ -658,12 +633,10 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
                 f"실패 단계만 다시 시도할 수 있습니다. 실패한 단계: {failure_text}"
             )
 
-        permit_note = mfds_permit_note(mfds, mfds_identity)
+        permit_note = mfds_permit_note(mfds_identity)
         if permit_note is not None:
             note_level, note_text = permit_note
             {"success": st.success, "warning": st.warning}.get(note_level, st.info)(note_text)
-        elif mfds is not None and mfds.status == "failure":
-            st.warning("식약처 조회 실패 · 가격검색 결과와 분리해 유지합니다.")
 
         st.markdown("**나라장터 거래가격**")
         direct_rows = _track_b_candidate_rows(track_b.candidates) if track_b is not None else []
@@ -797,7 +770,6 @@ def _item_comparisons(state: QuoteReviewState) -> list[QuoteItemComparison]:
         intelligence = build_quote_item_intelligence_summary(
             item=item,
             track_b=state.track_b_db.get(index),
-            mfds_workspace=state.mfds_workspace.get(index),
             mfds_identity=state.mfds_identity.get(index),
             safety_lookup=state.safety_lookup.get(index),
         )
@@ -938,7 +910,6 @@ def _identity_pair_html(state: QuoteReviewState, index: int) -> str:
     track_b = state.track_b_db.get(index)
     matched = matched_product_fields(
         identity=state.mfds_identity.get(index),
-        workspace=state.mfds_workspace.get(index),
         candidates=strict_comparison_candidates(track_b) if track_b is not None else (),
         fallback_model=item.model_name or "",
         prefer_makers=(item.manufacturer or "",),
@@ -1039,7 +1010,6 @@ def _render_research_details(state: QuoteReviewState, selected: int) -> None:
                 build_quote_item_intelligence_summary(
                     item=state.items[index],
                     track_b=state.track_b_db.get(index),
-                    mfds_workspace=state.mfds_workspace.get(index),
                     mfds_identity=state.mfds_identity.get(index),
                     safety_lookup=state.safety_lookup.get(index),
                 ),
@@ -1097,7 +1067,6 @@ def _render_failure_retry(state: QuoteReviewState) -> None:
     if st.button("실패 품목 전체 다시 조사", key="quote_retry_failed_items"):
         for index in failed_items:
             state.track_b_db.pop(index, None)
-            state.mfds_workspace.pop(index, None)
             state.safety_lookup.pop(index, None)
             state.search_runs.pop(index, None)
             state.discoveries.pop(index, None)
@@ -1265,12 +1234,10 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         with st.spinner(f"품목 {len(state.items)}개의 나라장터 거래가와 허가정보를 찾고 있습니다..."):
             _ensure_mfds_identity(state)
             _ensure_track_b_comparison(state)
-            _ensure_mfds_workspace(state)
             _ensure_safety_lookup(state)
     else:
         _ensure_mfds_identity(state)
         _ensure_track_b_comparison(state)
-        _ensure_mfds_workspace(state)
         _ensure_safety_lookup(state)
 
     comparisons = _item_comparisons(state)
