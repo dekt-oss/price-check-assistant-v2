@@ -9,10 +9,12 @@ Counts only: nothing here is a price, and nothing feeds the quote verdict.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 import pandas as pd
@@ -21,6 +23,7 @@ from purchase_price.services.matching import normalize_text
 from purchase_price.services.search_routing import parse_permit_number
 
 EQUIPMENT_TRENDS_COMPANY_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
+HOLDINGS_V1 = True
 UNKNOWN_MODEL = "모델명 미기재"
 TRENDS_SCHEMA = "equipment-trends-sqlite-v1"
 TRENDS_PREFIX = "derived/v1/equipment-trends"
@@ -120,10 +123,23 @@ def aggregate(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str,
     return rows
 
 
-def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, years: Sequence[int], source: str) -> int:
+def write_sqlite(
+    rows: Iterable[Mapping[str, Any]],
+    path: Path,
+    *,
+    years: Sequence[int],
+    source: str,
+    holdings: Sequence[Mapping[str, Any]] = (),
+    holdings_meta: Mapping[str, str] | None = None,
+) -> int:
     path.unlink(missing_ok=True)
     rows = list(rows)
     with sqlite3.connect(path) as db:
+        if holdings:
+            db.execute(f"CREATE TABLE holdings ({', '.join(HOLDING_COLUMNS)})")
+            db.executemany(f"INSERT INTO holdings VALUES ({', '.join('?' for _ in HOLDING_COLUMNS)})",
+                           [tuple(row[c] for c in HOLDING_COLUMNS) for row in holdings])
+            db.execute("CREATE INDEX holdings_kind ON holdings (kind)")
         db.execute(f"CREATE TABLE trends ({', '.join(COLUMNS)})")
         db.executemany(f"INSERT INTO trends VALUES ({', '.join('?' for _ in COLUMNS)})",
                        [tuple({"registered_company": "", **row}[c] for c in COLUMNS) for row in rows])
@@ -131,6 +147,7 @@ def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, years: Sequen
         db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
         db.executemany("INSERT INTO meta VALUES (?, ?)", [
             ("schema", TRENDS_SCHEMA), ("years", ",".join(str(y) for y in years)), ("source", source), ("rows", str(len(rows))),
+            *(holdings_meta or {}).items(),
         ])
     db.close()
     return len(rows)
@@ -235,3 +252,84 @@ def rows_for(path: Path, major_code: str) -> list[dict[str, Any]]:
 
 def meta(path: Path) -> dict[str, str]:
     return {r["key"]: r["value"] for r in query(path, "SELECT key, value FROM meta")}
+
+
+# 병원별 보유 비교(⑥-1). 옛 스냅샷에는 holdings 표가 없다.
+HOLDING_KINDS = ("상급종합병원", "종합병원", "병원")
+HOLDING_COLUMNS = ("inst_id", "inst", "kind", "sido", "sigungu", "major_code", "major", "devices", "beds")
+# 암호화 요양기호는 base64 글자뿐이다. 2025 파일은 폐업 기관 9곳에 "2026.1.1. 이후 폐업된 요양기관 등" 같은 자리표시를 같이 쓴다.
+_ENCRYPTED_ID = re.compile(r"[A-Za-z0-9+/=]{20,}")
+# data.go.kr 15051059 시설정보의 입원 병상. 분만실·수술실·응급실·물리치료실은 뺀다
+# (2026-12-22 대학병원 14곳에서 이 합이 허가병상수와 1개 이내로 맞았다).
+BED_COLUMNS = (
+    "일반입원실상급병상수", "일반입원실일반병상수", "성인중환자병상수", "소아중환자병상수", "신생아중환자병상수",
+    "정신과폐쇄상급병상수", "정신과폐쇄일반병상수", "정신과개방상급병상수", "정신과개방일반병상수",
+    "격리병실병상수", "무균치료실병상수",
+)
+
+
+def read_facility_csv(path: Path) -> dict[str, int]:
+    """{암호화요양기호: 입원 병상 수}. 병상이 0인 기관은 넣지 않는다."""
+
+    frame = pd.read_csv(path, encoding="cp949", dtype=str)
+    missing = [c for c in ("암호화요양기호", *BED_COLUMNS) if c not in frame.columns]
+    if missing:
+        raise ValueError(f"{path.name}: 시설정보 파일이 아닙니다(없는 칸: {', '.join(missing)})")
+    beds = frame[list(BED_COLUMNS)].apply(pd.to_numeric, errors="coerce").fillna(0).sum(axis=1)
+    return {str(key): int(n) for key, n in zip(frame["암호화요양기호"], beds, strict=True) if n > 0}
+
+
+def holdings(frame: pd.DataFrame, beds: Mapping[str, int]) -> list[dict[str, Any]]:
+    """한 해 CSV 의 기관 × 대분류 보유 대수(상급종합·종합·병원)와 그 기관의 병상 수(없으면 None)."""
+
+    keys = ["inst_id", "inst", "kind", "sido", "sigungu", "major_code", "major"]
+    frame = frame.fillna({k: "" for k in keys})
+    frame = frame[frame["kind"].isin(HOLDING_KINDS) & frame["inst_id"].str.fullmatch(_ENCRYPTED_ID)]
+    grouped = frame.groupby(keys)["count"].sum()
+    return [{**dict(zip(keys, key, strict=True)), "devices": int(n), "beds": beds.get(key[0])} for key, n in grouped.items()]
+
+
+def holding_institutions(path: Path) -> list[dict[str, Any]]:
+    if not query(path, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'holdings'"):
+        return []
+    sql = "SELECT inst_id, inst, kind, sido, sigungu, MAX(beds) AS beds FROM holdings GROUP BY inst_id, inst, kind, sido, sigungu ORDER BY inst"
+    return query(path, sql)
+
+
+def holding_rows(path: Path, kind: str) -> list[dict[str, Any]]:
+    return query(path, "SELECT * FROM holdings WHERE kind = ?", (kind,))
+
+
+def compare_holdings(
+    rows: Iterable[Mapping[str, Any]], inst_id: str, *, same_sido: bool = False
+) -> tuple[list[dict[str, Any]], int]:
+    """한 기관의 대분류별 보유 대수를 같은 종별(선택하면 같은 시도) 기관과 견준 표와 비교 기관 수.
+
+    우리 기관이 가진 장비와, 비교 기관 절반 이상이 가진 장비를 보인다. 가운데 값은 그 장비를 가진 기관만 센다."""
+
+    rows = list(rows)
+    mine = {r["major_code"]: r for r in rows if r["inst_id"] == inst_id}
+    if not mine:
+        return [], 0
+    me = next(iter(mine.values()))
+    peers = [r for r in rows if r["inst_id"] != inst_id and r["kind"] == me["kind"] and (not same_sido or r["sido"] == me["sido"])]
+    peer_count = len({r["inst_id"] for r in peers})
+    by_major: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in peers:
+        by_major[row["major_code"]].append(row)
+    codes = set(mine) | {code for code, held in by_major.items() if len(held) * 2 >= peer_count}
+    table = []
+    for code in codes:
+        held, own = by_major.get(code, []), mine.get(code)
+        per_bed = [r["devices"] * 100 / r["beds"] for r in held if r["beds"]]
+        devices = own["devices"] if own else 0
+        table.append({
+            "장비": (own or held[0])["major"],
+            "우리 병원 대수": devices,
+            "우리 병원 병상 100개당": round(devices * 100 / me["beds"], 2) if me["beds"] else None,
+            "보유 병원 가운데 값(대수)": median(r["devices"] for r in held) if held else None,
+            "보유 병원 병상 100개당 가운데 값": round(median(per_bed), 2) if per_bed else None,
+            "보유 병원 비율(%)": round(len(held) * 100 / peer_count) if peer_count else None,
+        })
+    table.sort(key=lambda e: (-e["우리 병원 대수"], -(e["보유 병원 비율(%)"] or 0), e["장비"]))
+    return table, peer_count

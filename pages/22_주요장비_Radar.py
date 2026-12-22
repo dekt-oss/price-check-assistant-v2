@@ -17,9 +17,9 @@ from streamlit.errors import StreamlitPageNotFoundError
 
 # 재시작 없는 배포: Home.py 가 옛 ui.equipment_radar 를 먼저 읽어 두므로, 표식이 없는 옛 모듈은 의존 순서대로 다시 읽는다.
 _RUNTIME_MARKERS = (
-    ("purchase_price.services.equipment_trends", "EQUIPMENT_TRENDS_COMPANY_V1"),
+    ("purchase_price.services.equipment_trends", "HOLDINGS_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "AWARD_BUDGET_V1"),
+    ("purchase_price.ui.equipment_radar", "HOLDINGS_V1"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -92,20 +92,58 @@ def _render_trends(path: Path) -> None:
     st.caption(view.trend_caption(meta))
 
 
-feed_tab, trend_tab = st.tabs(["공고 피드", "도입 추세"])
-with trend_tab:
-    try:
-        trends_path = _trends_path()
-    except Exception as exc:  # optional tab: never breaks the feed
-        trends_path = None
-        st.warning(f"도입 추세 자료를 불러오지 못했습니다 ({type(exc).__name__}).")
-    if trends_path is None:
-        st.info("도입 추세 자료를 준비하는 중입니다.")
-    else:
-        try:
-            _render_trends(Path(trends_path))
-        except Exception as exc:  # broken cache or table: say so; the feed tab still renders
-            st.warning(f"도입 추세 표를 만들지 못했습니다 ({type(exc).__name__}). 잠시 뒤 다시 열어 주세요.")
+@st.cache_data(ttl=3600, show_spinner=False)
+def _holding_institutions(path: str) -> list[dict]:
+    return trends.holding_institutions(Path(path))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _holding_rows(path: str, kind: str) -> list[dict]:
+    return trends.holding_rows(Path(path), kind)
+
+
+def _render_holdings(path: Path) -> None:
+    institutions = _holding_institutions(str(path))
+    if not institutions:  # holdings 표가 없는 옛 스냅샷
+        st.info("병원별 보유 자료가 아직 없습니다. 새 도입 추세 자료를 올리면 보입니다.")
+        return
+    left, right = st.columns([4, 1.5])
+    pick = left.selectbox(
+        "병원",
+        institutions,
+        index=None,
+        format_func=lambda i: f"{i['inst']} ({i['kind']} · {i['sido']} {i['sigungu']})",
+        placeholder="병원 이름을 입력해 고르세요 (상급종합·종합·병원)",
+    )
+    same_sido = right.checkbox("같은 시도만 비교")
+    if pick is None:
+        return
+    table, peers = trends.compare_holdings(_holding_rows(str(path), pick["kind"]), pick["inst_id"], same_sido=same_sido)
+    beds = f"병상 {pick['beds']:,}개" if pick["beds"] else "병상 수 미확인"
+    st.markdown(f"**{pick['inst']}** · {beds} · 비교 병원 {peers:,}곳 ({pick['kind']}{' · ' + pick['sido'] if same_sido else ''})")
+    if not peers:
+        st.info("견줄 병원이 없습니다. 「같은 시도만 비교」를 끄면 전국의 같은 종별 병원과 견줍니다.")
+    st.dataframe(table, hide_index=True)
+    st.caption(view.holdings_caption(trends.meta(path)))
+
+
+feed_tab, trend_tab, holdings_tab = st.tabs(["공고 피드", "도입 추세", "보유 비교"])
+try:
+    trends_path = _trends_path()
+    trends_error = None
+except Exception as exc:  # optional tabs: never break the feed
+    trends_path, trends_error = None, exc
+for _tab, _render, _name in ((trend_tab, _render_trends, "도입 추세"), (holdings_tab, _render_holdings, "보유 비교")):
+    with _tab:
+        if trends_error is not None:
+            st.warning(f"{_name} 자료를 불러오지 못했습니다 ({type(trends_error).__name__}).")
+        elif trends_path is None:
+            st.info(f"{_name} 자료를 준비하는 중입니다.")
+        else:
+            try:
+                _render(Path(trends_path))
+            except Exception as exc:  # broken cache or table: say so; the feed tab still renders
+                st.warning(f"{_name} 표를 만들지 못했습니다 ({type(exc).__name__}). 잠시 뒤 다시 열어 주세요.")
 
 
 def _render_feed() -> None:
