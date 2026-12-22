@@ -33,6 +33,8 @@ WORKSPACE_DIRECT_PATTERN = re.compile(r"같은 제품 거래\s*(\d+)건")
 REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")
 RESULT_SECTIONS = ("얼마에 거래됐나", "누가 파는가")
 QUOTE_REVIEW_TEXTS = ("견적서 검토", "품목별 비교표", "DFM100")
+# The selected item's card, drawn last. It counts from 1 trade; the verdict sentence only from 3.
+QUOTE_REVIEW_DIRECT_PATTERN = re.compile(r"같은 제품\s*(\d+)건 ·")
 # How long the bottom of the result page may take to arrive after the conclusion is visible.
 SECTIONS_RENDER_SECONDS = 45
 ERROR_TEXTS = (
@@ -635,10 +637,13 @@ def _verify_quote_upload_opens_quote_review(browser: Any, report: dict[str, obje
         while time.monotonic() < deadline:
             body = _body_text(page)
             _assert_no_error_text(body)
-            if f"지금 보는 견적서: {quote_path.name}" in body and all(text in body for text in QUOTE_REVIEW_TEXTS):
-                direct_match = WORKSPACE_DIRECT_PATTERN.search(body)
-                if direct_match is None or int(direct_match.group(1)) < 1:
-                    raise RuntimeError("Quote review opened but did not recover DFM100 direct A/B evidence")
+            direct_match = QUOTE_REVIEW_DIRECT_PATTERN.search(body)
+            if (
+                f"지금 보는 견적서: {quote_path.name}" in body
+                and all(text in body for text in QUOTE_REVIEW_TEXTS)
+                and direct_match is not None
+                and int(direct_match.group(1)) >= 1
+            ):
                 report["quote_upload_direct_count"] = int(direct_match.group(1))
                 report["quote_upload_review_seconds"] = round(time.monotonic() - quote_started, 2)
                 if report["quote_upload_review_seconds"] > 35:
@@ -647,7 +652,7 @@ def _verify_quote_upload_opens_quote_review(browser: Any, report: dict[str, obje
                 return
             page.wait_for_timeout(1_000)
 
-        raise RuntimeError("Quote upload did not show the DFM100 comparison on 견적서 검토 within 90 seconds")
+        raise RuntimeError("Quote upload did not show DFM100 direct trades on 견적서 검토 within 90 seconds")
     except Exception:
         # main() only photographs its own page; this one is closed before that.
         _save_snapshot(page, report, "quote-upload-failure")
