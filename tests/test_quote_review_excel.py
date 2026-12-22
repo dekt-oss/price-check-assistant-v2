@@ -6,7 +6,10 @@ from types import SimpleNamespace
 from openpyxl import load_workbook
 
 from purchase_price.domain import MatchGrade
+from purchase_price.services import hira_report
 from purchase_price.services.market_survey_export import build_quote_review_workbook
+from purchase_price.services.mfds_identity_index import MfdsIdentityLookup, MfdsIdentityRecord
+from purchase_price.ui.hira_report import DATA_ERROR_TEXT, excel_note
 from purchase_price.ui.quote_market_research import quote_review_export_rows
 from purchase_price.ui.quote_review_layout import build_item_comparison, rule_sentence
 from purchase_price.ui.quote_review_layout import table_rows as screen_rows
@@ -70,3 +73,83 @@ def test_choices_survive_items_that_are_not_drawn(monkeypatch) -> None:
 
     monkeypatch.setattr(qmr.st, "session_state", {"negotiation_card_chosen": {"quote_negotiation_0": "메디칼코리아", "quote_negotiation_2": "한빛의료기"}})
     assert qmr._chosen_suppliers(3) == {0: "메디칼코리아", 2: "한빛의료기"}
+
+
+def _identity(*permits, status="success"):
+    records = tuple(MfdsIdentityRecord(None, "품목", None, None, p, None, "FLOW-C", None, "업체") for p in permits)
+    return MfdsIdentityLookup(status, "FLOW-C", "model" if records else None, records)
+
+
+HIRA_COLUMNS = ["심평원 신고 사례", "심평원 신고 분류"]
+
+
+def _summary_row(identity):
+    state, comparisons = _state()
+    if identity is not None:
+        state.mfds_identity[0] = identity
+    return quote_review_export_rows(state, comparisons, {})[0][0]
+
+
+def test_summary_ends_with_the_two_hira_columns() -> None:
+    cases = [
+        (_identity("제인 23-5024 호"), ["신고 사례 있음", "지속적 혈압측정기"]),
+        (_identity("제허97-91호"), ["신고 사례 있음 · 분류 갈림", "적외선조사기 73.9% 외 1개 분류"]),
+        (_identity("제인 23-5024 호", "제허97-91호"), ["허가번호 2건 · 번호별 확인 필요", ""]),
+        (_identity("제허99-99999호"), ["신고 사례 없음", ""]),
+        (_identity(status="unavailable"), ["확인 전", ""]),
+        (None, ["확인 전", ""]),
+    ]
+    for identity, expected in cases:
+        row = _summary_row(identity)
+        assert list(row)[-2:] == HIRA_COLUMNS and [row[c] for c in HIRA_COLUMNS] == expected
+
+
+def test_hira_columns_do_not_change_the_other_columns_or_the_verdict() -> None:
+    rows = [_summary_row(identity) for identity in (None, _identity("제인 23-5024 호"), _identity("제허99-99999호"))]
+    rest = [{k: v for k, v in row.items() if k not in HIRA_COLUMNS} for row in rows]
+    assert rest[0] == rest[1] == rest[2]
+    assert list(rest[0])[-4:] == ["판정", "판정 이유", "같은 제품 거래", "비교 기간"]
+
+
+def test_workbook_explains_the_hira_columns_and_survives_broken_data(tmp_path, monkeypatch) -> None:
+    def info_and_summary():
+        state, comparisons = _state()
+        state.mfds_identity[0] = _identity("제인 23-5024 호")
+        summary, trades, _ = quote_review_export_rows(state, comparisons, {})
+        data = build_quote_review_workbook(
+            file_name="q.pdf", rule="", summary_rows=summary, trade_rows=trades, hira_note=excel_note()
+        )
+        book = load_workbook(BytesIO(data))
+        info = {row[0].value: row[1].value for row in book["안내"].iter_rows()}
+        return info["심평원 신고 사례"], [c.value for c in book["품목 요약"][1]], [c.value for c in book["품목 요약"][2]]
+
+    note, header, values = info_and_summary()
+    assert header[-2:] == HIRA_COLUMNS and values[-2:] == ["신고 사례 있음", "지속적 혈압측정기"]
+    assert "신고 대상이 아니라는 뜻이 아닙니다." in note and "기준일 2025-12-31" in note and "<b>" not in note
+
+    monkeypatch.setattr(hira_report, "DEFAULT_DATA_DIR", tmp_path / "없는폴더")
+    hira_report._load.cache_clear()
+    try:
+        note, _header, values = info_and_summary()
+    finally:
+        hira_report._load.cache_clear()
+    assert note == DATA_ERROR_TEXT and values[-2] == DATA_ERROR_TEXT
+
+
+def test_item_result_shows_the_hira_line_right_under_the_permit() -> None:
+    from streamlit.testing.v1 import AppTest
+
+    def page(state):
+        from purchase_price.ui.quote_market_research import _render_item_result
+
+        _render_item_result(state, 0)
+
+    state, _comparisons = _state()
+    state.track_b_db.clear()
+    state.mfds_identity[0] = _identity("제인 23-5024 호")
+    app = AppTest.from_function(page, default_timeout=30, args=(state,)).run()
+    assert not app.exception
+    captions = [c.value for c in app.caption]
+    permit = captions.index("허가번호 · 제인 23-5024 호")
+    assert "심평원 신고 사례 있음(지속적 혈압측정기)" in captions[permit + 1]
+    assert "신고 대상 여부는 고시 별표 1에서 확인하세요." in captions[permit + 1] and "기준일 2025-12-31" in captions[permit + 1]

@@ -16,6 +16,7 @@
 | 뉴스 | R2 `news/v1/` | 같은 곳 | 21일 보관 |
 | 제품→나라장터 분류 매핑 | `data/g2b_product_mappings.csv` | 같은 파일 | 21개 중 **verified 10개** (테스트가 CSV와 대조) |
 | 신의료기술 고시 화면 | `data/medtech/` (고시 원문에서 만든 JSON·CSV, 식약처 조회로 만든 업체·제품 `makers.csv`) | 같은 파일 | 고시는 매달 사람이 수동으로 갱신한다: [`docs/operations/MEDTECH_REFRESH.md`](MEDTECH_REFRESH.md) |
+| 심평원 신고 사례 | `data/hira_report/` (심평원 「의료장비 상세 현황」에서 만든 CSV 2개와 `meta.json`, 기준일 2025-12-31) | 같은 파일 | 원본 CSV(약 144MB)는 커밋하지 않는다. 연 1회 사람이 갱신한다: [`docs/operations/HIRA_REPORT_REFRESH.md`](HIRA_REPORT_REFRESH.md) |
 
 `docs/R2_RAW_EVIDENCE_STORAGE_V1.md`의 "PostgreSQL이 serving을 담당" 문장은 2026-09 설계안이며, 지금 운영의
 나라장터 검색은 위 표처럼 R2의 SQLite 인덱스를 쓴다.

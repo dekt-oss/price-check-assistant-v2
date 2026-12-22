@@ -61,9 +61,6 @@ MEDICAL_DEVICE_TABS = (
     ("UDI-DI",),
     ("심평원 신고 사례",),
 )
-# A pull request runs against the deployed main, so tabs that main does not have yet are skipped there.
-# Empty this once the tab is on Production.
-TABS_NOT_ON_MAIN_YET = {"심평원 신고 사례"} if os.getenv("GITHUB_EVENT_NAME") == "pull_request" else set()
 
 
 def _wait_heading(context: Any, name: str, *, timeout: int = 30_000) -> None:
@@ -391,8 +388,6 @@ def main() -> None:
                 _open_page(page, "의료기기_조회")
                 app = _app_frame(page)
                 for tab_names in MEDICAL_DEVICE_TABS:
-                    if TABS_NOT_ON_MAIN_YET.intersection(tab_names):
-                        continue
                     tab_pattern = re.compile("^(" + "|".join(map(re.escape, tab_names)) + ")$")
                     app.get_by_role("tab", name=tab_pattern).wait_for(state="visible")
                 report["checks"].append("medical_device_tabs_rendered")

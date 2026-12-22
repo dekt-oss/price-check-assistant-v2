@@ -248,6 +248,8 @@ def build_market_survey_workbook(
 
 
 QUOTE_REVIEW_EXCEL_V1 = True
+# 2026-12-22: build_quote_review_workbook takes hira_note (안내 row for the 심평원 신고 사례 columns).
+QUOTE_REVIEW_HIRA_NOTE_V1 = True
 QUOTE_REVIEW_EXPORT_SCHEMA = "quote-review-xlsx-v1"
 QUOTE_REVIEW_CAUTION = (
     "화면에 확정된 결과를 그대로 옮긴 파일입니다. 판정은 같은 제품으로 확인된 나라장터 거래만 썼고, "
@@ -262,6 +264,7 @@ def build_quote_review_workbook(
     summary_rows: Sequence[Mapping[str, Any]],
     trade_rows: Sequence[Mapping[str, Any]],
     negotiation_rows: Sequence[Mapping[str, Any]] = (),
+    hira_note: str = "",
     generated_at: datetime | None = None,
 ) -> bytes:
     """견적 검토 Excel (plan 2026-12-03 A3): the screen's item table, each item's trades, chosen 협상 카드 rows."""
@@ -277,6 +280,7 @@ def build_quote_review_workbook(
             ("보고서 생성일시", generated_at.isoformat(timespec="seconds")),
             ("판정 기준", rule),
             ("주의", QUOTE_REVIEW_CAUTION),
+            *((("심평원 신고 사례", hira_note),) if hira_note else ()),
         ),
         start=1,
     ):
