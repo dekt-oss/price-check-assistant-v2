@@ -9,20 +9,67 @@ Counts only: nothing here is a price, and nothing feeds the quote verdict.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 import pandas as pd
 
+from purchase_price.services.matching import normalize_text
+from purchase_price.services.search_routing import parse_permit_number
+
+EQUIPMENT_TRENDS_COMPANY_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
+HOLDINGS_V1 = True
+UNKNOWN_MODEL = "모델명 미기재"
 TRENDS_SCHEMA = "equipment-trends-sqlite-v1"
 TRENDS_PREFIX = "derived/v1/equipment-trends"
 TRENDS_STATE_NAME = "equipment-trends-current"
 HIRA_COLUMNS = ["inst_id", "inst", "kind", "sido", "sigungu", "major", "major_code", "minor", "minor_code", "model",
                 "permit", "count"]
-COLUMNS = ("year", "kind", "major_code", "major", "minor", "model", "devices", "institutions", "cohort_devices")
+COLUMNS = ("year", "kind", "major_code", "major", "minor", "model", "devices", "institutions", "cohort_devices",
+           "registered_company")
+COMPANY_COLUMN = "허가업체"
+
+
+def permit_key(value: object) -> str:
+    """같은 허가번호를 같은 글자로: 식약처 형식이면 parse_permit_number 의 key, 아니면 글자만 남기고 '호' 를 뗀다."""
+
+    parsed = parse_permit_number(value)
+    return parsed.key if parsed else normalize_text(str(value or "")).removesuffix("호")
+
+
+def load_permit_companies(index_path: Path) -> dict[str, dict[str, set[str]]]:
+    """식약처 품목 식별 색인(읽기 전용) -> {허가번호 키: {허가업체(수입사·제조사): {그 번호의 모델명 정규화 값}}}."""
+
+    companies: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    with sqlite3.connect(f"file:{index_path.as_posix()}?mode=ro", uri=True) as db:
+        columns = {r[1] for r in db.execute("PRAGMA table_info(mfds_identity)")}
+        model_sql = "model_name" if "model_name" in columns else "NULL"
+        for number, company, model_name in db.execute(
+            f"SELECT DISTINCT permit_number, registered_company, {model_sql} FROM mfds_identity "
+            "WHERE permit_number IS NOT NULL AND TRIM(registered_company) != ''"
+        ):
+            companies[permit_key(number)][company.strip()].add(normalize_text(model_name))
+    db.close()
+    return companies
+
+
+def _resolve_company(by_company: Mapping[str, set[str]] | None, model: str) -> str:
+    """허가번호 하나의 업체가 하나면 그 업체. 여럿이면 색인의 그 번호 모델 행과 모델명이 맞는 업체가 정확히 하나일 때만, 아니면 빈칸."""
+
+    if not by_company:
+        return ""
+    if len(by_company) == 1:
+        return next(iter(by_company))
+    key = normalize_text(model)
+    if not key:  # 빈 키는 색인의 빈 모델명과 "일치"로 잡히면 안 된다
+        return ""
+    hits = [c for c, models in by_company.items() if key in models]
+    return hits[0] if len(hits) == 1 else ""
 
 
 def read_hira_csv(path: Path) -> pd.DataFrame:
@@ -35,14 +82,31 @@ def read_hira_csv(path: Path) -> pd.DataFrame:
     if bad.any():  # a broken file must not be published as a real snapshot
         raise ValueError(f"{path.name}: {int(bad.sum())} rows with a missing, negative or fractional 장비수")
     frame["count"] = numbers.astype(int)
-    frame["model"] = frame["model"].fillna("").str.strip().replace("", "모델명 미기재")
+    frame["model"] = frame["model"].fillna("").str.strip().replace("", UNKNOWN_MODEL)
     frame["minor"] = frame["minor"].fillna("").str.strip()
     return frame
 
 
-def aggregate(frames: Mapping[int, pd.DataFrame]) -> list[dict[str, Any]]:
-    """Rows per (year, 요양종별, 대분류, 세분류, 모델); needs at least one year."""
+def _model_companies(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, Mapping[str, set[str]]]) -> dict[tuple[str, str], str]:
+    """(대분류 코드, 모델) -> 식약처와 이어진 장비 대수 합이 가장 큰 업체(동률이면 이름순). 이어지지 않으면 키가 없다."""
 
+    totals: dict[tuple[str, str], dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for frame in frames.values():
+        for code, model, permit, count in zip(
+            frame["major_code"].fillna(""), frame["model"], frame["permit"].fillna(""), frame["count"], strict=True
+        ):
+            company = _resolve_company(permit_companies.get(permit_key(permit)), model)
+            if company and model not in ("", UNKNOWN_MODEL):
+                totals[(code, model)][company] += int(count)
+    return {key: min(by_company, key=lambda c: (-by_company[c], c)) for key, by_company in totals.items()}
+
+
+def aggregate(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, Mapping[str, set[str]]] | None = None) -> list[dict[str, Any]]:
+    """Rows per (year, 요양종별, 대분류, 세분류, 모델); needs at least one year.
+
+    `permit_companies` ({permit_key: {업체: 모델명 집합}}) 가 있으면 모델마다 허가업체 하나를 모든 행에 같은 값으로 붙인다."""
+
+    company_of = _model_companies(frames, permit_companies or {})
     cohort = set.intersection(*(set(frame["inst_id"]) for frame in frames.values()))
     rows: list[dict[str, Any]] = []
     for year, frame in sorted(frames.items()):
@@ -54,21 +118,36 @@ def aggregate(frames: Mapping[int, pd.DataFrame]) -> list[dict[str, Any]]:
             cohort_devices=("cohort_count", "sum"),
         )
         for key, values in grouped.iterrows():
-            rows.append({**dict(zip(keys, key, strict=True)), "year": year, **{k: int(v) for k, v in values.items()}})
+            row = {**dict(zip(keys, key, strict=True)), "year": year, **{k: int(v) for k, v in values.items()}}
+            rows.append({**row, "registered_company": company_of.get((row["major_code"], row["model"]), "")})
     return rows
 
 
-def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, years: Sequence[int], source: str) -> int:
+def write_sqlite(
+    rows: Iterable[Mapping[str, Any]],
+    path: Path,
+    *,
+    years: Sequence[int],
+    source: str,
+    holdings: Sequence[Mapping[str, Any]] = (),
+    holdings_meta: Mapping[str, str] | None = None,
+) -> int:
     path.unlink(missing_ok=True)
     rows = list(rows)
     with sqlite3.connect(path) as db:
+        if holdings:
+            db.execute(f"CREATE TABLE holdings ({', '.join(HOLDING_COLUMNS)})")
+            db.executemany(f"INSERT INTO holdings VALUES ({', '.join('?' for _ in HOLDING_COLUMNS)})",
+                           [tuple(row[c] for c in HOLDING_COLUMNS) for row in holdings])
+            db.execute("CREATE INDEX holdings_kind ON holdings (kind)")
         db.execute(f"CREATE TABLE trends ({', '.join(COLUMNS)})")
         db.executemany(f"INSERT INTO trends VALUES ({', '.join('?' for _ in COLUMNS)})",
-                       [tuple(row[c] for c in COLUMNS) for row in rows])
+                       [tuple({"registered_company": "", **row}[c] for c in COLUMNS) for row in rows])
         db.execute("CREATE INDEX trends_major ON trends (major_code, year)")
         db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
         db.executemany("INSERT INTO meta VALUES (?, ?)", [
             ("schema", TRENDS_SCHEMA), ("years", ",".join(str(y) for y in years)), ("source", source), ("rows", str(len(rows))),
+            *(holdings_meta or {}).items(),
         ])
     db.close()
     return len(rows)
@@ -99,23 +178,31 @@ def model_table(
     kinds = set(kinds)
     devices: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     cohort: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    company: dict[str, str] = {}
     rows = list(rows)
     # The snapshot's years, not just those left after filtering: a model gone in the newest year shows 0.
     all_years: set[int] = set(years) if years else {row["year"] for row in rows}
     seen: set[int] = set()
+    has_company_key = False
     for row in rows:
         if row["major_code"] != major_code or row["kind"] not in kinds or (minor and row["minor"] != minor):
             continue
         seen.add(row["year"])
         devices[row["model"]][row["year"]] += row["devices"]
         cohort[row["model"]][row["year"]] += row["cohort_devices"]
+        has_company_key = has_company_key or "registered_company" in row
+        # 모델마다 발행 때 정한 값이 모든 행에 같다. 옛 스냅샷에는 칸이 없다.
+        company[row["model"]] = company.get(row["model"]) or row.get("registered_company") or ""
     if not seen or not all_years:
         return []
     years = all_years
     first, last = min(years), max(years)
+    show_company = has_company_key  # 칸이 없는 옛 스냅샷만 열을 숨긴다(새 스냅샷은 모두 빈칸이어도 보인다)
     table = []
     for model, by_year in devices.items():
         entry: dict[str, Any] = {"모델": model}
+        if show_company:
+            entry[COMPANY_COLUMN] = company[model]
         entry.update({f"{year}년": by_year.get(year, 0) for year in sorted(years)})
         if first != last:
             entry[f"증감({first}→{last}, 같은 기관)"] = cohort[model].get(last, 0) - cohort[model].get(first, 0)
@@ -165,3 +252,84 @@ def rows_for(path: Path, major_code: str) -> list[dict[str, Any]]:
 
 def meta(path: Path) -> dict[str, str]:
     return {r["key"]: r["value"] for r in query(path, "SELECT key, value FROM meta")}
+
+
+# 병원별 보유 비교(⑥-1). 옛 스냅샷에는 holdings 표가 없다.
+HOLDING_KINDS = ("상급종합병원", "종합병원", "병원")
+HOLDING_COLUMNS = ("inst_id", "inst", "kind", "sido", "sigungu", "major_code", "major", "devices", "beds")
+# 암호화 요양기호는 base64 글자뿐이다. 2025 파일은 폐업 기관 9곳에 "2026.1.1. 이후 폐업된 요양기관 등" 같은 자리표시를 같이 쓴다.
+_ENCRYPTED_ID = re.compile(r"[A-Za-z0-9+/=]{20,}")
+# data.go.kr 15051059 시설정보의 입원 병상. 분만실·수술실·응급실·물리치료실은 뺀다
+# (2026-12-22 대학병원 14곳에서 이 합이 허가병상수와 1개 이내로 맞았다).
+BED_COLUMNS = (
+    "일반입원실상급병상수", "일반입원실일반병상수", "성인중환자병상수", "소아중환자병상수", "신생아중환자병상수",
+    "정신과폐쇄상급병상수", "정신과폐쇄일반병상수", "정신과개방상급병상수", "정신과개방일반병상수",
+    "격리병실병상수", "무균치료실병상수",
+)
+
+
+def read_facility_csv(path: Path) -> dict[str, int]:
+    """{암호화요양기호: 입원 병상 수}. 병상이 0인 기관은 넣지 않는다."""
+
+    frame = pd.read_csv(path, encoding="cp949", dtype=str)
+    missing = [c for c in ("암호화요양기호", *BED_COLUMNS) if c not in frame.columns]
+    if missing:
+        raise ValueError(f"{path.name}: 시설정보 파일이 아닙니다(없는 칸: {', '.join(missing)})")
+    beds = frame[list(BED_COLUMNS)].apply(pd.to_numeric, errors="coerce").fillna(0).sum(axis=1)
+    return {str(key): int(n) for key, n in zip(frame["암호화요양기호"], beds, strict=True) if n > 0}
+
+
+def holdings(frame: pd.DataFrame, beds: Mapping[str, int]) -> list[dict[str, Any]]:
+    """한 해 CSV 의 기관 × 대분류 보유 대수(상급종합·종합·병원)와 그 기관의 병상 수(없으면 None)."""
+
+    keys = ["inst_id", "inst", "kind", "sido", "sigungu", "major_code", "major"]
+    frame = frame.fillna({k: "" for k in keys})
+    frame = frame[frame["kind"].isin(HOLDING_KINDS) & frame["inst_id"].str.fullmatch(_ENCRYPTED_ID)]
+    grouped = frame.groupby(keys)["count"].sum()
+    return [{**dict(zip(keys, key, strict=True)), "devices": int(n), "beds": beds.get(key[0])} for key, n in grouped.items()]
+
+
+def holding_institutions(path: Path) -> list[dict[str, Any]]:
+    if not query(path, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'holdings'"):
+        return []
+    sql = "SELECT inst_id, inst, kind, sido, sigungu, MAX(beds) AS beds FROM holdings GROUP BY inst_id, inst, kind, sido, sigungu ORDER BY inst"
+    return query(path, sql)
+
+
+def holding_rows(path: Path, kind: str) -> list[dict[str, Any]]:
+    return query(path, "SELECT * FROM holdings WHERE kind = ?", (kind,))
+
+
+def compare_holdings(
+    rows: Iterable[Mapping[str, Any]], inst_id: str, *, same_sido: bool = False
+) -> tuple[list[dict[str, Any]], int]:
+    """한 기관의 대분류별 보유 대수를 같은 종별(선택하면 같은 시도) 기관과 견준 표와 비교 기관 수.
+
+    우리 기관이 가진 장비와, 비교 기관 절반 이상이 가진 장비를 보인다. 가운데 값은 그 장비를 가진 기관만 센다."""
+
+    rows = list(rows)
+    mine = {r["major_code"]: r for r in rows if r["inst_id"] == inst_id}
+    if not mine:
+        return [], 0
+    me = next(iter(mine.values()))
+    peers = [r for r in rows if r["inst_id"] != inst_id and r["kind"] == me["kind"] and (not same_sido or r["sido"] == me["sido"])]
+    peer_count = len({r["inst_id"] for r in peers})
+    by_major: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in peers:
+        by_major[row["major_code"]].append(row)
+    codes = set(mine) | {code for code, held in by_major.items() if len(held) * 2 >= peer_count}
+    table = []
+    for code in codes:
+        held, own = by_major.get(code, []), mine.get(code)
+        per_bed = [r["devices"] * 100 / r["beds"] for r in held if r["beds"]]
+        devices = own["devices"] if own else 0
+        table.append({
+            "장비": (own or held[0])["major"],
+            "우리 병원 대수": devices,
+            "우리 병원 병상 100개당": round(devices * 100 / me["beds"], 2) if me["beds"] else None,
+            "보유 병원 가운데 값(대수)": median(r["devices"] for r in held) if held else None,
+            "보유 병원 병상 100개당 가운데 값": round(median(per_bed), 2) if per_bed else None,
+            "보유 병원 비율(%)": round(len(held) * 100 / peer_count) if peer_count else None,
+        })
+    table.sort(key=lambda e: (-e["우리 병원 대수"], -(e["보유 병원 비율(%)"] or 0), e["장비"]))
+    return table, peer_count

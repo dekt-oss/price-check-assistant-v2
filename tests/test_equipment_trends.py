@@ -35,7 +35,7 @@ def test_cohort_change_ignores_hospitals_that_enter_the_survey(tmp_path: Path) -
 def test_kind_filter_and_single_year_has_no_change_column(tmp_path: Path) -> None:
     rows = trends.aggregate({2025: _frame([_row("A", "Vida", 1), _row("D", "Vida", 4, kind="의원")])})
     table = trends.model_table(rows, major_code="B301", kinds=["상급종합병원"])
-    assert table == [{"모델": "Vida", "2025년": 1}]
+    assert table == [{"모델": "Vida", "허가업체": "", "2025년": 1}]  # 새 스냅샷은 업체가 빈칸이어도 열이 보인다
 
 
 
@@ -67,3 +67,192 @@ def test_real_csv_parsing_labels_blank_models_and_rejects_bad_counts(tmp_path: P
         except ValueError:
             continue
         raise AssertionError(f"accepted 장비수 {bad!r}")
+
+
+def _permit_row(inst, model, count, permit, major="B301"):
+    row = _row(inst, model, count, major=major)
+    row[10] = permit
+    return row
+
+
+def _index(tmp_path: Path, pairs) -> Path:
+    import sqlite3
+
+    path = tmp_path / "mfds.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE mfds_identity (permit_number TEXT, registered_company TEXT, model_name TEXT)")
+        db.executemany("INSERT INTO mfds_identity VALUES (?, ?, ?)", [(*p, None) if len(p) == 2 else p for p in pairs])
+    db.close()
+    return path
+
+
+def test_permit_key_matches_spelling_variants() -> None:
+    same = ["제허 19-527 호", "제허19-527", "제허 제19-0527호", "제허19527호"]
+    assert len({trends.permit_key(v) for v in same}) == 1
+    assert trends.permit_key("수허1-1") == trends.permit_key("수허 1-1 호")  # 1자리 연도는 글자 비교
+    assert trends.permit_key("임시-3") != trends.permit_key("제허 19-527 호")
+
+
+def test_company_is_the_one_with_most_matched_devices_and_unmatched_stay_blank(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 19-527 호", "에이상사"), ("제허 20-1 호", "비상사"), ("제허 20-1 호", "  ")])
+    frames = {2025: _frame([
+        _permit_row("A", "Vida", 2, "제허19-527"),       # 에이상사 2대
+        _permit_row("B", "Vida", 5, "제허20-1호"),        # 비상사 5대 -> 최다
+        _permit_row("C", "Vida", 90, "임시-9"),           # 미일치 90대는 업체 선정에 안 들어간다
+        _permit_row("A", "Avanto", 3, "임시-1"),
+        _permit_row("A", "모델명 미기재", 4, "제허19-527호"),           # 모델명 미기재는 업체 없음
+    ])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    by_model = {r["model"]: r["registered_company"] for r in rows}
+    assert by_model == {"Vida": "비상사", "Avanto": "", "모델명 미기재": ""}
+    path = tmp_path / "t.sqlite"
+    trends.write_sqlite(rows, path, years=[2025], source="test")
+    table = {r["모델"]: r for r in trends.model_table(trends.rows_for(path, "B301"), major_code="B301", kinds=["상급종합병원"])}
+    assert table["Vida"]["허가업체"] == "비상사" and table["Avanto"]["허가업체"] == ""
+
+
+def test_company_ties_go_by_name_and_do_not_depend_on_kind_filter(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 1-1 호", "다상사"), ("제허 1-2 호", "가상사")])
+    frames = {2025: _frame([_permit_row("A", "Vida", 1, "제허1-1"), _permit_row("B", "Vida", 1, "제허1-2")])}
+    frames[2025].loc[1, "kind"] = "의원"
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    only_clinic = trends.model_table(rows, major_code="B301", kinds=["의원"])
+    assert only_clinic[0]["허가업체"] == "가상사"  # 필터로 걸러진 행이 아니라 전체 행에서 정한 값
+
+
+def test_old_snapshot_without_company_column_still_reads_and_hides_the_column(tmp_path: Path) -> None:
+    import sqlite3
+
+    path = tmp_path / "old.sqlite"
+    old = tuple(c for c in trends.COLUMNS if c != "registered_company")
+    with sqlite3.connect(path) as db:
+        db.execute(f"CREATE TABLE trends ({', '.join(old)})")
+        db.execute(f"INSERT INTO trends VALUES ({', '.join('?' for _ in old)})", (2025, "상급종합병원", "B301", "MRI", "3T", "Vida", 3, 1, 3))
+        db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        db.executemany("INSERT INTO meta VALUES (?, ?)", [("schema", trends.TRENDS_SCHEMA), ("years", "2025")])
+    db.close()
+    rows, _ = trends.read_sqlite(path)
+    assert trends.model_table(rows, major_code="B301", kinds=["상급종합병원"]) == [{"모델": "Vida", "2025년": 3}]
+
+
+def test_publish_dry_run_joins_company_from_given_index_and_needs_an_index_file(tmp_path: Path, monkeypatch, capsys) -> None:
+    import json
+    import sys
+
+    from purchase_price.scripts import publish_equipment_trends as publish
+
+    a, b = "A" * 80, "B" * 80
+    csv = _csv(tmp_path, [_permit_row(a, "Vida", 2, "제허19-527"), _permit_row(b, "Avanto", 1, "임시-1")])
+    index = _index(tmp_path, [("제허 19-527 호", "에이상사")])
+    out = tmp_path / "out.sqlite"
+    facility = _facility_csv(tmp_path, {a: 500, b: 300})
+    monkeypatch.setattr(sys, "argv", ["x", str(csv), "--dry-run", "--output", str(out), "--mfds-index", str(index),
+                                      "--facility-csv", str(facility)])
+    publish.main()
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["models_with_company"] == 1 and summary["models_without_company"] == 1
+    assert trends.meta(out)["schema"] == trends.TRENDS_SCHEMA and trends.meta(out)["holdings_year"] == "2025"
+    assert {r["model"]: r["registered_company"] for r in trends.query(out, "SELECT * FROM trends")} == {"Vida": "에이상사", "Avanto": ""}
+    assert summary["holdings_institutions"] == 2 and summary["holdings_institutions_without_beds"] == 0
+    assert [(i["inst_id"], i["beds"]) for i in trends.holding_institutions(out)] == [(a, 500), (b, 300)]
+
+    def refused(argv: list[str], word: str) -> None:
+        monkeypatch.setattr(sys, "argv", ["x", str(csv), "--dry-run", *argv])
+        try:
+            publish.main()
+        except SystemExit as exc:
+            assert word in str(exc)
+        else:
+            raise AssertionError(f"publish must stop: {argv}")
+
+    refused(["--mfds-index", str(tmp_path / "missing.sqlite"), "--facility-csv", str(facility)], "색인")
+    # 병상이 대부분 안 이어지면(다른 시설정보 파일 등) 올리지 않는다
+    refused(["--mfds-index", str(index), "--facility-csv", str(_facility_csv(tmp_path, {"Z" * 80: 100}))], "보유 비교")
+
+
+def test_permit_shared_by_two_companies_resolves_by_model_or_stays_blank(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 95-1 호", "서치메디컬", "봉합사 A"), ("제허 95-1 호", "에이상사", "IRH-3000")])
+    frames = {2025: _frame([
+        _permit_row("A", "IRH-3000", 7, "제허95-1호"),   # 모델이 에이상사 행과만 맞는다 -> 에이상사
+        _permit_row("A", "F202 Other", 9, "제허95-1호"),  # 어느 행과도 안 맞는다 -> 빈칸
+    ])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    assert {r["model"]: r["registered_company"] for r in rows} == {"IRH-3000": "에이상사", "F202 Other": ""}
+
+
+def test_shared_permit_with_blank_hira_model_key_stays_blank(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 95-1 호", "에이상사"), ("제허 95-1 호", "비상사", "IRH-3000")])  # 에이상사는 model_name NULL
+    frames = {2025: _frame([_permit_row("A", "-", 7, "제허95-1호")])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    path = tmp_path / "t.sqlite"
+    trends.write_sqlite(rows, path, years=[2025], source="test")
+    assert {r["model"]: r["registered_company"] for r in trends.rows_for(path, "B301")} == {"-": ""}
+
+
+def test_company_column_stays_when_new_snapshot_has_no_match_but_hides_for_old(tmp_path: Path) -> None:
+    rows = trends.aggregate({2025: _frame([_permit_row("A", "Vida", 2, "임시-1")])}, permit_companies={})
+    table = trends.model_table(rows, major_code="B301", kinds=["상급종합병원"])
+    assert table[0]["허가업체"] == ""
+    old = [{k: v for k, v in r.items() if k != "registered_company"} for r in rows]
+    assert "허가업체" not in trends.model_table(old, major_code="B301", kinds=["상급종합병원"])[0]
+
+
+def _facility_csv(tmp_path: Path, beds: dict[str, int]) -> Path:
+    columns = ["암호화요양기호", "요양기관명", *trends.BED_COLUMNS, "분만실병상수"]
+    rows = [[key, f"병원{key}", n - 10, 10, *([0] * (len(trends.BED_COLUMNS) - 2)), 99] for key, n in beds.items()]
+    path = tmp_path / "시설정보.csv"
+    pd.DataFrame(rows, columns=columns).to_csv(path, index=False, encoding="cp949")
+    return path
+
+
+def test_facility_beds_sum_inpatient_columns_only(tmp_path: Path) -> None:
+    assert trends.read_facility_csv(_facility_csv(tmp_path, {"A": 500, "Z": 10})) == {"A": 500, "Z": 10}
+    bad = tmp_path / "bad.csv"
+    pd.DataFrame([["A", 1]], columns=["암호화요양기호", "총병상"]).to_csv(bad, index=False, encoding="cp949")
+    try:
+        trends.read_facility_csv(bad)
+    except ValueError as exc:
+        assert "시설정보" in str(exc)
+    else:
+        raise AssertionError("a file without bed columns must be refused")
+
+
+def _holding(inst, major, devices, beds, kind="상급종합병원", sido="서울"):
+    return {"inst_id": inst, "inst": f"병원{inst}", "kind": kind, "sido": sido, "sigungu": "", "major_code": major, "major": f"장비{major}",
+            "devices": devices, "beds": beds}
+
+
+def test_holdings_keep_big_hospital_kinds_sum_models_and_skip_placeholder_ids() -> None:
+    a, c = "A" * 80, "C" * 80
+    closed = "2026.1.1. 이후 폐업된 요양기관 등"  # 2025 파일에서 폐업 기관 여럿이 같이 쓰는 자리표시
+    frame = _frame([_row(a, "Vida", 2), _row(a, "Avanto", 1), _row(c, "Vida", 1, kind="의원"), _row(closed, "Vida", 5)])
+    assert trends.holdings(frame, {a: 800}) == [
+        {"inst_id": a, "inst": f"병원{a}", "kind": "상급종합병원", "sido": "서울", "sigungu": "종로구", "major_code": "B301",
+         "major": "자기공명영상진단기", "devices": 3, "beds": 800}
+    ]
+
+
+def test_compare_holdings_per_bed_medians_over_holders_and_common_missing_equipment() -> None:
+    rows = [
+        _holding("ME", "MRI", 4, 1000),
+        _holding("P1", "MRI", 2, 500), _holding("P2", "MRI", 6, 1000), _holding("P3", "CT", 3, None),
+        _holding("P1", "CT", 1, 500), _holding("P2", "PET", 1, 1000),
+        _holding("P4", "MRI", 9, 900, kind="종합병원"), _holding("P5", "MRI", 1, 300, sido="부산"),
+    ]
+    table, peers = trends.compare_holdings(rows, "ME")
+    assert peers == 4  # P1·P2·P3·P5 (종합병원 P4 는 빠짐)
+    by = {r["장비"]: r for r in table}
+    assert set(by) == {"장비MRI", "장비CT"}  # PET 은 4곳 중 1곳만 있어 빠짐, CT 는 2곳(절반)이라 보임
+    assert by["장비MRI"]["우리 병원 병상 100개당"] == 0.4 and by["장비MRI"]["보유 병원 가운데 값(대수)"] == 2
+    assert by["장비MRI"]["보유 병원 병상 100개당 가운데 값"] == 0.4 and by["장비MRI"]["보유 병원 비율(%)"] == 75
+    assert by["장비CT"]["우리 병원 대수"] == 0 and by["장비CT"]["보유 병원 병상 100개당 가운데 값"] == 0.2  # 병상 없는 P3 는 병상당 계산에서 빠짐
+    assert [r["장비"] for r in table] == ["장비MRI", "장비CT"]
+    _, seoul = trends.compare_holdings(rows, "ME", same_sido=True)
+    assert seoul == 3
+    assert trends.compare_holdings(rows, "없음") == ([], 0)
+
+
+def test_old_snapshot_without_holdings_lists_no_institutions(tmp_path: Path) -> None:
+    path = tmp_path / "t.sqlite"
+    trends.write_sqlite(trends.aggregate({2025: _frame([_row("A", "Vida", 1)])}), path, years=[2025], source="test")
+    assert trends.holding_institutions(path) == []
