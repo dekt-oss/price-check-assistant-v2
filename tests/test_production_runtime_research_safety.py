@@ -215,13 +215,9 @@ def test_production_smoke_requires_new_runtime_and_records_stage_latency() -> No
     assert '"direct_search_first_result_seconds"' in source
     assert '"direct_server_search_timings_seconds"' in source
     assert '"direct_workspace_sections_seconds"' in source
-    assert '"quote_upload_workspace_seconds"' in source
-    assert '"quote_server_search_timings_seconds"' in source
+    assert '"quote_upload_review_seconds"' in source
     assert '"direct_research_stage_timings_seconds"' in source
-    assert '"quote_research_stage_timings_seconds"' in source
     assert '"direct_safety_diagnostic"' in source
-    assert '"quote_safety_diagnostic"' in source
     assert '"direct_research_status"' in source
-    assert '"quote_research_status"' in source
     assert "exceeded 25 second latency gate" in source
     assert "exceeded 35 second latency gate" in source

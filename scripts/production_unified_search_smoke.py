@@ -32,6 +32,9 @@ TRACK_H_PAGES = (
 WORKSPACE_DIRECT_PATTERN = re.compile(r"같은 제품 거래\s*(\d+)건")
 REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")
 RESULT_SECTIONS = ("얼마에 거래됐나", "누가 파는가")
+QUOTE_REVIEW_TEXTS = ("견적서 검토", "품목별 비교표", "DFM100")
+# The selected item's card, drawn last. It counts from 1 trade; the verdict sentence only from 3.
+QUOTE_REVIEW_DIRECT_PATTERN = re.compile(r"같은 제품\s*(\d+)건 ·")
 # How long the bottom of the result page may take to arrive after the conclusion is visible.
 SECTIONS_RENDER_SECONDS = 45
 ERROR_TEXTS = (
@@ -613,7 +616,9 @@ def _build_dfm100_quote(path: Path) -> None:
     workbook.save(path)
 
 
-def _verify_quote_upload_uses_unified_workspace(browser: Any, report: dict[str, object]) -> None:
+def _verify_quote_upload_opens_quote_review(browser: Any, report: dict[str, object]) -> None:
+    """A quote uploaded on 가격 조사 opens 견적서 검토 (2026-12-21 소유자 결정) with DFM100 compared."""
+
     quote_path = ARTIFACT_DIR / "synthetic-home-dfm100-quote.xlsx"
     _build_dfm100_quote(quote_path)
 
@@ -628,48 +633,33 @@ def _verify_quote_upload_uses_unified_workspace(browser: Any, report: dict[str, 
         quote_started = time.monotonic()
         file_input.set_input_files(str(quote_path))
 
-        deadline = time.monotonic() + 90
+        deadline = quote_started + 90
         while time.monotonic() < deadline:
             body = _body_text(page)
             _assert_no_error_text(body)
+            direct_match = QUOTE_REVIEW_DIRECT_PATTERN.search(body)
             if (
-                f"견적서 {quote_path.name}" in body
-                and "DFM100" in body
-                and all(section in body for section in RESULT_SECTIONS)
+                f"지금 보는 견적서: {quote_path.name}" in body
+                and all(text in body for text in QUOTE_REVIEW_TEXTS)
+                and direct_match is not None
+                and int(direct_match.group(1)) >= 1
             ):
-                direct_match = WORKSPACE_DIRECT_PATTERN.search(body)
-                if direct_match is None or int(direct_match.group(1)) < 1:
-                    raise RuntimeError(
-                        "Quote upload reached unified workspace but did not recover DFM100 "
-                        "direct A/B evidence"
-                    )
-                report["quote_upload_unified_workspace"] = True
                 report["quote_upload_direct_count"] = int(direct_match.group(1))
-                report["quote_upload_workspace_seconds"] = round(
-                    time.monotonic() - quote_started,
-                    2,
-                )
-                report["quote_server_search_timings_seconds"] = _search_timings(page)
-                report["quote_research_stage_timings_seconds"] = _research_stage_timings(page)
-                report["quote_safety_diagnostic"] = _safety_diagnostic(page)
-                report["quote_research_status"] = _research_status(page)
-                if report["quote_research_status"] != "pending":
-                    raise RuntimeError(
-                        "Quote DFM100 workspace did not defer C/Research after A/B result"
-                    )
-                if report["quote_upload_workspace_seconds"] > 35:
-                    raise RuntimeError(
-                        "Quote DFM100 A/B workspace exceeded 35 second latency gate"
-                    )
-                _save_snapshot(page, report, "quote-upload-dfm100-unified-workspace")
+                report["quote_upload_review_seconds"] = round(time.monotonic() - quote_started, 2)
+                if report["quote_upload_review_seconds"] > 35:
+                    raise RuntimeError("Quote DFM100 review exceeded 35 second latency gate")
+                _save_snapshot(page, report, "quote-upload-dfm100-review")
                 return
             page.wait_for_timeout(1_000)
 
-        raise RuntimeError(
-            "Home quote upload did not route DFM100 into the same unified purchase workspace"
-        )
+        raise RuntimeError("Quote upload did not show DFM100 direct trades on 견적서 검토 within 90 seconds")
+    except Exception:
+        # main() only photographs its own page; this one is closed before that.
+        _save_snapshot(page, report, "quote-upload-failure")
+        raise
     finally:
         page.close()
+
 
 def wait_only() -> None:
     """Wait for the new deployment marker only (first workflow step after a merge)."""
@@ -714,7 +704,7 @@ def main() -> None:
                 _wait_for_deployed_app(page, report)
                 _submit_dfm100(page, report)
                 _verify_result_interactions(page, report)
-                _verify_quote_upload_uses_unified_workspace(browser, report)
+                _verify_quote_upload_opens_quote_review(browser, report)
                 _verify_track_h_pages(page, report)
                 report["status"] = "pass"
             except Exception:
