@@ -200,6 +200,30 @@ def test_permit_converted_to_certification_links_only_when_the_model_matches(tmp
     }
 
 
+def test_model_match_under_the_converted_number_beats_the_only_company_of_the_same_number(tmp_path: Path) -> None:
+    index = _index(tmp_path, [
+        ("제신 15-158 호", "에이상사", "BED-1"), ("서울 제신 15-158 호", "비상사", "AFIAS-6"),
+        ("경인 제신 15-158 호", "씨상사", "DUO"), ("부산 제신 15-158 호", "디상사", "DUO"),
+    ])
+    frames = {2025: _frame([
+        _permit_row("A", "AFIAS-6", 5, "제신15-158호"),  # 같은 번호의 업체는 하나지만 모델은 비상사 것이다
+        _permit_row("A", "BED-1", 3, "제신15-158호"),    # 같은 번호에서 모델까지 맞는다
+        _permit_row("A", "BED-9", 2, "제신15-158호"),    # 어디에도 없는 모델 -> 같은 번호의 하나뿐인 업체
+        _permit_row("A", "DUO", 1, "제신15-158호"),      # 다른 두 업체가 맞는다 -> 빈칸
+    ])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    assert {r["model"]: r["registered_company"] for r in rows} == {
+        "AFIAS-6": "비상사", "BED-1": "에이상사", "BED-9": "에이상사", "DUO": "",
+    }
+
+
+def test_devices_linked_by_the_converted_number_count_toward_the_top_company(tmp_path: Path) -> None:
+    index = _index(tmp_path, [("제허 19-527 호", "에이상사", "Vida"), ("제인 97-91 호", "비상사", "Vida")])
+    frames = {2025: _frame([_permit_row("A", "Vida", 2, "제허19-527호"), _permit_row("B", "Vida", 5, "제허97-91호")])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    assert {r["registered_company"] for r in rows} == {"비상사"}
+
+
 def test_shared_permit_with_blank_hira_model_key_stays_blank(tmp_path: Path) -> None:
     index = _index(tmp_path, [("제허 95-1 호", "에이상사"), ("제허 95-1 호", "비상사", "IRH-3000")])  # 에이상사는 model_name NULL
     frames = {2025: _frame([_permit_row("A", "-", 7, "제허95-1호")])}

@@ -13,6 +13,7 @@ import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from functools import cache
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -35,6 +36,7 @@ COLUMNS = ("year", "kind", "major_code", "major", "minor", "model", "devices", "
 COMPANY_COLUMN = "허가업체"
 
 
+@cache  # 색인 약 190만 줄에 서로 다른 번호는 약 7만 5천 개
 def permit_key(value: object) -> str:
     """같은 허가번호를 같은 글자로: 식약처 형식이면 parse_permit_number 의 key, 아니면 글자만 남기고 '호' 를 뗀다."""
 
@@ -42,6 +44,7 @@ def permit_key(value: object) -> str:
     return parsed.key if parsed else normalize_text(str(value or "")).removesuffix("호")
 
 
+@cache
 def permit_family_key(value: object) -> str:
     """제조/수입과 연도-번호만 남긴 키("제97-91"). 하이픈이 있어 permit_key 와 겹치지 않는다. 식약처 형식이 아니면 빈칸.
 
@@ -63,24 +66,24 @@ def load_permit_companies(index_path: Path) -> dict[str, dict[str, set[str]]]:
             f"SELECT DISTINCT permit_number, registered_company, {model_sql} FROM mfds_identity "
             "WHERE permit_number IS NOT NULL AND TRIM(registered_company) != ''"
         ):
+            company, model = company.strip(), normalize_text(model_name)
             for key in filter(None, (permit_key(number), permit_family_key(number))):
-                companies[key][company.strip()].add(normalize_text(model_name))
+                companies[key][company].add(model)
     db.close()
     return companies
 
 
 def _resolve_company(companies: Mapping[str, Mapping[str, set[str]]], permit: str, model: str) -> str:
-    """같은 허가번호의 업체가 하나면 그 업체. 여럿이거나, 같은 번호가 없어 permit_family_key 로 찾을 때는 모델명이 맞는 업체가 정확히 하나일 때만, 아니면 빈칸."""
+    """모델명이 맞는 업체를 같은 허가번호, permit_family_key 순서로 찾는다(둘 이상이면 빈칸). 없으면 같은 허가번호의 업체가 하나일 때만 그 업체."""
 
-    by_company = companies.get(permit_key(permit)) or {}
-    if len(by_company) == 1:
-        return next(iter(by_company))
+    exact = companies.get(permit_key(permit)) or {}
     key = normalize_text(model)
-    if not key:  # 빈 키는 색인의 빈 모델명과 "일치"로 잡히면 안 된다
-        return ""
-    by_company = by_company or companies.get(permit_family_key(permit)) or {}
-    hits = [c for c, models in by_company.items() if key in models]
-    return hits[0] if len(hits) == 1 else ""
+    if key:  # 빈 키는 색인의 빈 모델명과 "일치"로 잡히면 안 된다
+        for by_company in (exact, companies.get(permit_family_key(permit)) or {}):
+            hits = [c for c, models in by_company.items() if key in models]
+            if hits:
+                return hits[0] if len(hits) == 1 else ""
+    return next(iter(exact)) if len(exact) == 1 else ""
 
 
 def read_hira_csv(path: Path) -> pd.DataFrame:
