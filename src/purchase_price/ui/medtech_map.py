@@ -44,6 +44,8 @@ from purchase_price.ui.theme import esc, notice_html
 SWITCH = "PRICE_CHECK_MEDTECH_MAP"
 # 표식: 이 값이 없는 옛 모듈(값이 1 일 때만 켜지는 enabled)이 운영 프로세스에 남아 있으면 Home.py 가 다시 읽는다.
 MEDTECH_MAP_DEFAULT_ON_V1 = True
+# 2026-12-22: 의료기기 화면으로 제품을 넘길 때 「심평원 신고 사례」 탭의 옛 결과도 지운다.
+MEDTECH_MAP_HIRA_REPORT_SLOT_V1 = True
 HANDOFF_SOURCE = "신의료기술 고시"
 LOAD_ERROR_TEXT = "자료를 읽지 못했습니다"
 OFF_TEXT = "신의료기술 고시 화면은 아직 공개되지 않았습니다."
@@ -63,8 +65,9 @@ FOOTER_TEXTS = (
     "공개 자료를 모은 화면입니다. 성능 비교나 도입 판단 자료가 아닙니다.",
 )
 
-# pages/4_의료기기_조회.py 안에 글자로만 있고 상수가 없는 입력칸(안전 탭의 품목명). 그 화면이 바뀌면 같이 고친다.
+# pages/4_의료기기_조회.py 안에 글자로만 있고 상수가 없는 입력칸(안전 탭의 품목명, 심평원 신고 사례 탭). 그 화면이 바뀌면 같이 고친다.
 _SAFETY_PRODUCT_WIDGET = "medical_safety_product"
+_HIRA_REPORT_WIDGET = "medical_hira_report_text"
 _LOOKUP_INPUT_KEYS = (
     WIDGET_PRODUCT,
     WIDGET_MODEL,
@@ -74,10 +77,13 @@ _LOOKUP_INPUT_KEYS = (
     WIDGET_SAFETY_COMPANY,
     WIDGET_UDI,
     _SAFETY_PRODUCT_WIDGET,
+    _HIRA_REPORT_WIDGET,
     MEDICAL_LOOKUP_APPLIED_KEY,
 )
-# 같은 화면의 조회 결과 저장칸(허가·시장조사, 안전 회수, 공급사, UDI)과 각 칸의 「다시 시도」 표시. 시험이 화면의 *_SLOT 과 견준다.
-_RESULT_SLOTS = ("device_market_v1", "device_recall_v1", "device_company_v1", "device_udi_v1")
+# 같은 화면의 조회 결과 저장칸(허가·시장조사, 안전 회수, 공급사, UDI, 심평원 신고 사례)과 각 칸의 「다시 시도」 표시. 시험이 화면의 *_SLOT 과 견준다.
+_RESULT_SLOTS = (
+    "device_market_v1", "device_recall_v1", "device_company_v1", "device_udi_v1", "device_hira_report_v1",
+)
 _LOOKUP_RESULT_KEYS = tuple(k for slot in _RESULT_SLOTS for k in (slot, f"{slot}::retry"))
 
 

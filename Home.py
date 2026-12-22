@@ -48,7 +48,8 @@ def _admin_mode() -> bool:
 def medtech_enabled() -> bool:
     # A process started before the default-on change keeps the old module (on only for "1"); the page
     # file updates, its imports do not. Home.py runs before every page, so one reload here covers all.
-    if not hasattr(medtech_map, "MEDTECH_MAP_DEFAULT_ON_V1"):
+    markers = ("MEDTECH_MAP_DEFAULT_ON_V1", "MEDTECH_MAP_HIRA_REPORT_SLOT_V1")
+    if not all(hasattr(medtech_map, marker) for marker in markers):
         import importlib
 
         try:

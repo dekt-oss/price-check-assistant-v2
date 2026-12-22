@@ -19,6 +19,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.device_page", "DEVICE_PAGE_ENTRY_ERRORS_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_TRADE_PERIOD_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_HANDOFF_WORDING_V1"),
+    ("purchase_price.ui.device_page", "DEVICE_PAGE_HIRA_REPORT_V1"),
 )
 for _name, _marker in _UI_RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -83,6 +84,7 @@ from purchase_price.services.safety_support import (
 from purchase_price.services.track_b_quote_with_live import lookup_track_b_quote_with_live
 from purchase_price.ui import device_page as dev
 from purchase_price.ui import equipment_radar as equipment_radar_view
+from purchase_price.ui import hira_report as hira_report_view
 from purchase_price.ui.production_runtime_compat import (
     mfds_recall_exception_result,
     normalize_mfds_recall_lookup,
@@ -145,6 +147,7 @@ MARKET_SLOT = "device_market_v1"
 RECALL_SLOT = "device_recall_v1"
 COMPANY_SLOT = "device_company_v1"
 UDI_SLOT = "device_udi_v1"
+HIRA_REPORT_SLOT = "device_hira_report_v1"
 
 
 def _request_retry(slot: str) -> None:
@@ -345,6 +348,10 @@ def _render_market(result: dev.MarketResult) -> None:
                 ),
                 unsafe_allow_html=True,
             )
+    st.markdown(
+        hira_report_view.confirmed_permits_html(result.identity, model_name=params.model_name),
+        unsafe_allow_html=True,
+    )
 
     # 3. Same-product trades from 나라장터 (the same lookup as 가격 조사).
     if result.trades is not None or result.track_b_error or result.track_b is not None:
@@ -451,7 +458,7 @@ def _render_trades(result: dev.MarketResult) -> None:
         _open_price_research(params)
 
 
-market_tab, safety_tab, udi_tab = st.tabs(list(dev.TAB_NAMES))
+market_tab, safety_tab, udi_tab, hira_report_tab = st.tabs(list(dev.TAB_NAMES))
 
 with market_tab:
     st.markdown(
@@ -721,6 +728,37 @@ with udi_tab:
                 else:
                     st.markdown(dev.udi_not_found_html(str(saved_udi["params"])), unsafe_allow_html=True)
     st.link_button(dev.UDI_PORTAL_BUTTON, MFDS_UDI_PORTAL_URL)
+
+with hira_report_tab:
+    st.markdown(
+        dev.section_html(
+            "심평원 신고 사례",
+            "다른 요양기관이 심평원에 어떤 장비 분류로 신고했는지 찾습니다. "
+            "신고해야 하는 장비인지 판정하지는 않습니다.",
+        ),
+        unsafe_allow_html=True,
+    )
+    with st.form("medical-hira-report-search"):
+        hira_report_text = st.text_input(
+            hira_report_view.SEARCH_LABEL,
+            placeholder=hira_report_view.SEARCH_PLACEHOLDER,
+            key="medical_hira_report_text",
+        ).strip()
+        hira_report_submitted = st.form_submit_button(hira_report_view.SEARCH_BUTTON, type="primary")
+    if hira_report_submitted:
+        st.session_state[HIRA_REPORT_SLOT] = hira_report_text
+    saved_hira_report = st.session_state.get(HIRA_REPORT_SLOT)
+    if saved_hira_report:
+        hira_report_found = hira_report_view.search_view(saved_hira_report)
+        st.markdown(hira_report_found.notice, unsafe_allow_html=True)
+        if hira_report_found.rows:
+            _table(list(hira_report_found.rows))
+        if hira_report_found.source:
+            st.markdown(hira_report_found.source, unsafe_allow_html=True)
+    elif hira_report_submitted:
+        st.markdown(
+            dev.idle_html("허가번호나 장비 종류 이름을 넣어 주세요.", "", dev.TONE_WARN), unsafe_allow_html=True
+        )
 
 chips_slot.markdown(
     dev.connection_chips_html(
