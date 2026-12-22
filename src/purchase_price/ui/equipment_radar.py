@@ -15,6 +15,7 @@ from purchase_price.ui import model_links
 
 PERIOD_QUARTERS_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
 AWARD_BUDGET_V1 = True
+HOLDINGS_V1 = True
 
 KIND_LABELS = {"prespec": "사전규격", "bid": "입찰공고", "award": "낙찰"}
 CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
@@ -202,3 +203,12 @@ def award_budget_table(pairs: Iterable[tuple[str, float]]) -> list[dict[str, Any
         for name, values in groups.items()
     ]
     return sorted(table, key=lambda r: (-r["건수"], r["세부품명"]))
+
+
+def holdings_caption(meta: Mapping[str, str]) -> str:
+    return (
+        f"장비: 건강보험심사평가원 의료장비 상세 현황 {meta.get('holdings_year', '')}년 신고 대수(대분류). "
+        f"병상: {meta.get('holdings_beds_source', '전국 병의원 및 약국 현황 시설정보')}의 입원 병상(일반·중환자·정신·격리·무균) 합이며, 장비 신고 연도와 시점이 다릅니다. "
+        "비교 병원은 같은 종별이며, 가운데 값은 그 장비를 가진 병원만 셉니다. 우리 병원이 없는 장비는 비교 병원 절반 이상이 가진 것만 보입니다. "
+        "보유 대수는 기관이 신고한 값이라 실제와 다를 수 있습니다."
+    )
