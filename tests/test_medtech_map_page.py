@@ -258,15 +258,16 @@ def test_home_names_the_marker_and_the_module_has_it():
     assert view.MEDTECH_MAP_DEFAULT_ON_V1 is True
 
 
-def test_home_reloads_an_old_medtech_module_that_lacks_the_marker(monkeypatch):
+@pytest.mark.parametrize("marker", ["MEDTECH_MAP_DEFAULT_ON_V1", "MEDTECH_MAP_HIRA_REPORT_SLOT_V1"])
+def test_home_reloads_an_old_medtech_module_that_lacks_the_marker(monkeypatch, marker):
     """운영 프로세스에 남은 옛 모듈(표식 없음)을 Home.py 가 다시 읽는다. 실제 모듈에서 표식만 지운다(가짜 모듈 아님)."""
     monkeypatch.delenv(view.SWITCH, raising=False)
     monkeypatch.setattr(view.st, "secrets", {})
-    monkeypatch.delattr(view, "MEDTECH_MAP_DEFAULT_ON_V1")
-    assert not hasattr(view, "MEDTECH_MAP_DEFAULT_ON_V1")
+    monkeypatch.delattr(view, marker)
+    assert not hasattr(view, marker)
     app = AppTest.from_file(str(ROOT / "Home.py"), default_timeout=60).run()
     assert not app.exception
-    assert view.MEDTECH_MAP_DEFAULT_ON_V1 is True  # 다시 읽어서 돌아왔다
+    assert getattr(view, marker) is True  # 다시 읽어서 돌아왔다
     assert MENU_LABEL in [link.label for link in app.sidebar.get("page_link")]
 
 
@@ -548,6 +549,7 @@ def test_staged_result_slots_match_the_device_page():
     assert page_slots == set(view._RESULT_SLOTS)
     assert 'f"{slot}::retry"' in source  # 다시 시도 표시의 이름 규칙
     assert 'key="medical_safety_product"' in source  # 안전 탭 품목명 입력칸
+    assert f'key="{view._HIRA_REPORT_WIDGET}"' in source  # 심평원 신고 사례 탭 입력칸
 
 
 def test_staging_a_handoff_after_a_failed_lookup_leaves_no_old_result_or_retry_state():
@@ -557,10 +559,13 @@ def test_staging_a_handoff_after_a_failed_lookup_leaves_no_old_result_or_retry_s
         view._RESULT_SLOTS[1]: {"params": "OLD-MODEL", "result": "failure"},
         view._RESULT_SLOTS[2]: "옛 업체 결과",
         view._RESULT_SLOTS[3]: {"params": "OLD-UDI"},
+        view._RESULT_SLOTS[4]: "옛 허가번호",
+        "medical_hira_report_text": "옛 허가번호",
         "device_service_states_v1": {"recall": "ready"},
     }
     view.stage_handoff(state, view.product_handoff(m.NoticeProduct("x", "", "제허 26-3000호")))
-    assert not [k for k in state if k.startswith(("device_market", "device_recall", "device_company", "device_udi"))]
+    assert not [k for k in state if k.startswith(("device_market", "device_recall", "device_company", "device_udi", "device_hira"))]
+    assert "medical_hira_report_text" not in state
     assert state[MEDICAL_LOOKUP_HANDOFF_KEY]["permit_numbers"] == ["제허 26-3000호"]
     assert state["device_service_states_v1"] == {"recall": "ready"}  # 조회 결과가 아니라 서비스 연결 상태
 

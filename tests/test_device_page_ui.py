@@ -532,6 +532,14 @@ def test_trade_period_wording_is_plain_when_every_trade_is_in_the_period() -> No
     assert "전체 기간" not in dev.trade_summary_cards(summary)
 
 
+def test_device_page_reloads_a_stale_module_before_unpacking_four_tabs() -> None:
+    source = PAGE.read_text(encoding="utf-8")
+    marker = source.index('("purchase_price.ui.device_page", "DEVICE_PAGE_HIRA_REPORT_V1")')
+    assert marker < source.index("market_tab, safety_tab, udi_tab, hira_report_tab = st.tabs(")
+    assert dev.DEVICE_PAGE_HIRA_REPORT_V1 is True
+    assert dev.TAB_NAMES[-1] == "심평원 신고 사례"
+
+
 def test_device_page_reloads_the_trade_period_marker() -> None:
     source = PAGE.read_text(encoding="utf-8")
     assert '("purchase_price.ui.device_page", "DEVICE_PAGE_TRADE_PERIOD_V1")' in source

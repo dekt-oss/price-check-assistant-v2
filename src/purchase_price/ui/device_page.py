@@ -56,6 +56,8 @@ DEVICE_PAGE_ENTRY_ERRORS_V1 = True
 DEVICE_PAGE_TRADE_PERIOD_V1 = True
 # 2026-12-18: the handoff notice says the fields were brought over ("가져온"), not confirmed.
 DEVICE_PAGE_HANDOFF_WORDING_V1 = True
+# 2026-12-22: fourth tab 「심평원 신고 사례」. The page unpacks TAB_NAMES, so a stale module would break it.
+DEVICE_PAGE_HIRA_REPORT_V1 = True
 
 PAGE_TITLE = "의료기기 허가·안전"
 PAGE_SUBTITLE = (
@@ -65,7 +67,8 @@ PAGE_SUBTITLE = (
 TAB_PERMIT = "허가·시장조사"
 TAB_SAFETY = "안전·공급사"
 TAB_UDI = "UDI-DI"
-TAB_NAMES = (TAB_PERMIT, TAB_SAFETY, TAB_UDI)
+TAB_HIRA_REPORT = "심평원 신고 사례"
+TAB_NAMES = (TAB_PERMIT, TAB_SAFETY, TAB_UDI, TAB_HIRA_REPORT)
 
 SEARCH_BUTTON = "허가정보 조회"
 RECALL_BUTTON = "회수·판매중지 확인"
