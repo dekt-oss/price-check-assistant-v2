@@ -13,6 +13,7 @@ import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from functools import cache
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -35,6 +36,7 @@ COLUMNS = ("year", "kind", "major_code", "major", "minor", "model", "devices", "
 COMPANY_COLUMN = "허가업체"
 
 
+@cache  # 색인 약 190만 줄에 서로 다른 번호는 약 7만 5천 개
 def permit_key(value: object) -> str:
     """같은 허가번호를 같은 글자로: 식약처 형식이면 parse_permit_number 의 key, 아니면 글자만 남기고 '호' 를 뗀다."""
 
@@ -42,8 +44,19 @@ def permit_key(value: object) -> str:
     return parsed.key if parsed else normalize_text(str(value or "")).removesuffix("호")
 
 
+@cache
+def permit_family_key(value: object) -> str:
+    """제조/수입과 연도-번호만 남긴 키("제97-91"). 하이픈이 있어 permit_key 와 겹치지 않는다. 식약처 형식이 아니면 빈칸.
+
+    HIRA 는 옛 번호(제허97-91)를, 식약처 색인은 인증·신고로 바뀐 번호(제인 97-91)를 적고, HIRA 신고번호에는 지역·체외가 빠지기도 한다. 번호만으로는 다른 제품과
+    겹치므로(2026-12-22 실측) 이 키로 이을 때는 모델명도 같아야 한다."""
+
+    parsed = parse_permit_number(value)
+    return f"{parsed.kind[0]}{parsed.year}-{int(parsed.serial)}" if parsed else ""
+
+
 def load_permit_companies(index_path: Path) -> dict[str, dict[str, set[str]]]:
-    """식약처 품목 식별 색인(읽기 전용) -> {허가번호 키: {허가업체(수입사·제조사): {그 번호의 모델명 정규화 값}}}."""
+    """식약처 품목 식별 색인(읽기 전용) -> {permit_key 와 permit_family_key: {허가업체(수입사·제조사): {그 번호의 모델명 정규화 값}}}."""
 
     companies: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     with sqlite3.connect(f"file:{index_path.as_posix()}?mode=ro", uri=True) as db:
@@ -53,23 +66,24 @@ def load_permit_companies(index_path: Path) -> dict[str, dict[str, set[str]]]:
             f"SELECT DISTINCT permit_number, registered_company, {model_sql} FROM mfds_identity "
             "WHERE permit_number IS NOT NULL AND TRIM(registered_company) != ''"
         ):
-            companies[permit_key(number)][company.strip()].add(normalize_text(model_name))
+            company, model = company.strip(), normalize_text(model_name)
+            for key in filter(None, (permit_key(number), permit_family_key(number))):
+                companies[key][company].add(model)
     db.close()
     return companies
 
 
-def _resolve_company(by_company: Mapping[str, set[str]] | None, model: str) -> str:
-    """허가번호 하나의 업체가 하나면 그 업체. 여럿이면 색인의 그 번호 모델 행과 모델명이 맞는 업체가 정확히 하나일 때만, 아니면 빈칸."""
+def _resolve_company(companies: Mapping[str, Mapping[str, set[str]]], permit: str, model: str) -> str:
+    """모델명이 맞는 업체를 같은 허가번호, permit_family_key 순서로 찾는다(둘 이상이면 빈칸). 없으면 같은 허가번호의 업체가 하나일 때만 그 업체."""
 
-    if not by_company:
-        return ""
-    if len(by_company) == 1:
-        return next(iter(by_company))
+    exact = companies.get(permit_key(permit)) or {}
     key = normalize_text(model)
-    if not key:  # 빈 키는 색인의 빈 모델명과 "일치"로 잡히면 안 된다
-        return ""
-    hits = [c for c, models in by_company.items() if key in models]
-    return hits[0] if len(hits) == 1 else ""
+    if key:  # 빈 키는 색인의 빈 모델명과 "일치"로 잡히면 안 된다
+        for by_company in (exact, companies.get(permit_family_key(permit)) or {}):
+            hits = [c for c, models in by_company.items() if key in models]
+            if hits:
+                return hits[0] if len(hits) == 1 else ""
+    return next(iter(exact)) if len(exact) == 1 else ""
 
 
 def read_hira_csv(path: Path) -> pd.DataFrame:
@@ -95,7 +109,7 @@ def _model_companies(frames: Mapping[int, pd.DataFrame], permit_companies: Mappi
         for code, model, permit, count in zip(
             frame["major_code"].fillna(""), frame["model"], frame["permit"].fillna(""), frame["count"], strict=True
         ):
-            company = _resolve_company(permit_companies.get(permit_key(permit)), model)
+            company = _resolve_company(permit_companies, permit, model)
             if company and model not in ("", UNKNOWN_MODEL):
                 totals[(code, model)][company] += int(count)
     return {key: min(by_company, key=lambda c: (-by_company[c], c)) for key, by_company in totals.items()}
@@ -104,7 +118,7 @@ def _model_companies(frames: Mapping[int, pd.DataFrame], permit_companies: Mappi
 def aggregate(frames: Mapping[int, pd.DataFrame], permit_companies: Mapping[str, Mapping[str, set[str]]] | None = None) -> list[dict[str, Any]]:
     """Rows per (year, 요양종별, 대분류, 세분류, 모델); needs at least one year.
 
-    `permit_companies` ({permit_key: {업체: 모델명 집합}}) 가 있으면 모델마다 허가업체 하나를 모든 행에 같은 값으로 붙인다."""
+    `permit_companies` (load_permit_companies 의 결과) 가 있으면 모델마다 허가업체 하나를 모든 행에 같은 값으로 붙인다."""
 
     company_of = _model_companies(frames, permit_companies or {})
     cohort = set.intersection(*(set(frame["inst_id"]) for frame in frames.values()))
