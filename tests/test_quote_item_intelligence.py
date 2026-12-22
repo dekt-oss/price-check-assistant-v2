@@ -536,3 +536,20 @@ def test_quote_page_reloads_the_status_overview_marker_and_uses_it() -> None:
         assert f'("purchase_price.ui.{module}", "QUOTE_REVIEW_STATUS_OVERVIEW_V1")' in page
     assert "status_overview_html(integrated_summaries)" in source
     assert "st.dataframe(\n            quote_item_intelligence_rows" not in source
+
+
+def test_quote_page_reloads_the_changed_summary_before_any_module_that_imports_it() -> None:
+    # 재시작 없는 배포: quote_market_research 가 먼저 다시 읽히면 옛 함수를 붙잡아 인자 오류(TypeError)가 난다.
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse(Path("pages/2_견적_검토.py").read_text(encoding="utf-8"))
+    markers = next(
+        ast.literal_eval(node.value) for node in tree.body
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_UI_RUNTIME_MARKERS"
+    )
+    changed = markers.index(("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"))
+    importers = [i for i, (name, _marker) in enumerate(markers) if name == "purchase_price.ui.quote_market_research"]
+
+    assert changed < min(importers)
+    assert ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_NO_MODEL_INFO_V1") in markers
