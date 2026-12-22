@@ -180,6 +180,26 @@ def test_permit_shared_by_two_companies_resolves_by_model_or_stays_blank(tmp_pat
     assert {r["model"]: r["registered_company"] for r in rows} == {"IRH-3000": "에이상사", "F202 Other": ""}
 
 
+def test_permit_converted_to_certification_links_only_when_the_model_matches(tmp_path: Path) -> None:
+    index = _index(tmp_path, [
+        ("제인 97-91 호", "에이상사", "INFRALUX-300"), ("제인 97-4 호", "비상사", "STE-90F"), ("수인 97-91 호", "씨상사", "Vida"),
+        ("서울 체외 수신 03-313 호", "디상사", "LAB-1"), ("제인 20-7 호", "이상사", "DUO"), ("경인 제신 20-7 호", "에프상사", "DUO"),
+        ("제인 21-8 호", "지상사", None),
+    ])
+    frames = {2025: _frame([
+        _permit_row("A", "INFRALUX 300", 7, "제허97-91호"),  # 허가 -> 인증, 모델 같음
+        _permit_row("A", "ECG-310A", 5, "제허97-4호"),       # 번호만 같은 다른 제품
+        _permit_row("A", "Vida", 3, "제허97-91호"),          # 모델은 수입(수인) 쪽에만 있다
+        _permit_row("A", "LAB-1", 2, "수신03-313호"),        # 지역·체외가 빠진 번호
+        _permit_row("A", "DUO", 1, "제허20-7호"),            # 두 업체가 맞는다
+        _permit_row("A", "-", 1, "제허21-8호"),              # 빈 모델 키
+    ])}
+    rows = trends.aggregate(frames, permit_companies=trends.load_permit_companies(index))
+    assert {r["model"]: r["registered_company"] for r in rows} == {
+        "INFRALUX 300": "에이상사", "ECG-310A": "", "Vida": "", "LAB-1": "디상사", "DUO": "", "-": "",
+    }
+
+
 def test_shared_permit_with_blank_hira_model_key_stays_blank(tmp_path: Path) -> None:
     index = _index(tmp_path, [("제허 95-1 호", "에이상사"), ("제허 95-1 호", "비상사", "IRH-3000")])  # 에이상사는 model_name NULL
     frames = {2025: _frame([_permit_row("A", "-", 7, "제허95-1호")])}
