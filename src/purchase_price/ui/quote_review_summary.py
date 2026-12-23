@@ -167,12 +167,12 @@ def purchase_summary_fields(row: PurchaseReviewSummaryRow) -> list[tuple[str, st
 PURCHASE_SUMMARY_CSS = """
 <style>
 .qs-list {display:flex; flex-direction:column; gap:10px; margin:6px 0 10px 0;}
-.qs-item {border:1px solid var(--pc-border, #DCE5EF); border-radius:12px; background:#fff; padding:12px 16px 14px 16px;}
-.qs-name {font-size:14px; font-weight:700; color:var(--pc-navy, #14304F); margin-bottom:10px; overflow-wrap:anywhere; word-break:keep-all;}
+.qs-item {border:1px solid var(--pc-border, #e3e3dd); border-radius:12px; background:#fff; padding:12px 16px 14px 16px;}
+.qs-name {font-size:14px; font-weight:700; color:var(--pc-navy, #1b1f1c); margin-bottom:10px; overflow-wrap:anywhere; word-break:keep-all;}
 .qs-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 18px; margin:0;}
 .qs-grid > div {min-width:0;}
 .qs-grid .qs-span2 {grid-column:span 2;}
-.qs-grid dt {font-size:11px; font-weight:700; color:var(--pc-muted, #6B7C93); margin:0 0 2px 0;}
+.qs-grid dt {font-size:11px; font-weight:700; color:var(--pc-muted, #667069); margin:0 0 2px 0;}
 .qs-grid dd {font-size:13px; line-height:1.45; margin:0; overflow-wrap:anywhere; word-break:keep-all;}
 @media (max-width: 1200px) { .qs-grid {grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media (max-width: 560px) { .qs-grid {grid-template-columns:minmax(0,1fr);} .qs-grid .qs-span2 {grid-column:auto;} }

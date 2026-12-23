@@ -125,7 +125,7 @@ def won_text(value: object) -> str:
 DEVICE_CSS = """
 <style>
 [data-testid="stForm"] {background:var(--pc-surface); border:1px solid var(--pc-border);
-  border-radius:13px; padding:18px 20px 14px; box-shadow:0 2px 11px rgba(23,52,89,.035);}
+  border-radius:13px; padding:18px 20px 14px; box-shadow:0 2px 11px rgba(27,31,28,.035);}
 [data-testid="stTabs"] [data-baseweb="tab-list"] {gap:6px; border-bottom:1px solid var(--pc-border);}
 [data-testid="stTabs"] button[data-baseweb="tab"] {padding:10px 14px; height:auto;}
 [data-testid="stTabs"] button[data-baseweb="tab"] p {font-size:13px; font-weight:700;}
@@ -135,7 +135,7 @@ DEVICE_CSS = """
 .pc-dev-section .pc-section-title {margin:0 0 4px 0;}
 .pc-dev-section .pc-subtitle {margin:0 0 10px 0;}
 .pc-dev-hint {font-size:12px; color:var(--pc-muted); line-height:1.6; margin:6px 0 0 0;}
-.pc-notice.pc-ok {background:#EFFAF5; border-color:#BDE5D3; color:#0F5F46;}
+.pc-notice.pc-ok {background:#e8f4ee; border-color:#cfcfc7; color:#16734b;}
 .pc-dev-trades .pc-metric .pc-value {font-size:18px; overflow-wrap:anywhere;}
 .pc-dev-one {max-width:280px; margin:0 0 14px 0;}
 .pc-dev-detail {display:block; margin-top:4px; font-size:11.5px; opacity:.85;}

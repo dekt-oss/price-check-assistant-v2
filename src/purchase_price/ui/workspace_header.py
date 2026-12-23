@@ -322,10 +322,10 @@ HEADER_CSS = """
 .pw-card .pw-label {font-size:0.8rem; opacity:0.72;}
 .pw-card .pw-value {font-size:1.22rem; font-weight:700; line-height:1.35; margin:0.1rem 0; word-break:keep-all;}
 .pw-card .pw-note {font-size:0.8rem; opacity:0.8; line-height:1.35;}
-.pw-ok {border-left-color:#16a34a;}
-.pw-warn {border-left-color:#d97706;}
-.pw-danger {border-left-color:#dc2626;}
-.pw-neutral {border-left-color:#94a3b8;}
+.pw-ok {border-left-color:#16734b;}
+.pw-warn {border-left-color:#9a5b00;}
+.pw-danger {border-left-color:#b42318;}
+.pw-neutral {border-left-color:#cfcfc7;}
 </style>
 """
 

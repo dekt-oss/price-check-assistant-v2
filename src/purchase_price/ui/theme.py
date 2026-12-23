@@ -1,6 +1,6 @@
 """Shared look for every page: colours, sizes and small HTML building blocks.
 
-The values come from docs/design/DESIGN_DECISIONS.md: GPT's blue palette and component sizes,
+The values come from docs/design/DESIGN_DECISIONS.md: the C-design green/gray palette (2026-12-23) and GPT's component sizes,
 Claude Design's layout. Streamlit's own widgets get their colours from .streamlit/config.toml;
 this module only styles the HTML cards the pages draw themselves (class prefix ``pc-``), so a
 Streamlit upgrade that renames its internal classes cannot break the layout.
@@ -16,18 +16,18 @@ import streamlit as st
 APP_NAME = "병원 구매정보 도우미"
 THEME_MARKER = "app-theme-v1"
 
-PRIMARY = "#1D4ED8"
-NAVY = "#183153"
-TEAL = "#0F766E"
-SUCCESS = "#047857"
-WARNING = "#B45309"
-DANGER = "#B42318"
-BACKGROUND = "#F4F7FB"
-SURFACE = "#FFFFFF"
-SUBTLE = "#EFF4FA"
-BORDER = "#DCE4EE"
-TEXT = "#172B4D"
-MUTED = "#66768D"
+PRIMARY = "#0b6b55"
+NAVY = "#1b1f1c"
+TEAL = "#0b6b55"
+SUCCESS = "#16734b"
+WARNING = "#9a5b00"
+DANGER = "#b42318"
+BACKGROUND = "#f2f2ef"
+SURFACE = "#ffffff"
+SUBTLE = "#f7f7f4"
+BORDER = "#e3e3dd"
+TEXT = "#1b1f1c"
+MUTED = "#667069"
 
 # Status dot / pill tones. Colour never carries meaning alone: every pill also has a word.
 TONE_OK = "ok"
@@ -43,6 +43,8 @@ THEME_CSS = f"""
   --pc-primary:{PRIMARY}; --pc-navy:{NAVY}; --pc-teal:{TEAL}; --pc-success:{SUCCESS};
   --pc-warning:{WARNING}; --pc-danger:{DANGER}; --pc-bg:{BACKGROUND}; --pc-surface:{SURFACE};
   --pc-subtle:{SUBTLE}; --pc-border:{BORDER}; --pc-text:{TEXT}; --pc-muted:{MUTED};
+  --pc-text-2:#4a524c; --pc-border-strong:#cfcfc7; --pc-primary-bg:#e7f2ee; --pc-success-bg:#e8f4ee;
+  --pc-warning-bg:#fff6dd; --pc-warning-border:#f0dda6; --pc-danger-bg:#fdeeec; --pc-danger-border:#f3c7c1;
 }}
 .block-container {{max-width:1240px; padding-top:4.5rem; padding-bottom:3rem;}}
 h1 {{letter-spacing:-0.9px; color:var(--pc-navy);}}
@@ -52,14 +54,14 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-brand {{display:flex; align-items:center; gap:10px; font-weight:800; font-size:17px;
   color:var(--pc-navy); margin:0 0 18px 2px; letter-spacing:-0.4px;}}
 .pc-brandmark {{width:34px; height:34px; border-radius:10px; flex:none; color:#fff; font-size:19px;
-  display:grid; place-items:center; background:linear-gradient(135deg,#2459DF,{TEAL});}}
-.pc-navgroup {{color:#8391A3; font-size:12px; font-weight:700; letter-spacing:.4px; margin:16px 0 4px 4px;}}
-.pc-sidefoot {{color:#8D98A8; font-size:11px; line-height:1.6; margin-top:24px;}}
+  display:grid; place-items:center; background:var(--pc-primary);}}
+.pc-navgroup {{color:#667069; font-size:12px; font-weight:700; letter-spacing:.4px; margin:16px 0 4px 4px;}}
+.pc-sidefoot {{color:#667069; font-size:11px; line-height:1.6; margin-top:24px;}}
 /* Streamlit colours only the open page's link; a sub-tab (허가·안전 조회) borrows that look for its parent menu. */
-.st-key-side_insight_current [data-testid="stPageLink-NavLink"] {{background-color:#EAF1FF;}}
+.st-key-side_insight_current [data-testid="stPageLink-NavLink"] {{background-color:#ffffff; box-shadow:inset 0 0 0 1px var(--pc-border);}}
 .st-key-side_insight_current [data-testid="stPageLink-NavLink"] p {{font-weight:700;}}
 .pc-card {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
-  box-shadow:0 2px 11px rgba(23,52,89,.035); padding:16px 18px;}}
+  box-shadow:0 2px 11px rgba(27,31,28,.035); padding:16px 18px;}}
 .pc-eyebrow {{color:var(--pc-teal); font-weight:800; font-size:12px; margin-bottom:8px;}}
 .pc-eyebrow.pc-muted {{color:var(--pc-muted);}}
 .pc-title {{font-size:29px; font-weight:800; letter-spacing:-0.9px; color:var(--pc-navy); margin:0 0 6px 0;}}
@@ -67,36 +69,36 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-section-title {{font-size:17px; font-weight:700; color:var(--pc-navy); margin:0 0 12px 0;}}
 .pc-metrics {{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0 0 14px 0;}}
 .pc-metric {{position:relative; min-height:99px; padding:16px 18px;}}
-.pc-metric .pc-label {{font-size:12px; color:#697C91;}}
+.pc-metric .pc-label {{font-size:12px; color:#667069;}}
 .pc-metric .pc-value {{font-size:22px; font-weight:800; margin:8px 0 5px 0; color:var(--pc-navy);
   line-height:1.25; word-break:keep-all;}}
-.pc-metric .pc-sub {{font-size:11px; color:#7A899B; line-height:1.5;}}
+.pc-metric .pc-sub {{font-size:11px; color:#667069; line-height:1.5;}}
 .pc-dot {{position:absolute; top:16px; right:16px; width:9px; height:9px; border-radius:50%;}}
-.pc-dot.pc-ok {{background:{SUCCESS};}} .pc-dot.pc-info {{background:{PRIMARY};}}
-.pc-dot.pc-warn {{background:#D97706;}} .pc-dot.pc-danger {{background:{DANGER};}}
-.pc-dot.pc-muted {{background:#A3AFBF;}}
+.pc-dot.pc-ok {{background:{SUCCESS};}} .pc-dot.pc-info {{background:#4a524c;}}
+.pc-dot.pc-warn {{background:#9a5b00;}} .pc-dot.pc-danger {{background:{DANGER};}}
+.pc-dot.pc-muted {{background:#cfcfc7;}}
 .pc-chips {{display:flex; flex-wrap:wrap; gap:7px; margin:8px 0 12px 0;}}
-.pc-chip {{display:inline-block; background:var(--pc-subtle); color:#50637B; border-radius:6px;
+.pc-chip {{display:inline-block; background:var(--pc-subtle); color:#4a524c; border-radius:6px;
   padding:5px 9px; font-size:11px; line-height:1.4;}}
-.pc-chip b {{color:#25466B;}}
+.pc-chip b {{color:#4a524c;}}
 .pc-pill {{display:inline-block; border-radius:15px; padding:4px 9px; font-size:11px; font-weight:800;}}
-.pc-pill.pc-ok {{background:#E8F7F1; color:#137B57;}}
-.pc-pill.pc-info {{background:#EBF2FF; color:#2456BF;}}
-.pc-pill.pc-warn {{background:#FFF3DF; color:#9A5D0A;}}
-.pc-pill.pc-danger {{background:#FFF3F1; color:{DANGER};}}
-.pc-pill.pc-muted {{background:#F0F3F7; color:#596A80;}}
+.pc-pill.pc-ok {{background:#e8f4ee; color:#16734b;}}
+.pc-pill.pc-info {{background:#ffffff; color:#4a524c; box-shadow:inset 0 0 0 1px #cfcfc7;}}
+.pc-pill.pc-warn {{background:#fff6dd; color:#9a5b00;}}
+.pc-pill.pc-danger {{background:#fdeeec; color:{DANGER};}}
+.pc-pill.pc-muted {{background:#f7f7f4; color:#667069;}}
 .pc-notice {{display:flex; gap:10px; align-items:flex-start; border-radius:9px; padding:12px 16px;
   font-size:12.5px; line-height:1.6; margin:0 0 14px 0; border:1px solid;}}
-.pc-notice.pc-warn {{background:#FFF9EA; border-color:#F8E2B5; color:#825510;}}
-.pc-notice.pc-danger {{background:#FFF3F1; border-color:#F5C2BC; color:#912018;}}
-.pc-notice.pc-info {{background:#F3F8FD; border-color:#D2E0F0; color:#2B4A6F;}}
-.pc-notice.pc-muted {{background:#F5F7FA; border-color:var(--pc-border); color:#4E5F75;}}
+.pc-notice.pc-warn {{background:#fff6dd; border-color:#f0dda6; color:#9a5b00;}}
+.pc-notice.pc-danger {{background:#fdeeec; border-color:#f3c7c1; color:#b42318;}}
+.pc-notice.pc-info {{background:#f7f7f4; border-color:#cfcfc7; color:#4a524c;}}
+.pc-notice.pc-muted {{background:#f7f7f4; border-color:var(--pc-border); color:#4a524c;}}
 .pc-table {{width:100%; border-collapse:collapse; font-size:12px; text-align:left;}}
-.pc-table th {{color:var(--pc-muted); background:#F5F8FC; font-size:11px; font-weight:700; white-space:nowrap;}}
-.pc-table th, .pc-table td {{padding:11px 10px; border-bottom:1px solid #E9EEF4;}}
+.pc-table th {{color:var(--pc-muted); background:#f7f7f4; font-size:11px; font-weight:700; white-space:nowrap;}}
+.pc-table th, .pc-table td {{padding:11px 10px; border-bottom:1px solid #e3e3dd;}}
 .pc-table td.pc-num, .pc-table th.pc-num {{text-align:right; font-variant-numeric:tabular-nums;}}
 .pc-feature h4 {{font-size:17px; font-weight:800; color:var(--pc-navy); margin:2px 0 6px 0;}}
-.pc-feature p {{font-size:13px; color:#5B6C82; line-height:1.6; margin:0 0 10px 0;}}
+.pc-feature p {{font-size:13px; color:#667069; line-height:1.6; margin:0 0 10px 0;}}
 .pc-bignum {{font-size:26px; font-weight:800; color:var(--pc-navy); line-height:1.2;}}
 .pc-bignum-label {{font-size:12px; color:var(--pc-muted); margin-top:4px;}}
 @media (max-width: 900px) {{ .pc-metrics {{grid-template-columns:repeat(2,minmax(0,1fr));}} }}

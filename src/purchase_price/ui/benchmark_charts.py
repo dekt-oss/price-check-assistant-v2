@@ -16,8 +16,9 @@ import altair as alt
 import pandas as pd
 
 from purchase_price.services import hospital_metrics as metrics
+from purchase_price.ui.theme import PRIMARY
 
-TARGET_COLOR = "#2a78d6"  # categorical slot 1 (validated against the white surface)
+TARGET_COLOR = PRIMARY  # theme accent; gray series below stay distinct
 AVERAGE_COLOR = "#52514e"  # secondary ink, dashed: identity by line style, not hue
 PEER_COLOR = "#c3c2b7"  # baseline ink: context lines recede
 LABEL_COLOR = "#0b0b0b"

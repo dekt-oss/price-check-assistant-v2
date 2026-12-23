@@ -1,6 +1,7 @@
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-24a: restart so the C-design green theme in .streamlit/config.toml loads.
 # Revision 2026-12-02a: zstandard for zstd-compressed R2 indexes (restart also loads #405's read-ahead).
 # Revision 2026-10-09i: restart so the index prefetch thread drops index page cache every 2 minutes.
 # Revision 2026-10-09h: restart so 견적서 검토 loads the shared live-trade lookup.

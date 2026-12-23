@@ -89,23 +89,23 @@ HOME_CSS = """
 <style>
 .pc-home-metrics .pc-metrics {grid-template-columns:repeat(3,minmax(0,1fr));}
 .pc-home-group {font-size:17px; font-weight:700; color:var(--pc-navy); margin:26px 0 12px 0;}
-.pc-home-recent {font-size:13px; color:#5B6C82; margin:-4px 0 10px 0; line-height:1.8; word-break:keep-all;}
-.pc-home-recent a {color:#1D4ED8; font-weight:700; text-decoration:none; white-space:nowrap;}
-.pc-home-recent a:focus-visible {outline:2px solid #376FD0; outline-offset:2px; border-radius:3px;}
+.pc-home-recent {font-size:13px; color:#667069; margin:-4px 0 10px 0; line-height:1.8; word-break:keep-all;}
+.pc-home-recent a {color:#0b6b55; font-weight:700; text-decoration:none; white-space:nowrap;}
+.pc-home-recent a:focus-visible {outline:2px solid #0b6b55; outline-offset:2px; border-radius:3px;}
 .pc-home-card h4 {font-size:16px; font-weight:800; color:var(--pc-navy); margin:2px 0 6px 0;}
-.pc-home-card p {font-size:13px; color:#5B6C82; line-height:1.6; margin:0 0 6px 0; min-height:42px; word-break:keep-all;}
+.pc-home-card p {font-size:13px; color:#667069; line-height:1.6; margin:0 0 6px 0; min-height:42px; word-break:keep-all;}
 [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) {
   position:relative;
   transition:border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
 }
 [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card):hover {
-  border-color:#7FA6E8;
-  box-shadow:0 8px 20px rgba(25, 62, 116, 0.10);
+  border-color:#0b6b55;
+  box-shadow:0 8px 20px rgba(27, 31, 28, 0.10);
   transform:translateY(-1px);
 }
 [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card):focus-within {
-  border-color:#376FD0;
-  box-shadow:0 0 0 3px rgba(55, 111, 208, 0.18);
+  border-color:#0b6b55;
+  box-shadow:0 0 0 3px rgba(11, 107, 85, 0.18);
 }
 [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stElementContainer"]:has(> [data-testid="stPageLink"]) {
   position:absolute;
@@ -141,7 +141,7 @@ HOME_CSS = """
   position:absolute;
   right:16px;
   bottom:13px;
-  color:#376FD0;
+  color:#0b6b55;
   font-size:20px;
   line-height:1;
 }

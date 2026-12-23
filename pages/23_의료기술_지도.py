@@ -20,7 +20,7 @@ from purchase_price.ui import medtech_notices_view as nv
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import page_header_html
 
-if getattr(nv, "VIEW_VERSION", 0) < 9:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
+if getattr(nv, "VIEW_VERSION", 0) < 10:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
     importlib.invalidate_caches()
     nv = importlib.reload(nv)
 

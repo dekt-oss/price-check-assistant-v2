@@ -578,7 +578,7 @@ def tech_cell_html(row: TableRow) -> str:
 _TABLE_CSS = (
     "<style>.mt-thead{display:grid;gap:1rem;font-size:.875rem;opacity:.6}"
     ".mt-label{display:none}"
-    ".mt-more{display:inline}.mt-more summary{cursor:pointer;color:var(--pc-primary,#2459DF)}"
+    ".mt-more{display:inline}.mt-more summary{cursor:pointer;color:var(--pc-primary)}"
     ".mt-more ul{margin:.25rem 0 0 1rem;padding:0}"
     "@media (max-width:640px){.mt-thead{display:none}"
     ".mt-label{display:inline;font-size:.8rem;opacity:.6}}</style>"
@@ -782,4 +782,4 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 9
+VIEW_VERSION = 10
