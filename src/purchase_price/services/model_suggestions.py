@@ -33,8 +33,9 @@ CODE_SHARE = 0.6
 STRONG_SIMILARITY = 0.9
 # A query that is the start of a model name ranks like a close spelling, but below an exact-length
 # near match, and never counts as the lone "strong" model of the 세부품명 guess. A model whose name
-# ends with the query scores the same but is listed first: the whole code was typed right. Alone it
-# must not pick a 세부품명 either: 75 of 163 such codes are another product (2026-12-23 index).
+# starts or ends with the query as whole words always scores this but is listed first, most traded
+# first: the code was typed right. Alone it must not pick a 세부품명 either: 75 of the 163 codes that
+# end one longer name and are also traded on their own are another product (2026-12-23 index).
 PREFIX_MIN = 4
 PREFIX_SIMILARITY = 0.85
 
@@ -71,11 +72,12 @@ def _is_model_code(key: str) -> bool:
     return any(char.isdigit() for char in key) and not is_weak_model_key(key)
 
 
-def _ends_with_words(model_name: str, key: str) -> bool:
-    """"HeartGuardian HR-503" ends with "hr503"; "DHR-503" and "HR-503T" do not (whole words only)."""
+def _has_edge_words(model_name: str, key: str) -> bool:
+    """"HeartGuardian HR-503" ends with "hr503" and "Windows 11 Pro" starts with "windows11";
+    "DHR-503" and "HR-503T" do not match "hr503" (whole words only)."""
 
     words = model_name.split()
-    return any(normalize_text(" ".join(words[start:])) == key for start in range(1, len(words)))
+    return any(key in {normalize_text(" ".join(words[:cut])), normalize_text(" ".join(words[cut:]))} for cut in range(1, len(words)))
 
 
 class Suggester:
@@ -126,7 +128,7 @@ class Suggester:
         if _is_model_code(key):
             # Every such model holds all the query's trigrams, so the rarest one lists them all.
             rarest = min((self._posting.get(gram, ()) for gram in grams), key=len)
-            named = {i for i in rarest if self._stats[i].model_key != key and _ends_with_words(self._stats[i].model_name, key)}
+            named = {i for i in rarest if self._stats[i].model_key != key and _has_edge_words(self._stats[i].model_name, key)}
         shared: Counter[int] = Counter()
         for gram in grams:
             shared.update(self._posting.get(gram, ()))
@@ -136,8 +138,10 @@ class Suggester:
             if stat.model_key == key:
                 continue  # the searched model itself: the exact lookup already has it
             ratio = difflib.SequenceMatcher(None, key, stat.model_key).ratio()
-            if index in named or (len(key) >= PREFIX_MIN and stat.model_key.startswith(key)):
-                # The end or the start of a longer model name ("pnb70" -> "pnb704"): typed short, not a typo.
+            if index in named:
+                ratio = PREFIX_SIMILARITY
+            elif len(key) >= PREFIX_MIN and stat.model_key.startswith(key):
+                # The start of a longer model name ("pnb70" -> "pnb704"): typed short, not a typo.
                 ratio = max(ratio, PREFIX_SIMILARITY)
             if ratio >= MIN_SIMILARITY:
                 scored.append((index in named, ratio, stat))

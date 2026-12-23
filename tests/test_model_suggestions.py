@@ -198,6 +198,16 @@ def test_a_bare_model_code_is_found_among_many_similar_ones_and_never_picks_a_ca
     assert suggester.suggest("HR-503")[0].model_name == "HeartGuardian HR-503"
     alone = ms.Suggester([_named("HeartGuardian HR-503", 684)]).suggest("HR-503")
     assert len(alone) == 1 and ms.guess_detail_code(alone) is None
+    # A short leading name reads as a 0.92 spelling match; it is still one longer name, not proof.
+    alone = ms.Suggester([_named("DR DTCI7-14900KF", 5)]).suggest("DTCI7-14900KF")
+    assert len(alone) == 1 and ms.guess_detail_code(alone) is None
+
+
+def test_whole_words_at_either_end_rank_by_trades() -> None:
+    """Review 2026-12-24: "... for Windows 11" (22) must not push "Windows 11 Pro" (39,882) down."""
+
+    suggester = ms.Suggester([_named("Endpoint Security for Windows 11", 22), _named("Windows 11 Pro", 39882)])
+    assert [s.model_name for s in suggester.suggest("Windows 11")] == ["Windows 11 Pro", "Endpoint Security for Windows 11"]
 
 
 def test_detail_code_guess_needs_agreement_and_holds_back_otherwise() -> None:
