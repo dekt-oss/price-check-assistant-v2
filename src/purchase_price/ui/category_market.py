@@ -88,7 +88,7 @@ CSS = """
 <style>
 .cm-cq {container-type:inline-size;}
 .cm-head {padding:22px 24px !important; margin:0 0 13px 0;}
-.cm-eyebrow {display:flex; align-items:center; gap:6px; color:var(--pc-teal); font-weight:800; font-size:12px;
+.cm-eyebrow {display:flex; align-items:center; gap:6px; color:#4a524c; font-weight:800; font-size:12px;
   margin-bottom:10px;}
 .cm-eyebrow::before {content:''; width:8px; height:8px; border-radius:50%; background:currentColor;}
 .cm-headline {font-size:22px; font-weight:800; line-height:1.45; letter-spacing:-0.6px; color:var(--pc-navy);
@@ -146,7 +146,7 @@ CSS = """
 .cm-tier {display:inline-block; min-width:46px; margin-right:8px; font-size:12px; font-weight:800; color:#667069;}
 .cm-tier-me {display:inline-block; margin-left:8px; padding:1px 7px; border-radius:999px; font-size:11px;
   font-weight:800; color:#0b6b55; background:#e7f2ee;}
-.cm-compact-more {display:inline-block; margin:10px 0 0 0; font-size:13px; font-weight:700; color:#4a524c;}
+.cm-compact-more {display:inline-block; margin:10px 0 0 0; font-size:13px; font-weight:700; color:#0b6b55;}
 .cm-top-self {font-size:12.5px; color:#4a524c; line-height:1.55; margin:8px 0 0 0; padding:8px 10px; border-radius:8px;
   background:#e7f2ee; overflow-wrap:anywhere;}
 .st-key-cm_block [data-baseweb="tab-list"] {gap:20px;}

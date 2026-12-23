@@ -58,7 +58,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-navgroup {{color:#667069; font-size:12px; font-weight:700; letter-spacing:.4px; margin:16px 0 4px 4px;}}
 .pc-sidefoot {{color:#667069; font-size:11px; line-height:1.6; margin-top:24px;}}
 /* Streamlit colours only the open page's link; a sub-tab (허가·안전 조회) borrows that look for its parent menu. */
-.st-key-side_insight_current [data-testid="stPageLink-NavLink"] {{background-color:#ffffff; box-shadow:inset 0 0 0 1px var(--pc-border);}}
+/* shortcut: Streamlit 이 계산한 선택 배경 값을 그대로 적었다, Streamlit 을 올려 선택 모양이 달라지면 다시 잰다. */
+.st-key-side_insight_current [data-testid="stPageLink-NavLink"] {{background-color:rgba(183,183,159,0.15);}}
 .st-key-side_insight_current [data-testid="stPageLink-NavLink"] p {{font-weight:700;}}
 .pc-card {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
   box-shadow:0 2px 11px rgba(27,31,28,.035); padding:16px 18px;}}

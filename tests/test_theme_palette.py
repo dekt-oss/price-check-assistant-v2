@@ -17,7 +17,12 @@ ALLOWED = set(
 # Per-file extras: chart series grays that must stay distinguishable from each other.
 FILE_ALLOWED = {"benchmark_charts.py": {"#c3c2b7", "#52514e", "#0b0b0b", "#898781", "#e1e0d9"}}
 HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
-RGB = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
+RGB = re.compile(r"rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)")
+
+
+def test_rgb_regex_catches_all_notations():
+    for t in ("rgb(29,78,216)", "rgb(29 78 216)", "rgba(29 78 216 / .5)"):
+        assert RGB.search(t).groups() == ("29", "78", "216")
 
 
 def _files():
