@@ -592,6 +592,37 @@ def test_shared_model_name_does_not_mix_products_of_other_origins(
     assert {candidate.manufacturer for candidate in batch.candidates} == expected
 
 
+def test_weak_model_name_needs_the_asked_product_to_count_a_foreign_origin(session: Session) -> None:
+    # 실제 사례: 인공신장기 SQ-2 를 물었는데 HFK 체온계 SQ-2 의 가격이 나오면 안 된다.
+    ingest_track_b_page(session, _page([_item(title="전자체온계, HFK, (JP)SQ-2, 겨드랑이용")]))
+    session.commit()
+
+    counts = {
+        asked: len(
+            compare_track_b_quote(
+                session, ProductQuery(product_name=asked, model_name="SQ-2"), quote_unit_price=None
+            ).candidates
+        )
+        for asked in ("전자체온계", "인공신장기", "")
+    }
+    assert counts == {"전자체온계": 1, "인공신장기": 0, "": 0}
+
+
+def test_one_maker_with_two_products_under_one_model_name_is_not_mixed(session: Session) -> None:
+    # 실제 사례: Heine BETA 200 은 검안경이면서 이경이다. 전부터 세던 같은 제조사 거래(CN)는 그대로 둔다.
+    titles = ["검안경, Heine, (DE)BETA 200", "이경, Heine, (DE)BETA 200", "검안기부품, Heine, (CN)BETA 200", "선반, 다른회사, BETA 200"]
+    items = [{**_item(title=title), "cntrctDlvrReqNo": f"REQ-H-{n}"} for n, title in enumerate(titles)]
+    ingest_track_b_page(session, _page(items))
+    session.commit()
+
+    def titles_for(asked: str) -> set[str]:
+        query = ProductQuery(product_name=asked, model_name="BETA 200")
+        return {c.product_title for c in compare_track_b_quote(session, query, quote_unit_price=None).candidates}
+
+    assert titles_for("검안경") == {titles[0], titles[2]}
+    assert titles_for("진료기구") == {titles[2], titles[3]}
+
+
 def test_one_product_with_a_foreign_origin_counts_whatever_the_quote_calls_it(session: Session) -> None:
     ingest_track_b_page(session, _page([_item(title="저출력심장충격기, Nihon kohden, (JP)EMS-1052, 2~270J")]))
     session.commit()

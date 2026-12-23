@@ -387,12 +387,13 @@ def test_archived_and_older_live_keys_are_described_plainly() -> None:
 
 
 def test_live_foreign_origin_row_counts_unless_the_model_name_spans_several_classes() -> None:
-    title = "검안경, Heine, (DE)NT-SG"
+    title = "검안경, Heine, (DE)BETA 200"
+    query = ProductQuery(product_name="진료기구", model_name="BETA 200")
     pages = {"4217210101": [_item("R1", title=title)]}
 
-    one = gap.fetch_live_gap(QUERY, detail_codes=["4217210101"], window=WINDOW, client=FakeClient(pages))
+    one = gap.fetch_live_gap(query, detail_codes=["4217210101"], window=WINDOW, client=FakeClient(pages))
     several = gap.fetch_live_gap(
-        QUERY, detail_codes=["4217210101", "4218150901"], window=WINDOW, client=FakeClient(pages)
+        query, detail_codes=["4217210101", "4218150901"], window=WINDOW, client=FakeClient(pages)
     )
 
     assert len(one.candidates) == 1

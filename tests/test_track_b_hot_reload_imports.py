@@ -216,3 +216,6 @@ def test_pages_reload_the_origin_marks_before_the_modules_that_import_them() -> 
     lookup = block.index('(track_b_comparison_service, "ORIGIN_COUNTRIES_V1")')
     assert marks < lookup < block.index('(track_b_comparison_service, "SEARCH_INDEX_V1")')
     assert lookup < block.index("(track_b_live_service,")
+    # 검색 도중 다시 읽으므로, 시작할 때 이름으로 가져온 옛 함수가 아니라 모듈에서 꺼내 불러야 한다.
+    assert "return track_b_live_service.fetch_live_gap(" in source
+    assert "    fetch_live_gap,\n" not in source

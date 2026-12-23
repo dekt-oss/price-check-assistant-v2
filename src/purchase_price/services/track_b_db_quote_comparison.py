@@ -26,6 +26,7 @@ from purchase_price.services.g2b_track_b_normalization import (
     normalize_track_b_page,
 )
 from purchase_price.services.matching import normalize_text
+from purchase_price.services.mfds_identity_corroboration import is_weak_model_key
 from purchase_price.services.product_matching import (
     LATER_VERIFIED_G2B_ORIGINS,
     equivalent_model_keys,
@@ -510,11 +511,12 @@ def _append_match_note(note: str | None, marker: str) -> str:
 def rows_of_one_product(
     rows: Iterable[TrackBDeliveryLine], query: ProductQuery, *, several_classes: bool = False
 ) -> list[TrackBDeliveryLine]:
-    """Keep a short model name from mixing products once (DE), (CH)... count as origin marks.
+    """Keep a shared model name from mixing products once (DE), (CH)... count as origin marks.
 
-    `G5` is Heine's 혈압계 and Hamilton's 인공호흡기. When the model name spans several 품목, rows with
-    a later-verified origin count only if their 품목 is the one asked for; otherwise they stay out, as
-    before those marks were verified. ``several_classes``: the caller already knows it spans several.
+    `G5` is Heine's 혈압계 and Hamilton's 인공호흡기, and `SQ-2` could be anyone's. When the name spans
+    several 품목, or is too weak to name one product, rows with a later-verified origin count only if
+    their 품목 is the one asked for; otherwise they stay out, as before those marks were verified.
+    ``several_classes``: the caller already knows the name spans several 품목.
     """
 
     rows = list(rows)
@@ -524,13 +526,19 @@ def rows_of_one_product(
 
     if not any(later(row) for row in rows):
         return rows
-    if not several_classes and len({row.class_key for row in rows}) < 2:
+    weak = is_weak_model_key(query.model_name)
+    if not (several_classes or weak or len({row.class_key for row in rows}) > 1):
         return rows
     asked = normalize_text(query.product_name)
     same = [row for row in rows if asked and row.class_key == asked]
-    if any(later(row) for row in same):
-        return same
-    return [row for row in rows if not later(row)]
+    if not any(later(row) for row in same):
+        return [row for row in rows if not later(row)]
+    # The same maker's rows that already counted before stay (one product listed under two 품목).
+    makers = set() if weak else {normalize_text(row.manufacturer) for row in same}
+    return [
+        row for row in rows
+        if row.class_key == asked or (not later(row) and normalize_text(row.manufacturer) in makers)
+    ]
 
 
 def _candidate_from_row(

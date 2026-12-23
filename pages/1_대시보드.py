@@ -118,7 +118,6 @@ from purchase_price.services.structured_query_identity import canonicalize_produ
 from purchase_price.services.track_b_live_gap_fill import (
     LIVE_TRANSACTION_TYPE,
     TrackBLiveGapFill,
-    fetch_live_gap,
     indexed_detail_codes,
     live_gap_window,
 )
@@ -483,7 +482,8 @@ def _track_b_live_gap_fill(
         return TrackBLiveGapFill("not_applicable", "나라장터 서비스키 미설정")
     try:
         with PublicDataPortalClient(service_key, timeout_seconds=8.0, max_retries=0) as client:
-            return fetch_live_gap(
+            # Through the module: _track_b_runtime may have reloaded it after this page imported it.
+            return track_b_live_service.fetch_live_gap(
                 query,
                 detail_codes=detail_codes,
                 window=window,
