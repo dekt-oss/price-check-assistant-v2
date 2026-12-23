@@ -189,3 +189,30 @@ def test_native_snapshot_lookup_reads_beyond_50_rows(tmp_path) -> None:
     assert len(result.candidates) == 60
     session.close()
     engine.dispose()
+
+
+def test_pages_reload_the_origin_marks_before_the_modules_that_import_them() -> None:
+    # 재시작 없는 배포: 조회 모듈이 먼저 다시 읽히면 옛 나라 목록·옛 판정 함수를 붙잡는다.
+    import ast
+    from pathlib import Path
+
+    services = [
+        f"purchase_price.services.{name}"
+        for name in ("product_matching", "track_b_db_quote_comparison", "track_b_live_gap_fill", "track_b_quote_with_live")
+    ]
+    for page in ("pages/2_견적_검토.py", "pages/4_의료기기_조회.py"):
+        tree = ast.parse(Path(page).read_text(encoding="utf-8"))
+        markers = next(
+            ast.literal_eval(node.value) for node in tree.body
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_UI_RUNTIME_MARKERS"
+        )
+        assert markers[:4] == tuple((name, "ORIGIN_COUNTRIES_V1") for name in services)
+    for name in (*services, "purchase_price.ui.quote_market_research"):
+        assert hasattr(importlib.import_module(name), "ORIGIN_COUNTRIES_V1")
+
+    source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
+    block = source[source.index("_TRACK_B_RUNTIME_MARKERS = (") :]
+    marks = block.index('(product_matching_service, "ORIGIN_COUNTRIES_V1")')
+    lookup = block.index('(track_b_comparison_service, "ORIGIN_COUNTRIES_V1")')
+    assert marks < lookup < block.index('(track_b_comparison_service, "SEARCH_INDEX_V1")')
+    assert lookup < block.index("(track_b_live_service,")

@@ -30,6 +30,8 @@ from purchase_price.services.track_b_live_gap_fill import (
 from purchase_price.services.track_b_serving_snapshot import open_track_b_serving_snapshot
 
 LIVE_TIMEOUT_SECONDS = 8.0
+# Runtime marker: reload after the two lookups above, which this module imports by name.
+ORIGIN_COUNTRIES_V1 = True
 
 LiveFetcher = Callable[..., TrackBLiveGapFill]
 

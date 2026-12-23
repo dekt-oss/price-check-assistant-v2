@@ -384,3 +384,16 @@ def test_archived_and_older_live_keys_are_described_plainly() -> None:
     assert describe_raw_key(archived) == archived
     assert describe_raw_key("live:4217210101:2026-09-19:2026-10-05:1") == "보관 안 됨 · 실시간 조회(수집 전)"
     assert describe_raw_key(None) == ""
+
+
+def test_live_foreign_origin_row_counts_unless_the_model_name_spans_several_classes() -> None:
+    title = "검안경, Heine, (DE)NT-SG"
+    pages = {"4217210101": [_item("R1", title=title)]}
+
+    one = gap.fetch_live_gap(QUERY, detail_codes=["4217210101"], window=WINDOW, client=FakeClient(pages))
+    several = gap.fetch_live_gap(
+        QUERY, detail_codes=["4217210101", "4218150901"], window=WINDOW, client=FakeClient(pages)
+    )
+
+    assert len(one.candidates) == 1
+    assert several.candidates == ()

@@ -124,6 +124,8 @@ QUOTE_REVIEW_EXCEL_V1 = True
 QUOTE_REVIEW_PLAIN_RULE_V1 = True
 # 2026-12-23: 식약처 형명 API(쪽당 28~60초)를 자동으로 부르지 않는다. 허가 대조는 R2 허가 목록으로 하고, 그 API 는 가격 조사의 버튼으로만 부른다.
 QUOTE_REVIEW_NO_MODEL_INFO_V1 = True
+# 2026-12-23: 원산지 표시. lookup_track_b_quote_with_live 를 다시 가져오게 하는 표지
+ORIGIN_COUNTRIES_V1 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal
@@ -26,6 +27,7 @@ from purchase_price.services.g2b_track_b_normalization import (
 )
 from purchase_price.services.matching import normalize_text
 from purchase_price.services.product_matching import (
+    LATER_VERIFIED_G2B_ORIGINS,
     equivalent_model_keys,
     grade_product_identity,
     parse_g2b_identity,
@@ -413,6 +415,8 @@ SEARCH_INDEX_V1 = True
 # distinct 품명 once per lookup.
 LOOKUP_NO_LAZY_LOADS_V1 = True
 REFERENCE_NO_LAZY_LOADS_V1 = True
+# Runtime marker: the pages reload a retained copy that only knows the CN/VN/US origin marks.
+ORIGIN_COUNTRIES_V1 = True
 
 
 def _condition_columns_available(session: Session) -> frozenset[str]:
@@ -501,6 +505,32 @@ def _row_unit_price_evidence(
 
 def _append_match_note(note: str | None, marker: str) -> str:
     return f"{note}; {marker}" if note else marker
+
+
+def rows_of_one_product(
+    rows: Iterable[TrackBDeliveryLine], query: ProductQuery, *, several_classes: bool = False
+) -> list[TrackBDeliveryLine]:
+    """Keep a short model name from mixing products once (DE), (CH)... count as origin marks.
+
+    `G5` is Heine's 혈압계 and Hamilton's 인공호흡기. When the model name spans several 품목, rows with
+    a later-verified origin count only if their 품목 is the one asked for; otherwise they stay out, as
+    before those marks were verified. ``several_classes``: the caller already knows it spans several.
+    """
+
+    rows = list(rows)
+
+    def later(row: TrackBDeliveryLine) -> bool:
+        return (row.model_qualifier or "").strip().upper() in LATER_VERIFIED_G2B_ORIGINS
+
+    if not any(later(row) for row in rows):
+        return rows
+    if not several_classes and len({row.class_key for row in rows}) < 2:
+        return rows
+    asked = normalize_text(query.product_name)
+    same = [row for row in rows if asked and row.class_key == asked]
+    if any(later(row) for row in same):
+        return same
+    return [row for row in rows if not later(row)]
 
 
 def _candidate_from_row(
@@ -788,7 +818,7 @@ def compare_track_b_quote(
     ).all()
     candidates: list[TrackBQuoteCandidate] = []
     grade_cache: dict[str, tuple[Any, Any]] = {}
-    for row in rows[:limit]:
+    for row in rows_of_one_product(rows[:limit], query):
         candidate = _candidate_from_row(
             row,
             query,
@@ -963,7 +993,7 @@ def compare_track_b_models_batch(
 
         candidates: list[TrackBQuoteCandidate] = []
         overflow = False
-        for row in query_rows:
+        for row in rows_of_one_product(query_rows, query):
             candidate = _candidate_from_row(
                 row,
                 query,

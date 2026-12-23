@@ -557,3 +557,45 @@ def test_batch_reads_model_chunks_in_parallel_on_an_index_file(tmp_path) -> None
     assert parallel == serial
     assert [len(result.candidates) for result in parallel] == [1] * 20
     assert {result.candidates[0].price for result in parallel} == {Decimal("90")}
+
+
+def _shared_model_items() -> list[dict[str, str]]:
+    # G5: 두 회사의 다른 품목이 같은 모델명을 쓴다(실제 나라장터 사례). 표시 없는 G5 는 전부터 세던 거래.
+    titles = [
+        "아네로이드식혈압계, Heine, (DE)G5, 팔뚝형",
+        "인공호흡기, Hamilton medical AG, (CH)G5",
+        "진공증착기, 지에스이엠, G5",
+    ]
+    return [{**_item(title=title), "cntrctDlvrReqNo": f"REQ-G5-{n}"} for n, title in enumerate(titles)]
+
+
+@pytest.mark.parametrize(
+    ("asked", "expected"),
+    [
+        ("인공호흡기", {"Hamilton medical AG"}),  # 물어본 품목만
+        ("중환자용 호흡기", {"지에스이엠"}),  # 어느 쪽인지 모르면 새로 풀린 표시는 넣지 않는다
+        ("진공증착기", {"지에스이엠"}),
+        ("", {"지에스이엠"}),
+    ],
+)
+def test_shared_model_name_does_not_mix_products_of_other_origins(
+    session: Session, asked: str, expected: set[str]
+) -> None:
+    ingest_track_b_page(session, _page(_shared_model_items()))
+    session.commit()
+    query = ProductQuery(product_name=asked, model_name="G5")
+
+    single = compare_track_b_quote(session, query, quote_unit_price=None)
+    (batch,) = compare_track_b_models_batch(session, (query,))
+
+    assert {candidate.manufacturer for candidate in single.candidates} == expected
+    assert {candidate.manufacturer for candidate in batch.candidates} == expected
+
+
+def test_one_product_with_a_foreign_origin_counts_whatever_the_quote_calls_it(session: Session) -> None:
+    ingest_track_b_page(session, _page([_item(title="저출력심장충격기, Nihon kohden, (JP)EMS-1052, 2~270J")]))
+    session.commit()
+
+    for asked in ("저출력심장충격기", "제세동기", ""):
+        query = ProductQuery(product_name=asked, model_name="EMS-1052")
+        assert len(compare_track_b_quote(session, query, quote_unit_price=None).candidates) == 1
