@@ -16,13 +16,38 @@ ALLOWED = set(
 )
 # Per-file extras: chart series grays that must stay distinguishable from each other.
 FILE_ALLOWED = {"benchmark_charts.py": {"#c3c2b7", "#52514e", "#0b0b0b", "#898781", "#e1e0d9"}}
-HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
-RGB = re.compile(r"rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)")
+HEX = re.compile(r"#([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?\b")
+RGB = re.compile(r"rgba?\(([^)]*)\)", re.I)
 
 
-def test_rgb_regex_catches_all_notations():
-    for t in ("rgb(29,78,216)", "rgb(29 78 216)", "rgba(29 78 216 / .5)"):
-        assert RGB.search(t).groups() == ("29", "78", "216")
+def _rgb(args: str) -> tuple[float, float, float] | None:
+    """CSS rgb()/rgba() 인자를 0~255 채널 셋으로. 해석할 수 없으면 None."""
+    parts = [p for p in re.split(r"[\s,/]+", args.strip()) if p]
+    try:
+        r, g, b = (float(p[:-1]) * 2.55 if p.endswith("%") else float(p) for p in parts[:3])
+    except ValueError:
+        return None
+    return r, g, b
+
+
+def _is_blue(rgb: tuple[float, float, float]) -> bool:
+    h, _, s = colorsys.rgb_to_hls(*(min(max(c, 0.0), 255.0) / 255 for c in rgb))
+    return 170 <= h * 360 <= 265 and s >= 0.12
+
+
+def test_rgb_parser_handles_css_notations():
+    for t in (
+        "rgb(29,78,216)", "rgb(29 78 216)", "rgba(29 78 216 / .5)", "rgb(10% 30% 85%)",
+        "rgb(29.0 78 216)", "RGBA(29, 78, 216, 0.14)", "rgba(10%, 30%, 85%, 50%)",
+    ):
+        rgb = _rgb(RGB.search(t).group(1))
+        assert rgb is not None and _is_blue(rgb), t
+    for t in ("rgba(27,31,28,.035)", "rgba(11, 107, 85, 0.18)", "rgba(183,183,159,0.15)", "rgba(128,128,128,0.28)"):
+        assert not _is_blue(_rgb(RGB.search(t).group(1))), t
+    for t in ("rgb(var(--x))", "rgb({r},{g},{b})"):
+        assert _rgb(RGB.search(t).group(1)) is None, t
+    assert HEX.search("#1d4ed880").group(1) == "1d4ed8"
+    assert HEX.search("#0b6b55")
 
 
 def _files():
@@ -38,11 +63,11 @@ def test_only_c_design_colors():
         extra = FILE_ALLOWED.get(p.name, set())
         for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             for m in HEX.finditer(line):
-                if m.group(0).lower() not in ALLOWED | extra:
+                if "#" + m.group(1).lower() not in ALLOWED | extra:
                     bad.append(f"{p.relative_to(ROOT)}:{n}:{m.group(0)}")
             for m in RGB.finditer(line):
-                h, _, s = colorsys.rgb_to_hls(*(int(g) / 255 for g in m.groups()))
-                if 170 <= h * 360 <= 265 and s >= 0.12:
+                rgb = _rgb(m.group(1))
+                if rgb is None or _is_blue(rgb):
                     bad.append(f"{p.relative_to(ROOT)}:{n}:{m.group(0)}")
     assert not bad, bad
 
