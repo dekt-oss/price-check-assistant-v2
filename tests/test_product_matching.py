@@ -1,3 +1,5 @@
+import pytest
+
 from purchase_price.domain import MatchGrade
 from purchase_price.schemas import ProductQuery
 from purchase_price.services.product_matching import (
@@ -393,7 +395,7 @@ def test_philips_goldway_dfm100_alias_recovers_direct_b_without_relaxing_model_m
     assert decision.specification_state == "not_provided"
 
 
-def test_oxford_nanopore_alias_is_recognized_but_unverified_gb_qualifier_stays_x() -> None:
+def test_oxford_nanopore_alias_with_verified_gb_origin_is_same_model() -> None:
     decision = grade_product_identity(
         ProductQuery(
             product_name="염기서열분석기",
@@ -405,10 +407,30 @@ def test_oxford_nanopore_alias_is_recognized_but_unverified_gb_qualifier_stays_x
         ),
     )
 
-    assert decision.grade == MatchGrade.X
-    assert decision.model_state == "exact_with_unverified_qualifier"
+    assert decision.grade == MatchGrade.B
+    assert decision.model_state == "exact_with_verified_origin"
     assert decision.manufacturer_state == "exact_or_alias"
     assert "model_qualifier=GB" in decision.note
+
+
+@pytest.mark.parametrize("mark", ["JP", "DE", "CH", "GB", "SE", "TW", "jp"])
+def test_officially_checked_country_marks_are_origin(mark: str) -> None:
+    identity = parse_g2b_identity(f"저출력심장충격기, Nihon kohden, ({mark})EMS-1052, 2~270J")
+    decision = grade_product_identity(
+        ProductQuery(product_name="저출력심장충격기", model_name="EMS-1052"), identity
+    )
+    assert identity.model_qualifier_verified_as_origin is True
+    assert decision.grade == MatchGrade.B
+
+
+@pytest.mark.parametrize("mark", ["부품", "물품관리용", "ZZ", "XX"])
+def test_marks_that_are_not_a_checked_country_stay_blocked(mark: str) -> None:
+    identity = parse_g2b_identity(f"저출력심장충격기, Nihon kohden, ({mark})EMS-1052, 2~270J")
+    decision = grade_product_identity(
+        ProductQuery(product_name="저출력심장충격기", model_name="EMS-1052"), identity
+    )
+    assert identity.model_qualifier_verified_as_origin is False
+    assert decision.grade == MatchGrade.X
 
 
 def test_verified_us_origin_and_ft10_order_code_alias_produce_direct_b() -> None:

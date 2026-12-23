@@ -42,6 +42,7 @@ from purchase_price.services import mfds_workspace as mfds_workspace_service
 from purchase_price.services import model_suggestions as model_suggestions_service
 from purchase_price.services import price_entry_check as price_entry_check_service
 from purchase_price.services import price_metrics as price_metrics_service
+from purchase_price.services import product_matching as product_matching_service
 from purchase_price.services import search_routing
 from purchase_price.services import track_b_db_quote_comparison as track_b_comparison_service
 from purchase_price.services import track_b_live_gap_fill as track_b_live_service
@@ -117,7 +118,6 @@ from purchase_price.services.structured_query_identity import canonicalize_produ
 from purchase_price.services.track_b_live_gap_fill import (
     LIVE_TRANSACTION_TYPE,
     TrackBLiveGapFill,
-    fetch_live_gap,
     indexed_detail_codes,
     live_gap_window,
 )
@@ -200,6 +200,9 @@ _TRACK_B_RELOAD_LOCK = Lock()
 _TRACK_B_RUNTIME_MARKERS = (
     # #329 trigram side index: the helper module first, then the modules that import it.
     (track_b_search_index_service, "SEARCH_INDEX_V1"),
+    # 2026-12-23 원산지 표시 (JP)·(DE)…: the mark list, then the lookup that imports it.
+    (product_matching_service, "ORIGIN_COUNTRIES_V1"),
+    (track_b_comparison_service, "ORIGIN_COUNTRIES_V1"),
     (track_b_comparison_service, "SEARCH_INDEX_V1"),
     (track_b_reference_quality_service, "SEARCH_INDEX_V1"),
     (supplier_summary_service, "SEARCH_INDEX_V1"),
@@ -215,6 +218,7 @@ _TRACK_B_RUNTIME_MARKERS = (
     # Review B-05: the live module imports live_raw_key from g2b_delivery_record; that one first.
     (delivery_record_service, "LIVE_RAW_KEY_V2"),
     (track_b_live_service, "LIVE_RAW_KEY_V2"),
+    (track_b_live_service, "ORIGIN_COUNTRIES_V1"),
     (track_b_transactions_ui, "AMOUNT_CHECK_WORDS"),
     (same_item_ui, "ITEM_STATUS_AWARE"),
     # UX v1.1 P2b: one SELECT per lookup (no per-row lazy loads), grading cached per 품명.
@@ -478,7 +482,8 @@ def _track_b_live_gap_fill(
         return TrackBLiveGapFill("not_applicable", "나라장터 서비스키 미설정")
     try:
         with PublicDataPortalClient(service_key, timeout_seconds=8.0, max_retries=0) as client:
-            return fetch_live_gap(
+            # Through the module: _track_b_runtime may have reloaded it after this page imported it.
+            return track_b_live_service.fetch_live_gap(
                 query,
                 detail_codes=detail_codes,
                 window=window,

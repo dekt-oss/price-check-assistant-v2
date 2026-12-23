@@ -53,6 +53,7 @@ Phase 0 G2B diagnostics run:
   `https://goods.g2b.go.kr/search/productSearchView.do?goodsClsfcNo=4213150401&goodsIdntfcNo=25658430`
 
 따라서 F7은 **오직 `CN`, `VN` 두 값만** 검증된 origin metadata whitelist로 취급한다.
+(2026-12-23: 다른 나라 표시도 공식 화면으로 확인해 더했다 — `docs/G2B_ORIGIN_COUNTRY_MARKS.md`)
 
 - exact model + `(CN)`/`(VN)` → 모델 동일성은 유지
 - 다른 qualifier → 기존처럼 `exact_with_unverified_qualifier`, X 유지

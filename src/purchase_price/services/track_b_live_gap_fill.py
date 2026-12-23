@@ -45,6 +45,7 @@ from purchase_price.services.track_b_db_quote_comparison import (
     TrackBQuoteComparison,
     _candidate_from_row,
     _line_from_record,
+    rows_of_one_product,
 )
 
 LIVE_OPERATION = G2BShoppingOperation.SPECIFIC_ITEM_PROCUREMENTS.value
@@ -266,7 +267,7 @@ def fetch_live_gap(
         )
 
     model_keys = set(equivalent_model_keys(query.model_name))
-    candidates: list[TrackBQuoteCandidate] = []
+    lines = []
     for record in project_latest_track_b_records(records):
         try:
             line = _line_from_record(record)
@@ -275,6 +276,9 @@ def fetch_live_gap(
         # Same identity filter as the serving SQL before grading.
         if not line.model_key or line.model_key not in model_keys:
             continue
+        lines.append(line)
+    candidates: list[TrackBQuoteCandidate] = []
+    for line in rows_of_one_product(lines, query, several_classes=len(codes) > 1):
         candidate = _candidate_from_row(
             line,
             query,
@@ -298,6 +302,7 @@ def fetch_live_gap(
 # Runtime marker: the dashboard reloads a retained pre-fix copy of this module (hot reload).
 DROPS_CANCELLED_LINES = True
 LIVE_PARTIAL_V1 = True
+ORIGIN_COUNTRIES_V1 = True  # rows_of_one_product before grading
 LIVE_RAW_KEY_V2 = True  # review B-05: live raw keys say "not archived" (g2b_delivery_record)
 
 
