@@ -20,16 +20,22 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from purchase_price.services.matching import normalize_text
+from purchase_price.services.mfds_identity_corroboration import is_weak_model_key
 from purchase_price.services.track_b_model_stats import ModelStat, read_model_stats
 
 MODEL_PEERS_V1 = True
+# Runtime marker: pages/1_대시보드.py reloads a retained copy that misses "HeartGuardian HR-503" for "HR-503".
+BARE_MODEL_SUGGESTIONS_V1 = True
 SWITCH_ENV = "PRICE_CHECK_MODEL_SUGGESTIONS"
 MIN_SIMILARITY = 0.75
 CANDIDATES = 60
 CODE_SHARE = 0.6
 STRONG_SIMILARITY = 0.9
 # A query that is the start of a model name ranks like a close spelling, but below an exact-length
-# near match, and never counts as the lone "strong" model of the 세부품명 guess.
+# near match, and never counts as the lone "strong" model of the 세부품명 guess. A model whose name
+# starts or ends with the query as whole words always scores this but is listed first, most traded
+# first: the code was typed right. Alone it must not pick a 세부품명 either: 75 of the 163 codes that
+# end one longer name and are also traded on their own are another product (2026-12-23 index).
 PREFIX_MIN = 4
 PREFIX_SIMILARITY = 0.85
 
@@ -60,6 +66,18 @@ def enabled() -> bool:
 
 def _trigrams(key: str) -> set[str]:
     return {key[i : i + 3] for i in range(len(key) - 2)}
+
+
+def _is_model_code(key: str) -> bool:
+    return any(char.isdigit() for char in key) and not is_weak_model_key(key)
+
+
+def _has_edge_words(model_name: str, key: str) -> bool:
+    """"HeartGuardian HR-503" ends with "hr503" and "Windows 11 Pro" starts with "windows11";
+    "DHR-503" and "HR-503T" do not match "hr503" (whole words only)."""
+
+    words = model_name.split()
+    return any(key in {normalize_text(" ".join(words[:cut])), normalize_text(" ".join(words[cut:]))} for cut in range(1, len(words)))
 
 
 class Suggester:
@@ -106,21 +124,28 @@ class Suggester:
         grams = _trigrams(key)
         if not grams:
             return []
+        named: set[int] = set()
+        if _is_model_code(key):
+            # Every such model holds all the query's trigrams, so the rarest one lists them all.
+            rarest = min((self._posting.get(gram, ()) for gram in grams), key=len)
+            named = {i for i in rarest if self._stats[i].model_key != key and _has_edge_words(self._stats[i].model_name, key)}
         shared: Counter[int] = Counter()
         for gram in grams:
             shared.update(self._posting.get(gram, ()))
-        scored: list[tuple[float, ModelStat]] = []
-        for index, _count in shared.most_common(CANDIDATES):
+        scored: list[tuple[bool, float, ModelStat]] = []
+        for index in named.union(index for index, _count in shared.most_common(CANDIDATES)):
             stat = self._stats[index]
             if stat.model_key == key:
                 continue  # the searched model itself: the exact lookup already has it
             ratio = difflib.SequenceMatcher(None, key, stat.model_key).ratio()
-            if len(key) >= PREFIX_MIN and stat.model_key.startswith(key):
+            if index in named:
+                ratio = PREFIX_SIMILARITY
+            elif len(key) >= PREFIX_MIN and stat.model_key.startswith(key):
                 # The start of a longer model name ("pnb70" -> "pnb704"): typed short, not a typo.
                 ratio = max(ratio, PREFIX_SIMILARITY)
             if ratio >= MIN_SIMILARITY:
-                scored.append((ratio, stat))
-        scored.sort(key=lambda item: (-round(item[0], 2), -item[1].trades, item[1].model_key))
+                scored.append((index in named, ratio, stat))
+        scored.sort(key=lambda item: (not item[0], -round(item[1], 2), -item[2].trades, item[2].model_key))
         return [
             Suggestion(
                 model_name=stat.model_name,
@@ -132,7 +157,7 @@ class Suggester:
                 product_class=stat.product_class,
                 similarity=round(ratio, 3),
             )
-            for ratio, stat in scored[:limit]
+            for _named, ratio, stat in scored[:limit]
         ]
 
 

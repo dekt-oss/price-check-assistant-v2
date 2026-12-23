@@ -170,6 +170,46 @@ def test_same_similarity_prefers_the_model_with_more_trades() -> None:
     assert [s.model_key for s in suggester.suggest("PNB704")] == ["pnb705", "pnb703"]
 
 
+def _named(name: str, trades: int, code: str = "4217210101", cls: str = "저출력심장충격기") -> ModelStat:
+    return ModelStat(ms.normalize_text(name), name, trades, "제조사", 1, code, cls, 1.0)
+
+
+def test_a_model_code_typed_without_the_leading_name_is_suggested_first() -> None:
+    """2026-12-23: "HR-503" (0 trades) only suggested HR-503T, R-503 and DHR-50."""
+
+    suggester = ms.Suggester([_named("HR-503T", 900), _named("DHR-503", 900), _named("HeartGuardian HR-503", 684)])
+    got = suggester.suggest("HR-503")
+    assert got[0].model_name == "HeartGuardian HR-503"
+    assert {s.model_name for s in got[1:]} == {"HR-503T", "DHR-503"}  # still offered, by spelling only
+    assert suggester.suggest("hr 503")[0].model_name == "HeartGuardian HR-503"
+    assert suggester.suggest("HeartGuardian HR-503") == []  # the model itself
+
+
+def test_only_a_specific_model_code_matches_the_end_of_a_name() -> None:
+    suggester = ms.Suggester([_named("Carestation 620", 4), _named("BiCast v6.0", 257), _named("Rescue Trimmer", 1), _named("UltraClinicDHR-503", 9)])
+    for query in ("620", "v6.0", "Trimmer"):  # a bare number, a version, a plain word
+        assert suggester.suggest(query) == []
+    assert suggester.suggest("HR-503") == []  # part of a word is no match
+
+
+def test_a_bare_model_code_is_found_among_many_similar_ones_and_never_picks_a_category_alone() -> None:
+    crowd = [_named(f"HR-503{i:03d}XYZ", 5) for i in range(ms.CANDIDATES * 2)]
+    suggester = ms.Suggester([*crowd, _named("HeartGuardian HR-503", 684)])
+    assert suggester.suggest("HR-503")[0].model_name == "HeartGuardian HR-503"
+    alone = ms.Suggester([_named("HeartGuardian HR-503", 684)]).suggest("HR-503")
+    assert len(alone) == 1 and ms.guess_detail_code(alone) is None
+    # A short leading name reads as a 0.92 spelling match; it is still one longer name, not proof.
+    alone = ms.Suggester([_named("DR DTCI7-14900KF", 5)]).suggest("DTCI7-14900KF")
+    assert len(alone) == 1 and ms.guess_detail_code(alone) is None
+
+
+def test_whole_words_at_either_end_rank_by_trades() -> None:
+    """Review 2026-12-24: "... for Windows 11" (22) must not push "Windows 11 Pro" (39,882) down."""
+
+    suggester = ms.Suggester([_named("Endpoint Security for Windows 11", 22), _named("Windows 11 Pro", 39882)])
+    assert [s.model_name for s in suggester.suggest("Windows 11")] == ["Windows 11 Pro", "Endpoint Security for Windows 11"]
+
+
 def test_detail_code_guess_needs_agreement_and_holds_back_otherwise() -> None:
     a, b = _stat("nt960xjgk72a"), _stat("nt960xjgkl72g")
     s = ms.Suggester([a, b]).suggest("nt960xjgk72ag")
@@ -287,6 +327,10 @@ def test_a_retained_result_layout_is_reloaded_before_suggestions_are_drawn() -> 
     assert '("purchase_price.ui.result_layout", "RESULT_LAYOUT_SUGGESTIONS_V1"),' in source
     markers = source[source.index("_UI_RUNTIME_MARKERS = (") : source.index("\n)\n", source.index("_UI_RUNTIME_MARKERS = ("))]
     assert "RESULT_LAYOUT_SUGGESTIONS_V1" in markers
+    # A copy kept from before 2026-12-23 does not know bare model codes.
+    assert ms.BARE_MODEL_SUGGESTIONS_V1 is True and result_layout.RESULT_LAYOUT_BARE_MODEL_V1 is True
+    assert '("purchase_price.services.model_suggestions", "BARE_MODEL_SUGGESTIONS_V1"),' in markers
+    assert '("purchase_price.ui.result_layout", "RESULT_LAYOUT_BARE_MODEL_V1"),' in markers
     # A confirmed 식약처 품목 is never replaced by a guessed 세부품명, and an unreadable index shows none.
     assert "and (not confirmed_item or confirmed_item == guessed_class)" in source
     assert "and not track_b_unavailable\n" in source

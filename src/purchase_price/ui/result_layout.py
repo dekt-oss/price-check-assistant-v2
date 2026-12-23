@@ -1075,8 +1075,9 @@ RESULT_LAYOUT_SUGGESTIONS_V1 = True
 
 
 RESULT_LAYOUT_PEERS_V1 = True
+RESULT_LAYOUT_BARE_MODEL_V1 = True
 SUGGESTION_BASIS = (
-    "철자가 비슷한 나라장터 거래 모델입니다. 다른 모델일 수 있어 가격 계산과 견적 판정에는 쓰지 않습니다. "
+    "철자가 비슷하거나 앞에 이름이 더 붙은 나라장터 거래 모델입니다. 다른 모델일 수 있어 가격 계산과 견적 판정에는 쓰지 않습니다. "
     "모델명을 누르면 새 탭에서 그 모델의 가격 조회가 열립니다."
 )
 PEER_BASIS = (
