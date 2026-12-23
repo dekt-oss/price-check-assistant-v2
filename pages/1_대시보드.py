@@ -328,6 +328,9 @@ _UI_RUNTIME_MARKERS = (
     # A2 같은 분류 다른 제조사 모델: Suggester.peers, then the HTML helper's basis/element_id arguments.
     ("purchase_price.services.model_suggestions", "MODEL_PEERS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_PEERS_V1"),
+    # 2026-12-23: "HR-503" also suggests "HeartGuardian HR-503", and the card's basis line says so.
+    ("purchase_price.services.model_suggestions", "BARE_MODEL_SUGGESTIONS_V1"),
+    ("purchase_price.ui.result_layout", "RESULT_LAYOUT_BARE_MODEL_V1"),
     # 2026-12-22 심평원 신고 사례: the permit row's short text, and the quote review that uses it.
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
