@@ -94,7 +94,7 @@ RESULT_CSS = """
 .rl-quote-hint b {font-size:13px; color:var(--pc-navy); font-weight:800;}
 .rl-quote-strip {font-size:13px; color:#4a524c; line-height:1.6;}
 .rl-quote-strip b {color:var(--pc-navy);}
-.st-key-rl_quote_strip {background:#e7f2ee; border:1px solid #cfcfc7; border-radius:11px; padding:8px 16px;}
+.st-key-rl_quote_strip {background:#f7f7f4; border:1px solid #e3e3dd; border-radius:11px; padding:8px 16px;}
 .st-key-rl_quote_strip [data-testid="stPageLink"] a {justify-content:flex-end;}
 .st-key-rl_quote_strip [data-testid="stPageLink"] p {font-weight:700; color:#0b6b55;}
 .rl-eyebrow {display:flex; align-items:center; gap:6px; color:var(--pc-teal); font-weight:800;
@@ -133,7 +133,7 @@ RESULT_CSS = """
 .rl-rail-labels b {color:#1b1f1c; font-weight:700;}
 .rl-rail-labels > span:last-child {text-align:right; margin-left:auto;}
 .rl-key {display:inline-block; width:3px; height:11px; border-radius:2px; margin:0 5px -1px 0;}
-.rl-sep {color:#667069; margin:0 6px;}
+.rl-sep {color:#cfcfc7; margin:0 6px;}
 .rl-points {display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 2px 0;}
 .rl-point {background:#f7f7f4; border:1px solid #e3e3dd; border-radius:10px; padding:12px 16px; min-width:170px;}
 .rl-point .rl-point-label {font-size:11.5px; color:#667069;}

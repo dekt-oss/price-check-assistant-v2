@@ -70,7 +70,6 @@ Claude 프로토타입은 글자가 작고 카드 간격이 들쭉날쭉해, 같
 ## 2026-12-23 갱신: C안 확정
 
 **색 결정:** GPT 파랑(`#1D4ED8`)에서 C안 초록·회색으로 바꾼다. 이 PR(PR 1)은 색만 바꾼다. 화면 구조·글자 크기(`baseFontSize` 14 유지)·공통 부품은 화면 PR 에서 다룬다.
-계획서: [`docs/plans/2026-12-23-ui-c-design-migration.md`](../plans/2026-12-23-ui-c-design-migration.md)
 
 | 쓰임 | 값 |
 | --- | --- |

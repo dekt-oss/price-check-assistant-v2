@@ -48,9 +48,13 @@ def test_config_matches_theme_constants():
         "primaryColor": theme.PRIMARY, "backgroundColor": theme.BACKGROUND,
         "secondaryBackgroundColor": theme.SURFACE, "textColor": theme.TEXT, "borderColor": theme.BORDER,
         "redColor": theme.DANGER, "orangeColor": theme.WARNING, "greenColor": theme.SUCCESS,
+        "linkColor": theme.PRIMARY, "dataframeHeaderBackgroundColor": theme.SUBTLE, "blueColor": "#4a524c",
     }
     for key, const in pairs.items():
         assert t[key].lower() == const.lower(), key
+    sb = t["sidebar"]
+    assert sb["backgroundColor"].lower() == theme.BACKGROUND.lower()
+    assert sb["secondaryBackgroundColor"].lower() == theme.SURFACE.lower()
 
 
 def _root_vars():
@@ -69,6 +73,10 @@ def test_price_bar_tick_colors_differ():
         v = re.sub(r"var\(--pc-([\w-]+)\)", lambda x: root[x.group(1)], v)
         colors.append(v.lower())
     assert len(set(colors)) == 3, colors
+    assert colors == ["#1b1f1c", "#b42318", "#0b6b55"], colors
+    out = re.search(r"\.rl-out\.rl-down[^{]*\{[^}]*?color:\s*([^;}]+)", css)
+    assert out, "rl-out rl-down"
+    assert re.sub(r"var\(--pc-([\w-]+)\)", lambda x: root[x.group(1)], out.group(1).strip()).lower() == "#0b6b55"
 
 
 def test_used_pc_vars_are_defined():
