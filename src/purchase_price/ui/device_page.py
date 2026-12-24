@@ -641,7 +641,8 @@ def _hira_answer(result: MarketResult) -> BoardCell:
     if short.status == hira_report.DATA_ERROR_TEXT:
         big, note = "확인하지 못함", f"{short.status} {short.note}".strip()
     elif short.status == hira_report.STATUS_TEXT[hira_report.ReportStatus.UNSUPPORTED]:
-        big, note = "허가번호 없음", f"{short.status} · {short.note}"
+        # 심평원에서 찾아볼 번호를 못 정했다는 뜻이다. 제품에 번호가 없다는 뜻으로 읽히면 머리글의 허가번호와 어긋난다.
+        big, tail, note = "번호 미확인", "심평원에서 찾아볼 번호", f"{short.status} · {short.note}"
     return BoardCell(question, big, big_note=" · ".join(part for part in (tail, short.classes) if part), note=note)
 
 

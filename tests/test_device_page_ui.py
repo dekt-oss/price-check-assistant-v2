@@ -334,10 +334,29 @@ def test_board_big_text_is_short_in_every_branch() -> None:
         assert _cells(results[1])["같은 장비 분류 신고"].big == "허가번호 3건"
     with patch.object(dev.hira_report, "short_report", return_value=shorts[3]):
         cell = _cells(results[1])["같은 장비 분류 신고"]
-    assert cell.big == "허가번호 없음" and "확인할 허가번호 없음" in cell.note
+    assert cell.big == "번호 미확인" and cell.big_note == "심평원에서 찾아볼 번호" and "확인할 허가번호 없음" in cell.note
     with patch.object(dev.hira_report, "short_report", return_value=shorts[4]):
         cell = _cells(results[1])["같은 장비 분류 신고"]
     assert cell.big == "확인하지 못함" and hira_report.DATA_ERROR_TEXT in cell.note and "n" in cell.note
+
+
+def test_fourth_cell_does_not_contradict_the_header_permit_when_lookups_disagree() -> None:
+    from purchase_price.services.mfds_identity_index import MfdsIdentityLookup
+
+    records = (_model("A16-DS", "P1"),)
+    result = dev.MarketResult(
+        params=dev.MarketParams(product_name="심장충격기", model_name="A16-DS"),
+        records=records,
+        exact=resolve_exact_model_identity(records, "A16-DS"),
+        identity=MfdsIdentityLookup("success_0", "A16-DS", None, ()),
+    )
+    header = {field.key: field for field in dev.identity_header_fields(result)}
+    cells = _cells(result)
+    assert "P1" in header["permit"].value
+    assert cells["허가가 살아 있나"].big == "허가 유효"
+    fourth = cells["같은 장비 분류 신고"]
+    assert fourth.big == "번호 미확인" and not fourth.big.endswith("없음")
+    assert "확인할 허가번호 없음" in fourth.note
 
 
 def test_four_answer_board_sits_on_one_row_only_on_wide_screens() -> None:
