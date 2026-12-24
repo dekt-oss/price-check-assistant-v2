@@ -1,4 +1,6 @@
-from datetime import date
+import re
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from purchase_price.ui import equipment_radar as view
 
@@ -101,11 +103,12 @@ def test_feed_board_first_cell_counts_details_by_count_then_name_top_four_and_sk
     awards = [_award(n) for n in ["초음파", "초음파", "초음파", "MRI", "MRI", "CT", "엑스선", "내시경", "혈압계"]] + [_award("")]
     first = view.feed_board_cells(awards, [], [])[0]
     assert first.question == "무엇이 많이 낙찰되나" and first.big == "초음파 3건" and first.big_note == ""
-    names = [n for n in ["초음파", "MRI", "CT", "내시경"] if f"<span>{n}</span>" in first.body_html]
-    assert names == ["초음파", "MRI", "CT", "내시경"]  # 동점(1건)은 이름순: CT, 내시경 → 엑스선·혈압계는 4개 제한으로 빠짐
+    ranked = re.findall(r"<span>([^<]*)</span><i[^>]*></i><b>([^<]*)</b>", first.body_html)  # 나타나는 순서대로
+    assert ranked == [("초음파", "3건"), ("MRI", "2건"), ("CT", "1건"), ("내시경", "1건")]  # 동점(1건)은 이름순: CT, 내시경 → 엑스선·혈압계는 4개 제한으로 빠짐
     assert "엑스선" not in first.body_html and "혈압계" not in first.body_html
     assert "이 조건의 낙찰 10건" in first.note and "세부품명 없는 낙찰 1건 제외" in first.note
-    assert "width:100.0%" in first.body_html and "width:66.7%" in first.body_html
+    widths = re.findall(r"width:([\d.]+)%", first.body_html)
+    assert widths == ["100.0", "66.7", "33.3", "33.3"]
 
 
 def test_feed_board_long_name_keeps_big_text_to_count_and_all_big_text_is_short() -> None:
@@ -151,7 +154,7 @@ def test_feed_tab_puts_answer_board_first_and_deadline_table_last(monkeypatch, t
     from purchase_price.services import equipment_radar as radar
     from purchase_price.services import equipment_trends as trends
 
-    soon_day = (date.today()).isoformat()
+    soon_day = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
     rows = [
         _row(notice_no="N1", budget=100_000_000, posted=soon_day),
         _row(notice_no="N1", kind="award", award_amount=90_000_000, winner="A", posted=soon_day),
