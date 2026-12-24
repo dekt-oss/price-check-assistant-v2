@@ -8,8 +8,11 @@ Budgets and award totals are reference only: never a same-product unit price, ne
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from datetime import date
+from contextlib import closing
+from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 from purchase_price.services import equipment_radar as radar
@@ -23,6 +26,7 @@ COLUMNS = (*radar.COLUMNS, "quantity", "unit", "url", "notice_kind", "award_lots
 MEDICAL_SEGMENT = "42"  # 물품분류 앞 두 자리: 의료기기. 41(실험·검체)은 의료 밖 장비가 섞여 첫 버전에서 뺀다.
 PAGE_SIZE = 999  # the largest page both services answered (2026-12-24): about 6 calls a week instead of 50
 KINDS = ("bid", "award")
+LOOKUP_DAYS = 3 * 365  # the screen's default period (docs/metrics/price.md 8절)
 
 
 def collect(fetch: radar.PageFetcher, begin: date, end: date) -> dict[str, list[dict[str, Any]]]:
@@ -111,3 +115,48 @@ def rows(raw: Mapping[str, list[dict[str, Any]]], known_bids: Collection[str] = 
                 "award_lots": lot_count, "award_raw": _text(item, "sucsfbidAmt"),
             })
     return bids + awards
+
+
+def download_current(settings: Any, cache_dir: Path) -> tuple[Path, dict[str, Any]] | None:
+    """Local copy of the snapshot the `award-history-current` pointer names (None before the first run)."""
+
+    return radar.download_current(
+        settings, cache_dir, state_name=STATE_NAME, prefix=PREFIX, schema=SCHEMA, stem="award-history"
+    )
+
+
+def lookup(path: Path | str, codes: Iterable[str]) -> tuple[list[dict[str, Any]], str, str]:
+    """(notices, since, data_as_of): bid notices of the medical 세부품명 `codes`, each with its award.
+
+    Awarded notices first (they carry the amount the reader came for), then newest first.
+
+    The 3 years before the snapshot date; every collected year when those have none (`since` is then "").
+    취소공고 are left out. `awarded` is 1 when 나라장터 holds an award for the notice.
+    """
+
+    wanted = sorted({code for code in codes if str(code).startswith(MEDICAL_SEGMENT)})
+    if not wanted:
+        return [], "", ""
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        meta = dict(db.execute("SELECT key, value FROM meta").fetchall())
+        if meta.get("schema") != SCHEMA:
+            raise ValueError(f"not a {SCHEMA} snapshot: {meta.get('schema')}")
+        found = [
+            dict(row)
+            for row in db.execute(
+                f"""SELECT b.notice_no, b.posted, b.institution, b.title, b.detail_name, b.quantity, b.unit,
+                           b.budget, b.estimate, b.spec_urls, b.url, b.notice_kind,
+                           a.notice_no IS NOT NULL AS awarded, a.posted AS award_date, a.award_amount,
+                           a.award_raw, a.award_lots, a.winner
+                    FROM notices b LEFT JOIN notices a ON a.kind = 'award' AND a.notice_no = b.notice_no
+                    WHERE b.kind = 'bid' AND b.detail_code IN ({", ".join("?" for _ in wanted)})
+                      AND COALESCE(b.notice_kind, '') != '취소공고'
+                    ORDER BY awarded DESC, b.posted DESC, b.notice_no""",
+                wanted,
+            )
+        ]
+    as_of = str(meta.get("data_as_of") or "")
+    since = (date.fromisoformat(as_of) - timedelta(days=LOOKUP_DAYS)).isoformat() if as_of else ""
+    recent = [row for row in found if (row["posted"] or "") >= since]
+    return (recent, since, as_of) if recent and since else (found, "", as_of)

@@ -4,6 +4,7 @@ import dataclasses
 import functools
 import html
 import importlib
+import logging
 import os
 import re
 import sqlite3
@@ -125,6 +126,7 @@ from purchase_price.services.unified_search_intent import (
     UnifiedSearchInterpretation,
     interpret_unified_search,
 )
+from purchase_price.ui import award_history as award_history_ui
 from purchase_price.ui import category_market as category_market_ui
 from purchase_price.ui import hira_report as hira_report_ui
 from purchase_price.ui import model_links as model_links_ui
@@ -335,6 +337,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
+    # 2026-12-24 공공 입찰 기록: download_current takes the award-history snapshot's names.
+    ("purchase_price.services.equipment_radar", "AWARD_HISTORY_V1"),
 )
 
 
@@ -1538,6 +1542,26 @@ def _build_category_market(
     except Exception:
         return None
     return market if market.has_content else None
+
+
+def _render_award_history(market: category_market_service.CategoryMarket | None, *, expanded: bool) -> None:
+    """「이 품목의 공공 입찰 기록」 for the 같은 품목 시장's 세부품명 (price.md 8절).
+
+    Reference only, right under the conclusion. An optional section: off, unreadable or empty draws nothing.
+    """
+
+    if market is None or not award_history_ui.enabled():
+        return
+    try:
+        path = award_history_ui.snapshot_path()
+        if not path:
+            return
+        rows, since, data_as_of = award_history_ui.notices(path, tuple(sorted(code.code for code in market.codes)))
+        if rows:
+            award_history_ui.render(rows, since=since, data_as_of=data_as_of, expanded=expanded)
+    except Exception as exc:  # noqa: BLE001 - never breaks the result
+        # The type only: tells "could not read" from "no records" in the logs without leaking a URL.
+        logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
 
 
 def _item_status_labels(permits: list[str]) -> dict[str, str]:
@@ -4583,6 +4607,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
         _render_model_suggestions(state)
     else:
         _render_peer_models(state)
+    # Right under the conclusion, above the long 같은 품목 lists. A 세부품명 guessed from spelling
+    # alone (fallback) gets no bid records: they could be another 품목's.
+    _render_award_history(None if fallback_used else category_market, expanded=not any_direct)
     if market_main and category_market is not None and fallback_used:
         st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
     if market_main and category_market is not None:
