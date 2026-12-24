@@ -1544,24 +1544,26 @@ def _build_category_market(
     return market if market.has_content else None
 
 
-def _render_award_history(market: category_market_service.CategoryMarket | None, *, expanded: bool) -> None:
-    """「이 품목의 공공 입찰 기록」 for the 같은 품목 시장's 세부품명 (price.md 8절).
+def _award_history(
+    market: category_market_service.CategoryMarket | None,
+) -> tuple[list[dict[str, Any]], str, str] | None:
+    """공공 입찰 기록 (rows, since, data_as_of) of the 같은 품목 시장's 세부품명 (price.md 8절).
 
-    Reference only, right under the conclusion. An optional section: off, unreadable or empty draws nothing.
+    Reference only. Optional: off, unreadable or empty gives None and the result draws without it.
     """
 
     if market is None or not award_history_ui.enabled():
-        return
+        return None
     try:
         path = award_history_ui.snapshot_path()
         if not path:
-            return
-        rows, since, data_as_of = award_history_ui.notices(path, tuple(sorted(code.code for code in market.codes)))
-        if rows:
-            award_history_ui.render(rows, since=since, data_as_of=data_as_of, expanded=expanded)
+            return None
+        found = award_history_ui.notices(path, tuple(sorted(code.code for code in market.codes)))
+        return found if found[0] else None
     except Exception as exc:  # noqa: BLE001 - never breaks the result
         # The type only: tells "could not read" from "no records" in the logs without leaking a URL.
         logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
+        return None
 
 
 def _item_status_labels(permits: list[str]) -> dict[str, str]:
@@ -4558,23 +4560,29 @@ def _render_search_result(state: dict[str, Any]) -> None:
             after_price_html += result_layout_ui.category_reference_html(
                 category_market, priced_count=price_result.summary.priced_count
             )
-    st.markdown(
-        result_layout_ui.lead_row_html(
-            lead,
-            price_html=price_html,
-            panel_html=result_layout_ui.check_panel_html(points),
-            foot_html=chip_row,
-            status_html=(
-                ""
-                if track_b_unavailable
-                else result_layout_ui.comparison_status_html(
-                    price_result, quote_entered=workspace_quote is not None, quote=workspace_quote
-                )
+    lead_slot = st.empty()
+
+    def draw_lead(award_html: str = "") -> None:
+        lead_slot.markdown(
+            result_layout_ui.lead_row_html(
+                lead,
+                price_html=price_html,
+                panel_html=result_layout_ui.check_panel_html(points),
+                foot_html=chip_row,
+                status_html=(
+                    ""
+                    if track_b_unavailable
+                    else result_layout_ui.comparison_status_html(
+                        price_result, quote_entered=workspace_quote is not None, quote=workspace_quote
+                    )
+                ),
+                after_price_html=after_price_html + award_html,
             ),
-            after_price_html=after_price_html,
-        ),
-        unsafe_allow_html=True,
-    )
+            unsafe_allow_html=True,
+        )
+
+    # The card first; the 공공 입찰 line joins it below, once the 품목 and the snapshot are read.
+    draw_lead()
     # P2a: seconds from the start of this render to the conclusion card (hidden, for timing runs).
     st.markdown(
         f'<span id="purchase-render-timings-v1" data-card="{monotonic() - render_started:.3f}" '
@@ -4607,9 +4615,16 @@ def _render_search_result(state: dict[str, Any]) -> None:
         _render_model_suggestions(state)
     else:
         _render_peer_models(state)
-    # Right under the conclusion, above the long 같은 품목 lists. A 세부품명 guessed from spelling
-    # alone (fallback) gets no bid records: they could be another 품목's.
-    _render_award_history(None if fallback_used else category_market, expanded=not any_direct)
+    # 공공 입찰 기록 is part of the price information: one line in the conclusion card for every
+    # search with a 품목, and the notices behind it here, above the long 같은 품목 lists. A 세부품명
+    # guessed from spelling alone (fallback) gets none: they could be another 품목's.
+    award = _award_history(None if fallback_used else category_market)
+    if award:
+        try:
+            draw_lead(award_history_ui.reference_html(award[0], since=award[1]))
+            award_history_ui.render(award[0], since=award[1], data_as_of=award[2], expanded=not any_direct)
+        except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
+            logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
     if market_main and category_market is not None and fallback_used:
         st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
     if market_main and category_market is not None:

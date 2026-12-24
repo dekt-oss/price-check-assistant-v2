@@ -59,3 +59,14 @@ def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
     assert "60,000,000원 ~ 140,000,000원" in app.markdown[0].value
     assert len(app.dataframe[0].value) == 4
     assert 'id="award-history-v1" data-notices="4" data-awards="3"' in app.markdown[-1].value
+
+
+def test_card_line_says_the_same_numbers_as_the_box_and_that_it_is_not_the_price() -> None:
+    line = view.reference_html(ROWS, since="2023-12-24")
+    assert 'id="purchase-award-reference-v1"' in line
+    assert "2023-12-24 이후 입찰공고 <b>4건</b> · 낙찰 <b>3건</b>, 낙찰총액 <b>60,000,000원 ~ 140,000,000원</b>" in line
+    assert "같은 제품의 가격이 아니며 견적 판정에 쓰지 않습니다" in line
+    # 낙찰은 있는데 전부 1만 원 미만(단가)일 때도 상자 제목과 같은 건수를 말한다
+    assert "입찰공고 <b>1건</b> · 낙찰 <b>1건</b>이고 1만 원 이상 낙찰 금액은 없습니다" in view.reference_html(
+        ROWS[3:], since=""
+    )
