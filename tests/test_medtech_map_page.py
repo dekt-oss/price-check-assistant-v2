@@ -1297,3 +1297,76 @@ def test_product_hospital_and_reported_cells_also_open_with_the_same_text_as_bef
     for text, names in ((row.product, row.product_list), (row.hospitals, row.hospital_list)):
         cell = nv.list_cell_html(text, names, "제품")
         assert f"<summary>{text}</summary>" in cell and cell.count("<li>") == 2
+
+
+# ---------------------------------------------------------------- PR 6a: 답 세 칸과 표의 종료일
+
+
+def _at(card: m.TechCard, start: date, end: date, title: str, tech_id: str) -> m.TechCard:
+    import dataclasses
+
+    return dataclasses.replace(card, item=dataclasses.replace(card.item, start=start, end=end, title=title, tech_id=tech_id))
+
+
+def _board_cards() -> list[m.TechCard]:
+    base = _card()
+    return [
+        _at(base, date(2026, 12, 1), date(2027, 1, 31), "가 기술", "a"),  # 기간 중, 45일 뒤 끝남
+        _at(base, date(2026, 11, 5), date(2027, 3, 1), f"{SCRIPT} 나 기술", "b"),  # 기간 중, 74일 뒤 끝남
+        _at(base, date(2026, 10, 1), date(2028, 1, 1), "다 기술", "c"),  # 기간 중
+        _at(base, date(2026, 9, 1), date(2028, 1, 1), "라 기술", "d"),
+        _at(base, date(2026, 8, 1), date(2028, 1, 1), "마 기술", "e"),  # 다섯째: 네 줄 밖
+        _at(base, date(2027, 1, 1), date(2028, 1, 1), "바 기술", "f"),  # 시작 예정
+        _at(base, date(2025, 1, 1), date(2026, 6, 1), "사 기술", "g"),  # 기간 끝남
+    ]
+
+
+def test_answer_board_cells_count_soon_ending_recent_and_all_states():
+    first, second, third = nv.answer_board_cells(_board_cards(), TODAY)
+    assert (first.question, first.big, first.big_note) == ("곧 끝나는 기술", "2건", "90일 안에 실시 기간 종료")
+    assert "2027.01.31" in first.note and "종료일이 지나면 고시 기준으로는 실시할 수 없습니다" in first.note
+    assert (second.big, second.big_note) == ("2026.12.01", "가장 최근 시작")
+    lines = re.findall(r"<li[^>]*>(.*?)</li>", second.body_html)
+    assert lines == ["12.01 · 가 기술", f"11.05 · {esc(SCRIPT)} 나 기술", "10.01 · 다 기술", "09.01 · 라 기술"]  # 나타나는 순서
+    assert "<script" not in second.body_html
+    assert third.big == "5건" and "시작 예정 1건 · 기간 끝남 1건" in third.note and "기관·대상 조건은 상세에서" in third.note
+    assert 5 + 1 + 1 == len(_board_cards())  # 세 수의 합 = 전체
+    for cell in (first, second, third):
+        assert len(cell.big) <= 10 and "전체 고시 기준" in cell.note
+
+
+def test_answer_board_cells_when_nothing_ends_soon_or_nothing_is_active():
+    cards = [c for c in _board_cards() if c.item.tech_id in {"c", "f", "g"}]
+    first, second, third = nv.answer_board_cells(cards, TODAY)
+    assert first.big == "0건" and first.note.startswith("90일 안에 끝나는 기술이 없습니다")
+    assert second.big == "2026.10.01" and third.big == "1건"
+    first, second, third = nv.answer_board_cells([c for c in cards if c.item.tech_id != "c"], TODAY)
+    assert (second.big, second.body_html) == ("—", "") and second.note.startswith("고시 기간 중인 기술이 없습니다")
+    assert third.big == "0건" and "시작 예정 1건 · 기간 끝남 1건" in third.note
+
+
+def test_start_cell_shows_the_end_date_only_when_there_is_one():
+    row = nv.table_row(_card(), {}, TODAY)
+    assert '<div class="pc-subtitle">~ 2028.05.31</div>' in nv.start_cell_html(row)
+    assert "~" not in nv.start_cell_html(dataclasses_replace_end_none(row))
+    assert row.start_text == f"{nv.date_dots(row.start)} {nv.STATUS_TEXT[row.status][0]}"  # 내려받는 파일 칸은 그대로
+
+
+def dataclasses_replace_end_none(row):
+    import dataclasses
+
+    return dataclasses.replace(row, end=None)
+
+
+def test_list_screen_has_the_answer_board_above_the_search_and_detail_does_not(fixture_app):
+    app = fixture_app()
+    assert not app.exception
+    html = [str(el.value) for el in app.markdown]
+    board = next(i for i, h in enumerate(html) if "pc-board" in h)
+    assert board < min(i for i, h in enumerate(html) if "mt-thead" in h)  # 표 머리줄보다 위
+    assert [t.placeholder for t in app.text_input] == [nv.SEARCH_PLACEHOLDER]
+    assert "곧 끝나는 기술" in html[board] and "전체 고시 기준" in html[board]
+    assert any('class="pc-subtitle">~ ' in h for h in html)  # 표 첫 칸의 종료일
+    tech = _open_buttons(app)[0].key.rsplit("::", 1)[1]
+    detail = fixture_app(tech=tech)
+    assert not detail.exception and not any("pc-board" in str(el.value) for el in detail.markdown)

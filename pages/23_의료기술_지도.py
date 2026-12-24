@@ -17,10 +17,11 @@ import streamlit as st
 from purchase_price.services import medtech
 from purchase_price.ui import medtech_map as view
 from purchase_price.ui import medtech_notices_view as nv
+from purchase_price.ui import theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import page_header_html
 
-if getattr(nv, "VIEW_VERSION", 0) < 10:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
+if getattr(nv, "VIEW_VERSION", 0) < 11:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
     importlib.invalidate_caches()
     nv = importlib.reload(nv)
 
@@ -134,6 +135,7 @@ def _render_list(
     today: date,
 ) -> None:
     _markdown(nv.source_html(metas))
+    _markdown(theme.board_html(nv.answer_board_cells(cards, today)))
     with st.expander(nv.TRACK_HELP_TITLE):
         _markdown(nv.track_help_html())
     if _QUERY_KEY not in st.session_state:  # 주소로 바로 들어온 ?q=낱말 은 검색칸을 미리 채운다

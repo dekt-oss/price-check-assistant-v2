@@ -25,7 +25,7 @@ from purchase_price.services.medtech import (
     TechCard,
     period_status,
 )
-from purchase_price.ui.theme import esc, pill_html
+from purchase_price.ui.theme import BoardCell, esc, pill_html
 
 TITLE = "최신 신의료기술 고시"
 EYEBROW = "구매 업무"
@@ -346,7 +346,7 @@ class TableRow:
     original: str  # 고시 기술명 원문
     company: str
     product: str
-    end: date | None = None  # 종료일 정렬용. 화면·CSV 에는 쓰지 않는다
+    end: date | None = None  # 종료일 정렬용. 화면 표 첫 칸에 작은 글로 보이고, CSV 에는 쓰지 않는다
     hospitals: str = NO_COMPANY  # 도입 병원 칸(보도 기준)
     notice_company_count: int = 0  # 고시에 적힌 업체 수(0 = 고시에 업체 없음 또는 확인 안 됨)
     # 「외 k」를 눌러 펼칠 때 보이는 전체 이름(화면 전용, CSV 에는 쓰지 않는다)
@@ -567,7 +567,47 @@ def status_pill_html(status: PeriodStatus) -> str:
 
 
 def start_cell_html(row: TableRow) -> str:
-    return f'<div>{esc(date_dots(row.start))}</div><div>{status_pill_html(row.status)}</div>'
+    end = f'<div class="pc-subtitle">~ {esc(date_dots(row.end))}</div>' if row.end else ""
+    return f'<div>{esc(date_dots(row.start))}</div><div>{status_pill_html(row.status)}</div>{end}'
+
+
+_ALL_NOTICES = "전체 고시 기준"
+_RECENT_LI = "list-style:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
+
+
+def answer_board_cells(cards: Sequence[TechCard], today: date) -> list[BoardCell]:
+    """목록 위쪽 답 세 칸. 검색·거르기와 상관없이 넘겨받은 전체 고시 자료로만 센다."""
+    soon = medtech.ending_soon(cards, today, days=90)
+    if soon:
+        first = BoardCell(
+            "곧 끝나는 기술", f"{len(soon)}건", "90일 안에 실시 기간 종료",
+            note=f"가장 빠른 종료일 {date_dots(soon[0].item.end)} · 종료일이 지나면 고시 기준으로는 실시할 수 없습니다 · {_ALL_NOTICES}",
+        )
+    else:
+        first = BoardCell("곧 끝나는 기술", "0건", note=f"90일 안에 끝나는 기술이 없습니다 · {_ALL_NOTICES}")
+
+    recent = medtech.recently_started(cards, today, limit=4)
+    if recent:
+        lines = "".join(
+            f'<li style="{_RECENT_LI}">{c.item.start.month:02d}.{c.item.start.day:02d} · '
+            f"{esc(c.curation.easy_name if c.curation else c.item.title)}</li>"
+            for c in recent
+        )
+        second = BoardCell(
+            "최근에 시작한 기술", date_dots(recent[0].item.start), "가장 최근 시작",
+            body_html=f'<ul style="margin:.25rem 0;padding:0">{lines}</ul>', note=_ALL_NOTICES,
+        )
+    else:
+        second = BoardCell("최근에 시작한 기술", "—", note=f"고시 기간 중인 기술이 없습니다 · {_ALL_NOTICES}")
+
+    counts = {"active": 0, "upcoming": 0, "ended": 0}
+    for card in cards:
+        counts[period_status(card.item, today)] += 1
+    third = BoardCell(
+        "고시상 실시 기간 중인 기술", f"{counts['active']}건",
+        note=f"시작 예정 {counts['upcoming']}건 · 기간 끝남 {counts['ended']}건 · 기관·대상 조건은 상세에서 · {_ALL_NOTICES}",
+    )
+    return [first, second, third]
 
 
 def tech_cell_html(row: TableRow) -> str:
@@ -782,4 +822,4 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 10
+VIEW_VERSION = 11
