@@ -105,6 +105,20 @@ def test_update_result_follows_a_changed_quote_and_can_clear_it() -> None:
     assert _row(state)["검토 결과"] == rr.NO_QUOTE_RESULT
 
 
+def test_the_period_the_verdict_was_made_on_is_kept_replaced_and_cleared_with_the_result() -> None:
+    state: dict = {}
+    rr.remember(state, "M40", _at(24))
+    assert rr.records(state[rr.SESSION_KEY])[0]["period"] == ""  # 새로 검색하면 비어 있다가
+    _checked(state, period="전체")
+    assert rr.records(state[rr.SESSION_KEY])[0]["period"] == "전체"
+    _checked(state, period="최근 3년")  # 결과 화면에서 기간을 바꾸면 따라 바뀐다
+    assert rr.records(state[rr.SESSION_KEY])[0]["period"] == "최근 3년"
+    _checked(state)  # 기간을 넘기지 않으면 비운다
+    assert rr.records(state[rr.SESSION_KEY])[0]["period"] == ""
+    assert rr.records([("OLD", "14:05")])[0]["period"] == ""  # 옛 모양은 기간이 없다
+    assert rr.records([{"query": "A", "period": "전체"}])[0]["period"] == "전체"
+
+
 # ── 읽기: 옛 모양 · 틀린 모양 ──
 
 

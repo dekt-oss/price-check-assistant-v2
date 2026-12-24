@@ -27,7 +27,7 @@ NO_QUOTE_AMOUNT = "넣지 않음"
 
 COLUMNS = ("검토 대상", "검토 결과", "견적 금액", "마지막 검토")
 
-_RESULT_FIELDS = ("display", "status", "label", "percent", "quote", "unit_phrase", "priced_count")
+_RESULT_FIELDS = ("display", "status", "label", "percent", "quote", "unit_phrase", "priced_count", "period")
 
 
 def _key(query: object) -> str:
@@ -53,6 +53,7 @@ def _blank(query: str, *, at: str = "", clock: str = "") -> dict[str, Any]:
         "quote": None,
         "unit_phrase": "",
         "priced_count": None,
+        "period": "",
     }
 
 
@@ -104,6 +105,7 @@ def update_result(
     quote: Decimal | None = None,
     unit_phrase: str = "",
     priced_count: int | None = None,
+    period: str = "",
 ) -> None:
     """Write the result screen's values onto the query's own record. Order and time stay as they are.
 
@@ -124,6 +126,7 @@ def update_result(
             quote=None if quote is None else f"{quote:f}",  # no exponent: the text is parsed again as a quote
             unit_phrase=unit_phrase,
             priced_count=priced_count,
+            period=period,  # the trade period the verdict was made on; reopening the row applies it again
         )
         state[SESSION_KEY] = items
         return

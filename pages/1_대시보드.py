@@ -545,8 +545,10 @@ HOME_SEARCH_STATE_KEY = "home_unified_search_result"
 HOME_SEARCH_DETAILS_KEY = "home_search_details"
 # Searches made in this browser session; nothing is stored on the server.
 HOME_RECENT_SEARCHES_KEY = "home_recent_searches"
-# 최근 검토 표에서 고른 행의 견적 글: (검색어, 견적 글). 다음 실행의 공유 주소 갈래가 한 번 꺼내 쓰고 지운다.
+# 최근 검토 표에서 고른 행의 견적 글·기간: (검색어, 견적 글, 기간 이름). 다음 실행의 공유 주소 갈래가 한 번 꺼내 쓰고 지운다.
 HOME_OPEN_QUOTE_KEY = "home_open_query_quote"
+# 그 기간 이름: 검색이 성공했을 때만 두고, 결과 화면이 거래 기간을 정하기 전에 한 번 꺼내 쓴다.
+HOME_OPEN_PERIOD_KEY = "home_open_query_period"
 HOME_EXAMPLE_QUERIES = ("HeartOn A16-DS", "DFM100", "심장충격기")
 HOME_WORKSPACE_VIEW_KEY = "home_workspace_view"
 
@@ -2975,6 +2977,11 @@ def _apply_search_period(track_b: Any, direct_rows, reference_rows, *, slot, quo
 
     key = f"workspace_period::{quote_key}"
     picked_key = f"{key}::picked"
+    # 최근 검토 행을 다시 연 결과: 그 판정에 쓴 기간이 먼저다(이전에 고른 기간 표시가 남아 있어도).
+    reopen_period = st.session_state.pop(HOME_OPEN_PERIOD_KEY, None)
+    if result_summary_ui.period_url_token(reopen_period) is not None:
+        st.session_state[key] = reopen_period
+        st.session_state[picked_key] = True
     result_summary_ui.adopt_url_period(
         st.session_state,
         key=key,
@@ -4072,6 +4079,7 @@ def _record_recent_review(
     *,
     quote: Decimal | None,
     unit_phrase: str,
+    period_label: str,
     lookup_failed: bool,
 ) -> None:
     """Copy what this result screen already shows onto the query's recent-review record (시작 화면 표).
@@ -4102,6 +4110,7 @@ def _record_recent_review(
         quote=quote,
         unit_phrase=unit_phrase,
         priced_count=summary.priced_count if judged else None,
+        period=period_label if judged else "",
     )
 
 
@@ -4576,6 +4585,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
         price_result,
         quote=workspace_quote if workspace_quote is not None and workspace_quote > 0 else None,
         unit_phrase=result_layout_ui.unit_phrase(unit_split.main_unit),
+        period_label=period_choice.label,
         lookup_failed=track_b_unavailable,
     )
 
@@ -5503,15 +5513,18 @@ def _remember_search(query: str) -> None:
     recent_reviews_ui.remember(st.session_state, query, datetime.now(ZoneInfo("Asia/Seoul")))
 
 
-def _open_query(query: str, *, quote_text: str = "") -> None:
+def _open_query(query: str, *, quote_text: str = "", period_label: str = "") -> None:
     """Search ``query`` through the shared-link path so examples and recent searches act alike.
 
     The address cannot carry a quote, so ``quote_text`` waits in the session for the next run only.
+    ``period_label`` (a recent review's trade period) is put in the address and, once the search
+    succeeds, handed to the result screen once: a period picked earlier must not win over it.
     """
 
     st.session_state.pop(HOME_SEARCH_STATE_KEY, None)
-    if quote_text:
-        st.session_state[HOME_OPEN_QUOTE_KEY] = (query, quote_text)
+    st.session_state.pop(HOME_OPEN_PERIOD_KEY, None)
+    if quote_text or period_label:
+        st.session_state[HOME_OPEN_QUOTE_KEY] = (query, quote_text, period_label)
     else:
         st.session_state.pop(HOME_OPEN_QUOTE_KEY, None)
     # A new search keeps the trade period the reader picked (?period=); the other parameters
@@ -5519,6 +5532,7 @@ def _open_query(query: str, *, quote_text: str = "") -> None:
     period = st.query_params.get(result_summary_ui.PERIOD_URL_PARAM)
     st.query_params.clear()
     st.query_params["q"] = query
+    period = result_summary_ui.period_url_token(period_label) or period
     if result_summary_ui.period_label_from_url(period) is not None:
         st.query_params[result_summary_ui.PERIOD_URL_PARAM] = str(period)
     st.rerun()
@@ -5563,7 +5577,11 @@ def _render_home_recent() -> None:
         # (콜백 안의 st.rerun() 은 실행되지 않으므로 본문에서 연다.)
         st.session_state[f"{table_base}::version"] = int(st.session_state.get(f"{table_base}::version", 0)) + 1
         if 0 <= picked < len(items):
-            _open_query(items[picked]["query"], quote_text=str(items[picked].get("quote") or ""))
+            _open_query(
+                items[picked]["query"],
+                quote_text=str(items[picked].get("quote") or ""),
+                period_label=str(items[picked].get("period") or ""),
+            )
 
 
 existing_result = isinstance(st.session_state.get(HOME_SEARCH_STATE_KEY), dict)
@@ -5614,6 +5632,7 @@ if handoff is not None:
 
 # 최근 검토 표에서 연 행의 견적 글: 한 번만 쓴다(검색어가 같을 때만).
 pending_open = st.session_state.pop(HOME_OPEN_QUOTE_KEY, None)
+pending_open = pending_open if isinstance(pending_open, tuple) and len(pending_open) == 3 else None
 search_state = st.session_state.get(HOME_SEARCH_STATE_KEY)
 shared_query = str(st.query_params.get("q") or "").strip()
 if not isinstance(search_state, dict) and shared_query and handoff is None:
@@ -5626,16 +5645,14 @@ if not isinstance(search_state, dict) and shared_query and handoff is None:
                 manufacturer="",
                 model_name="",
                 specification="",
-                quote_text=(
-                    str(pending_open[1])
-                    if isinstance(pending_open, tuple) and len(pending_open) == 2 and pending_open[0] == shared_query
-                    else ""
-                ),
+                quote_text=str(pending_open[1]) if pending_open and pending_open[0] == shared_query else "",
                 lookback_days=G2B_DEFAULT_LOOKBACK_DAYS,
                 selected_identity_token=str(st.query_params.get("identity") or ""),
                 prefer_traded_company=str(st.query_params.get("exact") or "") != "1",
             )
             st.session_state[HOME_SEARCH_STATE_KEY] = search_state
+            if pending_open and pending_open[0] == shared_query and pending_open[2]:
+                st.session_state[HOME_OPEN_PERIOD_KEY] = pending_open[2]
             table_actions_ui.clear_all_filters()
             _remember_search(shared_query)
             status.update(label="검색 결과를 불러왔습니다", state="complete")

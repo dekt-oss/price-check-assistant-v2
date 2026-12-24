@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import importlib
 import pathlib
 from datetime import datetime, timedelta
@@ -275,3 +277,102 @@ def test_changing_the_quote_on_the_result_screen_changes_the_record_but_not_its_
 def test_result_screen_does_not_create_a_record_for_a_search_it_did_not_remember() -> None:
     app = _result("6500000", records=[])
     assert RECENT_KEY not in app.session_state  # 견적서 검토에서 넘어온 검색 · 후보 고르기는 기록에 새로 넣지 않는다
+
+
+# ── 최근 검토 행을 다시 열면 그 판정에 쓴 거래 기간이 그대로 적용된다 ──
+
+
+@pytest.fixture
+def m40_trades(monkeypatch) -> None:
+    """M40: 최근 3년 안 거래 3건은 400만원, 3년보다 오래된 4건은 650만원. 검색이 읽는 자료 창구를 이것으로 바꾼다."""
+
+    from purchase_price.services import track_b_serving_snapshot
+    from test_result_board_render import _candidate
+
+    today = datetime.now(recent_reviews.KST).date()
+    rows = [("4000000", today - timedelta(days=100 + i)) for i in range(3)]
+    rows += [("6500000", today - timedelta(days=365 * 4 + i)) for i in range(4)]
+    candidates = tuple(
+        dataclasses.replace(_candidate(i, price, "가업체" if i % 2 else "나업체"), transaction_date=day.isoformat())
+        for i, (price, day) in enumerate(rows)
+    )
+
+    class Snapshot:
+        data_as_of = None
+        index_updated_at = None
+        refresh_failed = False
+        session = None
+
+        def lookup(self, query, quote_unit_price=None):
+            from purchase_price.services.track_b_db_quote_comparison import TrackBQuoteComparison
+
+            return TrackBQuoteComparison(status="success", candidates=candidates, examined=len(candidates))
+
+        def lookup_model_summaries(self, queries, limit_per_model=500):
+            from purchase_price.services.track_b_db_quote_comparison import TrackBQuoteComparison
+
+            return [TrackBQuoteComparison(status="success_0", candidates=(), examined=0) for _ in queries]
+
+    @contextlib.contextmanager
+    def opener(*args, **kwargs):
+        yield Snapshot()
+
+    monkeypatch.setattr(track_b_serving_snapshot, "open_track_b_serving_snapshot", opener)
+
+
+def _search_m40(quote: str) -> AppTest:
+    app = _start()
+    next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
+    next(t for t in app.text_input if t.label == "견적 단가 (선택)").set_value(quote)
+    app.button[0].click().run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    return app
+
+
+def _shown(app: AppTest) -> tuple:
+    """결과 화면이 보여 주는 기간·견적·판정(상태 코드와 %)·거래 수."""
+
+    record = recent_reviews.records(app.session_state[RECENT_KEY])[0]
+    period = app.get("button_group")[0].value
+    quote = next(t for t in app.text_input if t.label == "내 견적 단가").value
+    return period, quote, record["status"], record["percent"], record["priced_count"]
+
+
+def _new_search_then_reopen(app: AppTest) -> AppTest:
+    next(b for b in app.get("form_submit_button") if b.proto.label == "새 검색").click().run()
+    assert RESULT_KEY not in app.session_state and len(app.dataframe) == 1
+    app.session_state["home_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    return app
+
+
+def test_reopening_a_row_made_on_the_whole_period_keeps_that_period_and_verdict(m40_trades) -> None:
+    app = _search_m40("6500000")
+    assert _shown(app)[0] == "최근 3년"  # 기본 기간: 3건, 400만원 대 650만원이라 확인 필요
+    app.get("button_group")[0].set_value("전체").run()  # 읽는 사람이 기간을 "전체" 로 고른다
+    before = _shown(app)
+    assert before == ("전체", "6,500,000", price_metrics.STATUS_IN_RANGE, "0.0", 7)
+    row = recent_reviews.table_rows(recent_reviews.records(app.session_state[RECENT_KEY]), datetime.now(recent_reviews.KST))[0]
+
+    after = _shown(_new_search_then_reopen(app))
+    assert after == before  # 기간·견적·판정(상태 코드와 %)·거래 수가 표에 적힌 것과 같다
+    assert recent_reviews.records(app.session_state[RECENT_KEY])[0]["period"] == "전체"
+    assert row["검토 결과"] == f"{price_metrics.STATUS_LABELS[price_metrics.STATUS_IN_RANGE]} +0.0%"
+    assert app.query_params["period"] in (["all"], "all")
+
+
+def test_reopening_a_default_period_row_gives_the_same_verdict(m40_trades) -> None:
+    app = _search_m40("6500000")
+    before = _shown(app)
+    assert before[0] == "최근 3년" and before[2] == price_metrics.STATUS_CHECK and before[4] == 3
+    assert _shown(_new_search_then_reopen(app)) == before
+
+
+def test_reopening_a_row_without_a_period_opens_it_as_before(m40_trades) -> None:
+    app = _start([_checked_record()])  # 기간 칸이 없는 기록(견적 6500000)
+    assert recent_reviews.records(app.session_state[RECENT_KEY])[0]["period"] == ""
+    app.session_state["home_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    assert app.get("button_group")[0].value == "최근 3년" and "period" not in app.query_params
