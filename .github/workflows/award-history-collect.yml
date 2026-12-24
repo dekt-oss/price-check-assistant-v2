@@ -1,0 +1,57 @@
+name: Award History Collect
+
+# 낙찰 이력 (docs/plans/2026-12-24-award-history-in-price-search.md): once a week, re-collect the last 182 days of
+# nationwide 의료기기(물품분류 42) 입찰공고 and their 낙찰 and publish a new SQLite snapshot to R2 (content-addressed
+# key, then the `award-history-current` pointer). 182 days because an award is registered weeks after its notice.
+# About 150 공공데이터포털 calls (입찰 ~90, 낙찰 ~60 of 1,000 a day each) and 20 minutes. Any incomplete window
+# aborts the run before anything is written, so the previous snapshot stays current.
+# Manual run: `days` and `end` re-collect an older piece (pieces must go oldest first, see the collect script).
+
+on:
+  schedule:
+    - cron: "20 20 * * 6"  # Sunday 05:20 KST
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days to re-collect, ending at `end`
+        default: "182"
+      end:
+        description: Last day (YYYY-MM-DD, empty = yesterday KST)
+        default: ""
+
+concurrency:
+  group: award-history
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      G2B_RESEARCH_SERVICE_KEY: ${{ secrets.G2B_RESEARCH_SERVICE_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Collect and publish
+        env:
+          DAYS: ${{ github.event.inputs.days }}
+          END: ${{ github.event.inputs.end }}
+        run: |
+          set -o pipefail  # without it `| tee` hides a failed collection behind a green step
+          args=(--target award-history --days "${DAYS:-182}")
+          if [ -n "$END" ]; then args+=(--end "$END"); fi
+          python -m purchase_price.scripts.collect_equipment_radar "${args[@]}" | tee summary.json
+          { echo '```json'; cat summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
