@@ -77,12 +77,12 @@ def windows(begin: date, end: date) -> list[tuple[date, date]]:
     return out
 
 
-def _window_rows(fetch: PageFetcher, kind: str, base: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _window_rows(fetch: PageFetcher, kind: str, base: Mapping[str, Any], page_size: int = 100) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     page_no, total = 1, None
     while True:
         try:
-            page = fetch(kind, {**base, "pageNo": page_no, "numOfRows": 100})
+            page = fetch(kind, {**base, "pageNo": page_no, "numOfRows": page_size})
         except Exception as exc:  # any failed page makes the whole run unpublishable
             raise IncompleteCollection(f"{kind} page {page_no} failed: {type(exc).__name__}") from exc
         if page.total_count is None:
@@ -149,8 +149,11 @@ def _prespec_details(value: Any) -> tuple[str, str | None]:
     return ", ".join(names), parts[0][0]
 
 
-def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Institution]) -> dict[str, Any] | None:
-    """One row, or None when the institution is not on the roster; `_drop` marks 1만~2천만 원 notices."""
+def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Institution] | None) -> dict[str, Any] | None:
+    """One row, or None when the institution is not on the roster; `_drop` marks 1만~2천만 원 notices.
+
+    `roster=None` keeps every institution under the name the notice gives (award_history).
+    """
 
     if kind == "prespec":
         institution = str(item.get("rlDminsttNm") or item.get("orderInsttNm") or "").strip()
@@ -182,7 +185,10 @@ def normalize(kind: str, item: Mapping[str, Any], roster: Mapping[str, Instituti
             posted, deadline = _day(item.get("fnlSucsfDate") or item.get("rlOpengDt")), None
             amounts = {"budget": None, "estimate": None, "award_amount": _amount(item.get("sucsfbidAmt"))}
             files, links = [], {"linked_bids": None, "prespec_no": None}
-    inst = roster.get(normalize_supplier_name(institution))
+    if roster is None:
+        inst = Institution(institution, str(item.get("dminsttCd") or "").strip(), 0)
+    else:
+        inst = roster.get(normalize_supplier_name(institution))
     if inst is None or not notice_no:
         return None
     biggest = max((v for v in amounts.values() if v is not None), default=None)
@@ -233,33 +239,40 @@ COLUMNS = (
 )
 
 
-def write_sqlite(rows: Iterable[Mapping[str, Any]], path: Path, *, as_of: date) -> int:
+def write_sqlite(
+    rows: Iterable[Mapping[str, Any]],
+    path: Path,
+    *,
+    as_of: date,
+    schema: str = RADAR_SCHEMA,
+    columns: tuple[str, ...] = COLUMNS,
+) -> int:
     path.unlink(missing_ok=True)
     rows = list(rows)
     with sqlite3.connect(path) as db:
         db.execute(
-            f"CREATE TABLE notices ({', '.join(COLUMNS)}, PRIMARY KEY (kind, notice_no))"
+            f"CREATE TABLE notices ({', '.join(columns)}, PRIMARY KEY (kind, notice_no))"
         )
         db.executemany(
-            f"INSERT INTO notices VALUES ({', '.join('?' for _ in COLUMNS)})",
-            [tuple(row[c] for c in COLUMNS) for row in rows],
+            f"INSERT INTO notices VALUES ({', '.join('?' for _ in columns)})",
+            [tuple(row[c] for c in columns) for row in rows],
         )
         db.execute("CREATE INDEX notices_posted ON notices (posted)")
         db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
         db.executemany(
             "INSERT INTO meta VALUES (?, ?)",
-            [("schema", RADAR_SCHEMA), ("data_as_of", as_of.isoformat()), ("rows", str(len(rows)))],
+            [("schema", schema), ("data_as_of", as_of.isoformat()), ("rows", str(len(rows)))],
         )
     db.close()
     return len(rows)
 
 
-def read_sqlite(path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
+def read_sqlite(path: Path, *, schema: str = RADAR_SCHEMA) -> tuple[list[dict[str, Any]], dict[str, str]]:
     with sqlite3.connect(path) as db:
         db.row_factory = sqlite3.Row
         meta = {r["key"]: r["value"] for r in db.execute("SELECT key, value FROM meta")}
-        if meta.get("schema") != RADAR_SCHEMA:
-            raise ValueError(f"not an equipment radar snapshot: {meta.get('schema')}")
+        if meta.get("schema") != schema:
+            raise ValueError(f"not a {schema} snapshot: {meta.get('schema')}")
         rows = [dict(r) for r in db.execute("SELECT * FROM notices")]
     db.close()
     return rows, meta
