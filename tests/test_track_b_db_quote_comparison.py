@@ -535,9 +535,16 @@ def test_batch_reads_model_chunks_in_parallel_on_an_index_file(tmp_path) -> None
         session.commit()
 
     threads: set[str] = set()
+    second_worker = threading.Event()
 
     def note_thread(*_args) -> None:
-        threads.add(threading.current_thread().name)
+        name = threading.current_thread().name
+        threads.add(name)
+        if sum(n.startswith("track-b-batch") for n in threads) >= 2:
+            second_worker.set()
+        elif name.startswith("track-b-batch"):
+            # 첫 묶음을 잡아 둬야 다음 묶음이 새 스레드에서 시작한다(작은 DB 라 금방 끝나면 스레드 하나가 전부 처리함)
+            second_worker.wait(timeout=5)
 
     event.listen(engine, "before_cursor_execute", note_thread)
     with Session(engine) as session:
