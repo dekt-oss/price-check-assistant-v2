@@ -91,7 +91,7 @@ def test_dashboard_wires_item_status_part_warning_and_note_order() -> None:
 
     assert "mfds_item_status_service.lookup_item_status_from_r2(" in source
     assert "item_status_labels=item_status_labels" in source
-    assert "median_price=stats.median_price" in source
+    assert '"median_price": stats.median_price,' in source  # 탭마다 부르는 두 호출이 같은 인자 묶음을 쓴다
     assert "reference_price=median_price" in source
     assert 'if "부품" in procurement_spec:' in source
     assert source.index("same_item_ui.current_model_note(summary_view)") < source.index(
