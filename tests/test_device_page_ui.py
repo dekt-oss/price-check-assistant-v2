@@ -206,11 +206,13 @@ def test_board_permit_cell_covers_every_branch() -> None:
         return _cells(dev.MarketResult(params=params, records=records, exact=exact, **kw))["허가가 살아 있나"]
 
     records = (_model("A16-DS", "p4"), _model("X", "p5", cancelled="3"))
-    assert cell("", records).big == "효력 있는 등록 1건"
+    assert (cell("", records).big, cell("", records).big_note) == ("1건", "효력 있는 등록")
     assert "모델명을 넣으면 같은 제품을 확인합니다" in cell("", records).note
     assert cell("A16-DS", records, records_error="오류").big == "확인하지 못함"
     both = (_model("A16-DS", "p1"), _model("A16-DS", "p2"))
     assert cell("A16-DS", both, resolve_exact_model_identity(both, "A16-DS")).big == "여러 허가번호"
+    ambiguous = cell("A16-DS", both, resolve_exact_model_identity(both, "A16-DS")).note
+    assert "등록 2건" in ambiguous and "효력 있는 등록 2건" in ambiguous and "모델명이 같은 등록 2건" in ambiguous
     gone = (_model("A16-DS", "p1", cancelled="3"),)
     assert cell("A16-DS", gone, resolve_exact_model_identity(gone, "A16-DS")).big == "효력 없음"
     export = (_model("A16-DS", "p1", export_only=True),)
@@ -289,7 +291,58 @@ def test_board_hira_cell_uses_the_short_report_and_never_reads_as_none() -> None
         shown = _cells(pending)["같은 장비 분류 신고"]
     assert (shown.big, shown.big_note, shown.note) == ("신고 사례 있음", "지속적 혈압측정기", "안내 글")
     with patch.object(dev.hira_report, "short_report", return_value=ShortReport(hira_report.DATA_ERROR_TEXT, note="n")):
-        assert _cells(pending)["같은 장비 분류 신고"].big == hira_report.DATA_ERROR_TEXT
+        shown = _cells(pending)["같은 장비 분류 신고"]
+        assert shown.big == "확인하지 못함" and shown.note.startswith(hira_report.DATA_ERROR_TEXT)
+
+
+def test_board_big_text_is_short_in_every_branch() -> None:
+    from purchase_price.ui.hira_report import ShortReport
+
+    params = dev.MarketParams(product_name="심장충격기", model_name="A16-DS")
+    both = (_model("A16-DS", "p1"), _model("A16-DS", "p2"), _model("X", "p3", cancelled="3"))
+    gone = (_model("A16-DS", "p1", cancelled="3"),)
+    export = (_model("A16-DS", "p1", export_only=True),)
+    results = [
+        dev.MarketResult(params=dev.MarketParams(product_name="심장충격기"), records=both),
+        dev.MarketResult(params=params, records=both, exact=resolve_exact_model_identity(both, "A16-DS")),
+        dev.MarketResult(params=params, records=gone, exact=resolve_exact_model_identity(gone, "A16-DS")),
+        dev.MarketResult(params=params, records=export, exact=resolve_exact_model_identity(export, "A16-DS")),
+        dev.MarketResult(params=params, records=both, exact=resolve_exact_model_identity(both, "ZZZ")),
+        dev.MarketResult(params=params, records_error="오류"),
+        dev.MarketResult(params=params, identity=_identity_lookup(), exact=resolve_exact_model_identity((), "A16-DS")),
+    ]
+    shorts = [
+        ShortReport("신고 사례 있음 · 분류 갈림", "가 분류"),
+        ShortReport("신고 사례 없음"),
+        ShortReport("허가번호 3건 · 번호별 확인 필요", note="탭에서 찾아보세요."),
+        ShortReport(hira_report.STATUS_TEXT[hira_report.ReportStatus.UNSUPPORTED], note="못 찾음"),
+        ShortReport(hira_report.DATA_ERROR_TEXT, note="n"),
+    ]
+    recalls = [_Recall("success_0"), _Recall("failure"), _Recall("not_authorized"), _Recall("not_configured"), None]
+    for result in results:
+        assert len(dev.permit_board_cells(result)[0].big) <= 8
+    for lookup in recalls:
+        assert len(_cells(dev.MarketResult(params=params, recall=lookup))["회수된 적 있나"].big) <= 8
+    for short in shorts:
+        with patch.object(dev.hira_report, "short_report", return_value=short):
+            cell = _cells(results[1])["같은 장비 분류 신고"]
+        assert len(cell.big) <= 8
+    with patch.object(dev.hira_report, "short_report", return_value=shorts[0]):
+        cell = _cells(results[1])["같은 장비 분류 신고"]
+    assert (cell.big, cell.big_note) == ("신고 사례 있음", "분류 갈림 · 가 분류")
+    with patch.object(dev.hira_report, "short_report", return_value=shorts[2]):
+        assert _cells(results[1])["같은 장비 분류 신고"].big == "허가번호 3건"
+    with patch.object(dev.hira_report, "short_report", return_value=shorts[3]):
+        cell = _cells(results[1])["같은 장비 분류 신고"]
+    assert cell.big == "허가번호 없음" and "확인할 허가번호 없음" in cell.note
+    with patch.object(dev.hira_report, "short_report", return_value=shorts[4]):
+        cell = _cells(results[1])["같은 장비 분류 신고"]
+    assert cell.big == "확인하지 못함" and hira_report.DATA_ERROR_TEXT in cell.note and "n" in cell.note
+
+
+def test_four_answer_board_sits_on_one_row_only_on_wide_screens() -> None:
+    wide = dev.DEVICE_CSS.split("@media (min-width:1101px)")[1]
+    assert "div.pc-board" in wide and "repeat(4" in wide
 
 
 def test_board_escapes_user_and_source_text() -> None:

@@ -142,6 +142,11 @@ DEVICE_CSS = """
 .pc-dev-trades .pc-metric .pc-value {font-size:18px; overflow-wrap:anywhere;}
 .pc-dev-one {max-width:280px; margin:0 0 14px 0;}
 .pc-dev-detail {display:block; margin-top:4px; font-size:11.5px; opacity:.85;}
+@media (min-width:1101px) {
+  div.pc-board {grid-template-columns:repeat(4,minmax(0,1fr));}
+  div.pc-board > div {padding:20px 16px 18px;}
+  div.pc-board .pc-big {font-size:22px;}
+}
 </style>
 """
 
@@ -569,11 +574,16 @@ def _permit_answer(result: MarketResult) -> BoardCell:
     active = f"효력 있는 등록 {result.active_count}건"
     if not params.model_name.strip():
         return BoardCell(
-            question, f"효력 있는 등록 {result.active_count}건", note=f"{found} · 모델명을 넣으면 같은 제품을 확인합니다"
+            question, f"{result.active_count}건", big_note="효력 있는 등록",
+            note=f"{found} · 모델명을 넣으면 같은 제품을 확인합니다",
         )
     exact = result.exact
     if getattr(exact, "ambiguous", False):
-        return BoardCell(question, "여러 허가번호", note=f"{found} · {active} · 모델명이 같은 등록이 여러 허가번호에 걸려 있음")
+        same = len(getattr(exact, "exact_matches", ()) or ())
+        return BoardCell(
+            question, "여러 허가번호",
+            note=f"{found} · {active} · 모델명이 같은 등록 {same}건 · 여러 허가번호에 걸려 있음",
+        )
     matches = tuple(getattr(exact, "exact_matches", ()) or ()) if getattr(exact, "confirmed", False) else ()
     if matches:
         if any(getattr(item, "active_for_domestic_candidate", False) for item in matches):
@@ -626,7 +636,13 @@ def _hira_answer(result: MarketResult) -> BoardCell:
     if not result.params.model_name.strip():
         return BoardCell(question, hira_report.PENDING_TEXT, note="모델명을 넣으면 허가번호를 확인해 신고 사례를 찾습니다.")
     short = hira_report.short_report(result.identity)
-    return BoardCell(question, short.status, big_note=short.classes, note=short.note)
+    big, _, tail = short.status.partition(" · ")  # 큰 글자는 앞부분만, 나머지는 옆 작은 글로
+    note = short.note
+    if short.status == hira_report.DATA_ERROR_TEXT:
+        big, note = "확인하지 못함", f"{short.status} {short.note}".strip()
+    elif short.status == hira_report.STATUS_TEXT[hira_report.ReportStatus.UNSUPPORTED]:
+        big, note = "허가번호 없음", f"{short.status} · {short.note}"
+    return BoardCell(question, big, big_note=" · ".join(part for part in (tail, short.classes) if part), note=note)
 
 
 def permit_board_cells(result: MarketResult) -> list[BoardCell]:
