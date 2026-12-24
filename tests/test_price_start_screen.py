@@ -286,8 +286,9 @@ def test_result_screen_does_not_create_a_record_for_a_search_it_did_not_remember
 def m40_trades(monkeypatch) -> None:
     """M40: 최근 3년 안 거래 3건은 400만원, 3년보다 오래된 4건은 650만원. 검색이 읽는 자료 창구를 이것으로 바꾼다."""
 
-    from purchase_price.services import track_b_serving_snapshot
     from test_result_board_render import _candidate
+
+    from purchase_price.services import track_b_serving_snapshot
 
     today = datetime.now(recent_reviews.KST).date()
     rows = [("4000000", today - timedelta(days=100 + i)) for i in range(3)]
