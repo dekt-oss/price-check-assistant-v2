@@ -16,7 +16,7 @@ import altair as alt
 import pandas as pd
 
 from purchase_price.services import hospital_metrics as metrics
-from purchase_price.ui.theme import PRIMARY
+from purchase_price.ui.theme import PRIMARY, BoardCell, RankRow, rank_html
 
 TARGET_COLOR = PRIMARY  # theme accent; gray series below stay distinct
 AVERAGE_COLOR = "#52514e"  # secondary ink, dashed: identity by line style, not hue
@@ -169,3 +169,89 @@ def wide_table(frame: pd.DataFrame, value_format: str = "{:,.0f}", *, unit: str 
     if unit:
         pivot = pivot.rename(columns={c: f"{c} ({unit})" for c in pivot.columns[1:]})
     return pivot
+
+
+NO_PEERS_NOTE = "비교 병원이 없어 평균과 비교하지 않습니다"
+_COST_KEYS = ("material_ratio", "labor_ratio", "admin_ratio")  # 재료비율을 맨 앞(강조)에
+
+
+def _signed(value: Decimal, suffix: str) -> str:
+    text = f"{value:+.1f}{suffix}"
+    return text.replace("-0.0", "+0.0") if text.startswith("-0.0") else text
+
+
+def _gap(row: metrics.ComparisonRow | None) -> str | None:
+    if row is None or row.value is None or row.peer_average is None:
+        return None
+    return _signed(row.value - row.peer_average, "%p")
+
+
+def answer_board_cells(
+    rows: list[metrics.ComparisonRow], medical_revenue: Decimal | None, fiscal_year: int
+) -> list[BoardCell]:
+    """병원 경영 비교 화면 위쪽 답 세 칸. 화면이 계산해 둔 비교 행의 값만 쓰고 새로 계산하지 않는다."""
+
+    by_key = {row.metric_key: row for row in rows}
+    growth = by_key.get("revenue_growth")
+    margin = by_key.get("medical_margin")
+    material = by_key.get("material_ratio")
+    peers = [by_key.get(k) for k in ("medical_margin", *_COST_KEYS)]
+    no_peers = all(r is None or r.peer_average is None for r in peers)
+
+    growth_text = (
+        f"1년 전보다 {_signed(growth.value, '%')}"
+        if growth is not None and growth.value is not None
+        else "1년 전 자료 없음"
+    )
+    earned_note = (
+        [f"비교군 평균은 1년 전보다 {_signed(growth.peer_average, '%')}"]
+        if growth is not None and growth.peer_average is not None
+        else []
+    )
+    earned = BoardCell(
+        "얼마나 벌었나 · 의료수익",
+        metrics.format_metric(medical_revenue, "원"),
+        growth_text,
+        note=" · ".join([*earned_note, f"{fiscal_year}년 공시"]),
+    )
+
+    margin_value = margin.value if margin is not None else None
+    margin_avg = margin.peer_average if margin is not None else None
+    margin_gap = _gap(margin)
+    kept = BoardCell(
+        "얼마나 남겼나 · 의료이익률",
+        metrics.format_metric(margin_value, "%"),
+        f"비교군 평균 {metrics.format_metric(margin_avg, '%')}" if margin_avg is not None else "비교군 평균 없음",
+        note=NO_PEERS_NOTE
+        if no_peers
+        else " · ".join(
+            [
+                *([f"비교군 평균과의 차이 {margin_gap}"] if margin_gap else []),
+                f"비교 병원 {margin.peer_count if margin is not None else 0}곳",
+            ]
+        ),
+    )
+
+    material_gap = _gap(material)
+    rank = []
+    for key in _COST_KEYS:
+        row = by_key.get(key)
+        value = row.value if row is not None else None
+        rank.append(
+            RankRow(
+                label=row.label if row is not None else key,
+                width=float(value) if value is not None else 0.0,
+                value=metrics.format_metric(value, "%"),
+                delta=_gap(row) or "",
+                highlight=key == "material_ratio",
+            )
+        )
+    spent_note = "의료수익에 대한 비율이라 합이 100%가 아님 · 오른쪽은 비교군 평균과의 차이"
+    spent = BoardCell(
+        "어디에 썼나 · 의료수익 대비 비용",
+        metrics.format_metric(material.value if material is not None else None, "%"),
+        f"재료비율 · 비교군 평균보다 {material_gap}" if material_gap else "재료비율",
+        body_html=rank_html(rank),
+        note=f"{spent_note} · {NO_PEERS_NOTE}" if no_peers else spent_note,
+    )
+    return [earned, kept, spent]

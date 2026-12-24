@@ -5,14 +5,27 @@ services/hospital_metrics.py가 계산하고, 자료가 없는 칸은 '자료 �
 넣지 않는다.
 """
 
+# ruff: noqa: E402  (imports follow the stale-theme refresh below)
+
 from __future__ import annotations
 
+import importlib
+import sys
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+# 재시작 없는 배포: 답 칸 부품(BoardCell·RankRow)이 없던 옛 ui.theme 이 남아 있으면 먼저 다시 읽는다.
+_stale_theme = sys.modules.get("purchase_price.ui.theme")
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_RESULT_BOARD_V1"):
+    try:
+        importlib.invalidate_caches()
+        importlib.reload(_stale_theme)
+    except Exception:
+        pass
 
 from purchase_price.services import alio_disclosure
 from purchase_price.services import hospital_ai_explanation as ai_explanation
@@ -22,6 +35,7 @@ from purchase_price.services import hospital_metrics as metrics
 from purchase_price.services import hospital_report as report_service
 from purchase_price.services import khidi_financials as khidi
 from purchase_price.ui import benchmark_charts as charts
+from purchase_price.ui import theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 
 hydrate_streamlit_runtime_secrets()
@@ -32,14 +46,11 @@ def _reload_retained_modules() -> None:
     than a retained copy (e.g. Hospital without ``size_beds``), reload the services it uses in
     dependency order so the page never runs against an old object."""
 
-    import importlib
-    import sys
-
     markers = (
         (metrics, "BED_COUNT_KEY"),
         (master_service.Hospital, "size_beds"),
         (benchmark, "beds_for"),
-        (charts, "y_domain"),
+        (charts, "answer_board_cells"),
     )
     if all(hasattr(obj, name) for obj, name in markers) and getattr(
         benchmark, "MODULES_REVISION", ""
@@ -303,6 +314,19 @@ else:
     )
     screen_report.generated_at = datetime.now().astimezone()
     rows = screen_report.rows
+
+if fiscal_year is not None:
+    _target_year = data.get(target.hospital_id, fiscal_year)
+    st.markdown(
+        theme.board_html(
+            charts.answer_board_cells(
+                rows,
+                _target_year.accounts.get("medical_revenue") if _target_year else None,
+                fiscal_year,
+            )
+        ),
+        unsafe_allow_html=True,
+    )
 
 st.subheader("경영 브리핑")
 if screen_report is None:
