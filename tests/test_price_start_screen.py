@@ -283,8 +283,11 @@ def test_result_screen_does_not_create_a_record_for_a_search_it_did_not_remember
 
 
 @pytest.fixture
-def m40_trades(monkeypatch) -> None:
-    """M40: 최근 3년 안 거래 3건은 400만원, 3년보다 오래된 4건은 650만원. 검색이 읽는 자료 창구를 이것으로 바꾼다."""
+def m40_trades(monkeypatch) -> set[str]:
+    """M40: 최근 3년 안 거래 3건은 400만원, 3년보다 오래된 4건은 650만원. 검색이 읽는 자료 창구를 이것으로 바꾼다.
+
+    돌려주는 집합에 검색어를 넣으면 그 검색어는 거래가 하나도 없는 것으로 읽힌다(찾지 못함 시험용).
+    """
 
     from test_result_board_render import _candidate
 
@@ -298,6 +301,8 @@ def m40_trades(monkeypatch) -> None:
         for i, (price, day) in enumerate(rows)
     )
 
+    empty_queries: set[str] = set()
+
     class Snapshot:
         data_as_of = None
         index_updated_at = None
@@ -307,6 +312,8 @@ def m40_trades(monkeypatch) -> None:
         def lookup(self, query, quote_unit_price=None):
             from purchase_price.services.track_b_db_quote_comparison import TrackBQuoteComparison
 
+            if {query.product_name, query.model_name} & empty_queries:
+                return TrackBQuoteComparison(status="success_0", candidates=(), examined=0)
             return TrackBQuoteComparison(status="success", candidates=candidates, examined=len(candidates))
 
         def lookup_model_summaries(self, queries, limit_per_model=500):
@@ -319,6 +326,7 @@ def m40_trades(monkeypatch) -> None:
         yield Snapshot()
 
     monkeypatch.setattr(track_b_serving_snapshot, "open_track_b_serving_snapshot", opener)
+    return empty_queries
 
 
 def _search_m40(quote: str) -> AppTest:
@@ -377,3 +385,53 @@ def test_reopening_a_row_without_a_period_opens_it_as_before(m40_trades) -> None
     app.run()
     assert not app.exception, [str(item.value) for item in app.exception]
     assert app.get("button_group")[0].value == "최근 3년" and "period" not in app.query_params
+
+
+# ── 다시 연 검색이 판정 없이 끝나도 그 기간이 다음 검색으로 새지 않는다 ──
+
+
+def _click_row(app: AppTest) -> AppTest:
+    app.session_state["home_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    return app
+
+
+def _fresh_m40_650() -> tuple:
+    """새 세션에서 같은 입력(M40 · 650만원)을 넣었을 때 결과 화면이 보여 주는 것."""
+
+    return _shown(_search_m40("6500000"))
+
+
+def test_a_reopen_that_ends_without_a_verdict_does_not_leak_its_period_into_the_next_item(m40_trades) -> None:
+    m40_trades.add("수액펌프")
+    app = _start([_record("수액펌프", period="전체", quote="6500000")])
+    _click_row(app)
+    assert app.session_state[RESULT_KEY]["route"] == "no_match"  # 판정이 나오지 않는 결과로 끝났다
+    next(b for b in app.get("form_submit_button") if b.proto.label == "새 검색").click().run()
+    assert RESULT_KEY not in app.session_state
+
+    next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
+    next(t for t in app.text_input if t.label == "견적 단가 (선택)").set_value("6500000")
+    app.button[0].click().run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    shown = _shown(app)
+    assert shown == _fresh_m40_650()
+    assert shown[0] == "최근 3년" and shown[2] == price_metrics.STATUS_CHECK and shown[4] == 3
+
+
+def test_a_failed_reopen_does_not_leak_its_period_into_the_next_item(m40_trades) -> None:
+    app = _start([_record("M40", period="전체", quote="abc")])  # 못 읽는 견적이라 다시 열기가 실패한다
+    _click_row(app)
+    assert RESULT_KEY not in app.session_state
+    assert any("공유된 검색을 불러오지 못했습니다" in str(w.value) for w in app.warning)
+
+    next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
+    next(t for t in app.text_input if t.label == "견적 단가 (선택)").set_value("6500000")
+    app.button[0].click().run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    # 실패한 주소(?q=M40)는 주소에 남아 있어 다음 실행이 그 검색을 견적 없이 다시 연다(이 시험이 다루지 않는 기존 동작).
+    # 여기서 보는 것은 하나: 그 행의 기간(전체)이 주소에 남아 이 검색에 붙지 않는다.
+    shown = _shown(app)
+    assert shown[0] == "최근 3년" and shown[4] == 3
+    assert "period" not in app.query_params or app.query_params["period"] in (["3y"], "3y")
