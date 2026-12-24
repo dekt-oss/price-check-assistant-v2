@@ -195,21 +195,22 @@ def answer_board_cells(
     growth = by_key.get("revenue_growth")
     margin = by_key.get("medical_margin")
     material = by_key.get("material_ratio")
-    peers = [by_key.get(k) for k in ("medical_margin", *_COST_KEYS)]
-    no_peers = all(r is None or r.peer_average is None for r in peers)
+    no_peers = all(r.peer_average is None for r in rows)
 
+    has_growth = growth is not None and growth.value is not None
     growth_text = (
         f"1년 전보다 {_signed(growth.value, '%')}"
-        if growth is not None and growth.value is not None
-        else "1년 전 자료 없음"
+        if has_growth
+        else ("1년 전 자료 없음" if medical_revenue is not None else "")
     )
     earned_note = (
         [f"비교군 평균은 1년 전보다 {_signed(growth.peer_average, '%')}"]
-        if growth is not None and growth.peer_average is not None
+        if medical_revenue is not None and has_growth and growth.peer_average is not None
         else []
     )
     earned = BoardCell(
         "얼마나 벌었나 · 의료수익",
+        # shortcut: 1억원 미만·10조원 이상이면 큰 글자가 11자, 그런 병원 자료가 생기면 표기 규칙을 정한다
         metrics.format_metric(medical_revenue, "원"),
         growth_text,
         note=" · ".join([*earned_note, f"{fiscal_year}년 공시"]),
@@ -217,11 +218,15 @@ def answer_board_cells(
 
     margin_value = margin.value if margin is not None else None
     margin_avg = margin.peer_average if margin is not None else None
-    margin_gap = _gap(margin)
+    margin_gap = _gap(margin)  # 값이 None 이면 None
+    if margin_value is None:
+        margin_avg = None
     kept = BoardCell(
         "얼마나 남겼나 · 의료이익률",
         metrics.format_metric(margin_value, "%"),
-        f"비교군 평균 {metrics.format_metric(margin_avg, '%')}" if margin_avg is not None else "비교군 평균 없음",
+        f"비교군 평균 {metrics.format_metric(margin_avg, '%')}"
+        if margin_avg is not None
+        else ("비교군 평균 없음" if margin_value is not None else ""),
         note=NO_PEERS_NOTE
         if no_peers
         else " · ".join(

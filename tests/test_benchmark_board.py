@@ -17,6 +17,7 @@ from purchase_price.ui import theme
 AppTest = importlib.import_module("streamlit.testing.v1").AppTest
 PAGE = Path(__file__).resolve().parents[1] / "pages" / "21_병원_경영_Benchmark.py"
 D = Decimal
+NO_PEERS = "비교 병원이 없어"
 LABELS = {"revenue_growth": "의료수익 증가율", "medical_margin": "의료이익률", "labor_ratio": "인건비율",
           "material_ratio": "재료비율", "admin_ratio": "관리운영비율"}
 
@@ -72,11 +73,32 @@ def test_missing_values_say_no_data_and_invent_no_gap() -> None:
         None, 2024,
     )
     assert [c.big for c in cells] == ["자료 없음"] * 3
-    assert cells[0].big_note == "1년 전 자료 없음"
+    assert cells[0].big_note == ""  # 의료수익이 없으면 옆 작은 글도 비운다
     assert "자료 없음" not in cells[0].note and cells[0].note.endswith("2024년 공시")
     assert "차이" not in cells[1].note and cells[2].big_note == "재료비율"
     html = theme.board_html(cells)
     assert re.findall(r"<em[^>]*>([^<]*)</em>", html) == ["", "", ""]
+
+
+def test_no_reference_values_hide_peer_averages_and_gaps_but_peers_exist() -> None:
+    none_rows = [row(k, None, "4.5") for k in LABELS]
+    cells = charts.answer_board_cells(none_rows, None, 2018)
+    html = theme.board_html(cells)
+    assert [c.big for c in cells] == ["자료 없음"] * 3
+    assert cells[0].big_note == "" and cells[0].note == "2018년 공시"
+    assert cells[1].big_note == "" and cells[1].note == "비교 병원 5곳"
+    assert "4.5" not in html and "%p" not in html and NO_PEERS not in html
+
+
+def test_revenue_without_growth_says_so_and_drops_peer_growth() -> None:
+    cells = charts.answer_board_cells([row("revenue_growth", None, "4.0"), *rows()[1:]], D("343210000000"), 2024)
+    assert cells[0].big_note == "1년 전 자료 없음" and cells[0].note == "2024년 공시"
+
+
+def test_peer_average_only_on_growth_row_still_counts_as_having_peers() -> None:
+    only = [row("revenue_growth", "6.2", "4.0"), *[row(k, "10", None) for k in LABELS if k != "revenue_growth"]]
+    cells = charts.answer_board_cells(only, D(1), 2024)
+    assert NO_PEERS not in cells[1].note and NO_PEERS not in cells[2].note
 
 
 def test_no_rows_at_all_does_not_crash() -> None:
@@ -146,11 +168,23 @@ def test_page_shows_board_above_briefing_with_same_numbers_as_table() -> None:
 def test_page_survives_a_stale_theme_copy_without_board_parts(monkeypatch) -> None:
     ui = importlib.import_module("purchase_price.ui")
     real = importlib.import_module("purchase_price.ui.theme")
+    missing = object()
+    mod_name = "purchase_price.ui.benchmark_charts"
+    saved_mod = sys.modules.get(mod_name, missing)
+    saved_attr = ui.__dict__.get("benchmark_charts", missing)
     stale = types.ModuleType("purchase_price.ui.theme")  # 옛 사본: 표식·BoardCell·RankRow 없음
     stale.__file__ = real.__file__
     monkeypatch.setitem(sys.modules, "purchase_price.ui.theme", stale)
     monkeypatch.setattr(ui, "theme", stale)  # 패키지 속성도 같이 바꿔야 방어 고리가 시험에 걸린다
-    monkeypatch.delitem(sys.modules, "purchase_price.ui.benchmark_charts", raising=False)
-    monkeypatch.delattr(ui, "benchmark_charts", raising=False)
-    app = _run()
-    assert "pc-board" in _board_html(app)
+    try:
+        sys.modules.pop(mod_name, None)
+        ui.__dict__.pop("benchmark_charts", None)
+        app = _run()
+        assert "pc-board" in _board_html(app)
+    finally:  # 원래 없던 자리는 시험 중 새로 생긴 참조를 지우고, 있던 자리는 그 객체로 되돌린다
+        for restore, put, pop in (
+            (saved_mod, lambda v: sys.modules.__setitem__(mod_name, v), lambda: sys.modules.pop(mod_name, None)),
+            (saved_attr, lambda v: ui.__dict__.__setitem__("benchmark_charts", v),
+             lambda: ui.__dict__.pop("benchmark_charts", None)),
+        ):
+            pop() if restore is missing else put(restore)
