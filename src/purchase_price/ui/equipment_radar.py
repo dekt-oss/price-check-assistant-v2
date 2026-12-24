@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import json
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from statistics import median
 from typing import Any
 
 from purchase_price.services.equipment_trends import UNKNOWN_MODEL
-from purchase_price.ui import model_links
+from purchase_price.ui import model_links, theme
 
 PERIOD_QUARTERS_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
 AWARD_BUDGET_V1 = True
 HOLDINGS_V1 = True
+FEED_BOARD_V1 = True
 
 KIND_LABELS = {"prespec": "사전규격", "bid": "입찰공고", "award": "낙찰"}
 CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
@@ -203,6 +204,50 @@ def award_budget_table(pairs: Iterable[tuple[str, float]]) -> list[dict[str, Any
         for name, values in groups.items()
     ]
     return sorted(table, key=lambda r: (-r["건수"], r["세부품명"]))
+
+
+BIG_MAX = 10  # 큰 글자는 공백 포함 이 글자 수까지만
+RANK_ROWS = 4
+
+
+def feed_board_cells(
+    awards: Iterable[Mapping[str, Any]], pairs: list[tuple[str, float]], soon: list[Mapping[str, Any]]
+) -> list[theme.BoardCell]:
+    """공고 피드 위쪽 답 세 칸. 표와 같은 목록(awards·pairs·soon)만 받아 세므로 표와 숫자가 어긋나지 않는다."""
+
+    awards = list(awards)
+    counts = Counter(name for name in (str(a.get("detail_name") or "").strip() for a in awards) if name)
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:RANK_ROWS]
+    blank = len(awards) - sum(counts.values())
+    if not awards:
+        first = theme.BoardCell("무엇이 많이 낙찰되나", "—", note="이 조건의 낙찰이 없습니다")
+    else:
+        note = f"이 조건의 낙찰 {len(awards):,}건" + (f" · 세부품명 없는 낙찰 {blank:,}건 제외" if blank else "")
+        if ranked:
+            name, top = ranked[0]
+            big, big_note = (f"{name} {top:,}건", "") if len(f"{name} {top:,}건") <= BIG_MAX else (f"{top:,}건", name)
+            body = theme.rank_html([theme.RankRow(n, c / top * 100, f"{c:,}건") for n, c in ranked])
+        else:
+            big, big_note, body = "—", "", ""
+        first = theme.BoardCell("무엇이 많이 낙찰되나", big, big_note=big_note, body_html=body, note=note)
+    if pairs:
+        second = theme.BoardCell(
+            "예산의 몇 %에 낙찰되나",
+            f"{median(ratio for _, ratio in pairs):.1%}",
+            big_note=f"{len(pairs):,}건의 가운데 값",
+            note="낙찰액 ÷ 같은 공고의 배정예산 · 나라장터 낙찰률(예정가격 대비)과 다른 값",
+        )
+    else:
+        why = "이 조건의 낙찰 중 배정예산과 이어지는 공고가 없습니다" if awards else "이 조건의 낙찰이 없습니다"
+        second = theme.BoardCell("예산의 몇 %에 낙찰되나", "—", note=why)
+    if soon:
+        third_note = f"가장 빠른 마감 {soon[0]['deadline']} · 표는 화면 아래에 있습니다"
+    else:
+        third_note = "이 조건에서 7일 안에 마감하는 사전규격이 없습니다"
+    third = theme.BoardCell(
+        "의견 마감이 가까운 사전규격", f"{len(soon):,}건", big_note="7일 안에 의견 마감", note=third_note
+    )
+    return [first, second, third]
 
 
 def holdings_caption(meta: Mapping[str, str]) -> str:

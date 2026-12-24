@@ -91,3 +91,92 @@ def test_award_budget_ratio_joins_bid_budget_by_notice_and_flags_small_groups() 
         ("초음파", 5, 90.0, ""),
         ("인공호흡기", 1, 95.0, "참고용(건수 적음)"),
     ]
+
+
+def _award(detail, amount=None, notice="X", **kw):
+    return _row(kind="award", detail_name=detail, award_amount=amount, notice_no=notice, **kw)
+
+
+def test_feed_board_first_cell_counts_details_by_count_then_name_top_four_and_skips_blank() -> None:
+    awards = [_award(n) for n in ["초음파", "초음파", "초음파", "MRI", "MRI", "CT", "엑스선", "내시경", "혈압계"]] + [_award("")]
+    first = view.feed_board_cells(awards, [], [])[0]
+    assert first.question == "무엇이 많이 낙찰되나" and first.big == "초음파 3건" and first.big_note == ""
+    names = [n for n in ["초음파", "MRI", "CT", "내시경"] if f"<span>{n}</span>" in first.body_html]
+    assert names == ["초음파", "MRI", "CT", "내시경"]  # 동점(1건)은 이름순: CT, 내시경 → 엑스선·혈압계는 4개 제한으로 빠짐
+    assert "엑스선" not in first.body_html and "혈압계" not in first.body_html
+    assert "이 조건의 낙찰 10건" in first.note and "세부품명 없는 낙찰 1건 제외" in first.note
+    assert "width:100.0%" in first.body_html and "width:66.7%" in first.body_html
+
+
+def test_feed_board_long_name_keeps_big_text_to_count_and_all_big_text_is_short() -> None:
+    first = view.feed_board_cells([_award("초고주파 수술기 및 부속품")] * 2, [], [])[0]
+    assert first.big == "2건" and first.big_note == "초고주파 수술기 및 부속품" and "초고주파 수술기 및 부속품" in first.body_html
+    cells = view.feed_board_cells([_award("MRI")], [("MRI", 0.953)], [_row(kind="prespec")])
+    assert all(len(c.big) <= view.BIG_MAX for c in cells)
+
+
+def test_feed_board_without_awards_shows_dash_not_numbers() -> None:
+    first, second, third = view.feed_board_cells([], [], [])
+    assert first.big == "—" and first.note == "이 조건의 낙찰이 없습니다" and first.body_html == ""
+    assert second.big == "—" and third.big == "0건"
+    only_blank = view.feed_board_cells([_award("")], [], [])[0]
+    assert only_blank.big == "—" and "세부품명 없는 낙찰 1건 제외" in only_blank.note
+
+
+def test_feed_board_second_cell_is_the_median_ratio_or_dash() -> None:
+    awards = [_award("A")] * 3
+    second = view.feed_board_cells(awards, [("A", 0.9), ("A", 0.95), ("B", 1.0)], [])[1]
+    assert second.big == "95.0%" and second.big_note == "3건의 가운데 값" and "나라장터 낙찰률" in second.note
+    none = view.feed_board_cells(awards, [], [])[1]
+    assert none.big == "—" and "배정예산과 이어지는 공고가 없습니다" in none.note
+
+
+def test_feed_board_third_cell_counts_soon_with_earliest_deadline() -> None:
+    soon = [_row(kind="prespec", deadline="2026-12-06"), _row(kind="prespec", deadline="2026-12-08")]
+    third = view.feed_board_cells([], [], soon)[2]
+    assert third.big == "2건" and third.big_note == "7일 안에 의견 마감" and "2026-12-06" in third.note and "화면 아래" in third.note
+
+
+def test_feed_board_html_escapes_text_from_the_data() -> None:
+    from purchase_price.ui import theme
+
+    html = theme.board_html(view.feed_board_cells([_award("<script>x</script>")], [], []))
+    assert "<script>" not in html and "&lt;script&gt;" in html
+
+
+def test_feed_tab_puts_answer_board_first_and_deadline_table_last(monkeypatch, tmp_path) -> None:
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    from purchase_price.services import equipment_radar as radar
+    from purchase_price.services import equipment_trends as trends
+
+    soon_day = (date.today()).isoformat()
+    rows = [
+        _row(notice_no="N1", budget=100_000_000, posted=soon_day),
+        _row(notice_no="N1", kind="award", award_amount=90_000_000, winner="A", posted=soon_day),
+        _row(notice_no="P1", kind="prespec", deadline=soon_day, posted=soon_day),
+    ]
+    monkeypatch.setattr(radar, "download_current", lambda *_: (tmp_path / "x.sqlite", {}))
+    monkeypatch.setattr(radar, "read_sqlite", lambda _p: (rows, {"data_as_of": "2026-12-24"}))
+    monkeypatch.setattr(trends, "download_current", lambda *_: None)
+    st.cache_data.clear()
+    page = __import__("pathlib").Path(__file__).resolve().parents[1] / "pages" / "22_주요장비_Radar.py"
+    app = AppTest.from_file(str(page), default_timeout=30).run()
+    assert not app.exception
+    feed = app.tabs[0]
+    order = []
+    for child in (feed.children[i] for i in sorted(feed.children)):
+        kind = type(child).__name__
+        if kind == "Markdown" and "pc-board" in child.value:
+            order.append("board")
+        elif kind == "Dataframe":
+            order.append("table")
+        elif kind == "Expander":
+            order.append("ratio")
+        elif kind == "Block" and any(type(c).__name__ == "Dataframe" for c in child.children.values()):
+            order.append("soon")
+    assert order == ["board", "table", "ratio", "soon"]
+    board = next(m.value for m in feed.markdown if "pc-board" in m.value)
+    assert "90.0%" in board and "1건" in board
+    st.cache_data.clear()

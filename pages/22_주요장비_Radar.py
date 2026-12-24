@@ -19,7 +19,7 @@ from streamlit.errors import StreamlitPageNotFoundError
 _RUNTIME_MARKERS = (
     ("purchase_price.services.equipment_trends", "HOLDINGS_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "HOLDINGS_V1"),
+    ("purchase_price.ui.equipment_radar", "FEED_BOARD_V1"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -34,7 +34,7 @@ from purchase_price.config import get_settings
 from purchase_price.services import equipment_radar as radar
 from purchase_price.services import equipment_trends as trends
 from purchase_price.ui import equipment_radar as view
-from purchase_price.ui import model_links
+from purchase_price.ui import model_links, theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 
 hydrate_streamlit_runtime_secrets()
@@ -174,15 +174,6 @@ def _render_feed() -> None:
     text = st.text_input("공고명·세부품명 검색", placeholder="예: 초음파, MRI, 인공호흡기")
 
     soon = view.closing_soon(view.filter_rows(rows, categories=categories, kinds=['prespec'], institutions=institutions, text=text), today=today)
-    if soon:
-        with st.container(border=True):
-            st.markdown(f"**사전규격 의견 마감 임박 (7일 이내) · {len(soon)}건**")
-            st.dataframe(
-                view.table_rows(soon),
-                hide_index=True,
-                column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
-            )
-
     shown = view.filter_rows(
         rows,
         categories=categories,
@@ -192,6 +183,13 @@ def _render_feed() -> None:
         until=until,
         text=text,
     )
+    # 단계 선택과 상관없이, 같은 구분·기관·기간·검색어의 낙찰만 센다
+    awards = view.filter_rows(
+        rows, categories=categories, kinds=["award"], institutions=institutions, since=since, until=until, text=text
+    )
+    pairs = view.award_budget_ratios(awards, rows)
+
+    st.markdown(theme.board_html(view.feed_board_cells(awards, pairs, soon)), unsafe_allow_html=True)
     st.markdown(f"**{len(shown):,}건**")
     st.dataframe(
         view.table_rows(shown),
@@ -199,11 +197,6 @@ def _render_feed() -> None:
         column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
     )
 
-    # 단계 선택과 상관없이, 같은 구분·기관·기간·검색어의 낙찰만 센다
-    awards = view.filter_rows(
-        rows, categories=categories, kinds=["award"], institutions=institutions, since=since, until=until, text=text
-    )
-    pairs = view.award_budget_ratios(awards, rows)
     if pairs:
         overall = statistics.median(ratio for _, ratio in pairs)
         with st.expander(f"예산 대비 낙찰액 비율 · {len(pairs):,}건 · 가운데 값 {overall:.1%}"):
@@ -211,6 +204,15 @@ def _render_feed() -> None:
             st.dataframe(view.award_budget_table(pairs), hide_index=True)
     elif awards:
         st.caption("예산 대비 낙찰액 비율: 이 조건의 낙찰 중 배정예산과 이어지는 공고가 없습니다.")
+
+    if soon:  # 공고 표 아래: 사전규격 마감은 맨 위에 둘 만큼 중요하지 않다(소유자 결정 2026-12-23)
+        with st.container(border=True):
+            st.markdown(f"**사전규격 의견 마감 임박 (7일 이내) · {len(soon)}건**")
+            st.dataframe(
+                view.table_rows(soon),
+                hide_index=True,
+                column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
+            )
 
 
 with feed_tab:
