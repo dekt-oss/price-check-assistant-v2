@@ -25,18 +25,21 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from purchase_price.evidence_domain import IdentityEvidenceStatus
 from purchase_price.services.matching import exact_model_match
-from purchase_price.ui import product_identity, result_layout, result_summary
+from purchase_price.ui import hira_report, product_identity, result_layout, result_summary
 from purchase_price.ui.theme import (
     TONE_DANGER,
     TONE_INFO,
     TONE_MUTED,
     TONE_OK,
     TONE_WARN,
+    BoardCell,
+    RankRow,
     chips_html,
     esc,
     metric_card_html,
     metric_row_html,
     notice_html,
+    rank_html,
 )
 from purchase_price.ui.track_b_transactions import (
     category_reference_candidates,
@@ -353,7 +356,7 @@ def recall_view(lookup: object | None, *, searched: str = "") -> RecallView:
         key = f"‘{searched}’ " if searched else ""
         return RecallView(
             "none",
-            "확인된 회수 없음",
+            "검색 0건",
             "조회한 식약처 자료 기준",
             TONE_OK,
             notice=notice_html(
@@ -542,48 +545,94 @@ def identity_notice_html(model_name: str, exact: Any, index_permits: Sequence[st
     )
 
 
-def permit_summary_cards(result: MarketResult) -> str:
-    """Four equal-height cards: 등록 수, 효력 있는 등록, 입력 모델 확인, 회수·판매중지."""
+def _euro(word: str) -> str:
+    """으로/로 for the last syllable of ``word`` (ㄹ받침 and vowels take 로)."""
 
+    for char in reversed(word.strip()):
+        code = ord(char)
+        if 0xAC00 <= code <= 0xD7A3:
+            final = (code - 0xAC00) % 28
+            return "로" if final in (0, 8) else "으로"
+        if char.isalnum():
+            break
+    return "로"
+
+
+def _permit_answer(result: MarketResult) -> BoardCell:
+    """첫 칸: 허가가 살아 있나. 갈래는 예전 카드 세 장이 가르던 그대로다."""
+
+    question = "허가가 살아 있나"
     params = result.params
     if result.records_failed:
-        registered = metric_card_html("식약처 등록", "확인하지 못함", f"{RETRY_BUTTON}해 주세요", TONE_WARN)
-        active = metric_card_html("효력 있는 등록", "확인하지 못함", "취소·수출 전용 제외", TONE_WARN)
-    else:
-        count = len(result.records)
-        registered = metric_card_html(
-            "식약처 등록",
-            f"{count}건",
-            f"품목명 ‘{params.product_name}’으로 찾은 등록",
-            TONE_OK if count else TONE_MUTED,
-        )
-        active_count = result.active_count
-        active = metric_card_html(
-            "효력 있는 등록",
-            f"{active_count}건",
-            "취소·수출 전용 제외",
-            TONE_OK if active_count else TONE_MUTED,
+        return BoardCell(question, "확인하지 못함", note=f"허가정보를 읽지 못했습니다 · {RETRY_BUTTON}해 주세요")
+    found = f"품목명 ‘{params.product_name}’으로 찾은 등록 {len(result.records)}건"
+    active = f"효력 있는 등록 {result.active_count}건"
+    if not params.model_name.strip():
+        return BoardCell(
+            question, f"효력 있는 등록 {result.active_count}건", note=f"{found} · 모델명을 넣으면 같은 제품을 확인합니다"
         )
     exact = result.exact
-    if result.records_failed or not params.model_name.strip():
-        same = metric_card_html("입력한 모델과 같은 등록", "—", "모델명을 넣으면 확인합니다", TONE_MUTED)
-    elif getattr(exact, "ambiguous", False):
-        same = metric_card_html("입력한 모델과 같은 등록", "여러 허가번호", "하나로 정하지 못함", TONE_WARN)
-    elif getattr(exact, "confirmed", False):
-        count = len(exact.exact_matches)
-        same = metric_card_html("입력한 모델과 같은 등록", f"{count}건", "모델명이 정확히 같음", TONE_OK)
-    elif index_exact_permits(result):
-        same = metric_card_html(
-            "입력한 모델과 같은 등록",
-            f"{len(index_exact_permits(result))}건",
-            "식약처 전체 허가 목록에서 확인",
-            TONE_OK,
+    if getattr(exact, "ambiguous", False):
+        return BoardCell(question, "여러 허가번호", note=f"{found} · {active} · 모델명이 같은 등록이 여러 허가번호에 걸려 있음")
+    matches = tuple(getattr(exact, "exact_matches", ()) or ()) if getattr(exact, "confirmed", False) else ()
+    if matches:
+        if any(getattr(item, "active_for_domestic_candidate", False) for item in matches):
+            big = "허가 유효"
+        else:
+            big = sale_status_text(matches[0])
+        return BoardCell(question, big, note=f"{found} · {active} · 모델명이 같은 등록 {len(matches)}건")
+    permits = index_exact_permits(result)
+    if permits:
+        words = [
+            product_identity.permit_status(
+                permit=permit, status_label=result.status_labels.get("".join(permit.split()), ""), found=False
+            )[0]
+            for permit in permits
+        ]
+        known = [word for word in words if word]
+        big = "허가 유효" if "판매 가능" in known else (known[0] if known else "등록 확인")
+        return BoardCell(
+            question, big, note=f"{found} · {active} · 모델명이 같은 등록 {len(permits)}건 (식약처 전체 허가 목록에서 확인)"
         )
-    else:
-        same = metric_card_html("입력한 모델과 같은 등록", "찾지 못함", "품목 결과 안에 같은 모델명 없음", TONE_WARN)
-    recall = recall_view(result.recall, searched=params.model_name or params.product_name)
-    recall_card = metric_card_html("회수·판매중지", recall.card_value, recall.card_sub, recall.card_tone)
-    return metric_row_html([registered, active, same, recall_card])
+    return BoardCell(question, "찾지 못함", note=f"{found} · {active} · 모델명이 같은 등록 0건")
+
+
+def _recall_answer(result: MarketResult) -> BoardCell:
+    params = result.params
+    searched = params.model_name or params.product_name
+    view = recall_view(result.recall, searched=searched)
+    if view.state == "none":
+        name = f"‘{searched}’{_euro(searched.rstrip('’'))}" if searched else "입력한 말로"
+        return BoardCell("회수된 적 있나", view.card_value, note=f"{name} 찾은 자료 0건 · 회수가 없다는 뜻이 아님")
+    return BoardCell("회수된 적 있나", view.card_value, note=view.card_sub)
+
+
+def _maker_answer(result: MarketResult) -> BoardCell:
+    company = next((f for f in identity_header_fields(result) if f.key == "company"), None)
+    value = (company.value if company else "") or ""
+    note = company.note if company and value else ""
+    big = value if len(value) <= 14 else value[:13] + "…"
+    parts = [part for part in (value if big != value else "", note, "납품 실적이 있다고 공식 총판이라는 뜻은 아님") if part]
+    body = ""
+    if result.trades is not None:
+        groups = _supplier_groups(result.trades)[:3]
+        top = len(groups[0][1]) if groups else 1
+        body = rank_html([RankRow(name, len(items) / top * 100, f"{len(items)}건") for name, items in groups])
+    return BoardCell("누가 만드는가", big or "—", body_html=body, note=" · ".join(parts))
+
+
+def _hira_answer(result: MarketResult) -> BoardCell:
+    question = "같은 장비 분류 신고"
+    if not result.params.model_name.strip():
+        return BoardCell(question, hira_report.PENDING_TEXT, note="모델명을 넣으면 허가번호를 확인해 신고 사례를 찾습니다.")
+    short = hira_report.short_report(result.identity)
+    return BoardCell(question, short.status, big_note=short.classes, note=short.note)
+
+
+def permit_board_cells(result: MarketResult) -> list[BoardCell]:
+    """결과 맨 위 답 네 칸. MarketResult 에 이미 있는 값과 읽어 둔 심평원 자료만 쓴다(새 조회·새 계산 없음)."""
+
+    return [_permit_answer(result), _recall_answer(result), _maker_answer(result), _hira_answer(result)]
 
 
 def searched_chips_html(params: MarketParams, checked_at: str) -> str:
@@ -847,15 +896,21 @@ def trade_rows(summary: TradeSummary, limit: int = TRADE_TABLE_LIMIT) -> list[di
     return rows
 
 
-def trade_supplier_rows(summary: TradeSummary, limit: int = 10) -> list[dict[str, str]]:
-    """Suppliers named on the same-product trades, most trades first."""
+def _supplier_groups(summary: TradeSummary) -> list[tuple[str, list[Any]]]:
+    """Same-product trades grouped by supplier, most trades first."""
 
     groups: dict[str, list[Any]] = {}
     for candidate in summary.trades:
         name = str(getattr(candidate, "supplier", "") or "").strip()
         if name:
             groups.setdefault(name, []).append(candidate)
-    ordered = sorted(groups.items(), key=lambda pair: (-len(pair[1]), pair[0].casefold()))
+    return sorted(groups.items(), key=lambda pair: (-len(pair[1]), pair[0].casefold()))
+
+
+def trade_supplier_rows(summary: TradeSummary, limit: int = 10) -> list[dict[str, str]]:
+    """Suppliers named on the same-product trades, most trades first."""
+
+    ordered = _supplier_groups(summary)
     rows: list[dict[str, str]] = []
     for name, trades in ordered[:limit]:
         latest = max(str(getattr(trade, "transaction_date", "") or "") for trade in trades)

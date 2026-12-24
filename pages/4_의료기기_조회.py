@@ -89,7 +89,13 @@ from purchase_price.ui.production_runtime_compat import (
     mfds_recall_exception_result,
     normalize_mfds_recall_lookup,
 )
-from purchase_price.ui.theme import TONE_WARN, metric_card_html, notice_html, page_header_html
+from purchase_price.ui.theme import (
+    TONE_WARN,
+    board_html,
+    metric_card_html,
+    notice_html,
+    page_header_html,
+)
 
 if not hasattr(equipment_radar_view, "INSIGHT_TABS"):  # 재시작 없는 배포: 옛 모듈을 다시 읽는다
     import importlib
@@ -305,7 +311,7 @@ def _render_market(result: dev.MarketResult) -> None:
 
     st.markdown(dev.identity_header_html(result), unsafe_allow_html=True)
     st.markdown(dev.meta_chips_html(params, result.checked_at), unsafe_allow_html=True)
-    st.markdown(dev.permit_summary_cards(result), unsafe_allow_html=True)
+    st.markdown(board_html(dev.permit_board_cells(result)), unsafe_allow_html=True)
 
     if recall.is_hit:
         with st.expander(f"회수·판매중지 정보 {len(recall.rows)}건 보기", expanded=True):

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from purchase_price.domain import MatchGrade
 from purchase_price.services.mfds_device_intelligence import (
@@ -12,6 +14,7 @@ from purchase_price.services.mfds_device_intelligence import (
     resolve_exact_model_identity,
 )
 from purchase_price.ui import device_page as dev
+from purchase_price.ui import hira_report, theme
 from purchase_price.ui.result_summary import has_banned_term
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -168,7 +171,11 @@ def test_permit_rows_put_the_same_model_first_then_valid_then_newest() -> None:
     assert "허가번호" in rows[0] and "식약처 품목번호" not in rows[0]
 
 
-def test_summary_cards_keep_four_equal_cards_in_every_state() -> None:
+def _cells(result):
+    return {cell.question: cell for cell in dev.permit_board_cells(result)}
+
+
+def test_board_keeps_four_answers_in_every_state() -> None:
     params = dev.MarketParams(product_name="심장충격기", model_name="A16-DS")
     records = (_model("A16-DS", "p4"), _model("OTHER", "p6", cancelled="3"))
     ok = dev.MarketResult(
@@ -179,15 +186,118 @@ def test_summary_cards_keep_four_equal_cards_in_every_state() -> None:
     )
     failed = dev.MarketResult(params=params, records_error="오류", recall=_Recall("failure"))
     for result in (ok, failed):
-        cards = dev.permit_summary_cards(result)
-        assert cards.count("pc-card pc-metric") == 4
-        assert cards.count("pc-dot") == 4
-    cards = dev.permit_summary_cards(failed)
-    assert "0건" not in cards
-    assert "확인하지 못함" in cards
-    cards = dev.permit_summary_cards(ok)
-    assert "2건" in cards and "1건" in cards
+        cells = dev.permit_board_cells(result)
+        assert [cell.question for cell in cells] == [
+            "허가가 살아 있나", "회수된 적 있나", "누가 만드는가", "같은 장비 분류 신고",
+        ]
+        assert theme.board_html(cells).count("<h4>") == 4
+    cells = _cells(failed)
+    assert cells["허가가 살아 있나"].big == "확인하지 못함"
+    assert "0건" not in cells["회수된 적 있나"].big + cells["회수된 적 있나"].note
+    cell = _cells(ok)["허가가 살아 있나"]
+    assert cell.big == "허가 유효"
+    assert "등록 2건" in cell.note and "효력 있는 등록 1건" in cell.note and "같은 등록 1건" in cell.note
     assert ok.active_count == 1
+
+
+def test_board_permit_cell_covers_every_branch() -> None:
+    def cell(model, records=(), exact=None, **kw):
+        params = dev.MarketParams(product_name="심장충격기", model_name=model)
+        return _cells(dev.MarketResult(params=params, records=records, exact=exact, **kw))["허가가 살아 있나"]
+
+    records = (_model("A16-DS", "p4"), _model("X", "p5", cancelled="3"))
+    assert cell("", records).big == "효력 있는 등록 1건"
+    assert "모델명을 넣으면 같은 제품을 확인합니다" in cell("", records).note
+    assert cell("A16-DS", records, records_error="오류").big == "확인하지 못함"
+    both = (_model("A16-DS", "p1"), _model("A16-DS", "p2"))
+    assert cell("A16-DS", both, resolve_exact_model_identity(both, "A16-DS")).big == "여러 허가번호"
+    gone = (_model("A16-DS", "p1", cancelled="3"),)
+    assert cell("A16-DS", gone, resolve_exact_model_identity(gone, "A16-DS")).big == "효력 없음"
+    export = (_model("A16-DS", "p1", export_only=True),)
+    assert cell("A16-DS", export, resolve_exact_model_identity(export, "A16-DS")).big == "수출 전용"
+    assert cell("ZZZ", records, resolve_exact_model_identity(records, "ZZZ")).big == "찾지 못함"
+    unknown = cell("DFM100", (), resolve_exact_model_identity((), "DFM100"), identity=_identity_lookup())
+    assert unknown.big == "등록 확인" and "유효" not in unknown.big
+    labelled = cell(
+        "DFM100", (), resolve_exact_model_identity((), "DFM100"),
+        identity=_identity_lookup(), status_labels={"제허19-527호": "정상"},
+    )
+    assert labelled.big == "허가 유효"
+
+
+def test_board_recall_cell_follows_the_recall_view_for_six_states() -> None:
+    record = SimpleNamespace(model_name="M", product_name="P", manufacturer_name="", report_kind_name="",
+                             report_state_name="", report_submit_date="", reason="")
+    params = dev.MarketParams(product_name="심장충격기", model_name="M40")
+
+    def recall_cell(lookup):
+        return _cells(dev.MarketResult(params=params, recall=lookup))["회수된 적 있나"]
+
+    assert recall_cell(_Recall("success", (record,))).big == "1건 있음"
+    none = recall_cell(_Recall("success_0"))
+    assert none.big == "검색 0건"
+    assert "‘M40’" in none.note and "자료 0건" in none.note and "회수가 없다는 뜻이 아님" in none.note
+    assert recall_cell(_Recall("not_authorized")).big == "사용 승인 필요"
+    assert recall_cell(_Recall("not_configured")).big == "연결 안 됨"
+    assert recall_cell(_Recall("failure")).big == "확인하지 못함"
+    assert recall_cell(None).big == "확인 전"
+    for lookup in (_Recall("failure"), _Recall("not_authorized"), _Recall("not_configured"), None):
+        assert "0건" not in recall_cell(lookup).big
+    assert dev.recall_view(_Recall("success_0"), searched="M1").card_value == "검색 0건"
+
+
+def test_board_maker_cell_names_the_company_and_top_three_suppliers() -> None:
+    track_b = _track_b(
+        _trade(MatchGrade.A, "100", "2026-09-01", supplier="가사"),
+        _trade(MatchGrade.A, "100", "2026-09-02", supplier="나사"),
+        _trade(MatchGrade.A, "100", "2026-09-03", supplier="나사"),
+        _trade(MatchGrade.A, "100", "2026-09-04", supplier="다사"),
+        _trade(MatchGrade.A, "100", "2026-09-05", supplier="다사"),
+        _trade(MatchGrade.A, "100", "2026-09-06", supplier="다사"),
+        _trade(MatchGrade.A, "100", "2026-09-07", supplier="라사"),
+    )
+    params = dev.MarketParams(product_name="심장충격기", model_name="DFM100")
+    result = dev.MarketResult(
+        params=params, identity=_identity_lookup(), track_b=track_b, trades=dev.build_trade_summary(track_b, TODAY)
+    )
+    cell = _cells(result)["누가 만드는가"]
+    assert cell.big == "(주)메디아나"
+    assert "공식 총판이라는 뜻은 아님" in cell.note
+    names = re.findall(r"<span>(.*?)</span>", cell.body_html)
+    assert names == ["다사", "나사", "가사"] and "라사" not in cell.body_html
+    assert "3건" in cell.body_html and "2건" in cell.body_html
+
+    typed = dev.MarketResult(params=dev.MarketParams(product_name="심장충격기", manufacturer="필립스코리아"))
+    cell = _cells(typed)["누가 만드는가"]
+    assert cell.big == "필립스코리아" and "입력한 업체 (식약처 확인 전)" in cell.note
+    assert cell.body_html == ""  # 거래 자료가 없으면 목록을 그리지 않는다
+    unknown = _cells(dev.MarketResult(params=dev.MarketParams(product_name="심장충격기")))["누가 만드는가"]
+    assert unknown.big == "—"
+
+
+def test_board_hira_cell_uses_the_short_report_and_never_reads_as_none() -> None:
+    no_model = _cells(dev.MarketResult(params=dev.MarketParams(product_name="심장충격기")))["같은 장비 분류 신고"]
+    assert no_model.big == "확인 전" and "모델명을 넣으면" in no_model.note
+    pending = dev.MarketResult(params=dev.MarketParams(product_name="x", model_name="DFM100"))
+    cell = _cells(pending)["같은 장비 분류 신고"]
+    assert cell.big == "확인 전" and "없다는 뜻이 아닙니다" in cell.note
+    from purchase_price.ui.hira_report import ShortReport
+
+    with patch.object(
+        dev.hira_report, "short_report", return_value=ShortReport("신고 사례 있음", "지속적 혈압측정기", "안내 글")
+    ):
+        shown = _cells(pending)["같은 장비 분류 신고"]
+    assert (shown.big, shown.big_note, shown.note) == ("신고 사례 있음", "지속적 혈압측정기", "안내 글")
+    with patch.object(dev.hira_report, "short_report", return_value=ShortReport(hira_report.DATA_ERROR_TEXT, note="n")):
+        assert _cells(pending)["같은 장비 분류 신고"].big == hira_report.DATA_ERROR_TEXT
+
+
+def test_board_escapes_user_and_source_text() -> None:
+    params = dev.MarketParams(product_name="<b>x</b>", model_name="<i>m</i>", manufacturer="<u>c</u>")
+    html_text = theme.board_html(dev.permit_board_cells(dev.MarketResult(params=params, recall=_Recall("success_0"))))
+    for raw in ("<b>x</b>", "<i>m</i>", "<u>c</u>"):
+        assert raw not in html_text
+    assert "&lt;i&gt;m&lt;/i&gt;" in html_text
 
 
 def test_identity_notice_covers_confirmed_missing_and_ambiguous() -> None:
@@ -494,10 +604,10 @@ def test_card_and_notice_agree_with_the_header_when_the_full_index_confirms_the_
         exact=resolve_exact_model_identity((), "DFM100"),
     )
 
-    cards = dev.permit_summary_cards(result)
+    cell = _cells(result)["허가가 살아 있나"]
     notice = dev.identity_notice_html("DFM100", result.exact, dev.index_exact_permits(result))
 
-    assert "전체 허가 목록에서 확인" in cards and "찾지 못함" not in cards
+    assert "전체 허가 목록에서 확인" in cell.note and cell.big != "찾지 못함"
     assert "pc-ok" in notice and "제허 19-527 호" in notice
     assert "찾지 못했습니다" in dev.identity_notice_html("DFM100", result.exact)
 
