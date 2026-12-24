@@ -264,7 +264,10 @@ def _verify_workspace_sections_persist_result(page: Any, report: dict[str, objec
         raise RuntimeError("Supplier section did not render after DFM100 search")
     report["supplier_section_rendered"] = True
     # Only shown when MFDS lists the same item; absence is not a failure.
-    report["comparison_section_rendered"] = "같은 품목의 다른 모델" in body
+    # 2026-12 C안 PR 2b: 같은 품목의 다른 모델은 탭 안에 있다. 건수가 붙은 탭('다른 모델 N개')이 있으면 자료가 있다.
+    report["comparison_section_rendered"] = "같은 품목의 다른 모델" in body or (
+        app.get_by_role("tab", name=MODELS_TAB_PATTERN).count() > 0
+    )
 
     quote_input = app.get_by_label("내 견적 단가", exact=True)
     quote_input.wait_for(state="visible", timeout=20_000)
@@ -358,7 +361,8 @@ def _submit_dfm100(page: Any, report: dict[str, object]) -> None:
 # the raw cell values (a link cell holds its URL, a number cell its plain number), read here.
 DATAFRAME_SELECTOR = '[data-testid="stDataFrame"]'
 MODEL_LINK_HEADER = "가격 조사"
-TRADE_TAB_PATTERN = re.compile(r"^거래 전체")
+TRADE_TAB_PATTERN = re.compile(r"^거래 내역")
+MODELS_TAB_PATTERN = re.compile(r"^다른 모델\s+\d+개")
 GRID_ROW_HEIGHT = 35  # Streamlit's default row and header height (px)
 _GRID_SNAPSHOT_JS = """
 (element) => {
@@ -436,10 +440,14 @@ def _verify_model_links(page: Any, report: dict[str, object]) -> Any | None:
     try:
         block.first.wait_for(state="attached", timeout=30_000)
     except Exception:
-        # No 같은 품목 market: the result keeps the older model table, which must still link.
+        # No 같은 품목 market: the result keeps the older model table, which must still link. It sits in
+        # the 다른 모델 tab and a grid in an unselected tab is not visible, so open that tab first.
+        models_tab = app.get_by_role("tab", name=MODELS_TAB_PATTERN)
+        if models_tab.count() > 0:
+            models_tab.first.click(timeout=10_000)
         found = _find_grid(app, lambda headers: headers[0] == MODEL_LINK_HEADER)
         if found is None:
-            if "같은 품목의 다른 모델" in _body_text(page):
+            if "같은 품목의 다른 모델" in _body_text(page) or models_tab.count() > 0:
                 raise RuntimeError("같은 품목 section rendered without the folded block or a model table")
             report["model_link_check"] = {"status": "skipped", "note": "DFM100 result has no 같은 품목 section",
                                           "official_name_links": names.count()}
@@ -548,12 +556,12 @@ def _verify_numeric_sort(page: Any, report: dict[str, object], table: Any | None
 
 
 def _verify_trade_dialog_reopen(page: Any, report: dict[str, object]) -> None:
-    """(c) Picking the same 거래 전체 row twice opens the trade window twice."""
+    """(c) Picking the same 거래 내역 row twice opens the trade window twice."""
 
     app = _app(page)
     tab = app.get_by_role("tab", name=TRADE_TAB_PATTERN)
     if tab.count() == 0:
-        report["trade_dialog_reopen_check"] = {"status": "skipped", "note": "no 거래 전체 tab"}
+        report["trade_dialog_reopen_check"] = {"status": "skipped", "note": "no 거래 내역 tab"}
         return
     tab.first.click(timeout=10_000)
     found = _find_grid(app, lambda headers: "거래 총액(원)" in headers)
@@ -563,7 +571,7 @@ def _verify_trade_dialog_reopen(page: Any, report: dict[str, object]) -> None:
     table, _snapshot = found
     grid_box = table.locator('[data-testid="stDataFrameResizable"]').bounding_box()
     if grid_box is None:
-        raise RuntimeError("거래 전체 table has no size to pick a row")
+        raise RuntimeError("거래 내역 table has no size to pick a row")
     checkbox = (grid_box["x"] + 18, grid_box["y"] + GRID_ROW_HEIGHT * 1.5)
     dialog = app.locator('[role="dialog"]')
     opened = []
