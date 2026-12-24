@@ -3356,8 +3356,6 @@ def _render_price_sections(
         _render_entry_error_box(entry_error_rows, quote_key=quote_key)
 
     if direct_rows:
-        year_rows = result_summary_ui.year_summary_rows(direct_rows, main_unit=unit_split.main_unit)
-        all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
         if outliers and median_price is not None:
             with st.container(key="rl_outliers"):
                 st.markdown(
@@ -3438,6 +3436,7 @@ def _render_price_sections(
             _open_trade_dialog(picked_record)
         if price_result is not None:
             _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
+        year_rows = result_summary_ui.year_summary_rows(direct_rows, main_unit=unit_split.main_unit)
         if year_rows:
             st.markdown("##### 연도별")
             year_base = f"workspace_year_table::{quote_key}::{period_label}"
@@ -3457,6 +3456,7 @@ def _render_price_sections(
             "연도 행을 고르면 위 거래 표가 그 연도 거래만 보여줍니다."
         )
         st.markdown("##### 단위·조건별")
+        all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
         if all_groups:
             shown_groups = all_groups[: result_summary_ui.SUMMARY_ROW_LIMIT]
             st.dataframe(
