@@ -23,6 +23,8 @@ from purchase_price.services.price_metrics import (
 from purchase_price.ui import theme
 
 RESULT_BOARD_V1 = True
+# C안 PR 2b: 근거 구역이 탭 네 개로 묶였다. 배포 전부터 떠 있던 프로세스의 옛 모듈을 다시 읽게 하는 표식.
+RESULT_BOARD_TABS_V1 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -119,6 +121,39 @@ def undecided_headline_html(*, quote: Decimal, reason: str) -> str:
 
 def no_priced_note(direct_count: int) -> str:
     return f"같은 제품 거래 {direct_count}건 · 가격 계산에 쓸 거래 없음"
+
+
+def trade_count_line(summary: Any) -> str:
+    """거래 내역 탭 맨 위 한 줄: 전체 거래에서 가격 계산에 쓴 거래까지 등식으로 풀어 준다.
+
+    price_result.summary 의 필드만 쓴다. 등식이 맞지 않으면 등식 없이 두 숫자와 제외 사유만 말한다.
+    """
+
+    from purchase_price.ui.result_layout import excluded_note
+
+    confirmed = int(summary.confirmed_count)
+    priced = int(summary.priced_count)
+    if confirmed <= 0:
+        return ""
+    errors = int(summary.entry_error_count)
+    other = int(summary.other_unit_count)
+    calculated = int(summary.calculated_price_count)
+    if confirmed - errors - other - calculated != priced:
+        return (
+            f"전체 {confirmed}건 가운데 가격 계산에 쓴 거래 {priced}건"
+            + theme.esc(excluded_note(summary))
+        )
+    terms: list[str] = []
+    if errors:
+        terms.append(f"입력 오류 의심 {errors}건")
+    if other:
+        units = "·".join(str(unit) for unit in summary.other_units)
+        terms.append(f"단위가 다른 {other}건" + (f"({theme.esc(units)})" if units else ""))
+    if calculated:
+        terms.append(f"계산 단가 {calculated}건")
+    if not terms:
+        return f"전체 {confirmed}건 모두 가격 계산에 썼습니다"
+    return f"전체 {confirmed}건 − " + " − ".join(terms) + f" = 가격 계산에 쓴 거래 {priced}건"
 
 
 def reference_line(*, direct_count: int, priced_count: int, all_median: Decimal | None) -> str:

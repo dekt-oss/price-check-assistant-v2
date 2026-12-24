@@ -220,3 +220,63 @@ def test_a_single_same_name_row_of_another_maker_is_not_this_product() -> None:
     assert rb.similar_models(market, searched_model="M40", main_unit="대", maker="OwnMaker") == [("Peer", D(3000000))]
     # 제조사를 모르면 하나뿐인 같은 이름 행이 이 제품이다.
     assert ("", D(5000000)) in rb.similar_models(market, searched_model="M40", main_unit="대", maker="")
+
+
+# ── 거래 내역 탭 맨 위 건수 한 줄 (C안 PR 2b) ──
+
+
+def _summary(**kw: object) -> SimpleNamespace:
+    base = {
+        "confirmed_count": 10,
+        "priced_count": 10,
+        "entry_error_count": 0,
+        "other_unit_count": 0,
+        "other_units": (),
+        "calculated_price_count": 0,
+    }
+    base.update(kw)
+    ns = SimpleNamespace(**base)
+    ns.excluded_count = ns.confirmed_count - ns.priced_count
+    return ns
+
+
+def test_trade_count_line_without_any_term_says_all_were_used() -> None:
+    assert rb.trade_count_line(_summary()) == "전체 10건 모두 가격 계산에 썼습니다"
+
+
+def test_trade_count_line_one_term_and_three_terms_are_an_equation() -> None:
+    one = rb.trade_count_line(_summary(priced_count=8, entry_error_count=2))
+    assert one == "전체 10건 − 입력 오류 의심 2건 = 가격 계산에 쓴 거래 8건"
+    three = rb.trade_count_line(
+        _summary(
+            confirmed_count=20,
+            priced_count=12,
+            entry_error_count=2,
+            other_unit_count=4,
+            other_units=("set", "식"),
+            calculated_price_count=2,
+        )
+    )
+    assert three == (
+        "전체 20건 − 입력 오류 의심 2건 − 단위가 다른 4건(set·식) − 계산 단가 2건 = 가격 계산에 쓴 거래 12건"
+    )
+
+
+def test_trade_count_line_other_unit_without_names_has_no_parentheses() -> None:
+    line = rb.trade_count_line(_summary(priced_count=7, other_unit_count=3))
+    assert line == "전체 10건 − 단위가 다른 3건 = 가격 계산에 쓴 거래 7건"
+
+
+def test_trade_count_line_without_a_matching_equation_names_no_equation() -> None:
+    # 10 − 1 − 1 − 1 = 7 인데 가격 계산에 쓴 거래는 5건이라 등식이 어긋난다.
+    summary = _summary(priced_count=5, entry_error_count=1, other_unit_count=1, other_units=("set",), calculated_price_count=1)
+    line = rb.trade_count_line(summary)
+    assert line.startswith("전체 10건 가운데 가격 계산에 쓴 거래 5건")
+    assert "=" not in line and "−" not in line
+    assert "제외 5건" in line
+
+
+def test_trade_count_line_is_empty_without_trades_and_escapes_unit_names() -> None:
+    assert rb.trade_count_line(_summary(confirmed_count=0, priced_count=0)) == ""
+    line = rb.trade_count_line(_summary(priced_count=7, other_unit_count=3, other_units=("<b>대</b>",)))
+    assert "<b>" not in line and "&lt;b&gt;대&lt;/b&gt;" in line
