@@ -1339,10 +1339,19 @@ def test_answer_board_cells_when_nothing_ends_soon_or_nothing_is_active():
     cards = [c for c in _board_cards() if c.item.tech_id in {"c", "f", "g"}]
     first, second, third = nv.answer_board_cells(cards, TODAY)
     assert first.big == "0건" and first.note.startswith("90일 안에 끝나는 기술이 없습니다")
+    assert first.big_note == "90일 안에 실시 기간 종료"
     assert second.big == "2026.10.01" and third.big == "1건"
     first, second, third = nv.answer_board_cells([c for c in cards if c.item.tech_id != "c"], TODAY)
     assert (second.big, second.body_html) == ("—", "") and second.note.startswith("고시 기간 중인 기술이 없습니다")
     assert third.big == "0건" and "시작 예정 1건 · 기간 끝남 1건" in third.note
+
+
+def test_recent_started_lines_use_the_easy_name_when_it_differs_from_the_notice_title():
+    easy = _at(_card(curation=m.Curation("쉬운 이름", (), "test")), date(2026, 12, 2), date(2028, 1, 1), "고시 원문 이름", "z")
+    plain = _at(_card(), date(2026, 12, 1), date(2028, 1, 1), "원문만 있는 기술", "y")
+    second = nv.answer_board_cells([easy, plain], TODAY)[1]
+    assert re.findall(r"<li[^>]*>(.*?)</li>", second.body_html) == ["12.02 · 쉬운 이름", "12.01 · 원문만 있는 기술"]
+    assert "고시 원문 이름" not in second.body_html
 
 
 def test_start_cell_shows_the_end_date_only_when_there_is_one():
@@ -1363,6 +1372,12 @@ def test_list_screen_has_the_answer_board_above_the_search_and_detail_does_not(f
     assert not app.exception
     html = [str(el.value) for el in app.markdown]
     board = next(i for i, h in enumerate(html) if "pc-board" in h)
+    order = [  # 화면에 나타나는 순서대로 훑는다(종류별 목록 번호끼리는 비교가 안 된다)
+        "board" if el.type == "markdown" and "pc-board" in str(el.value)
+        else "search" if el.type == "text_input" and el.placeholder == nv.SEARCH_PLACEHOLDER else None
+        for el in app.main
+    ]
+    assert "board" in order and "search" in order and order.index("board") < order.index("search")
     assert board < min(i for i, h in enumerate(html) if "mt-thead" in h)  # 표 머리줄보다 위
     assert [t.placeholder for t in app.text_input] == [nv.SEARCH_PLACEHOLDER]
     assert "곧 끝나는 기술" in html[board] and "전체 고시 기준" in html[board]

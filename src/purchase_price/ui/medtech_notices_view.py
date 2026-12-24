@@ -584,7 +584,7 @@ def answer_board_cells(cards: Sequence[TechCard], today: date) -> list[BoardCell
             note=f"가장 빠른 종료일 {date_dots(soon[0].item.end)} · 종료일이 지나면 고시 기준으로는 실시할 수 없습니다 · {_ALL_NOTICES}",
         )
     else:
-        first = BoardCell("곧 끝나는 기술", "0건", note=f"90일 안에 끝나는 기술이 없습니다 · {_ALL_NOTICES}")
+        first = BoardCell("곧 끝나는 기술", "0건", "90일 안에 실시 기간 종료", note=f"90일 안에 끝나는 기술이 없습니다 · {_ALL_NOTICES}")
 
     recent = medtech.recently_started(cards, today, limit=4)
     if recent:
