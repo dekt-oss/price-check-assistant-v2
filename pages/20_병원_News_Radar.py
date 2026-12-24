@@ -9,14 +9,27 @@ Reading statuses are saved to news/v1/status.json when the credentials allow wri
 they stay in this session. Without R2 or a local file the page behaves as in Phase 1.
 """
 
+# ruff: noqa: E402  (imports follow the stale-theme refresh below)
+
 from __future__ import annotations
 
+import importlib
 import os
+import sys
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
+
+# 재시작 없는 배포: 답 칸 부품(BoardCell·RankRow)이 없던 옛 ui.theme 이 남아 있으면 먼저 다시 읽는다.
+_stale_theme = sys.modules.get("purchase_price.ui.theme")
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_RESULT_BOARD_V1"):
+    try:
+        importlib.invalidate_caches()
+        importlib.reload(_stale_theme)
+    except Exception:
+        pass
 
 from purchase_price.clients.naver_news import NaverNewsClient, NaverNewsClientError
 from purchase_price.config import get_settings

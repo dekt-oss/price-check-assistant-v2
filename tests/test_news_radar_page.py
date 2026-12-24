@@ -202,3 +202,15 @@ def test_more_issues_button_shows_every_recent_issue(stored_list) -> None:
     button.click().run()
     assert _issue_cards(app) == 7
     assert not any("나머지 이슈" in b.label for b in app.button)
+
+
+def test_page_survives_a_stale_theme_copy_without_board_parts(stored_list, monkeypatch) -> None:
+    import sys
+    import types
+
+    stale = types.ModuleType("purchase_price.ui.theme")  # 옛 사본: 표식·BoardCell·RankRow 없음
+    stale.__file__ = importlib.import_module("purchase_price.ui.theme").__file__
+    monkeypatch.setitem(sys.modules, "purchase_price.ui.theme", stale)
+    monkeypatch.delitem(sys.modules, "purchase_price.ui.news_board", raising=False)
+    app = _run()
+    assert any("pc-board" in str(m.value) for m in app.markdown)

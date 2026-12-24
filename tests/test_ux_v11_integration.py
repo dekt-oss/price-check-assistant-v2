@@ -34,7 +34,7 @@ TRACK_H_FILES = (
 )
 TRACK_H_MODULE = re.compile(
     r"^purchase_price\.(services\.(news_\w+|hospital_\w+|khidi_financials|alio_disclosure|hira_hospital_info)"
-    r"|clients\.naver_news|ui\.benchmark_charts)$"
+    r"|clients\.naver_news|ui\.(benchmark_charts|news_board))$"
 )
 # Track P (price) modules Track H must not import.
 TRACK_P_MODULE = re.compile(

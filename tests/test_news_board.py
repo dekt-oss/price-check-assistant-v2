@@ -82,7 +82,7 @@ def test_today_cell_counts_and_lists_newest_first_up_to_three_skipping_ignored_a
     ]
     third = cells([], entries=entries, unread=7)[2]
     assert (third.big, third.big_note) == ("4건", "읽지 않은 새 기사 7건")
-    assert re.findall(r"\d\d:\d\d · <a [^>]*>(.*?)</a>", third.body_html) == ["최신", "중간", "넷째"]
+    assert re.findall(r"\d\d:\d\d ·</span><span[^>]*><a [^>]*>(.*?)</a>", third.body_html) == ["최신", "중간", "넷째"]
     assert "마지막 확인 12-25 11:30" in third.note and "제목에 관심 키워드가 있는 기사만 셉니다" in third.note
     assert "관심없음" not in third.body_html and "어제" not in third.body_html
 
@@ -107,6 +107,18 @@ def test_titles_are_escaped_and_only_http_links_become_anchors() -> None:
     assert "<a " not in first.body_html and "구매" in first.body_html  # 주소가 http 가 아니면 글만
     missing = cells([issue(1, "구매", 1, ("procurement",))])[0]
     assert "<a " not in missing.body_html
+
+
+def test_today_row_ellipsizes_only_the_title_and_never_ends_with_a_dangling_dot() -> None:
+    blank = entry(1, "가" * 300, 1)
+    blank = radar.NewsEntry(**{**blank.__dict__, "source_domain": ""}) if hasattr(blank, "__dict__") else blank
+    html = cells([], entries=[blank, entry(2, "짧은 제목", 2)])[2].body_html
+    first, second = html.split("</li>")[:2]
+    assert "출처 확인 안 됨" in first and "s2.kr" in second
+    assert not re.search(r"·\s*</span></li>$", first + "</li>")
+    spans = re.findall(r"<span style=\"([^\"]*)\">", first)
+    assert [("text-overflow:ellipsis" in x) for x in spans] == [False, True, False]
+    assert "출처 확인 안 됨" not in re.search(r"<span style=\"[^\"]*ellipsis[^\"]*\">.*?</span>", first).group(0)
 
 
 def test_big_text_is_ten_characters_or_fewer_in_every_branch() -> None:

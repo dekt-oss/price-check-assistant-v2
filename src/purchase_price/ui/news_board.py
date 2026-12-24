@@ -16,7 +16,10 @@ NO_ISSUE_DATA_NOTE = "주요 이슈 자료가 아직 없습니다"
 RANK_LIMIT = 3
 TODAY_LIMIT = 3
 _LINE = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-_LI = f"list-style:none;{_LINE}"
+_LI = "list-style:none;display:flex;gap:.35em"
+_TITLE = f"flex:1 1 auto;min-width:0;{_LINE}"
+_FIXED = "flex:none;white-space:nowrap"
+NO_SOURCE = "출처 확인 안 됨"  # 기사 카드와 같은 글
 
 
 def _link(title: str, url: str | None) -> str:
@@ -92,8 +95,9 @@ def _today_cell(entries, unread: int, last_checked_text: str, today: date) -> Bo
         reverse=True,
     )
     lines = "".join(
-        f'<li style="{_LI}">{esc(radar.seoul_time_text(_when(e), "%H:%M"))} · '
-        f"{_link(e.title, e.url)} · {esc(e.source_domain)}</li>"
+        f'<li style="{_LI}"><span style="{_FIXED}">{esc(radar.seoul_time_text(_when(e), "%H:%M"))} ·</span>'
+        f'<span style="{_TITLE}">{_link(e.title, e.url)}</span>'
+        f'<span style="{_FIXED}">· {esc(e.source_domain or NO_SOURCE)}</span></li>'
         for e in todays[:TODAY_LIMIT]
     )
     return BoardCell(
