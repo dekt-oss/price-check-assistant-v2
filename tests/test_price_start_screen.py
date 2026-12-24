@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 import pathlib
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 import streamlit
@@ -40,9 +40,16 @@ def parsed_quotes(monkeypatch) -> list[str]:
     return seen
 
 
+def _kst_at(days_ago: int, hour: int, minute: int = 0) -> str:
+    """한국 시계 기준 `days_ago` 일 전 hour:minute 의 ISO 글. 시험이 도는 날짜와 상관없이 오늘·어제 표시가 맞게 한다."""
+
+    day = datetime.now(recent_reviews.KST) - timedelta(days=days_ago)
+    return day.replace(hour=hour, minute=minute, second=0, microsecond=0).isoformat(timespec="seconds")
+
+
 def _record(query: str = "M40", **kw) -> dict:
     record = recent_reviews.records([(query, "09:00")])[0]
-    record.update(at="2026-12-24T09:00:00+09:00")
+    record.update(at=_kst_at(0, 9))
     record.update(kw)
     return record
 
@@ -119,7 +126,7 @@ def test_start_screen_keeps_the_names_the_production_checks_look_for() -> None:
 
 
 def test_recent_table_cells_and_the_explanation_line() -> None:
-    app = _start([_checked_record(), _record("DFM100", status="", at="2026-12-23T10:30:00+09:00"), ("OLD", "14:05")])
+    app = _start([_checked_record(), _record("DFM100", status="", at=_kst_at(1, 10, 30)), ("OLD", "14:05")])
     html = _html(app)
     assert "최근 검토" in html and "최근 조사" not in html
     assert any(str(c.value) == "이 창에서 조사한 것 · 행을 누르면 이어서 봅니다" for c in app.caption)
