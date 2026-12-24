@@ -34,7 +34,7 @@ def test_distribution_puts_a_quote_outside_the_axis_at_the_ends() -> None:
 
 
 def test_distribution_band_uses_the_quote_check_threshold() -> None:
-    dist = rb.build_distribution([D(0), D(1000)], low=D(0), high=D(1000), median=D(500), quote=None)
+    dist = rb.build_distribution([D(0), D(500), D(1000)], low=D(0), high=D(1000), median=D(500), quote=None)
     share = float(QUOTE_CHECK_THRESHOLD_PERCENT) / 100
     assert dist.band_from == 500 * (1 - share) / 10
     assert dist.band_to == 500 * (1 + share) / 10
@@ -130,3 +130,21 @@ def test_price_cell_never_fills_a_missing_median_with_zero() -> None:
     cell = rb.price_cell(median=None, unit_label="", count_note="같은 제품 거래 0건", dist=None, quote=None,
                          verdict_ok=False, low=None, high=None)
     assert cell.big == "미확인" and "0원" not in cell.big
+
+
+def test_distribution_needs_three_prices_and_draws_one_bar_when_all_equal() -> None:
+    assert rb.build_distribution([D(100), D(200)], low=D(100), high=D(200), median=D(150), quote=None) is None
+    flat = rb.build_distribution([D(100)] * 3, low=D(100), high=D(100), median=D(100), quote=D(150))
+    assert flat is not None and flat.counts == (3,) and flat.quote_at == 100.0 and flat.quote_side == "above"
+    html = rb.distribution_html(flat, quote=D(150), verdict_ok=False)
+    assert "3건" in html and "최저 100" in html and "최고 100" in html
+
+
+def test_verdict_headline_uses_comparison_values() -> None:
+    summary = SimpleNamespace(median=D(1100000))
+    cmp_up = SimpleNamespace(difference_amount=D(100000), difference_percent=D("9.1"))
+    cmp_same = SimpleNamespace(difference_amount=D(0), difference_percent=D(0))
+    up = rb.verdict_headline_html(quote=D(1200000), summary=summary, comparison=cmp_up, per="1대당 ")
+    assert "내 견적가 1,200,000원은 1대당 거래 가운데 값보다" in up and "100,000원(9.1%) 높습니다" in up
+    same = rb.verdict_headline_html(quote=D(1100000), summary=summary, comparison=cmp_same, per="")
+    assert same.endswith("가운데 값과 같습니다.")

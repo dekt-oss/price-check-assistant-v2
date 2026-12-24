@@ -39,3 +39,9 @@ def test_memo_says_none_or_unknown_instead_of_inventing() -> None:
     assert "확인할 점: 없음" in text
     assert "허가번호: 미확인" in text and "식약처 허가: 미확인" in text
     assert "자료 기준: 미확인" in text
+
+
+def test_memo_names_what_was_left_out_of_the_price() -> None:
+    text = build_review_memo(product="M40", trade_count=3, median=Decimal("1100000"), excluded=" (제외 4건: 계산 단가 4)")
+    assert "※ 가격 계산에서 제외 4건: 계산 단가 4" in text
+    assert "가격 계산에서" not in build_review_memo(product="M40")

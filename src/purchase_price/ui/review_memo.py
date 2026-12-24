@@ -33,6 +33,7 @@ def build_review_memo(
     median: Decimal | None = None,
     low: Decimal | None = None,
     high: Decimal | None = None,
+    excluded: str = "",
     verdict: str = "",
     suppliers: Sequence[tuple[str, int]] = (),
     other_models: Sequence[str] = (),
@@ -54,6 +55,8 @@ def build_review_memo(
         )
     else:
         lines.append("같은 제품 나라장터 거래: 없음")
+    if excluded.strip(" ()"):
+        lines.append(f"※ 가격 계산에서 {excluded.strip(' ()')}")
     if quote is not None and quote > 0 and median is not None and median > 0 and verdict:
         lines.append(f"판정: {verdict} · 견적은 가운데 값보다 {difference_phrase(quote, median)}")
     elif quote is not None and quote > 0 and verdict:

@@ -4546,10 +4546,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
     )
     if use_board:
         comparison = price_result.comparison
-        verdict_made = quote_entered and comparison.status in {
-            price_metrics_service.STATUS_CHECK,
-            price_metrics_service.STATUS_IN_RANGE,
-        }
+        summary = price_result.summary
+        # 판정 줄·답 칸 ①·검토 의견은 판정에 쓰인 값(price_result.summary/comparison)만 쓴다.
+        verdict_made = (
+            quote_entered
+            and summary.median is not None
+            and summary.priced_count >= price_metrics_service.MIN_COMPARABLE_TRADES
+            and comparison.status in {price_metrics_service.STATUS_CHECK, price_metrics_service.STATUS_IN_RANGE}
+        )
         flow_slot.markdown(
             theme_ui.flow_html(
                 result_board_ui.flow_steps(
@@ -4561,20 +4565,32 @@ def _render_search_result(state: dict[str, Any]) -> None:
             ),
             unsafe_allow_html=True,
         )
+        board_unit_phrase = result_layout_ui.unit_phrase(unit_split.main_unit)
+        board_per = f"{board_unit_phrase}당 " if board_unit_phrase else ""
+        judge_headline = lead.headline_html
+        judge_basis = lead.basis
+        if verdict_made:
+            judge_headline = (
+                result_board_ui.verdict_headline_html(
+                    quote=workspace_quote, summary=summary, comparison=comparison, per=board_per
+                )
+                or judge_headline
+            )
+            judge_basis = result_board_ui.verdict_basis(summary=summary, unit=unit_split.main_unit)
         st.markdown(
             result_board_ui.judge_html(
-                headline_html=lead.headline_html,
+                headline_html=judge_headline,
                 quote_entered=quote_entered,
                 verdict_made=verdict_made,
-                median=price_result.summary.median,
-                low=stats.min_price,
-                high=stats.max_price,
+                median=summary.median,
+                low=summary.low,
+                high=summary.high,
+                basis=judge_basis,
                 status_html=status_html,
                 foot_html=f'<div class="rl-foot">{chip_row}</div>' if chip_row else "",
             ),
             unsafe_allow_html=True,
         )
-        board_unit_phrase = result_layout_ui.unit_phrase(unit_split.main_unit)
         board_count_note = result_layout_ui.trade_count_note(
             all_period_count=len(strict_comparison_candidates(state["track_b"])),
             period_count=strict_count,
@@ -4582,16 +4598,16 @@ def _render_search_result(state: dict[str, Any]) -> None:
             other_unit_count=len(unit_split.other),
             other_units=unit_split.other_units,
         )
-        board_dist = (
-            result_board_ui.build_distribution(
-                price_result.summary.prices,
-                low=conclusion.band.low,
-                high=conclusion.band.high,
-                median=price_result.summary.median,
-                quote=workspace_quote,
+        if summary.priced_count != int(stats.direct_count or 0):
+            board_count_note += (
+                f" · 이 중 가격 계산에 쓴 거래 {summary.priced_count}건{result_layout_ui.excluded_note(summary)}"
             )
-            if conclusion.band is not None
-            else None
+        board_dist = result_board_ui.build_distribution(
+            summary.prices,
+            low=summary.low,
+            high=summary.high,
+            median=summary.median,
+            quote=workspace_quote,
         )
         board_suppliers = supplier_rows(track_b)
         board_searched_model = str(getattr(query, "model_name", "") or "") or str(heading)
@@ -4601,14 +4617,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 result_board_ui.board(
                     [
                         result_board_ui.price_cell(
-                            median=stats.median_price,
-                            unit_label=f"{board_unit_phrase}당 " if board_unit_phrase else "",
+                            median=summary.median,
+                            unit_label=board_per,
                             count_note=board_count_note,
                             dist=board_dist,
                             quote=workspace_quote,
                             verdict_ok=verdict_made and comparison.status == price_metrics_service.STATUS_IN_RANGE,
-                            low=stats.min_price,
-                            high=stats.max_price,
+                            low=summary.low,
+                            high=summary.high,
                         ),
                         result_board_ui.supplier_cell(board_suppliers),
                         result_board_ui.models_cell(
@@ -4625,9 +4641,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
 
         board_slot = st.empty()
         draw_board(category_market, pending=bool(state.get("same_item_pending")))
-        check_strip = theme_ui.checks_html([(point.tone, point.text) for point in points])
-        if check_strip:
-            st.markdown(check_strip, unsafe_allow_html=True)
+        # 옛 결론 카드가 늘 보여 주던 일반 안내(VAT·설치·옵션)를 맨 뒤에 늘 붙인다.
+        st.markdown(
+            theme_ui.checks_html(
+                [(point.tone, point.text) for point in points]
+                + [(result_layout_ui.TONE_INFO, result_layout_ui.GENERAL_CHECK)]
+            ),
+            unsafe_allow_html=True,
+        )
         if after_price_html:
             st.markdown(after_price_html, unsafe_allow_html=True)
     else:
@@ -4915,10 +4936,11 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 permit=" / ".join(dict.fromkeys(identity_permits)),
                 quote=workspace_quote,
                 unit=unit_split.main_unit or "",
-                trade_count=int(stats.direct_count or 0),
-                median=stats.median_price,
-                low=stats.min_price,
-                high=stats.max_price,
+                trade_count=price_result.summary.priced_count,
+                median=price_result.summary.median,
+                low=price_result.summary.low,
+                high=price_result.summary.high,
+                excluded=result_layout_ui.excluded_note(price_result.summary),
                 verdict=price_result.comparison.label if quote_entered else "",
                 suppliers=result_board_ui.supplier_ranking(board_suppliers),
                 other_models=[f"{label} {price:,.0f}원" for label, price in memo_models],
@@ -4926,7 +4948,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                     result_summary_ui.plain_status(identity_status_label) if identity_status_label else mfds_metric
                 ),
                 recall_status=f"{header_cards[3].value} ({header_cards[3].note})",
-                check_points=[point.text for point in points],
+                check_points=[point.text for point in points] + [result_layout_ui.GENERAL_CHECK],
                 data_basis=workspace_header_ui.data_basis_line(
                     track_b_data_as_of=track_b_data_as_of,
                     live_note=live_note,

@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from purchase_price.services.price_metrics import (
+    MIN_COMPARABLE_TRADES,
     QUOTE_CHECK_THRESHOLD_PERCENT,
     STATUS_CHECK,
     STATUS_IN_RANGE,
@@ -72,6 +73,33 @@ def judge_range_lines(
     ]
 
 
+def verdict_headline_html(*, quote: Decimal, summary: Any, comparison: Any, per: str) -> str | None:
+    """판정이 난 경우의 문장: 판정에 쓰인 가운데 값(summary.median)과 차이(comparison)로만 만든다."""
+
+    amount, percent = comparison.difference_amount, comparison.difference_percent
+    if summary.median is None or amount is None or percent is None:
+        return None
+    head = f"내 견적가 {theme.esc(_won(quote))}은 {theme.esc(per)}거래 가운데 값"
+    if amount == 0:
+        return f"{head}과 같습니다."
+    up = amount > 0
+    return (
+        f'{head}보다 <em class="{"rl-up" if up else "rl-down"}">'
+        f"{abs(amount):,.0f}원({abs(percent):,.1f}%) {'높습니다' if up else '낮습니다'}</em>."
+    )
+
+
+def verdict_basis(*, summary: Any, unit: str | None) -> str:
+    """lead_view 의 거래 기준 문장과 같은 꼴, 건수는 가격 계산에 쓴 거래(summary.priced_count)."""
+
+    from purchase_price.ui.result_layout import excluded_note, unit_phrase
+
+    phrase = unit_phrase(unit)
+    scope = f"같은 제품 {phrase} 단위 거래" if phrase else "같은 제품 거래"
+    latest = f" · 최근 거래 {summary.latest_date}" if summary.latest_date else ""
+    return f"{scope} {summary.priced_count}건 기준{excluded_note(summary)} · 가운데 값 {_won(summary.median)}{latest}"
+
+
 def judge_html(
     *,
     headline_html: str,
@@ -80,10 +108,12 @@ def judge_html(
     median: Decimal | None,
     low: Decimal | None,
     high: Decimal | None,
+    basis: str = "",
     status_html: str = "",
     foot_html: str = "",
 ) -> str:
-    """견적이 있으면 lead_view 의 문장(그대로), 없으면 안내 문장. 판정이 났을 때만 작은 글씨 두 줄."""
+    """견적이 있으면 headline_html(판정이 났으면 판정값 문장, 아니면 lead_view 문장), 없으면 안내 문장.
+    작은 글씨: 거래 기준 문장(basis), 판정이 났을 때만 판정 기준·실제 거래 두 줄."""
 
     if quote_entered:
         line = headline_html
@@ -91,7 +121,9 @@ def judge_html(
         line = theme.esc(f"견적 단가를 넣으면 거래 가운데 값 {_won(median)}과 견줘 판정합니다.")
     else:
         line = theme.esc("견적 단가를 넣으면 거래 가운데 값과 견줘 판정합니다.")
-    subs = judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else []
+    subs = ([basis] if basis else []) + (
+        judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else []
+    )
     sub_html = "".join(f"<div>{theme.esc(text)}</div>" for text in subs)
     return (
         '<div class="pc-judge rl-keep" id="purchase-judge-v1">'
@@ -135,12 +167,15 @@ def build_distribution(
     quote: Decimal | None,
     bins: int = HIST_BINS,
 ) -> Distribution | None:
-    """비교에 쓰인 거래 단가를 같은 폭 구간으로 나눠 건수를 센다. 축은 결론 띠의 최저~최고.
+    """비교에 쓰인 거래 단가를 같은 폭 구간으로 나눠 건수를 센다. 축은 summary 의 최저~최고.
 
-    축 밖의 거래는 양 끝 구간에 넣지 않고 세지 않는다(dropped). 그릴 수 없으면 None."""
+    단가가 MIN_COMPARABLE_TRADES 건 미만이면 None. 값이 모두 같으면(최저=최고) 막대 하나.
+    축 밖의 거래는 양 끝 구간에 넣지 않고 세지 않는다(dropped)."""
 
-    if low is None or high is None or high <= low or median is None or not prices or bins < 1:
+    if low is None or high is None or high < low or median is None or len(prices) < MIN_COMPARABLE_TRADES or bins < 1:
         return None
+    flat = high == low
+    bins = 1 if flat else bins
     counts = [0] * bins
     dropped = 0
     span = high - low
@@ -148,14 +183,19 @@ def build_distribution(
         if price < low or price > high:
             dropped += 1
             continue
-        index = min(int((price - low) / span * bins), bins - 1)
+        index = 0 if flat else min(int((price - low) / span * bins), bins - 1)
         counts[index] += 1
     threshold = QUOTE_CHECK_THRESHOLD_PERCENT
-    band_from = _pct(median * (Decimal(100) - threshold) / 100, low, high)
-    band_to = _pct(median * (Decimal(100) + threshold) / 100, low, high)
+
+    def at(value: Decimal) -> float:
+        # 축 길이가 0 이면 비교만 한다: 아래 0, 같음 50, 위 100.
+        return (50.0 if value == low else 0.0 if value < low else 100.0) if flat else _pct(value, low, high)
+
+    band_from = at(median * (Decimal(100) - threshold) / 100) if not flat else 0.0
+    band_to = at(median * (Decimal(100) + threshold) / 100) if not flat else 100.0
     quote_at, side = None, ""
     if quote is not None and quote > 0:
-        quote_at = _pct(quote, low, high)
+        quote_at = at(quote)
         side = "above" if quote > high else "below" if quote < low else ""
     return Distribution(low, high, tuple(counts), dropped, band_from, band_to, quote_at, side)
 
@@ -166,7 +206,7 @@ def distribution_html(dist: Distribution, *, quote: Decimal | None, verdict_ok: 
     bars = []
     for count in dist.counts:
         height = min(count * HIST_PX_PER_TRADE, HIST_MAX_PX) if count else 0
-        label = f"<u>{count}건</u>" if count * HIST_PX_PER_TRADE > HIST_MAX_PX else ""
+        label = f"<u>{count}건</u>" if count * HIST_PX_PER_TRADE > HIST_MAX_PX or len(dist.counts) == 1 else ""
         bars.append(f'<i style="height:{height}px">{label}</i>')
     band = (
         f'<em class="pc-band" title="판정 기준" style="left:{dist.band_from:.1f}%;'

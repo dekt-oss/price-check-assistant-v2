@@ -107,6 +107,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-bignum-label {{font-size:12px; color:var(--pc-muted); margin-top:4px;}}
 @media (max-width: 900px) {{ .pc-metrics {{grid-template-columns:repeat(2,minmax(0,1fr));}} }}
 /* 순서 띠 · 답 세 칸 · 순위 막대 · 확인할 점 띠 (품목 검토 화면) */
+/* 채우지 않은 st.empty 자리(순서 띠 자리 등)가 빈 여백을 만들지 않게 한다. */
+[data-testid="stElementContainer"]:has(> [data-testid="stEmpty"]) {{display:none;}}
 .pc-flow {{list-style:none; margin:0 0 12px 0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
   counter-reset:pcs; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;}}
 .pc-flow li {{counter-increment:pcs; min-width:0; display:grid; grid-template-columns:26px minmax(0,1fr);
