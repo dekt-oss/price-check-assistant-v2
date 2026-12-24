@@ -9,12 +9,15 @@ Streamlit upgrade that renames its internal classes cannot break the layout.
 from __future__ import annotations
 
 import html
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 import streamlit as st
 
 APP_NAME = "병원 구매정보 도우미"
 THEME_MARKER = "app-theme-v1"
+# Runtime marker (C안 PR 2a): board_html / rank_html / checks_html / flow_html exist.
+THEME_RESULT_BOARD_V1 = True
 
 PRIMARY = "#0b6b55"
 NAVY = "#1b1f1c"
@@ -103,6 +106,64 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-bignum {{font-size:26px; font-weight:800; color:var(--pc-navy); line-height:1.2;}}
 .pc-bignum-label {{font-size:12px; color:var(--pc-muted); margin-top:4px;}}
 @media (max-width: 900px) {{ .pc-metrics {{grid-template-columns:repeat(2,minmax(0,1fr));}} }}
+/* 순서 띠 · 답 세 칸 · 순위 막대 · 확인할 점 띠 (품목 검토 화면) */
+.pc-flow {{list-style:none; margin:0 0 12px 0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  counter-reset:pcs; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;}}
+.pc-flow li {{counter-increment:pcs; min-width:0; display:grid; grid-template-columns:26px minmax(0,1fr);
+  column-gap:10px; align-items:center; padding:9px 16px;}}
+.pc-flow li + li {{border-left:1px solid var(--pc-border);}}
+.pc-flow li::before {{content:counter(pcs); grid-row:span 2; width:26px; height:26px; border-radius:50%;
+  border:1px solid var(--pc-border-strong); color:var(--pc-text-2); font-size:13px; font-weight:700;
+  display:grid; place-items:center;}}
+.pc-flow b {{font-size:14px; line-height:20px; color:var(--pc-text);}}
+.pc-flow span {{color:var(--pc-text-2); font-size:13px; line-height:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}}
+.pc-flow li.pc-ok::before {{background:var(--pc-success-bg); border-color:var(--pc-success-bg); color:var(--pc-success);}}
+.pc-flow li.pc-warn::before {{background:var(--pc-warning-bg); border-color:var(--pc-warning-border); color:var(--pc-warning);}}
+.pc-flow li.pc-warn span {{color:var(--pc-warning); font-weight:600;}}
+.pc-board {{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--pc-surface);
+  border:1px solid var(--pc-border); border-radius:13px; margin:0 0 12px 0;}}
+.pc-board > div {{min-width:0; padding:20px 24px 18px;}}
+.pc-board > div + div {{border-left:1px solid var(--pc-border);}}
+.pc-board h4 {{margin:0; font-size:15px; font-weight:700; color:var(--pc-navy);}}
+.pc-board .pc-big {{margin:8px 0 0 0; font-size:26px; font-weight:800; line-height:1.25; color:var(--pc-navy); word-break:keep-all;}}
+.pc-board .pc-big small {{display:block; font-size:13px; font-weight:400; color:var(--pc-muted);}}
+.pc-board .pc-one {{margin:10px 0 0 0; font-size:12.5px; line-height:1.6; color:var(--pc-text-2);}}
+.pc-rank {{list-style:none; margin:12px 0 0 0; padding:0; display:grid; gap:2px; font-size:13px;}}
+.pc-rank li {{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto auto; gap:10px; align-items:center; min-height:26px;}}
+.pc-rank span {{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}}
+.pc-rank i {{display:block; height:8px; border-radius:4px; background:var(--pc-border-strong);}}
+.pc-rank b {{font-weight:600;}}
+.pc-rank em {{font-style:normal; font-size:12px; color:var(--pc-muted); text-align:right;}}
+.pc-rank em.pc-down {{color:var(--pc-primary); font-weight:600;}}
+.pc-rank li.pc-me span, .pc-rank li.pc-me b {{font-weight:800;}}
+.pc-rank li.pc-me i {{background:var(--pc-navy);}}
+.pc-hist {{position:relative; display:flex; align-items:flex-end; gap:3px; height:66px; margin:22px 2px 0 2px;
+  border-bottom:2px solid var(--pc-border-strong);}}
+.pc-hist i {{position:relative; flex:1 1 0; min-width:0; background:var(--pc-border-strong); border-radius:2px 2px 0 0;}}
+.pc-hist i u {{position:absolute; bottom:100%; left:50%; transform:translateX(-50%); text-decoration:none;
+  font-size:12px; font-weight:600; font-style:normal; color:var(--pc-text); white-space:nowrap;}}
+.pc-hist .pc-band {{position:absolute; top:0; bottom:0; background:var(--pc-success-bg); border-radius:3px 3px 0 0; z-index:0;}}
+.pc-hist i {{z-index:1;}}
+.pc-hist .pc-me {{position:absolute; top:0; bottom:-8px; border-left:2px dashed var(--pc-warning); z-index:2;}}
+.pc-hist .pc-me.pc-ok {{border-color:var(--pc-success);}}
+.pc-hist .pc-me b {{position:absolute; top:-18px; left:4px; font-size:12px; white-space:nowrap; color:var(--pc-warning);}}
+.pc-hist .pc-me.pc-ok b {{color:var(--pc-success);}}
+.pc-hist .pc-me.pc-end b {{left:auto; right:4px;}}
+.pc-axis {{display:flex; justify-content:space-between; margin:4px 2px 0 2px; font-size:12px; color:var(--pc-muted);}}
+.pc-checks {{list-style:none; margin:0 0 14px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  background:var(--pc-warning-bg); border:1px solid var(--pc-warning-border); border-radius:10px;
+  font-size:13.5px; line-height:1.6; color:var(--pc-text);}}
+.pc-checks li {{display:flex; gap:8px; padding:10px 20px;}}
+.pc-checks li b {{color:var(--pc-warning);}}
+.pc-checks li.pc-info b {{color:var(--pc-text-2);}}
+.pc-judge {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px; padding:14px 22px; margin:0 0 12px 0;}}
+.pc-judge .pc-judge-line {{font-size:18px; font-weight:600; line-height:1.6; color:var(--pc-navy);}}
+.pc-judge .pc-judge-sub {{font-size:13px; line-height:1.6; color:var(--pc-muted);}}
+@media (max-width: 1100px) {{
+  .pc-board {{grid-template-columns:1fr;}}
+  .pc-board > div + div {{border-left:0; border-top:1px solid var(--pc-border);}}
+  .pc-flow {{grid-template-columns:repeat(2,minmax(0,1fr));}}
+}}
 </style>
 <span id="{THEME_MARKER}" style="display:none">{THEME_MARKER}</span>
 """
@@ -170,3 +231,105 @@ def sidebar_brand_html() -> str:
 
 def sidebar_group_html(label: str) -> str:
     return f'<div class="pc-navgroup">{esc(label)}</div>'
+
+
+# ── 품목 검토 화면 부품 (C안): 값은 모두 이스케이프하고, body_html 만 이미 안전한 조각을 받는다 ──
+
+
+@dataclass(frozen=True)
+class FlowStep:
+    name: str
+    note: str
+    tone: str = ""  # "ok" (정상) · "warn" (주의) · "" (색 없음)
+
+
+def flow_html(steps: Sequence[FlowStep]) -> str:
+    """순서 띠: 단계 이름과 지금 상태 한 줄. 화면에 붙박지 않는다."""
+
+    if not steps:
+        return ""
+    items = "".join(
+        f'<li class="pc-{step.tone}"><b>{esc(step.name)}</b><span>{esc(step.note)}</span></li>'
+        if step.tone in {TONE_OK, TONE_WARN}
+        else f"<li><b>{esc(step.name)}</b><span>{esc(step.note)}</span></li>"
+        for step in steps
+    )
+    return f'<ol class="pc-flow" aria-label="검토 순서">{items}</ol>'
+
+
+@dataclass(frozen=True)
+class BoardCell:
+    question: str
+    big: str
+    big_note: str = ""
+    body_html: str = ""  # 이미 만들어진 안전한 HTML(rank_html 등)
+    note: str = ""
+
+
+def board_html(cells: Sequence[BoardCell]) -> str:
+    """답 칸: 질문 · 큰 글자 · 그림 · 한 줄 설명."""
+
+    if not cells:
+        return ""
+    parts = []
+    for cell in cells:
+        small = f"<small>{esc(cell.big_note)}</small>" if cell.big_note else ""
+        note = f'<p class="pc-one">{esc(cell.note)}</p>' if cell.note else ""
+        parts.append(
+            f'<div><h4>{esc(cell.question)}</h4><p class="pc-big">{esc(cell.big)}{small}</p>'
+            f"{cell.body_html}{note}</div>"
+        )
+    return f'<div class="pc-board" id="purchase-answer-board-v1">{"".join(parts)}</div>'
+
+
+@dataclass(frozen=True)
+class RankRow:
+    label: str
+    width: float  # 0~100 (%), 밖의 값은 잘라 낸다
+    value: str
+    delta: str = ""
+    delta_down: bool = False
+    highlight: bool = False
+
+
+def _clamp_width(width: float) -> float:
+    try:
+        number = float(width)
+    except (TypeError, ValueError):
+        return 0.0
+    if number != number:  # NaN
+        return 0.0
+    return min(max(number, 0.0), 100.0)
+
+
+def rank_html(rows: Sequence[RankRow]) -> str:
+    """순위 막대: 이름 · 막대 · 값 · (차이)."""
+
+    if not rows:
+        return ""
+    items = []
+    for row in rows:
+        delta = ""
+        if row.delta:
+            delta = f'<em class="pc-down">{esc(row.delta)}</em>' if row.delta_down else f"<em>{esc(row.delta)}</em>"
+        else:
+            delta = "<em></em>"
+        me = ' class="pc-me"' if row.highlight else ""
+        items.append(
+            f"<li{me}><span>{esc(row.label)}</span>"
+            f'<i style="width:{_clamp_width(row.width):.1f}%"></i><b>{esc(row.value)}</b>{delta}</li>'
+        )
+    return f'<ul class="pc-rank">{"".join(items)}</ul>'
+
+
+def checks_html(items: Sequence[tuple[str, str]]) -> str:
+    """확인할 점 띠: (tone, text) 한 줄씩. 항목이 없으면 그리지 않는다."""
+
+    if not items:
+        return ""
+    rows = "".join(
+        f'<li class="pc-{_tone(tone)}"><b>{"!" if tone in {TONE_WARN, TONE_DANGER} else "i"}</b>'
+        f"<span>{esc(text)}</span></li>"
+        for tone, text in items
+    )
+    return f'<ul class="pc-checks" id="purchase-check-strip-v1" aria-label="판단 전에 확인할 점">{rows}</ul>'
