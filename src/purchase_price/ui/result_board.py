@@ -151,9 +151,16 @@ def judge_html(
         line = theme.esc(f"견적 단가를 넣으면 거래 가운데 값 {_won(median)}과 견줘 판정합니다.")
     else:
         line = theme.esc("견적 단가를 넣으면 거래 가운데 값과 견줘 판정합니다.")
+    # 견적이 없을 때는 판정 기준 없이 실제 거래 범위만(summary 값). 값이 하나뿐이면 범위 줄을 내지 않는다.
+    no_quote_range = (
+        [f"실제 거래 {low:,.0f}~{high:,.0f}원"]
+        if not quote_entered and low is not None and high is not None and low != high
+        else []
+    )
     subs = (
         ([basis] if basis else [])
         + (judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else [])
+        + no_quote_range
         + ([ref_line] if ref_line else [])
     )
     sub_html = "".join(f"<div>{theme.esc(text)}</div>" for text in subs)
@@ -291,22 +298,46 @@ def supplier_cell(rows: Sequence[Mapping[str, object]], *, institutions: int | N
     return theme.BoardCell("누가 파는가", top_name, f"{top_count}건 · 가장 많이 납품", body, note)
 
 
+def _maker_key(name: str | None) -> str:
+    """제조사 이름 비교 키(법인 표기 제거). 비었거나 "미확인"/"없음"이면 모름("")."""
+
+    from purchase_price.services.mfds_business_license_view import company_core_key
+
+    text = str(name or "").strip()
+    return "" if text in {"미확인", "없음"} else company_core_key(text)
+
+
 def similar_models(
-    market: Any, *, searched_model: str, main_unit: str | None
+    market: Any, *, searched_model: str, main_unit: str | None, maker: str = ""
 ) -> list[tuple[str, Decimal]]:
-    """거래가 많은 다른 모델 중 가격이 있는 것 최대 2개, 같은 시장 자료에 지금 제품이 있으면 그 값(라벨 "")도, 싼 순서."""
+    """거래가 많은 다른 모델 중 가격이 있는 것 최대 2개 + 이 제품(라벨 "")을 싼 순서로.
+
+    이 제품 = 검색 모델과 이름이 같은 시장 자료 행 중 제조사(maker)로 하나로 가려지는 행.
+    같은 이름 행은 다른 모델로 세지 않는다."""
 
     from purchase_price.services.category_market import top_models
     from purchase_price.ui.result_summary import unit_key
 
-    ranked = [
-        model
-        for model in top_models(market, by="trades", limit=50)
-        if model.median is not None and (not main_unit or not model.unit or unit_key(model.unit) == unit_key(main_unit))
-    ]
-    others = [(model.label, model.median) for model in ranked if not model.matches(searched_model)][:MODELS_SHOWN]
-    own = next((model.median for model in ranked if model.matches(searched_model)), None)
-    return others if own is None else sorted([*others, ("", own)], key=lambda pair: pair[1])
+    def usable(model: Any) -> bool:
+        return model.median is not None and (
+            not main_unit or not model.unit or unit_key(model.unit) == unit_key(main_unit)
+        )
+
+    # 순위 제한 없이 전체(거래 많은 순)를 읽는다. 모델 수는 거래 수를 넘지 않는다.
+    ranked = top_models(market, by="trades", limit=len(market.trades))
+    same = [model for model in ranked if model.matches(searched_model)]
+    want = _maker_key(maker)
+    if len(same) == 1:
+        row_maker = _maker_key(same[0].manufacturer)
+        own_row = same[0] if not want or not row_maker or row_maker == want else None
+    else:
+        picked = [model for model in same if want and _maker_key(model.manufacturer) == want]
+        own_row = picked[0] if len(picked) == 1 else None
+    others = [(model.label, model.median) for model in ranked if not model.matches(searched_model) and usable(model)]
+    others = others[:MODELS_SHOWN]
+    if own_row is None or not usable(own_row):
+        return sorted(others, key=lambda pair: pair[1])
+    return sorted([*others, ("", own_row.median)], key=lambda pair: pair[1])
 
 
 def models_cell(
@@ -315,13 +346,14 @@ def models_cell(
     pending: bool,
     searched_model: str,
     main_unit: str | None,
+    maker: str = "",
 ) -> theme.BoardCell:
     question = "비슷한 모델은"
     if market is None:
         if pending:
             return theme.BoardCell(question, "불러오는 중", note="같은 품목의 다른 모델을 정리하고 있습니다. 사양은 비교하지 않았습니다.")
         return theme.BoardCell(question, "자료 없음", note="같은 품목 시장 자료가 없습니다. 사양은 비교하지 않았습니다.")
-    models = similar_models(market, searched_model=searched_model, main_unit=main_unit)
+    models = similar_models(market, searched_model=searched_model, main_unit=main_unit, maker=maker)
     others = [pair for pair in models if pair[0]]
     if not others:
         return theme.BoardCell(question, "자료 없음", note="가격이 있는 다른 모델이 없습니다. 사양은 비교하지 않았습니다.")

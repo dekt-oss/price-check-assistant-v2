@@ -1,6 +1,12 @@
 from decimal import Decimal
 from types import SimpleNamespace
 
+from purchase_price.services.category_market import (
+    KIND_EQUIPMENT,
+    CategoryMarket,
+    CategoryTrade,
+    ClassifiedTrade,
+)
 from purchase_price.services.price_metrics import (
     QUOTE_CHECK_THRESHOLD_PERCENT,
     STATUS_CHECK,
@@ -97,8 +103,22 @@ def test_supplier_cell_names_the_most_frequent_supplier_or_says_no_data() -> Non
     assert empty.big == "자료 없음" and empty.body_html == ""
 
 
-def _market(*models):
-    return SimpleNamespace(models=(), _top=models)
+def _trade(model, maker, price, n=0, unit="대"):
+    return ClassifiedTrade(
+        CategoryTrade(
+            source_record_id=f"{maker}{model}{n}", raw_object_key="", transaction_date="2026-01-01",
+            institution=f"기관{n}", manufacturer=maker, model_name=model, quantity=D(1), unit=unit,
+            unit_price=D(price), total_amount=None, supplier="", business_name="", product_title="",
+            specification="", detail_code="",
+        ),
+        KIND_EQUIPMENT,
+    )
+
+
+def _real_market(*specs):
+    """specs: (model, maker, price, 거래 건수)."""
+    trades = tuple(_trade(m, mk, pr, n) for m, mk, pr, count in specs for n in range(count))
+    return CategoryMarket(status="ok", product_name="환자감시장치", trades=trades)
 
 
 def test_models_cell_is_honest_when_the_market_is_missing() -> None:
@@ -108,21 +128,18 @@ def test_models_cell_is_honest_when_the_market_is_missing() -> None:
     assert none.big == "자료 없음" and "사양은 비교하지 않았습니다" in none.note
 
 
-def test_models_cell_lists_two_cheaper_models_and_this_product_cheapest_first(monkeypatch) -> None:
-    top = [
-        SimpleNamespace(label="M40", median=D(4400000), unit="대", matches=lambda name: name == "M40"),
-        SimpleNamespace(label="IP-3010", median=D(2970000), unit="대", matches=lambda name: False),
-        SimpleNamespace(label="무가격", median=None, unit="대", matches=lambda name: False),
-        SimpleNamespace(label="VP-700", median=D(3050000), unit="대", matches=lambda name: False),
-        SimpleNamespace(label="셋째", median=D(5000000), unit="대", matches=lambda name: False),
-    ]
-    monkeypatch.setattr("purchase_price.services.category_market.top_models", lambda market, by, limit=0: tuple(top))
-    market = SimpleNamespace(models=(1, 2, 3))
+def test_models_cell_lists_two_cheaper_models_and_this_product_cheapest_first() -> None:
+    market = _real_market(
+        ("M40", "", 4400000, 9),
+        ("IP-3010", "", 2970000, 8),
+        ("VP-700", "", 3050000, 7),
+        ("셋째", "", 5000000, 6),
+    )
     cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
     assert cell.big == "IP-3010 · VP-700"
     assert "−32.5%" in cell.body_html and "−30.7%" in cell.body_html
     assert cell.body_html.index("IP-3010") < cell.body_html.index("VP-700") < cell.body_html.index("M40")
-    assert "셋째" not in cell.body_html and "무가격" not in cell.body_html
+    assert "셋째" not in cell.body_html
     assert "사양은 비교하지 않았습니다" in cell.note
 
 
@@ -150,16 +167,50 @@ def test_verdict_headline_uses_comparison_values() -> None:
     assert same.endswith("가운데 값과 같습니다.")
 
 
-def test_models_cell_uses_the_market_value_for_this_product_and_drops_percent_without_it(monkeypatch) -> None:
-    def top(items):
-        return lambda market, by, limit=0: tuple(items)
-
-    own = SimpleNamespace(label="M40", median=D(2000000), unit="대", matches=lambda n: n == "M40")
-    peer = SimpleNamespace(label="Peer1", median=D(1500000), unit="대", matches=lambda n: False)
-    market = SimpleNamespace(models=(1, 2))
-    monkeypatch.setattr("purchase_price.services.category_market.top_models", top([own, peer]))
-    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
+def test_models_cell_uses_the_market_value_for_this_product_and_drops_percent_without_it() -> None:
+    cell = rb.models_cell(
+        _real_market(("M40", "", 2000000, 3), ("Peer1", "", 1500000, 2)),
+        pending=False, searched_model="M40", main_unit="대",
+    )
     assert "−25.0%" in cell.body_html and "기간·집계가 다를 수 있습니다" in cell.note
-    monkeypatch.setattr("purchase_price.services.category_market.top_models", top([peer]))
-    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
+    cell = rb.models_cell(
+        _real_market(("Peer1", "", 1500000, 2)), pending=False, searched_model="M40", main_unit="대"
+    )
     assert "−" not in cell.body_html and "Peer1" in cell.body_html and cell.big_note == ""
+
+
+def test_this_product_is_found_even_below_the_fiftieth_trade_rank() -> None:
+    specs = [(f"X{i}", "", 1000000 + i, 2) for i in range(50)] + [("M40", "", 4000000, 1)]
+    models = rb.similar_models(_real_market(*specs), searched_model="M40", main_unit="대")
+    assert ("", D(4000000)) in models
+
+
+def test_models_are_shown_cheapest_first_without_this_product() -> None:
+    market = _real_market(("A", "", 5000000, 3), ("B", "", 3000000, 2))
+    assert rb.similar_models(market, searched_model="M40", main_unit="대") == [("B", D(3000000)), ("A", D(5000000))]
+
+
+_MAKERS = (("M40", "OtherMaker", 5000000, 4), ("M40", "OwnMaker", 2000000, 1), ("Peer", "", 3000000, 2))
+
+
+def test_same_name_rows_are_told_apart_by_the_screen_maker() -> None:
+    market = _real_market(*_MAKERS)
+    got = rb.similar_models(market, searched_model="M40", main_unit="대", maker="(주)OwnMaker")
+    assert got == [("", D(2000000)), ("Peer", D(3000000))]
+    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대", maker="OwnMaker")
+    assert "+50.0%" in cell.body_html and "보다 비쌈" in cell.big_note
+
+
+def test_unknown_or_unmatched_maker_marks_no_product_and_no_percent() -> None:
+    market = _real_market(*_MAKERS)
+    for maker in ("", "미확인", "ThirdMaker"):
+        assert rb.similar_models(market, searched_model="M40", main_unit="대", maker=maker) == [("Peer", D(3000000))]
+    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
+    assert "%</b>" not in cell.body_html and "이 제품" not in cell.body_html and cell.big_note == ""
+
+
+def test_a_single_same_name_row_of_another_maker_is_not_this_product() -> None:
+    market = _real_market(("M40", "OtherMaker", 5000000, 4), ("Peer", "", 3000000, 2))
+    assert rb.similar_models(market, searched_model="M40", main_unit="대", maker="OwnMaker") == [("Peer", D(3000000))]
+    # 제조사를 모르면 하나뿐인 같은 이름 행이 이 제품이다.
+    assert ("", D(5000000)) in rb.similar_models(market, searched_model="M40", main_unit="대", maker="")

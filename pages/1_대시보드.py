@@ -4568,7 +4568,10 @@ def _render_search_result(state: dict[str, Any]) -> None:
         board_unit_phrase = result_layout_ui.unit_phrase(unit_split.main_unit)
         board_per = f"{board_unit_phrase}당 " if board_unit_phrase else ""
         judge_headline = lead.headline_html
-        judge_basis = lead.basis
+        # 판정 줄의 거래 기준 문장은 견적이 있든 없든 summary 값만 쓴다(lead.basis 는 stats 기준이라 쓰지 않는다).
+        judge_basis = (
+            result_board_ui.verdict_basis(summary=summary, unit=unit_split.main_unit) if summary.priced_count > 0 else ""
+        )
         direct_n = int(stats.direct_count or 0)
         undecided = (
             result_board_ui.undecided_reason(summary=summary, comparison=comparison, direct_count=direct_n)
@@ -4581,11 +4584,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
         if undecided:
             # 판정이 나지 않았으면 stats 기준 차이(%·금액)는 쓰지 않고 이유만 말한다.
             judge_headline = result_board_ui.undecided_headline_html(quote=workspace_quote, reason=undecided)
-            judge_basis = (
-                result_board_ui.verdict_basis(summary=summary, unit=unit_split.main_unit)
-                if summary.priced_count > 0
-                else ""
-            )
         if verdict_made:
             judge_headline = (
                 result_board_ui.verdict_headline_html(
@@ -4593,7 +4591,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 )
                 or judge_headline
             )
-            judge_basis = result_board_ui.verdict_basis(summary=summary, unit=unit_split.main_unit)
         st.markdown(
             result_board_ui.judge_html(
                 headline_html=judge_headline,
@@ -4634,6 +4631,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
         board_suppliers = supplier_rows(track_b)
         board_searched_model = str(getattr(query, "model_name", "") or "") or str(heading)
+        # 나라장터 거래의 제조사(시장 자료의 제조사와 같은 출처). 답 칸 ③·검토 의견이 같은 값을 쓴다.
+        board_maker = workspace_header_ui.most_common_text(direct_rows, "제조사") or ""
 
         def draw_board(market: category_market_service.CategoryMarket | None, *, pending: bool) -> None:
             board_slot.markdown(
@@ -4655,6 +4654,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                             pending=pending,
                             searched_model=board_searched_model,
                             main_unit=unit_split.main_unit,
+                            maker=board_maker,
                         ),
                     ]
                 ),
@@ -4946,7 +4946,10 @@ def _render_search_result(state: dict[str, Any]) -> None:
         memo_models = [
             pair
             for pair in result_board_ui.similar_models(
-                category_market, searched_model=board_searched_model, main_unit=unit_split.main_unit
+                category_market,
+                searched_model=board_searched_model,
+                main_unit=unit_split.main_unit,
+                maker=board_maker,
             )
             if pair[0]
         ] if category_market is not None else []

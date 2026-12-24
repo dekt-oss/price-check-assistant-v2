@@ -170,3 +170,14 @@ def test_only_calculated_prices_say_so_in_judge_memo_and_board() -> None:
     assert "같은 제품 나라장터 거래: 3건" in memo and "가격 계산에 쓸 거래 없음" in memo
     assert "거래: 없음" not in memo
     assert "같은 제품 거래 3건 · 가격 계산에 쓸 거래 없음" in _html(app)
+
+
+def test_judge_without_a_quote_uses_summary_count_and_range_not_stats() -> None:
+    """견적 없음 + 원문 100·120만 + 계산 180~210만: 판정 줄에 계산 단가 포함 범위·6건 기준이 없다."""
+
+    app = _render(None, source=["1000000", "1200000"], calculated=["1800000", "1900000", "2000000", "2100000"])
+    assert not app.exception, [str(e.value) for e in app.exception]
+    judge = _judge(app)
+    assert "2,100,000" not in judge
+    assert "6건 기준" not in judge and "2건 기준" in judge
+    assert "1,100,000원" in judge and "실제 거래 1,000,000~1,200,000원" in judge
