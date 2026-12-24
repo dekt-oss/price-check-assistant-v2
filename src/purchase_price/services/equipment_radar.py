@@ -32,6 +32,8 @@ from purchase_price.services.supplier_names import normalize_supplier_name
 RADAR_SCHEMA = "equipment-radar-sqlite-v1"
 RADAR_PREFIX = "derived/v1/equipment-radar"
 RADAR_STATE_NAME = "equipment-radar-current"
+# 표식: download_current 가 다른 스냅샷(낙찰 이력)도 받는다(옛 모듈이 남아 있으면 가격 조사 화면이 다시 읽는다).
+AWARD_HISTORY_V1 = True
 WINDOW_DAYS = 7  # 입찰공고·낙찰 refuse longer ranges since 2026-11-10; 사전규격 uses the same windows.
 MIN_AMOUNT = 20_000_000
 PLACEHOLDER_AMOUNT = 10_000
@@ -278,22 +280,30 @@ def read_sqlite(path: Path, *, schema: str = RADAR_SCHEMA) -> tuple[list[dict[st
     return rows, meta
 
 
-def download_current(settings: Any, cache_dir: Path) -> tuple[Path, dict[str, Any]] | None:
+def download_current(
+    settings: Any,
+    cache_dir: Path,
+    *,
+    state_name: str = RADAR_STATE_NAME,
+    prefix: str = RADAR_PREFIX,
+    schema: str = RADAR_SCHEMA,
+    stem: str = "radar",
+) -> tuple[Path, dict[str, Any]] | None:
     """Local copy of the snapshot the `equipment-radar-current` pointer names (None before the first run)."""
 
     from purchase_price.storage.r2_serving_index import R2ServingIndexRef, R2ServingIndexStore
     from purchase_price.storage.r2_state import R2OperationalStateStore
 
-    pointer = R2OperationalStateStore.from_settings(settings).read_json(RADAR_STATE_NAME)
+    pointer = R2OperationalStateStore.from_settings(settings).read_json(state_name)
     if not pointer:
         return None
     sha256 = str(pointer["sha256"])
-    destination = cache_dir / f"radar-{sha256}.sqlite"
+    destination = cache_dir / f"{stem}-{sha256}.sqlite"
     if not destination.exists():
         cache_dir.mkdir(parents=True, exist_ok=True)
-        store = R2ServingIndexStore.from_settings(settings, prefix=RADAR_PREFIX, schema=RADAR_SCHEMA)
+        store = R2ServingIndexStore.from_settings(settings, prefix=prefix, schema=schema)
         store.download_sqlite(R2ServingIndexRef(str(pointer["key"]), sha256, 0, 0), destination)
-        for stale in cache_dir.glob("radar-*.sqlite"):
+        for stale in cache_dir.glob(f"{stem}-*.sqlite"):
             if stale != destination:
                 try:
                     stale.unlink(missing_ok=True)

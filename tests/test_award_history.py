@@ -123,10 +123,11 @@ class _FakeR2:
     """Stands in for both the snapshot store and the pointer store; records the prefix it was opened with."""
 
     def __init__(self):
-        self.files, self.pointers, self.prefixes = {}, {}, []
+        self.files, self.pointers, self.prefixes, self.schemas = {}, {}, [], []
 
     def store(self, settings, *, prefix, schema):
         self.prefixes.append(prefix)
+        self.schemas.append(schema)
         return self
 
     def put_sqlite(self, path):
@@ -180,3 +181,63 @@ def test_default_target_still_writes_the_radar_snapshot(monkeypatch) -> None:
     r2 = _fake_r2(monkeypatch, lambda kind, params: _page([]))
     script.run(7, end=date(2024, 6, 7), dry_run=False, output=None)
     assert set(r2.pointers) == {radar.RADAR_STATE_NAME} and set(r2.prefixes) == {radar.RADAR_PREFIX}
+
+
+def test_the_search_box_downloads_what_the_collector_published(monkeypatch, tmp_path: Path) -> None:
+    from purchase_price.scripts import collect_equipment_radar as script
+
+    r2 = _fake_r2(monkeypatch, lambda kind, params: _page([_bid()] if kind == "bid" else [_award()]))
+    script.run(7, end=date(2024, 6, 7), dry_run=False, output=None, target="award-history")
+    path, pointer = history.download_current(SimpleNamespace(), tmp_path)
+
+    assert path.name == f"award-history-{pointer['sha256']}.sqlite"
+    assert set(r2.prefixes) == {history.PREFIX} and set(r2.schemas) == {history.SCHEMA}
+    assert history.lookup(path, ["4220171201"])[0][0]["winner"] == "가상메디칼"
+
+
+def _snapshot(tmp_path: Path, raw, as_of=date(2026, 12, 23)) -> Path:
+    path = tmp_path / "h.sqlite"
+    rows = radar.merge([], history.rows(raw))
+    radar.write_sqlite(rows, path, as_of=as_of, schema=history.SCHEMA, columns=history.COLUMNS)
+    return path
+
+
+def test_lookup_joins_the_award_and_keeps_only_the_asked_medical_codes(tmp_path: Path) -> None:
+    raw = {
+        "bid": [
+            _bid(no="NEW", bidNtceDt="2026-06-03 10:00:00"),
+            _bid(no="NOAWARD", bidNtceDt="2026-05-03 10:00:00"),
+            _bid(no="CANCEL", bidNtceDt="2026-07-03 10:00:00", ntceKindNm="취소공고"),
+            _bid(no="OTHER", code="4229000001", bidNtceDt="2026-06-03 10:00:00"),
+            _bid(no="OLD", bidNtceDt="2022-06-03 10:00:00"),
+        ],
+        "award": [_award(no="NEW"), _award(no="OTHER"), _award(no="OLD")],
+    }
+    found, since, as_of = history.lookup(_snapshot(tmp_path, raw), ["4220171201", "3911160101"])
+    assert [(r["notice_no"], r["awarded"], r["award_amount"], r["winner"]) for r in found] == [
+        ("NEW", 1, 14_000_000, "가상메디칼"),
+        ("NOAWARD", 0, None, None),
+    ]
+    assert (since, as_of) == ("2023-12-24", "2026-12-23")
+    assert found[0]["quantity"] == "2" and found[0]["award_date"] == "2024-06-20"
+
+
+def test_lookup_puts_awarded_notices_before_newer_ones_without_an_award(tmp_path: Path) -> None:
+    raw = {"bid": [_bid(no="NEWER", bidNtceDt="2026-09-03 10:00:00"), _bid(no="AWARDED", bidNtceDt="2026-06-03 10:00:00")],
+           "award": [_award(no="AWARDED")]}
+    assert [r["notice_no"] for r in history.lookup(_snapshot(tmp_path, raw), ["4220171201"])[0]] == ["AWARDED", "NEWER"]
+
+
+def test_lookup_widens_to_every_year_when_the_last_three_have_none(tmp_path: Path) -> None:
+    path = _snapshot(tmp_path, {"bid": [_bid(no="OLD", bidNtceDt="2022-06-03 10:00:00")], "award": []})
+    found, since, _ = history.lookup(path, ["4220171201"])
+    assert [r["notice_no"] for r in found] == ["OLD"] and since == ""
+    assert history.lookup(path, ["4229999999"]) == ([], "", "2026-12-23")
+    assert history.lookup(path, ["3911160101"]) == ([], "", "")  # not a medical code: the file is not read
+
+
+def test_lookup_refuses_a_radar_snapshot(tmp_path: Path) -> None:
+    path = tmp_path / "r.sqlite"
+    radar.write_sqlite([], path, as_of=date(2026, 12, 23))
+    with pytest.raises(ValueError):
+        history.lookup(path, ["4220171201"])
