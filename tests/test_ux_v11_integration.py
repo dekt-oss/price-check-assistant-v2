@@ -123,6 +123,22 @@ def test_home_shows_this_sessions_recent_searches_as_links() -> None:
     assert ">X<" not in html  # only the three newest are linked
 
 
+def test_home_shows_new_shape_recent_records_like_the_old_pairs() -> None:
+    """C안 PR 3a: the 가격 조사 page now keeps one dict per search; the home card reads them the same way."""
+
+    from purchase_price.ui import recent_reviews
+
+    recent = [
+        {**recent_reviews.records([(query, clock)])[0], "status": "check", "label": "확인 필요", "quote": "6500000"}
+        for query, clock in [("PNB-704", "14:05"), ("HeartOn A16-DS", "13:50"), ("M40", "13:40"), ("X", "13:00")]
+    ]
+    html = _html(_home(recent))
+    assert "이번 접속 최근 조사" in html
+    assert "PNB-704" in html and "14:05 조사 · 모두 4건" in html
+    assert 'href="./?q=HeartOn%20A16-DS"' in html
+    assert ">X<" not in html
+
+
 def test_home_ignores_malformed_recent_state() -> None:
     html = _html(_home(["oops", ("", "1"), None]))
     assert "제품·견적 검색" in html

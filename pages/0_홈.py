@@ -17,6 +17,7 @@ from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
 from purchase_price.services.hospital_master import PEER_GROUP_LABELS, PEER_REGION
 from purchase_price.services.news_radar import NewsRadarState, seoul_time_text, summarize
+from purchase_price.ui import recent_reviews
 from purchase_price.ui.equipment_radar import enabled as radar_enabled
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import (
@@ -34,7 +35,7 @@ from purchase_price.ui.theme import (
 hydrate_streamlit_runtime_secrets()
 
 NEWS_STATE_KEY = "news_radar_state"
-# Written by the 가격 조사 page (pages/1_대시보드.py _remember_search): [(검색어, "HH:MM"), ...], newest first.
+# Written by the 가격 조사 page through ui/recent_reviews.py (a record per query, newest first); read here as (검색어, "HH:MM").
 RECENT_SEARCHES_KEY = "home_recent_searches"
 RECENT_SHOWN = 3
 # Runtime marker (UX v1.1 I0-a): the price card shows this session's recent searches.
@@ -153,13 +154,9 @@ HOME_CSS = """
 
 
 def recent_searches(state: object) -> list[tuple[str, str]]:
-    """(검색어, 시각) pairs the 가격 조사 page stored in this session; anything malformed is skipped."""
+    """(검색어, 시각) pairs the 가격 조사 page stored in this session (new records and the old pair shape); anything malformed is skipped."""
 
-    items = []
-    for item in state if isinstance(state, (list, tuple)) else ():
-        if isinstance(item, (list, tuple)) and len(item) == 2 and str(item[0]).strip():
-            items.append((str(item[0]).strip(), str(item[1] or "").strip()))
-    return items
+    return recent_reviews.home_pairs(state)
 
 
 def recent_links_html(items: list[tuple[str, str]]) -> str:
