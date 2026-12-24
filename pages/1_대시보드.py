@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime
 from decimal import Decimal
 from inspect import signature
@@ -305,7 +305,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.category_market", "NUMERIC_TABLES_V1"),
     # UX v1.2 Q2: other models open in a new tab (model_links is a new module).
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_NEW_TAB_V1"),
-    # UX v1.2 Q3: trade windows reopen on the same row; supplier/year rows filter 거래 전체
+    # UX v1.2 Q3: trade windows reopen on the same row; supplier/year rows filter the 거래 내역 table
     # (table_actions is a new module).
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_REOPEN_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_PRICED_SPLIT_V1"),
@@ -330,6 +330,9 @@ _UI_RUNTIME_MARKERS = (
     # 2026-12-22 심평원 신고 사례: the permit row's short text, and the quote review that uses it.
     # C안 PR 2a: 순서 띠·답 칸·순위 막대·확인할 점 띠 부품(theme) — 새 모듈 result_board 가 호출 시점에 읽는다.
     ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
+    # C안 PR 2b: 근거 구역 탭 넷과 거래 내역 탭 맨 위 건수 한 줄(result_board.trade_count_line).
+    ("purchase_price.ui.result_board", "RESULT_BOARD_TABS_V1"),
+    ("purchase_price.ui.result_layout", "RESULT_LAYOUT_TABS_V1"),
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
@@ -3176,13 +3179,13 @@ def _render_delivery_record(row: Mapping[str, object]) -> None:
 
 
 def _open_trade_dialog(row: Mapping[str, object]) -> None:
-    """A row of 거래 전체 (or an unusual trade) opens its original record in a large window."""
+    """A row of the 거래 내역 table (or an unusual trade) opens its original record in a large window."""
 
     st.dialog(result_layout_ui.trade_dialog_title(row), width="large")(_render_delivery_record)(row)
 
 
 def _trade_pick_callback(base: str, rows: Sequence[Mapping[str, object]]) -> Any:
-    """A 거래 전체 pick waits for this run's end of the table, then opens once (Q3: same row again works)."""
+    """A 거래 내역 pick waits for this run's end of the table, then opens once (Q3: same row again works)."""
 
     def picked(index: int) -> None:
         if 0 <= index < len(rows):
@@ -3192,7 +3195,11 @@ def _trade_pick_callback(base: str, rows: Sequence[Mapping[str, object]]) -> Any
 
 
 def _filter_pick_callback(base: str, result_key: str, values: Sequence[str], field: str) -> Any:
-    """A supplier or year row narrows 거래 전체 of this result and switches to that tab."""
+    """A year row narrows the trade table of this result; a supplier row also switches to 거래 내역.
+
+    The year table sits in the same tab as the trade table, so a year pick needs no tab switch
+    (switching would turn on keyed tabs: every later tab click would rerun the whole page).
+    """
 
     def picked(index: int) -> None:
         if 0 <= index < len(values) and values[index]:
@@ -3200,13 +3207,13 @@ def _filter_pick_callback(base: str, result_key: str, values: Sequence[str], fie
                 table_actions_ui.set_filter(result_key, year=values[index])
             else:
                 table_actions_ui.set_filter(result_key, supplier=values[index])
-            table_actions_ui.show_trade_tab(result_key)
+                table_actions_ui.show_trade_tab(result_key)
 
     return table_actions_ui.pick_callback(base, picked)
 
 
 def _render_supplier_table(supplier_table: list[dict[str, object]], *, quote_key: str) -> None:
-    """누가 파는가: a row shows only that supplier's trades in 거래 전체 above."""
+    """누가 파는가: a row shows only that supplier's trades in the 거래 내역 tab."""
 
     base = f"workspace_supplier_table::{quote_key}"
     st.dataframe(
@@ -3222,7 +3229,7 @@ def _render_supplier_table(supplier_table: list[dict[str, object]], *, quote_key
     )
     chosen = table_actions_ui.get_filter(quote_key).supplier
     if chosen:
-        st.caption(f"위 '거래 전체' 탭에 {chosen}의 거래만 보여주는 중입니다. 탭의 '전체 보기'로 되돌립니다.")
+        st.caption(f"'거래 내역' 탭에 {chosen}의 거래만 보여주는 중입니다. 탭의 '전체 보기'로 되돌립니다.")
 
 
 def _render_entry_error_box(
@@ -3274,6 +3281,7 @@ def _render_price_trend(price_result: Any, *, quote: Decimal | None, unit: str |
             chart.to_dict()  # validate here, so a chart error never reaches the page
     except Exception:
         chart = None
+    st.markdown("##### 기간별")
     if chart is not None:
         st.markdown('<div id="purchase-price-trend-v1"></div>', unsafe_allow_html=True)
         st.altair_chart(chart, use_container_width=True)
@@ -3311,16 +3319,23 @@ def _render_price_sections(
     entry_error_rows: Sequence[Mapping[str, object]] = (),
     price_result: Any = None,
     quote: Decimal | None = None,
+    in_tab: bool = False,
+    count_line: str = "",
 ) -> None:
-    """얼마에 거래됐나: tabs 기간별 · 단위·조건별 · 거래 전체 N건 (a row opens its record).
+    """얼마에 거래됐나: 건수 한 줄 · 거래 표 · 기간별 · 연도별 · 단위·조건별을 세로로 (a row opens its record).
 
+    ``in_tab``: the 거래 내역 tab of the evidence tabs holds this; the tab names it, so the heading and
+    the ``rl-trades`` marker (placed before the tabs) are left out, and ``count_line`` leads.
     ``market_shown``: no same-model trade and 같은 품목 시장 already fills the body above, so the
     empty heading and its "no trade" box are left out (the 비슷한 품목 expander stays).
     """
 
-    st.markdown('<div id="rl-trades"></div>', unsafe_allow_html=True)
-    if not (market_shown and not direct_rows):
-        st.markdown("#### 얼마에 거래됐나")
+    if not in_tab:
+        st.markdown('<div id="rl-trades"></div>', unsafe_allow_html=True)
+        if not (market_shown and not direct_rows):
+            st.markdown("#### 얼마에 거래됐나")
+    if count_line:
+        st.markdown(count_line)
     notes: list[str] = []
     if (
         isinstance(indexed_identity, MfdsIdentityLookup)
@@ -3343,135 +3358,122 @@ def _render_price_sections(
     if direct_rows:
         year_rows = result_summary_ui.year_summary_rows(direct_rows, main_unit=unit_split.main_unit)
         all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
-        unit_suffix = result_layout_ui.other_unit_suffix(len(unit_split.other), unit_split.other_units)
-        tab_labels = ["기간별", "단위·조건별", f"거래 전체 {strict_count}건{unit_suffix}"]
-        if entry_error_rows:
-            tab_labels[2] += f" (입력 오류 의심 {len(entry_error_rows)}건 제외)"
-        # A supplier or year pick switches to 거래 전체; until then the tabs stay plain (no rerun
-        # per tab click).
-        tabs_key = f"workspace_price_tabs::{quote_key}::{period_label}"
-        table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_labels[2])
-        year_tab, unit_tab, all_tab = table_actions_ui.result_tabs(
-            tab_labels, result_key=quote_key, tabs_key=tabs_key
-        )
-        with year_tab:
-            if price_result is not None:
-                _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
-            if year_rows:
-                st.markdown("##### 연도별")
-                year_base = f"workspace_year_table::{quote_key}::{period_label}"
-                st.dataframe(
-                    year_rows,
-                    use_container_width=True,
-                    hide_index=True,
-                    key=table_actions_ui.table_key(year_base),
-                    on_select=_filter_pick_callback(
-                        year_base, quote_key, [str(row.get("연도") or "") for row in year_rows], "year"
-                    ),
-                    selection_mode="single-row",
-                    column_config=number_columns_ui.number_column_config(year_rows),
-                )
-            st.caption(
-                "가격은 위 결론과 같은 단위만 묶었습니다. 다른 단위 거래는 건수만 따로 셉니다. "
-                "연도 행을 고르면 '거래 전체' 탭이 그 연도 거래만 보여줍니다."
-            )
-        with unit_tab:
-            if all_groups:
-                shown_groups = all_groups[: result_summary_ui.SUMMARY_ROW_LIMIT]
-                st.dataframe(
-                    shown_groups,
-                    use_container_width=True,
-                    hide_index=True,
-                    column_config=number_columns_ui.number_column_config(shown_groups),
-                )
-            st.caption(
-                "단위(대·set 등)와 거래조건이 같은 거래끼리 묶었습니다. 가격은 모두 1단위 가격이며, "
-                "거래 총액 합계 ÷ 총수량과는 다를 수 있습니다."
-                + (
-                    f" {len(all_groups)}가지 중 거래가 많은 {result_summary_ui.SUMMARY_ROW_LIMIT}가지만 보여줍니다."
-                    if len(all_groups) > result_summary_ui.SUMMARY_ROW_LIMIT
-                    else ""
-                )
-            )
-        with all_tab:
-            if outliers and median_price is not None:
-                with st.container(key="rl_outliers"):
-                    st.markdown(
-                        '<div class="rl-outlier-head">'
-                        f"가운데 값과 3배 넘게 다른 거래 {len(outliers)}건 · 원문으로 이유를 확인하세요</div>",
-                        unsafe_allow_html=True,
-                    )
-                    st.caption(
-                        "단위(세트·대)나 계약 방식이 다른 거래일 수 있습니다. 가격 계산에서 빼지는 않았습니다."
-                    )
-                    for index, row in enumerate(outliers[: result_summary_ui.OUTLIER_SHOWN]):
-                        line_col, button_col = st.columns([5, 1.1], vertical_alignment="center")
-                        line_col.markdown(
-                            result_summary_ui.outlier_line(row, median_price, unit_split.main_unit)
-                        )
-                        if row.get("원천기록") and button_col.button(
-                            "원문 보기",
-                            key=f"workspace_outlier_record::{quote_key}::{index}",
-                            type="tertiary",
-                        ):
-                            _open_trade_dialog(row)
-            st.caption(
-                f"같은 제품 거래 {strict_count}건입니다"
-                + (f"(입력 오류 의심 {len(entry_error_rows)}건 제외)" if entry_error_rows else "")
-                + (
-                    f". 그중 {len(unit_split.other)}건은 단위가 달라({'·'.join(unit_split.other_units)}) "
-                    f"{unit_split.main_unit} 단위 가격 계산에 넣지 않았습니다. "
-                    if unit_split.mixed
-                    else ". "
-                )
-                + "행을 누르면 그 거래의 조달청 공개 원문"
-                "(사업명·계약 방법·납품 기한 등)이 큰 창으로 열리고, '열기'를 누르면 나라장터에서 찾습니다."
-            )
-            # A supplier (누가 파는가) or year (연도별) pick narrows this table; '전체 보기' clears it.
-            trade_filter = table_actions_ui.get_filter(quote_key)
-            shown_rows = (
-                table_actions_ui.filter_rows(direct_rows, trade_filter) if trade_filter.active else list(direct_rows)
-            )
-            if trade_filter.active:
-                line_col, clear_col = st.columns([5, 1.1], vertical_alignment="center")
-                line_col.markdown(
-                    notice_html(
-                        result_layout_ui.esc(table_actions_ui.filter_line(trade_filter, len(shown_rows))),
-                        tone="info",
-                        icon="i",
-                    ),
+        if outliers and median_price is not None:
+            with st.container(key="rl_outliers"):
+                st.markdown(
+                    '<div class="rl-outlier-head">'
+                    f"가운데 값과 3배 넘게 다른 거래 {len(outliers)}건 · 원문으로 이유를 확인하세요</div>",
                     unsafe_allow_html=True,
                 )
-                if clear_col.button(
-                    table_actions_ui.CLEAR_LABEL,
-                    key=f"workspace_trade_filter_clear::{quote_key}",
-                    use_container_width=True,
-                ):
-                    table_actions_ui.clear_filter(quote_key)
-                    st.rerun()
-                if not shown_rows:
-                    st.info("이 기간에는 고른 조건의 거래가 없습니다. '전체 보기'로 되돌리거나 기간을 넓히세요.")
-            # The period is part of the key: a narrower period must not keep an old row index. The key
-            # also changes after every pick, so the same row can be picked again (Q3).
-            record_base = f"workspace_direct_table::{quote_key}::{period_label}"
-            record_table_key = table_actions_ui.table_key(record_base)
-            # 거래 총액 → 수량 → 1단위 가격 순서라 세트 거래도 헷갈리지 않습니다.
-            trade_rows = result_summary_ui.trade_table_rows(shown_rows)
-            st.dataframe(
+                st.caption(
+                    "단위(세트·대)나 계약 방식이 다른 거래일 수 있습니다. 가격 계산에서 빼지는 않았습니다."
+                )
+                for index, row in enumerate(outliers[: result_summary_ui.OUTLIER_SHOWN]):
+                    line_col, button_col = st.columns([5, 1.1], vertical_alignment="center")
+                    line_col.markdown(
+                        result_summary_ui.outlier_line(row, median_price, unit_split.main_unit)
+                    )
+                    if row.get("원천기록") and button_col.button(
+                        "원문 보기",
+                        key=f"workspace_outlier_record::{quote_key}::{index}",
+                        type="tertiary",
+                    ):
+                        _open_trade_dialog(row)
+        st.caption(
+            f"같은 제품 거래 {strict_count}건입니다"
+            + (f"(입력 오류 의심 {len(entry_error_rows)}건 제외)" if entry_error_rows else "")
+            + (
+                f". 그중 {len(unit_split.other)}건은 단위가 달라({'·'.join(unit_split.other_units)}) "
+                f"{unit_split.main_unit} 단위 가격 계산에 넣지 않았습니다. "
+                if unit_split.mixed
+                else ". "
+            )
+            + "행을 누르면 그 거래의 조달청 공개 원문"
+            "(사업명·계약 방법·납품 기한 등)이 큰 창으로 열리고, '열기'를 누르면 나라장터에서 찾습니다."
+        )
+        # A supplier (누가 파는가) or year (연도별) pick narrows this table; '전체 보기' clears it.
+        trade_filter = table_actions_ui.get_filter(quote_key)
+        shown_rows = (
+            table_actions_ui.filter_rows(direct_rows, trade_filter) if trade_filter.active else list(direct_rows)
+        )
+        if trade_filter.active:
+            line_col, clear_col = st.columns([5, 1.1], vertical_alignment="center")
+            line_col.markdown(
+                notice_html(
+                    result_layout_ui.esc(table_actions_ui.filter_line(trade_filter, len(shown_rows))),
+                    tone="info",
+                    icon="i",
+                ),
+                unsafe_allow_html=True,
+            )
+            if clear_col.button(
+                table_actions_ui.CLEAR_LABEL,
+                key=f"workspace_trade_filter_clear::{quote_key}",
+                use_container_width=True,
+            ):
+                table_actions_ui.clear_filter(quote_key)
+                st.rerun()
+            if not shown_rows:
+                st.info("이 기간에는 고른 조건의 거래가 없습니다. '전체 보기'로 되돌리거나 기간을 넓히세요.")
+        # The period is part of the key: a narrower period must not keep an old row index. The key
+        # also changes after every pick, so the same row can be picked again (Q3).
+        record_base = f"workspace_direct_table::{quote_key}::{period_label}"
+        record_table_key = table_actions_ui.table_key(record_base)
+        # 거래 총액 → 수량 → 1단위 가격 순서라 세트 거래도 헷갈리지 않습니다.
+        trade_rows = result_summary_ui.trade_table_rows(shown_rows)
+        st.dataframe(
+            trade_rows,
+            use_container_width=True,
+            hide_index=True,
+            on_select=_trade_pick_callback(record_base, shown_rows),
+            selection_mode="single-row",
+            key=record_table_key,
+            column_config=number_columns_ui.number_column_config(
                 trade_rows,
+                {"나라장터": st.column_config.LinkColumn("나라장터", display_text="열기")},
+            ),
+        )
+        picked_record = table_actions_ui.take_dialog(record_base)
+        if picked_record is not None:
+            _open_trade_dialog(picked_record)
+        if price_result is not None:
+            _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
+        if year_rows:
+            st.markdown("##### 연도별")
+            year_base = f"workspace_year_table::{quote_key}::{period_label}"
+            st.dataframe(
+                year_rows,
                 use_container_width=True,
                 hide_index=True,
-                on_select=_trade_pick_callback(record_base, shown_rows),
-                selection_mode="single-row",
-                key=record_table_key,
-                column_config=number_columns_ui.number_column_config(
-                    trade_rows,
-                    {"나라장터": st.column_config.LinkColumn("나라장터", display_text="열기")},
+                key=table_actions_ui.table_key(year_base),
+                on_select=_filter_pick_callback(
+                    year_base, quote_key, [str(row.get("연도") or "") for row in year_rows], "year"
                 ),
+                selection_mode="single-row",
+                column_config=number_columns_ui.number_column_config(year_rows),
             )
-            picked_record = table_actions_ui.take_dialog(record_base)
-            if picked_record is not None:
-                _open_trade_dialog(picked_record)
+        st.caption(
+            "가격은 위 결론과 같은 단위만 묶었습니다. 다른 단위 거래는 건수만 따로 셉니다. "
+            "연도 행을 고르면 위 거래 표가 그 연도 거래만 보여줍니다."
+        )
+        st.markdown("##### 단위·조건별")
+        if all_groups:
+            shown_groups = all_groups[: result_summary_ui.SUMMARY_ROW_LIMIT]
+            st.dataframe(
+                shown_groups,
+                use_container_width=True,
+                hide_index=True,
+                column_config=number_columns_ui.number_column_config(shown_groups),
+            )
+        st.caption(
+            "단위(대·set 등)와 거래조건이 같은 거래끼리 묶었습니다. 가격은 모두 1단위 가격이며, "
+            "거래 총액 합계 ÷ 총수량과는 다를 수 있습니다."
+            + (
+                f" {len(all_groups)}가지 중 거래가 많은 {result_summary_ui.SUMMARY_ROW_LIMIT}가지만 보여줍니다."
+                if len(all_groups) > result_summary_ui.SUMMARY_ROW_LIMIT
+                else ""
+            )
+        )
     elif market_shown:
         pass
     elif track_b.status == "unavailable":
@@ -3524,6 +3526,27 @@ def _render_price_sections(
             )
 
 
+def _render_suppliers_body(
+    *, track_b: Any, track_b_unavailable: bool, quote_key: str
+) -> None:
+    """The 납품업체 table with its notes (the heading is the caller's)."""
+
+    procurement_suppliers = supplier_rows(track_b)
+    if procurement_suppliers:
+        supplier_table = result_summary_ui.supplier_summary_rows(procurement_suppliers)
+        _render_supplier_table(supplier_table, quote_key=quote_key)
+        hidden_suppliers = len(procurement_suppliers) - result_summary_ui.SUMMARY_ROW_LIMIT
+        st.caption(
+            "같은 제품을 나라장터에 납품한 업체입니다. 납품 실적이 있다고 공식 총판이라는 뜻은 아닙니다. "
+            "업체 행을 고르면 '거래 내역' 탭이 그 업체 거래만 보여줍니다."
+            + (f" 나머지 {hidden_suppliers}곳은 Excel에 있습니다." if hidden_suppliers > 0 else "")
+        )
+    elif track_b_unavailable:
+        st.warning("나라장터 가격 자료를 읽지 못해 납품업체를 확인하지 못했습니다.")
+    else:
+        st.caption("같은 제품 거래가 없어 납품업체도 없습니다.")
+
+
 def _render_supplier_and_models(
     *,
     track_b: Any,
@@ -3541,47 +3564,51 @@ def _render_supplier_and_models(
     category_market: category_market_service.CategoryMarket | None = None,
     market_main: bool = False,
     model_count_note: str = "",
+    part: str = "all",
 ) -> None:
     """누가 파는가 and 같은 품목의 다른 모델 side by side; the long lists open below them.
 
     With a 같은 품목 시장 view, it replaces the small model table and the two long lists (models,
     companies): as the main body above when the model has no trade, else as a section here.
+
+    ``part``: "all" is the plain page (both, with headings). "suppliers" / "models" are the 납품업체 and
+    다른 모델 tabs of the evidence tabs: one side each, without its heading (the tab names it).
     """
 
+    in_tab = part != "all"
+    do_suppliers = part in {"all", "suppliers"}
+    do_models = part in {"all", "models"}
     if category_market is not None:
         if not market_main:
-            st.markdown("#### 누가 파는가")
-            procurement_suppliers = supplier_rows(track_b)
-            if procurement_suppliers:
-                supplier_table = result_summary_ui.supplier_summary_rows(procurement_suppliers)
-                _render_supplier_table(supplier_table, quote_key=quote_key)
-                hidden_suppliers = len(procurement_suppliers) - result_summary_ui.SUMMARY_ROW_LIMIT
-                st.caption(
-                    "같은 제품을 나라장터에 납품한 업체입니다. 납품 실적이 있다고 공식 총판이라는 뜻은 아닙니다. "
-                    "업체 행을 고르면 위 '거래 전체' 탭이 그 업체 거래만 보여줍니다."
-                    + (f" 나머지 {hidden_suppliers}곳은 Excel에 있습니다." if hidden_suppliers > 0 else "")
+            if do_suppliers:
+                if not in_tab:
+                    st.markdown("#### 누가 파는가")
+                _render_suppliers_body(
+                    track_b=track_b, track_b_unavailable=track_b_unavailable, quote_key=quote_key
                 )
-            elif track_b_unavailable:
-                st.warning("나라장터 가격 자료를 읽지 못해 납품업체를 확인하지 못했습니다.")
-            else:
-                st.caption("같은 제품 거래가 없어 납품업체도 없습니다.")
-            # 2026-11: the product has its own trades, so the 품목 is one line and five models; the
-            # full market (years, buyers, every model) lives on the 품목 page the link opens.
-            st.markdown("#### 같은 품목의 다른 모델")
-            st.markdown(
-                category_market_ui.compact_html(
-                    category_market,
-                    searched_model=str(getattr(query, "model_name", "") or ""),
-                    model_url=_category_model_url(same_product_identity),
-                    item_url=model_links_ui.model_search_url(category_market_ui.product_label(category_market)),
-                ),
-                unsafe_allow_html=True,
-            )
-        _render_medical_lookup_link(indexed_identity, mfds, query)
+            if do_models:
+                # 2026-11: the product has its own trades, so the 품목 is one line and five models; the
+                # full market (years, buyers, every model) lives on the 품목 page the link opens.
+                if not in_tab:
+                    st.markdown("#### 같은 품목의 다른 모델")
+                st.markdown(
+                    category_market_ui.compact_html(
+                        category_market,
+                        searched_model=str(getattr(query, "model_name", "") or ""),
+                        model_url=_category_model_url(same_product_identity),
+                        item_url=model_links_ui.model_search_url(category_market_ui.product_label(category_market)),
+                    ),
+                    unsafe_allow_html=True,
+                )
+        if do_models:
+            _render_medical_lookup_link(indexed_identity, mfds, query)
         return
 
     show_models = bool(mfds_procurement_crosslinks or identity_known)
-    if show_models:
+    if in_tab:
+        # The tabs are the two sides; no side-by-side container.
+        supplier_col = models_col = st.container()
+    elif show_models:
         # Keyed so the layout CSS can stack the two tables below ~1200px (see result_layout.RESULT_CSS).
         with st.container(key="rl_who_models"):
             supplier_col, models_col = st.columns(2, gap="medium")
@@ -3589,22 +3616,13 @@ def _render_supplier_and_models(
         supplier_col, models_col = st.container(), None
 
     # ── 1단계 ② 누가 파는가 ──
-    with supplier_col:
-        st.markdown("#### 누가 파는가")
-        procurement_suppliers = supplier_rows(track_b)
-        if procurement_suppliers:
-            supplier_table = result_summary_ui.supplier_summary_rows(procurement_suppliers)
-            _render_supplier_table(supplier_table, quote_key=quote_key)
-            hidden_suppliers = len(procurement_suppliers) - result_summary_ui.SUMMARY_ROW_LIMIT
-            st.caption(
-                "같은 제품을 나라장터에 납품한 업체입니다. 납품 실적이 있다고 공식 총판이라는 뜻은 아닙니다. "
-                "업체 행을 고르면 위 '거래 전체' 탭이 그 업체 거래만 보여줍니다."
-                + (f" 나머지 {hidden_suppliers}곳은 Excel에 있습니다." if hidden_suppliers > 0 else "")
+    if do_suppliers:
+        with supplier_col:
+            if not in_tab:
+                st.markdown("#### 누가 파는가")
+            _render_suppliers_body(
+                track_b=track_b, track_b_unavailable=track_b_unavailable, quote_key=quote_key
             )
-        elif track_b_unavailable:
-            st.warning("나라장터 가격 자료를 읽지 못해 납품업체를 확인하지 못했습니다.")
-        else:
-            st.caption("같은 제품 거래가 없어 납품업체도 없습니다.")
 
     # ── 1단계 ③ 같은 품목의 다른 모델 ──
     live_loaded = isinstance(mfds, MfdsWorkspaceResult) and mfds.status in {"success", "success_0"}
@@ -3613,9 +3631,12 @@ def _render_supplier_and_models(
         if identity_known
         else ()
     )
-    if models_col is not None:
+    if part == "models" and not show_models:
+        st.caption("같은 품목의 다른 모델 자료가 없습니다.")
+    if do_models and show_models and models_col is not None:
         with models_col:
-            st.markdown("#### 같은 품목의 다른 모델")
+            if not in_tab:
+                st.markdown("#### 같은 품목의 다른 모델")
             summary_view = same_item_ui.build_same_item_rows(
                 mfds_procurement_crosslinks,
                 same_item_ui.live_status_index(mfds.records if live_loaded else None),
@@ -3678,10 +3699,14 @@ def _render_supplier_and_models(
             for item in mfds.active_records
             if item.permit_number and item.model_name
         }
-    company_summaries = build_registered_company_summaries(
-        same_product_identity,
-        procurement_crosslinks=mfds_procurement_crosslinks,
-        active_live_keys=company_active_keys,
+    company_summaries = (
+        build_registered_company_summaries(
+            same_product_identity,
+            procurement_crosslinks=mfds_procurement_crosslinks,
+            active_live_keys=company_active_keys,
+        )
+        if do_suppliers
+        else []
     )
     if company_summaries:
         with st.expander(
@@ -3726,7 +3751,7 @@ def _render_supplier_and_models(
                 )
             _render_business_license_lookup(selected_company, quote_key)
 
-    if show_models and mfds_procurement_crosslinks:
+    if do_models and show_models and mfds_procurement_crosslinks:
         with st.expander(
             f"같은 품목 모델 전체 {len(mfds_procurement_crosslinks)}개 보기",
             expanded=False,
@@ -3921,7 +3946,7 @@ def _result_identity_fields(
         isinstance(mfds, MfdsWorkspaceResult) and mfds.exact_ambiguous
     )
     detail_name, detail_code = product_identity_ui.detail_class_of(all_direct)
-    # One sentence that adds up with the conclusion and the 거래 전체 tab (9100c NXT: 3 in all
+    # One sentence that adds up with the conclusion and the 거래 내역 tab (9100c NXT: 3 in all
     # periods, 2 in 최근 3년, one of them in another unit).
     detail_note = (
         result_layout_ui.trade_count_note(
@@ -3970,6 +3995,68 @@ def _result_identity_fields(
         detail_note=detail_note,
         search_text=search_text,
     )
+
+
+def _render_safety_details(
+    *,
+    safety_status_value: str,
+    safety_state: Any,
+    safety_lookup: Any,
+    indexed_identity: object,
+    mfds: object,
+    mfds_procurement_crosslinks: list[dict[str, object]],
+    identity_known: bool,
+    query: object,
+) -> None:
+    """안전정보 확인 내역 and 식약처 원자료: the 허가·회수 확인 tab, or the 상세 자료 expander without tabs."""
+
+    st.markdown("##### 안전정보 확인 내역")
+    safety_text = f"{workspace_header_ui.safety_card(safety_status_value).value} · {safety_state.message}"
+    if safety_status_value == "RED":
+        st.error(safety_text)
+    elif safety_status_value in {
+        "AMBER",
+        "CHECK_FAILED",
+        "NOT_CONNECTED",
+        "NOT_AUTHORIZED",
+    }:
+        st.warning(safety_text)
+    else:
+        st.info(safety_text)
+    if safety_state.checked_at:
+        st.caption(f"식약처 회수·판매중지 확인 시각 · {safety_state.checked_at}")
+    if safety_state.search_keys:
+        st.caption("확인에 쓴 값 · " + " / ".join(safety_state.search_keys))
+    recall_records = tuple(getattr(safety_lookup, "records", ()) or ())
+    if recall_records:
+        st.dataframe(
+            [
+                {
+                    "모델": item.model_name or "",
+                    "제조원": item.manufacturer_name or "",
+                    "보고상태": item.report_state_name or "",
+                    "회수구분": item.report_kind_name or "",
+                    "보고일": item.report_submit_date or "",
+                    "회수사유": item.reason or "",
+                    "회수품목일련번호": item.recall_item_seq or "",
+                }
+                for item in recall_records
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.caption(
+            "회수 기록에는 허가번호가 없어 '관련 안전정보'로 표시합니다. 적용 범위는 원문에서 확인하세요."
+        )
+    safety_cols = st.columns(3)
+    safety_cols[0].link_button("회수·판매중지 확인", MFDS_RECALL_PAGE_URL, use_container_width=True)
+    safety_cols[1].link_button("행정처분 확인", MFDS_ADMIN_SANCTION_PAGE_URL, use_container_width=True)
+    safety_cols[2].link_button("안전성서한 확인", MFDS_SAFETY_LETTER_PAGE_URL, use_container_width=True)
+
+    st.markdown("##### 식약처 원자료")
+    _render_mfds_raw_details(indexed_identity, mfds)
+    if not (mfds_procurement_crosslinks or identity_known) and isinstance(mfds, MfdsWorkspaceResult):
+        _render_medical_lookup_link(indexed_identity, mfds, query)
 
 
 def _render_search_result(state: dict[str, Any]) -> None:
@@ -4902,42 +4989,88 @@ def _render_search_result(state: dict[str, Any]) -> None:
     )
 
     with st.container(key="rl_result"):
-        _render_price_sections(
-            state=state,
-            track_b=track_b,
-            direct_rows=direct_rows,
-            reference_rows=reference_rows,
-            strict_count=strict_count,
-            reference_count=reference_count,
-            indexed_identity=indexed_identity,
-            exact_identity_crosslinks=exact_identity_crosslinks,
-            unit_split=unit_split,
-            median_price=median_price,
-            outliers=outliers,
-            period_label=period_choice.label,
-            quote_key=quote_key,
-            market_shown=market_main,
-            entry_error_rows=entry_error_rows,
-            price_result=price_result,
-            quote=workspace_quote,
-        )
-        _render_supplier_and_models(
-            track_b=track_b,
-            track_b_unavailable=track_b_unavailable,
-            mfds=mfds,
-            indexed_identity=indexed_identity,
-            identity_known=identity_known,
-            same_product_identity=same_product_identity,
-            mfds_procurement_crosslinks=mfds_procurement_crosslinks,
-            item_status_labels=item_status_labels,
-            median_price=stats.median_price,
-            query=query,
-            quote_key=quote_key,
-            track_b_data_as_of=track_b_data_as_of,
-            category_market=category_market,
-            market_main=market_main,
-            model_count_note=mfds_live_count_note,
-        )
+        if use_board:
+            # 근거 구역(거래 내역 · 납품업체 · 다른 모델 · 허가·회수 확인)을 탭 넷으로 묶는다. 안의 내용은 그대로다.
+            st.markdown('<div id="rl-trades"></div>', unsafe_allow_html=True)
+            unit_suffix = result_layout_ui.other_unit_suffix(len(unit_split.other), unit_split.other_units)
+            trade_tab_label = f"거래 내역 {strict_count}건{unit_suffix}"
+            if entry_error_rows:
+                trade_tab_label += f" (입력 오류 의심 {len(entry_error_rows)}건 제외)"
+            model_tab_count = (
+                len(category_market.models) if category_market is not None else len(mfds_procurement_crosslinks)
+            )
+            tab_labels = [
+                trade_tab_label,
+                f"납품업체 {len(board_suppliers)}곳" if board_suppliers else "납품업체",
+                f"다른 모델 {model_tab_count}개" if model_tab_count else "다른 모델",
+                "허가·회수 확인",
+            ]
+            # A supplier pick switches to 거래 내역 (the first tab); until then the tabs stay plain
+            # (no rerun per tab click).
+            tabs_key = f"workspace_price_tabs::{quote_key}::{period_choice.label}"
+            table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_labels[0])
+            trade_tab, supplier_tab, models_tab, safety_tab = table_actions_ui.result_tabs(
+                tab_labels, result_key=quote_key, tabs_key=tabs_key
+            )
+        else:
+            trade_tab = supplier_tab = models_tab = safety_tab = nullcontext()
+        with trade_tab:
+            _render_price_sections(
+                state=state,
+                track_b=track_b,
+                direct_rows=direct_rows,
+                reference_rows=reference_rows,
+                strict_count=strict_count,
+                reference_count=reference_count,
+                indexed_identity=indexed_identity,
+                exact_identity_crosslinks=exact_identity_crosslinks,
+                unit_split=unit_split,
+                median_price=median_price,
+                outliers=outliers,
+                period_label=period_choice.label,
+                quote_key=quote_key,
+                market_shown=market_main,
+                entry_error_rows=entry_error_rows,
+                price_result=price_result,
+                quote=workspace_quote,
+                in_tab=use_board,
+                count_line=result_board_ui.trade_count_line(price_result.summary) if use_board else "",
+            )
+        supplier_and_models_args = {
+            "track_b": track_b,
+            "track_b_unavailable": track_b_unavailable,
+            "mfds": mfds,
+            "indexed_identity": indexed_identity,
+            "identity_known": identity_known,
+            "same_product_identity": same_product_identity,
+            "mfds_procurement_crosslinks": mfds_procurement_crosslinks,
+            "item_status_labels": item_status_labels,
+            "median_price": stats.median_price,
+            "query": query,
+            "quote_key": quote_key,
+            "track_b_data_as_of": track_b_data_as_of,
+            "category_market": category_market,
+            "market_main": market_main,
+            "model_count_note": mfds_live_count_note,
+        }
+        if use_board:
+            with supplier_tab:
+                _render_supplier_and_models(**supplier_and_models_args, part="suppliers")
+            with models_tab:
+                _render_supplier_and_models(**supplier_and_models_args, part="models")
+            with safety_tab:
+                _render_safety_details(
+                    safety_status_value=safety_status_value,
+                    safety_state=safety_state,
+                    safety_lookup=safety_lookup,
+                    indexed_identity=indexed_identity,
+                    mfds=mfds,
+                    mfds_procurement_crosslinks=mfds_procurement_crosslinks,
+                    identity_known=identity_known,
+                    query=query,
+                )
+        else:
+            _render_supplier_and_models(**supplier_and_models_args)
 
     if use_board:
         # ── 검토 의견 (품의서용 글) ──
@@ -4989,7 +5122,13 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
 
     # ── 2단계 · 상세 자료 (한 묶음) ──
-    with st.expander("상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준", expanded=False):
+    # 탭이 있으면 안전정보·식약처 원자료는 허가·회수 확인 탭에 있어 접기에는 남은 내용만 둔다.
+    detail_title = (
+        "상세 자료 · 견적 조건 · 자료 기준"
+        if use_board
+        else "상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준"
+    )
+    with st.expander(detail_title, expanded=False):
         st.markdown("##### 견적 조건")
         st.caption("조건을 적으면 Excel 시장조사표에 함께 기록됩니다.")
         q1, q2, q3 = st.columns([1.2, 1.2, 3.0])
@@ -5009,53 +5148,17 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 + ". 나라장터 거래가 같은 조건이었는지는 따로 확인해야 합니다."
             )
 
-        st.markdown("##### 안전정보 확인 내역")
-        safety_text = f"{workspace_header_ui.safety_card(safety_status_value).value} · {safety_state.message}"
-        if safety_status_value == "RED":
-            st.error(safety_text)
-        elif safety_status_value in {
-            "AMBER",
-            "CHECK_FAILED",
-            "NOT_CONNECTED",
-            "NOT_AUTHORIZED",
-        }:
-            st.warning(safety_text)
-        else:
-            st.info(safety_text)
-        if safety_state.checked_at:
-            st.caption(f"식약처 회수·판매중지 확인 시각 · {safety_state.checked_at}")
-        if safety_state.search_keys:
-            st.caption("확인에 쓴 값 · " + " / ".join(safety_state.search_keys))
-        recall_records = tuple(getattr(safety_lookup, "records", ()) or ())
-        if recall_records:
-            st.dataframe(
-                [
-                    {
-                        "모델": item.model_name or "",
-                        "제조원": item.manufacturer_name or "",
-                        "보고상태": item.report_state_name or "",
-                        "회수구분": item.report_kind_name or "",
-                        "보고일": item.report_submit_date or "",
-                        "회수사유": item.reason or "",
-                        "회수품목일련번호": item.recall_item_seq or "",
-                    }
-                    for item in recall_records
-                ],
-                use_container_width=True,
-                hide_index=True,
+        if not use_board:
+            _render_safety_details(
+                safety_status_value=safety_status_value,
+                safety_state=safety_state,
+                safety_lookup=safety_lookup,
+                indexed_identity=indexed_identity,
+                mfds=mfds,
+                mfds_procurement_crosslinks=mfds_procurement_crosslinks,
+                identity_known=identity_known,
+                query=query,
             )
-            st.caption(
-                "회수 기록에는 허가번호가 없어 '관련 안전정보'로 표시합니다. 적용 범위는 원문에서 확인하세요."
-            )
-        safety_cols = st.columns(3)
-        safety_cols[0].link_button("회수·판매중지 확인", MFDS_RECALL_PAGE_URL, use_container_width=True)
-        safety_cols[1].link_button("행정처분 확인", MFDS_ADMIN_SANCTION_PAGE_URL, use_container_width=True)
-        safety_cols[2].link_button("안전성서한 확인", MFDS_SAFETY_LETTER_PAGE_URL, use_container_width=True)
-
-        st.markdown("##### 식약처 원자료")
-        _render_mfds_raw_details(indexed_identity, mfds)
-        if not (mfds_procurement_crosslinks or identity_known) and isinstance(mfds, MfdsWorkspaceResult):
-            _render_medical_lookup_link(indexed_identity, mfds, query)
 
         if isinstance(interpretation, UnifiedSearchInterpretation):
             _render_search_interpretation(interpretation)
@@ -5606,7 +5709,7 @@ if submitted:
             )
             st.session_state[HOME_SEARCH_STATE_KEY] = search_state
             st.session_state[HOME_SEARCH_DETAILS_KEY] = False
-            # A new search starts with 거래 전체 unfiltered (Q3).
+            # A new search starts with the 거래 내역 table unfiltered (Q3).
             table_actions_ui.clear_all_filters()
             _remember_search(search_text)
             # ?period= stays: a new search keeps the trade period the reader picked.

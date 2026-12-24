@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import pathlib
 from decimal import Decimal
@@ -13,6 +14,7 @@ from purchase_price.services.purchase_review import PurchaseReviewInput
 from purchase_price.services.track_b_db_quote_comparison import (
     TrackBQuoteCandidate,
     TrackBQuoteComparison,
+    TrackBReferenceCandidate,
 )
 
 AppTest = importlib.import_module("streamlit.testing.v1").AppTest
@@ -181,3 +183,112 @@ def test_judge_without_a_quote_uses_summary_count_and_range_not_stats() -> None:
     assert "2,100,000" not in judge
     assert "6건 기준" not in judge and "2건 기준" in judge
     assert "1,100,000원" in judge and "실제 거래 1,000,000~1,200,000원" in judge
+
+
+# ── 근거 구역 탭 넷 (C안 PR 2b) ──
+
+
+def _outside_tabs(app) -> list:
+    """탭 블록의 자손이 아닌 요소만. AppTest 는 탭 안팎을 가리지 않고 평평하게 돌려주므로 트리를 직접 걷는다."""
+
+    found: list = []
+
+    def walk(block) -> None:
+        for child in getattr(block, "children", {}).values():
+            if getattr(child, "type", None) == "tab":
+                continue
+            if hasattr(child, "children"):
+                walk(child)
+            else:
+                found.append(child)
+
+    walk(app.main)
+    return found
+
+
+def _texts(elements) -> str:
+    return " ".join(str(getattr(e, "value", "")) for e in elements)
+
+
+def _tab_texts(tab) -> str:
+    out: list[str] = []
+
+    def walk(block) -> None:
+        for child in getattr(block, "children", {}).values():
+            if hasattr(child, "children"):
+                walk(child)
+            else:
+                out.append(str(getattr(child, "value", "")))
+
+    walk(tab)
+    return " ".join(out)
+
+
+def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
+    app = _render("6500000")
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert [t.label for t in app.tabs] == ["거래 내역 6건", "납품업체 2곳", "다른 모델", "허가·회수 확인"]
+    trades, suppliers, models, safety = (_tab_texts(t) for t in app.tabs)
+    assert trades.startswith("전체 6건 모두 가격 계산에 썼습니다")
+    # 지금 안쪽 탭 세 개의 내용이 한 탭에 세로로: 거래 표 → 기간별 → 연도별 → 단위·조건별
+    positions = [trades.index(m) for m in ("같은 제품 거래 6건입니다", "##### 기간별", "##### 연도별", "##### 단위·조건별")]
+    assert positions == sorted(positions)
+    assert "'거래 전체'" not in trades and "위 거래 표가 그 연도 거래만 보여줍니다" in trades
+    assert "업체 행을 고르면 '거래 내역' 탭이 그 업체 거래만 보여줍니다" in suppliers
+    assert "같은 품목의 다른 모델 자료가 없습니다" in models
+    assert "##### 안전정보 확인 내역" in safety and "##### 식약처 원자료" in safety
+
+
+def test_trade_count_line_in_the_tab_adds_up_with_calculated_prices() -> None:
+    app = _render("1100000", source=["1000000", "1100000", "1200000"], calculated=["1800000", "1900000"])
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert "전체 5건 − 계산 단가 2건 = 가격 계산에 쓴 거래 3건" in _tab_texts(app.tabs[0])
+
+
+def test_answer_texts_the_ops_check_reads_come_from_outside_the_tabs() -> None:
+    """운영 점검은 탭을 누르지 않은 보이는 글을 읽는다: 이 글들이 탭 안에서 나오면 숨어 버린다(AppTest 는 가시성을 모른다)."""
+
+    app = _render("6500000")
+    outside = _texts(_outside_tabs(app))
+    for needle in ("얼마에 거래됐나", "누가 파는가", "입찰·계약 참고자료", "같은 제품 거래 6건", "내 견적가 6,500,000원은"):
+        assert needle in outside, needle
+    # 안전정보·식약처 원자료는 허가·회수 확인 탭으로 옮겼고, 상세 자료 접기에는 남은 내용만 있다.
+    assert "##### 안전정보 확인 내역" not in outside and "##### 식약처 원자료" not in outside
+    assert "상세 자료 · 견적 조건 · 자료 기준" in [e.label for e in app.expander]
+
+
+def test_without_same_product_trades_the_page_has_no_tabs_and_keeps_its_heading() -> None:
+    """탭은 같은 제품 거래가 1건 이상일 때만. 0건이면 지금 화면 그대로(제목·안내 문장·접기 제목)."""
+
+    state = _state("6500000", source=[])
+    # 같은 제품 거래는 0건이지만 비슷한 품목 거래가 1건 있어 "찾지 못했습니다" 화면이 아니라 결과 화면이 그려진다.
+    state["track_b"] = dataclasses.replace(
+        state["track_b"],
+        reference_candidates=(
+            TrackBReferenceCandidate(
+                source_record_id="ref1",
+                product_title="환자감시장치",
+                price=Decimal("3000000"),
+                reference_reason="비슷한 품목",
+                raw_object_key="",
+                transaction_date="2026-03-10",
+            ),
+        ),
+    )
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = state
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert len(app.tabs) == 0
+    assert "#### 얼마에 거래됐나" in _texts(app.markdown)
+    assert "이 모델과 같은 제품으로 확인된 나라장터 거래가 없습니다." in _texts(app.info)
+    assert "상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준" in [e.label for e in app.expander]
+
+
+def test_a_supplier_pick_goes_to_the_first_tab_and_a_year_pick_stays() -> None:
+    source = PAGE.read_text(encoding="utf-8")
+    assert "table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_labels[0])" in source
+    year_branch = source.index('if field == "year":')
+    supplier_branch = source.index("else:\n                table_actions_ui.set_filter(result_key, supplier=values[index])", year_branch)
+    assert "show_trade_tab" not in source[year_branch:supplier_branch]
+    assert "table_actions_ui.show_trade_tab(result_key)" in source[supplier_branch : supplier_branch + 200]

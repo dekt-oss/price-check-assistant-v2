@@ -93,7 +93,8 @@ def test_dashboard_reopens_trade_windows_and_filters_by_supplier_and_year() -> N
     assert "picked_record = table_actions_ui.take_dialog(record_base)" in DASHBOARD
     assert "table_actions_ui.filter_rows(direct_rows, trade_filter)" in DASHBOARD
     assert "trade_rows = result_summary_ui.trade_table_rows(shown_rows)" in DASHBOARD
-    assert DASHBOARD.count("_render_supplier_table(supplier_table, quote_key=quote_key)") == 2
+    # The supplier table has one body now (_render_suppliers_body) that both the tab and the plain page use.
+    assert DASHBOARD.count("_render_supplier_table(supplier_table, quote_key=quote_key)") == 1
     assert '[str(row.get("연도") or "") for row in year_rows], "year"' in DASHBOARD
     assert "table_actions_ui.result_tabs(" in DASHBOARD
     assert DASHBOARD.count("table_actions_ui.clear_all_filters()") == 3
@@ -134,8 +135,8 @@ def test_new_visible_strings_use_no_judgement_words() -> None:
     texts = [
         ta.CLEAR_LABEL,
         ta.filter_line(ta.TradeFilter(supplier="가 상사", year="2025"), 3),
-        "연도 행을 고르면 '거래 전체' 탭이 그 연도 거래만 보여줍니다.",
-        "업체 행을 고르면 위 '거래 전체' 탭이 그 업체 거래만 보여줍니다.",
+        "연도 행을 고르면 위 거래 표가 그 연도 거래만 보여줍니다.",
+        "업체 행을 고르면 '거래 내역' 탭이 그 업체 거래만 보여줍니다.",
         "이 기간에는 고른 조건의 거래가 없습니다. '전체 보기'로 되돌리거나 기간을 넓히세요.",
     ]
     for text in texts:

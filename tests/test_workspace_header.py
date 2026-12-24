@@ -146,14 +146,17 @@ def test_dashboard_uses_fixed_header_before_area_tabs() -> None:
     conclusion = source.index("result_layout_ui.lead_row_html(")
     cards = source.index("result_layout_ui.cards_html(header_cards)")
     chips = source.index("result_layout_ui.chip_row_html(")
-    sections = source.index("_render_price_sections(\n            state=state")
+    sections = source.index("_render_price_sections(\n                state=state")
     assert chips < conclusion < cards < sections
     assert "foot_html=chip_row" in source
     assert 'st.markdown("#### 얼마에 거래됐나")' in source
     assert 'id="purchase-workspace-runtime-v11"' in source
     # Full trade list: total amount, quantity, then the price of one unit (UI 2026-10-08).
     assert "result_summary_ui.trade_table_rows(shown_rows)" in source  # direct_rows narrowed by a Q3 filter
-    assert 'st.expander("상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준", expanded=False)' in source
+    # The expander keeps its old title without the evidence tabs; with them 안전정보·원자료 moved to a tab.
+    assert '"상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준"' in source
+    assert '"상세 자료 · 견적 조건 · 자료 기준"' in source
+    assert "with st.expander(detail_title, expanded=False):" in source
     # The deferred research loader lives at the bottom, not above the fold.
     assert source.index('st.markdown("##### 입찰·계약 참고자료")') < source.index("research_button_label")
 

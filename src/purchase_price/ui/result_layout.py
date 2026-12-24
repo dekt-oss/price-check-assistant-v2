@@ -29,6 +29,8 @@ from purchase_price.ui.theme import (
 )
 
 RESULT_LAYOUT_V1 = True
+# C안 PR 2b: 이상 거래 안내가 '거래 내역' 탭을 가리킨다(옛 프로세스가 옛 글을 쥐지 않게 다시 읽는 표식).
+RESULT_LAYOUT_TABS_V1 = True
 # Runtime marker (2026-10-09 acceptance fixes): top-aligned conclusion with the chip row inside,
 # narrow-width settings card, empty state, record table. The dashboard reloads a retained copy.
 RESULT_LAYOUT_V2 = True
@@ -354,7 +356,7 @@ def check_points(
             CheckPoint(
                 TONE_WARN,
                 f"가운데 값과 3배 넘게 다른 거래가 {outlier_count}건 있습니다. "
-                "'거래 전체' 탭에서 원문을 확인하세요.",
+                "'거래 내역' 탭에서 원문을 확인하세요.",
             )
         )
     if other_unit_count:
@@ -418,7 +420,7 @@ def trade_count_note(
 
 
 def other_unit_suffix(other_unit_count: int, other_units: Sequence[str] = ()) -> str:
-    """For '거래 전체 N건': ' · 단위 다른 1건(식) 포함' so the tab and the conclusion add up."""
+    """For '거래 내역 N건': ' · 단위 다른 1건(식) 포함' so the tab and the conclusion add up."""
 
     if not other_unit_count:
         return ""
