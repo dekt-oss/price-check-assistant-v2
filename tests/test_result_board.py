@@ -102,9 +102,9 @@ def _market(*models):
 
 
 def test_models_cell_is_honest_when_the_market_is_missing() -> None:
-    pending = rb.models_cell(None, pending=True, searched_model="M40", main_unit="대", own_median=D(1))
+    pending = rb.models_cell(None, pending=True, searched_model="M40", main_unit="대")
     assert pending.big == "불러오는 중" and "사양은 비교하지 않았습니다" in pending.note
-    none = rb.models_cell(None, pending=False, searched_model="M40", main_unit="대", own_median=D(1))
+    none = rb.models_cell(None, pending=False, searched_model="M40", main_unit="대")
     assert none.big == "자료 없음" and "사양은 비교하지 않았습니다" in none.note
 
 
@@ -118,7 +118,7 @@ def test_models_cell_lists_two_cheaper_models_and_this_product_cheapest_first(mo
     ]
     monkeypatch.setattr("purchase_price.services.category_market.top_models", lambda market, by, limit=0: tuple(top))
     market = SimpleNamespace(models=(1, 2, 3))
-    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대", own_median=D(4400000))
+    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
     assert cell.big == "IP-3010 · VP-700"
     assert "−32.5%" in cell.body_html and "−30.7%" in cell.body_html
     assert cell.body_html.index("IP-3010") < cell.body_html.index("VP-700") < cell.body_html.index("M40")
@@ -148,3 +148,18 @@ def test_verdict_headline_uses_comparison_values() -> None:
     assert "내 견적가 1,200,000원은 1대당 거래 가운데 값보다" in up and "100,000원(9.1%) 높습니다" in up
     same = rb.verdict_headline_html(quote=D(1100000), summary=summary, comparison=cmp_same, per="")
     assert same.endswith("가운데 값과 같습니다.")
+
+
+def test_models_cell_uses_the_market_value_for_this_product_and_drops_percent_without_it(monkeypatch) -> None:
+    def top(items):
+        return lambda market, by, limit=0: tuple(items)
+
+    own = SimpleNamespace(label="M40", median=D(2000000), unit="대", matches=lambda n: n == "M40")
+    peer = SimpleNamespace(label="Peer1", median=D(1500000), unit="대", matches=lambda n: False)
+    market = SimpleNamespace(models=(1, 2))
+    monkeypatch.setattr("purchase_price.services.category_market.top_models", top([own, peer]))
+    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
+    assert "−25.0%" in cell.body_html and "기간·집계가 다를 수 있습니다" in cell.note
+    monkeypatch.setattr("purchase_price.services.category_market.top_models", top([peer]))
+    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
+    assert "−" not in cell.body_html and "Peer1" in cell.body_html and cell.big_note == ""

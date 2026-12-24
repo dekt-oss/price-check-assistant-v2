@@ -4569,6 +4569,23 @@ def _render_search_result(state: dict[str, Any]) -> None:
         board_per = f"{board_unit_phrase}당 " if board_unit_phrase else ""
         judge_headline = lead.headline_html
         judge_basis = lead.basis
+        direct_n = int(stats.direct_count or 0)
+        undecided = (
+            result_board_ui.undecided_reason(summary=summary, comparison=comparison, direct_count=direct_n)
+            if quote_entered and not verdict_made
+            else ""
+        )
+        ref_line = result_board_ui.reference_line(
+            direct_count=direct_n, priced_count=summary.priced_count, all_median=stats.median_price
+        )
+        if undecided:
+            # 판정이 나지 않았으면 stats 기준 차이(%·금액)는 쓰지 않고 이유만 말한다.
+            judge_headline = result_board_ui.undecided_headline_html(quote=workspace_quote, reason=undecided)
+            judge_basis = (
+                result_board_ui.verdict_basis(summary=summary, unit=unit_split.main_unit)
+                if summary.priced_count > 0
+                else ""
+            )
         if verdict_made:
             judge_headline = (
                 result_board_ui.verdict_headline_html(
@@ -4586,6 +4603,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 low=summary.low,
                 high=summary.high,
                 basis=judge_basis,
+                ref_line=ref_line if not verdict_made or not quote_entered else "",
                 status_html=status_html,
                 foot_html=f'<div class="rl-foot">{chip_row}</div>' if chip_row else "",
             ),
@@ -4598,7 +4616,12 @@ def _render_search_result(state: dict[str, Any]) -> None:
             other_unit_count=len(unit_split.other),
             other_units=unit_split.other_units,
         )
-        if summary.priced_count != int(stats.direct_count or 0):
+        if verdict_made and ref_line:
+            # 판정 줄 안에는 판정에 쓴 값만 둔다(계산 단가 포함 값은 바로 아래 참고 한 줄로).
+            st.caption(ref_line)
+        if summary.priced_count == 0:
+            board_count_note = result_board_ui.no_priced_note(direct_n)
+        elif summary.priced_count != direct_n:
             board_count_note += (
                 f" · 이 중 가격 계산에 쓴 거래 {summary.priced_count}건{result_layout_ui.excluded_note(summary)}"
             )
@@ -4632,7 +4655,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
                             pending=pending,
                             searched_model=board_searched_model,
                             main_unit=unit_split.main_unit,
-                            own_median=stats.median_price,
                         ),
                     ]
                 ),
@@ -4921,12 +4943,13 @@ def _render_search_result(state: dict[str, Any]) -> None:
         # ── 검토 의견 (품의서용 글) ──
         st.markdown("#### 검토 의견")
         st.caption(review_memo_ui.MEMO_NOTE)
-        memo_models = result_board_ui.similar_models(
-            category_market,
-            searched_model=board_searched_model,
-            main_unit=unit_split.main_unit,
-            own_median=None,
-        ) if category_market is not None else []
+        memo_models = [
+            pair
+            for pair in result_board_ui.similar_models(
+                category_market, searched_model=board_searched_model, main_unit=unit_split.main_unit
+            )
+            if pair[0]
+        ] if category_market is not None else []
         st.code(
             review_memo_ui.build_review_memo(
                 product=identity_product or str(heading),
@@ -4936,12 +4959,15 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 permit=" / ".join(dict.fromkeys(identity_permits)),
                 quote=workspace_quote,
                 unit=unit_split.main_unit or "",
-                trade_count=price_result.summary.priced_count,
+                trade_count=int(stats.direct_count or 0),
+                priced_count=price_result.summary.priced_count,
                 median=price_result.summary.median,
                 low=price_result.summary.low,
                 high=price_result.summary.high,
                 excluded=result_layout_ui.excluded_note(price_result.summary),
                 verdict=price_result.comparison.label if quote_entered else "",
+                undecided=undecided,
+                reference_median=stats.median_price if ref_line and not verdict_made else None,
                 suppliers=result_board_ui.supplier_ranking(board_suppliers),
                 other_models=[f"{label} {price:,.0f}원" for label, price in memo_models],
                 permit_status=(

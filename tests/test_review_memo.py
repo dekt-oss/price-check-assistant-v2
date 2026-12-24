@@ -45,3 +45,15 @@ def test_memo_names_what_was_left_out_of_the_price() -> None:
     text = build_review_memo(product="M40", trade_count=3, median=Decimal("1100000"), excluded=" (제외 4건: 계산 단가 4)")
     assert "※ 가격 계산에서 제외 4건: 계산 단가 4" in text
     assert "가격 계산에서" not in build_review_memo(product="M40")
+
+
+def test_memo_distinguishes_trades_from_priced_trades() -> None:
+    only_calc = build_review_memo(product="M40", trade_count=3, priced_count=0, excluded=" (제외 3건: 계산 단가 3)")
+    assert "같은 제품 나라장터 거래: 3건 (가격 계산에 쓸 거래 없음 — 제외 3건: 계산 단가 3)" in only_calc
+    assert "거래: 없음" not in only_calc and "가운데 값" not in only_calc
+    mixed = build_review_memo(
+        product="M40", quote=Decimal("1100000"), trade_count=7, priced_count=3, median=Decimal("1100000"),
+        low=Decimal("1000000"), high=Decimal("1200000"), verdict="거래 범위 안", reference_median=Decimal("1800000"),
+    )
+    assert "7건 (가격 계산에 쓴 거래 3건)" in mixed and "참고: 계산 단가까지 넣은 가운데 값 1,800,000원 (판정에는 쓰지 않음)" in mixed
+    assert "판정하지 않음 — 이유" in build_review_memo(product="M40", quote=Decimal("1"), undecided="이유")

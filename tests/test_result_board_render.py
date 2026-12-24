@@ -46,7 +46,7 @@ def _candidate(
 
 
 def _state(quote: str | None, source: list[str] | None = None, calculated: list[str] | None = None) -> dict:
-    prices = source or ["4000000", "4400000", "4400000", "4400000", "4800000", "5200000"]
+    prices = source if source is not None else ["4000000", "4400000", "4400000", "4400000", "4800000", "5200000"]
     rows = [(p, False) for p in prices] + [(p, True) for p in calculated or []]
     track_b = TrackBQuoteComparison(
         status="success",
@@ -138,3 +138,35 @@ def test_distribution_is_not_drawn_with_fewer_than_three_priced_trades() -> None
     app = _render("1100000", source=["1000000", "1200000"], calculated=["1500000"])
     assert not app.exception, [str(e.value) for e in app.exception]
     assert "pc-hist" not in _html(app)
+
+
+def _judge(app) -> str:
+    return next(str(m.value) for m in app.markdown if "purchase-judge-v1" in str(m.value))
+
+
+def _memo(app) -> str:
+    return next(str(c.value) for c in app.code if "[가격 검토 의견]" in str(c.value))
+
+
+def test_undecided_quote_does_not_use_stats_difference_and_shows_reference_line() -> None:
+    """원문 100·120만 + 계산 180~210만, 견적 110만: 판정하지 않음, 계산 단가 포함 값은 참고 한 줄에만."""
+
+    app = _render("1100000", source=["1000000", "1200000"], calculated=["1800000", "1900000", "2000000", "2100000"])
+    assert not app.exception, [str(e.value) for e in app.exception]
+    judge, memo = _judge(app), _memo(app)
+    assert "내 견적가 1,100,000원은 판정하지 않았습니다." in judge
+    for bad in ("40.5%", "750,000", "1,850,000원보다"):
+        assert bad not in judge and bad not in memo
+    assert judge.count("1,850,000") == 1 and "판정에는 쓰지 않음" in judge
+    assert "판정: 판정하지 않음 — " in memo and "참고: 계산 단가까지 넣은 가운데 값 1,850,000원 (판정에는 쓰지 않음)" in memo
+    assert "같은 제품 나라장터 거래: 6건 (가격 계산에 쓴 거래 2건)" in memo
+
+
+def test_only_calculated_prices_say_so_in_judge_memo_and_board() -> None:
+    app = _render("1100000", source=[], calculated=["1800000", "1900000", "2000000"])
+    assert not app.exception, [str(e.value) for e in app.exception]
+    judge, memo = _judge(app), _memo(app)
+    assert "모두 총액÷수량으로 계산한 단가라 가격 계산에 쓸 거래가 없습니다" in judge
+    assert "같은 제품 나라장터 거래: 3건" in memo and "가격 계산에 쓸 거래 없음" in memo
+    assert "거래: 없음" not in memo
+    assert "같은 제품 거래 3건 · 가격 계산에 쓸 거래 없음" in _html(app)

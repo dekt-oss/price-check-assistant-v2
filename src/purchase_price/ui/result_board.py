@@ -100,6 +100,35 @@ def verdict_basis(*, summary: Any, unit: str | None) -> str:
     return f"{scope} {summary.priced_count}건 기준{excluded_note(summary)} · 가운데 값 {_won(summary.median)}{latest}"
 
 
+def undecided_reason(*, summary: Any, comparison: Any, direct_count: int) -> str:
+    """판정이 나지 않은 이유(summary 의 건수로 만든다). direct_count = 같은 제품 거래 N건."""
+
+    from purchase_price.services.price_metrics import STATUS_IDENTITY_NEEDED
+    from purchase_price.ui.result_layout import excluded_note
+
+    if comparison.status == STATUS_IDENTITY_NEEDED or summary.priced_count > 0:
+        return str(comparison.reason)
+    if summary.calculated_price_count >= direct_count:
+        return f"같은 제품 거래 {direct_count}건이 모두 총액÷수량으로 계산한 단가라 가격 계산에 쓸 거래가 없습니다."
+    return f"같은 제품 거래 {direct_count}건 중 가격 계산에 쓸 거래가 없습니다{excluded_note(summary)}."
+
+
+def undecided_headline_html(*, quote: Decimal, reason: str) -> str:
+    return f"내 견적가 {theme.esc(_won(quote))}은 판정하지 않았습니다. {theme.esc(reason)}"
+
+
+def no_priced_note(direct_count: int) -> str:
+    return f"같은 제품 거래 {direct_count}건 · 가격 계산에 쓸 거래 없음"
+
+
+def reference_line(*, direct_count: int, priced_count: int, all_median: Decimal | None) -> str:
+    """계산 단가까지 넣은 값은 판정에 쓰지 않고 참고로만 보여 준다. 건수가 같으면 빈 글."""
+
+    if all_median is None or direct_count == priced_count:
+        return ""
+    return f"참고 · 계산 단가까지 넣으면 같은 제품 거래 {direct_count}건, 가운데 값 {_won(all_median)} (판정에는 쓰지 않음)"
+
+
 def judge_html(
     *,
     headline_html: str,
@@ -109,6 +138,7 @@ def judge_html(
     low: Decimal | None,
     high: Decimal | None,
     basis: str = "",
+    ref_line: str = "",
     status_html: str = "",
     foot_html: str = "",
 ) -> str:
@@ -121,8 +151,10 @@ def judge_html(
         line = theme.esc(f"견적 단가를 넣으면 거래 가운데 값 {_won(median)}과 견줘 판정합니다.")
     else:
         line = theme.esc("견적 단가를 넣으면 거래 가운데 값과 견줘 판정합니다.")
-    subs = ([basis] if basis else []) + (
-        judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else []
+    subs = (
+        ([basis] if basis else [])
+        + (judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else [])
+        + ([ref_line] if ref_line else [])
     )
     sub_html = "".join(f"<div>{theme.esc(text)}</div>" for text in subs)
     return (
@@ -260,21 +292,21 @@ def supplier_cell(rows: Sequence[Mapping[str, object]], *, institutions: int | N
 
 
 def similar_models(
-    market: Any, *, searched_model: str, main_unit: str | None, own_median: Decimal | None
+    market: Any, *, searched_model: str, main_unit: str | None
 ) -> list[tuple[str, Decimal]]:
-    """거래가 많은 다른 모델 중 가격이 있는 것 최대 2개 + 지금 제품, 싼 순서."""
+    """거래가 많은 다른 모델 중 가격이 있는 것 최대 2개, 같은 시장 자료에 지금 제품이 있으면 그 값(라벨 "")도, 싼 순서."""
 
     from purchase_price.services.category_market import top_models
     from purchase_price.ui.result_summary import unit_key
 
-    others = [
-        (model.label, model.median)
+    ranked = [
+        model
         for model in top_models(market, by="trades", limit=50)
-        if model.median is not None
-        and not model.matches(searched_model)
-        and (not main_unit or not model.unit or unit_key(model.unit) == unit_key(main_unit))
-    ][:MODELS_SHOWN]
-    return others if own_median is None else sorted([*others, ("", own_median)], key=lambda pair: pair[1])
+        if model.median is not None and (not main_unit or not model.unit or unit_key(model.unit) == unit_key(main_unit))
+    ]
+    others = [(model.label, model.median) for model in ranked if not model.matches(searched_model)][:MODELS_SHOWN]
+    own = next((model.median for model in ranked if model.matches(searched_model)), None)
+    return others if own is None else sorted([*others, ("", own)], key=lambda pair: pair[1])
 
 
 def models_cell(
@@ -283,45 +315,48 @@ def models_cell(
     pending: bool,
     searched_model: str,
     main_unit: str | None,
-    own_median: Decimal | None,
 ) -> theme.BoardCell:
     question = "비슷한 모델은"
     if market is None:
         if pending:
             return theme.BoardCell(question, "불러오는 중", note="같은 품목의 다른 모델을 정리하고 있습니다. 사양은 비교하지 않았습니다.")
         return theme.BoardCell(question, "자료 없음", note="같은 품목 시장 자료가 없습니다. 사양은 비교하지 않았습니다.")
-    models = similar_models(market, searched_model=searched_model, main_unit=main_unit, own_median=own_median)
+    models = similar_models(market, searched_model=searched_model, main_unit=main_unit)
     others = [pair for pair in models if pair[0]]
-    if not others or own_median is None or own_median <= 0:
+    if not others:
         return theme.BoardCell(question, "자료 없음", note="가격이 있는 다른 모델이 없습니다. 사양은 비교하지 않았습니다.")
+    # 이 제품 값은 같은 시장 표본에서 온 값일 때만 있다(위 가운데 값과 기간·집계가 다를 수 있다).
+    own = next((price for label, price in models if not label), None)
     peak = max(price for _, price in models)
     rows = []
     for label, price in models:
         mine = not label
         delta = ""
-        if not mine:
-            percent = (price - own_median) / own_median * 100
-            delta = f"{percent:+,.1f}%".replace("-", "−")
+        if own is not None and not mine and own > 0:
+            delta = f"{(price - own) / own * 100:+,.1f}%".replace("-", "−")
         rows.append(
             theme.RankRow(
                 label or (searched_model or "이 제품"),
                 float(price / peak * 100),
                 _won(price),
-                delta or "이 제품",
-                delta_down=bool(delta) and price < own_median,
+                delta or ("이 제품" if mine else ""),
+                delta_down=bool(delta) and own is not None and price < own,
                 highlight=mine,
             )
         )
     names = " · ".join(label for label, _ in others)
-    cheaper = all(price < own_median for _, price in others)
-    pricier = all(price > own_median for _, price in others)
-    verdict = "보다 쌈" if cheaper else "보다 비쌈" if pricier else "와 가격이 엇갈림"
+    sub = ""
+    if own is not None:
+        cheaper = all(price < own for _, price in others)
+        pricier = all(price > own for _, price in others)
+        verdict = "보다 쌈" if cheaper else "보다 비쌈" if pricier else "와 가격이 엇갈림"
+        sub = f"{searched_model or '이 제품'}{verdict}"
     count = len(getattr(market, "models", ()) or ())
     note = (
         f"같은 품목 분류{f' {count}개 모델' if count else ''} 가운데 거래가 많은 것 · 싼 순서 · "
-        "사양은 비교하지 않았습니다"
+        "사양은 비교하지 않았습니다 · 같은 품목 시장 표본 기준 · 위 가운데 값과 기간·집계가 다를 수 있습니다"
     )
-    return theme.BoardCell(question, names, f"{searched_model or '이 제품'}{verdict}", theme.rank_html(rows), note)
+    return theme.BoardCell(question, names, sub, theme.rank_html(rows), note)
 
 
 def price_cell(
