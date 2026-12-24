@@ -1,0 +1,311 @@
+"""품목 검토 화면 위쪽(C안 PR 2a): 순서 띠 · 판정 줄 · 답 세 칸 · 확인할 점.
+
+판정 규칙·계산은 services/price_metrics 가 이미 낸 값을 그대로 받아 보여 주기만 한다.
+여기서 새로 계산하는 것은 분포 그림의 구간 나누기(표시용)와 순위 막대 너비뿐이다.
+새 모듈이라 배포 뒤에도 옛 모듈을 쥔 프로세스와 섞이지 않는다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from purchase_price.services.price_metrics import (
+    QUOTE_CHECK_THRESHOLD_PERCENT,
+    STATUS_CHECK,
+    STATUS_IN_RANGE,
+)
+
+# theme 는 모듈째로 쓴다: 배포 전부터 떠 있던 프로세스의 옛 theme 에는 새 이름이 없어, 갱신(reload) 뒤인 호출 시점에 읽는다.
+from purchase_price.ui import theme
+
+RESULT_BOARD_V1 = True
+
+HIST_BINS = 12
+HIST_PX_PER_TRADE = 5
+HIST_MAX_PX = 48
+SUPPLIERS_SHOWN = 4
+MODELS_SHOWN = 2
+
+
+def _won(value: Decimal | None) -> str:
+    return f"{value:,.0f}원" if value is not None else "미확인"
+
+
+# ── 순서 띠 ──
+
+
+def flow_steps(*, product: str, quote_entered: bool, status: str, label: str) -> list[theme.FlowStep]:
+    """넣기 → 가격 판정 → 근거 확인 → 검토 의견. 색은 판정 상태 코드로만 정한다."""
+
+    if quote_entered:
+        verdict = label
+        tone = {STATUS_CHECK: "warn", STATUS_IN_RANGE: "ok"}.get(status, "")
+    else:
+        verdict, tone = "견적 단가를 넣으면 판정", ""
+    return [
+        theme.FlowStep("넣기", f"{product} · 견적 단가 {'있음' if quote_entered else '없음'}", "ok" if quote_entered else ""),
+        theme.FlowStep("가격 판정", verdict, tone),
+        theme.FlowStep("근거 확인", "거래 · 납품업체 · 다른 모델 · 허가"),
+        theme.FlowStep("검토 의견", "품의서용 글 복사"),
+    ]
+
+
+# ── 판정 줄 ──
+
+
+def judge_range_lines(
+    *, median: Decimal | None, low: Decimal | None, high: Decimal | None
+) -> list[str]:
+    """판정 기준 범위(가운데 값 ±기준%)와 실제 거래 최저~최고. 값이 모자라면 줄을 만들지 않는다."""
+
+    if median is None or low is None or high is None:
+        return []
+    threshold = QUOTE_CHECK_THRESHOLD_PERCENT
+    lo = median * (Decimal(100) - threshold) / 100
+    hi = median * (Decimal(100) + threshold) / 100
+    return [
+        f"판정 기준 {lo:,.0f}~{hi:,.0f}원 (가운데 값 ±{threshold:g}%)",
+        f"실제 거래 {low:,.0f}~{high:,.0f}원",
+    ]
+
+
+def judge_html(
+    *,
+    headline_html: str,
+    quote_entered: bool,
+    verdict_made: bool,
+    median: Decimal | None,
+    low: Decimal | None,
+    high: Decimal | None,
+    status_html: str = "",
+    foot_html: str = "",
+) -> str:
+    """견적이 있으면 lead_view 의 문장(그대로), 없으면 안내 문장. 판정이 났을 때만 작은 글씨 두 줄."""
+
+    if quote_entered:
+        line = headline_html
+    elif median is not None:
+        line = theme.esc(f"견적 단가를 넣으면 거래 가운데 값 {_won(median)}과 견줘 판정합니다.")
+    else:
+        line = theme.esc("견적 단가를 넣으면 거래 가운데 값과 견줘 판정합니다.")
+    subs = judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else []
+    sub_html = "".join(f"<div>{theme.esc(text)}</div>" for text in subs)
+    return (
+        '<div class="pc-judge rl-keep" id="purchase-judge-v1">'
+        f'<div class="pc-judge-line">{line}</div>'
+        + (f'<div class="pc-judge-sub">{sub_html}</div>' if sub_html else "")
+        + status_html
+        + foot_html
+        + "</div>"
+    )
+
+
+# ── 거래가 분포 ──
+
+
+@dataclass(frozen=True)
+class Distribution:
+    low: Decimal
+    high: Decimal
+    counts: tuple[int, ...]
+    dropped: int  # 축 밖이라 그림에서 뺀 거래
+    band_from: float  # 판정 기준 띠 (0~100 %)
+    band_to: float
+    quote_at: float | None  # 견적 위치 (0~100 %), 견적이 없으면 None
+    quote_side: str  # "" (축 안) · "above" · "below"
+
+    @property
+    def drawn(self) -> int:
+        return sum(self.counts)
+
+
+def _pct(value: Decimal, low: Decimal, high: Decimal) -> float:
+    return float(min(max((value - low) / (high - low) * 100, Decimal(0)), Decimal(100)))
+
+
+def build_distribution(
+    prices: Sequence[Decimal],
+    *,
+    low: Decimal | None,
+    high: Decimal | None,
+    median: Decimal | None,
+    quote: Decimal | None,
+    bins: int = HIST_BINS,
+) -> Distribution | None:
+    """비교에 쓰인 거래 단가를 같은 폭 구간으로 나눠 건수를 센다. 축은 결론 띠의 최저~최고.
+
+    축 밖의 거래는 양 끝 구간에 넣지 않고 세지 않는다(dropped). 그릴 수 없으면 None."""
+
+    if low is None or high is None or high <= low or median is None or not prices or bins < 1:
+        return None
+    counts = [0] * bins
+    dropped = 0
+    span = high - low
+    for price in prices:
+        if price < low or price > high:
+            dropped += 1
+            continue
+        index = min(int((price - low) / span * bins), bins - 1)
+        counts[index] += 1
+    threshold = QUOTE_CHECK_THRESHOLD_PERCENT
+    band_from = _pct(median * (Decimal(100) - threshold) / 100, low, high)
+    band_to = _pct(median * (Decimal(100) + threshold) / 100, low, high)
+    quote_at, side = None, ""
+    if quote is not None and quote > 0:
+        quote_at = _pct(quote, low, high)
+        side = "above" if quote > high else "below" if quote < low else ""
+    return Distribution(low, high, tuple(counts), dropped, band_from, band_to, quote_at, side)
+
+
+def distribution_html(dist: Distribution, *, quote: Decimal | None, verdict_ok: bool) -> str:
+    """분포 막대 + 판정 기준 띠 + 견적 위치. 1건은 5px, 가장 높은 막대는 상한에서 자르고 건수를 적는다."""
+
+    bars = []
+    for count in dist.counts:
+        height = min(count * HIST_PX_PER_TRADE, HIST_MAX_PX) if count else 0
+        label = f"<u>{count}건</u>" if count * HIST_PX_PER_TRADE > HIST_MAX_PX else ""
+        bars.append(f'<i style="height:{height}px">{label}</i>')
+    band = (
+        f'<em class="pc-band" title="판정 기준" style="left:{dist.band_from:.1f}%;'
+        f'width:{max(dist.band_to - dist.band_from, 0.0):.1f}%"></em>'
+    )
+    mark = ""
+    if dist.quote_at is not None and quote is not None:
+        where = {"above": " (최고보다 높음)", "below": " (최저보다 낮음)"}.get(dist.quote_side, "")
+        end = " pc-end" if dist.quote_at > 60 else ""
+        tone = " pc-ok" if verdict_ok else ""
+        mark = (
+            f'<span class="pc-me{tone}{end}" style="left:{dist.quote_at:.1f}%">'
+            f"<b>내 견적{theme.esc(where)}</b></span>"
+        )
+    axis = f'<div class="pc-axis"><span>최저 {dist.low:,.0f}</span><span>최고 {dist.high:,.0f}</span></div>'
+    dropped = (
+        f'<div class="pc-axis"><span>분포 그림에서 뺀 거래 {dist.dropped}건</span></div>' if dist.dropped else ""
+    )
+    return f'<div class="pc-hist" role="img" aria-label="거래가 분포">{band}{"".join(bars)}{mark}</div>{axis}{dropped}'
+
+
+# ── 답 세 칸 ──
+
+
+def supplier_ranking(rows: Sequence[Mapping[str, object]]) -> list[tuple[str, int]]:
+    """supplier_summary_rows 와 같은 집계(납품업체·거래 건수)를 건수 많은 순으로."""
+
+    from purchase_price.ui.result_summary import supplier_summary_rows
+
+    pairs = [
+        (str(row["납품업체"]), int(row["거래 건수"] or 0))
+        for row in supplier_summary_rows(rows, limit=None)
+        if row.get("납품업체")
+    ]
+    return sorted(pairs, key=lambda pair: -pair[1])
+
+
+def supplier_cell(rows: Sequence[Mapping[str, object]], *, institutions: int | None = None) -> theme.BoardCell:
+    ranking = supplier_ranking(rows)
+    if not ranking:
+        return theme.BoardCell("누가 파는가", "자료 없음", note="나라장터 납품 이력 기준 · 같은 제품의 납품업체 자료가 없습니다.")
+    top_name, top_count = ranking[0]
+    peak = max(top_count, 1)
+    body = theme.rank_html(
+        [theme.RankRow(name, count / peak * 100, f"{count}건") for name, count in ranking[:SUPPLIERS_SHOWN]]
+    )
+    note = f"나라장터 납품 이력 기준 · 모두 {len(ranking)}곳"
+    if institutions:
+        note += f"이 {institutions}개 기관에 납품"
+    return theme.BoardCell("누가 파는가", top_name, f"{top_count}건 · 가장 많이 납품", body, note)
+
+
+def similar_models(
+    market: Any, *, searched_model: str, main_unit: str | None, own_median: Decimal | None
+) -> list[tuple[str, Decimal]]:
+    """거래가 많은 다른 모델 중 가격이 있는 것 최대 2개 + 지금 제품, 싼 순서."""
+
+    from purchase_price.services.category_market import top_models
+    from purchase_price.ui.result_summary import unit_key
+
+    others = [
+        (model.label, model.median)
+        for model in top_models(market, by="trades", limit=50)
+        if model.median is not None
+        and not model.matches(searched_model)
+        and (not main_unit or not model.unit or unit_key(model.unit) == unit_key(main_unit))
+    ][:MODELS_SHOWN]
+    return others if own_median is None else sorted([*others, ("", own_median)], key=lambda pair: pair[1])
+
+
+def models_cell(
+    market: Any,
+    *,
+    pending: bool,
+    searched_model: str,
+    main_unit: str | None,
+    own_median: Decimal | None,
+) -> theme.BoardCell:
+    question = "비슷한 모델은"
+    if market is None:
+        if pending:
+            return theme.BoardCell(question, "불러오는 중", note="같은 품목의 다른 모델을 정리하고 있습니다. 사양은 비교하지 않았습니다.")
+        return theme.BoardCell(question, "자료 없음", note="같은 품목 시장 자료가 없습니다. 사양은 비교하지 않았습니다.")
+    models = similar_models(market, searched_model=searched_model, main_unit=main_unit, own_median=own_median)
+    others = [pair for pair in models if pair[0]]
+    if not others or own_median is None or own_median <= 0:
+        return theme.BoardCell(question, "자료 없음", note="가격이 있는 다른 모델이 없습니다. 사양은 비교하지 않았습니다.")
+    peak = max(price for _, price in models)
+    rows = []
+    for label, price in models:
+        mine = not label
+        delta = ""
+        if not mine:
+            percent = (price - own_median) / own_median * 100
+            delta = f"{percent:+,.1f}%".replace("-", "−")
+        rows.append(
+            theme.RankRow(
+                label or (searched_model or "이 제품"),
+                float(price / peak * 100),
+                _won(price),
+                delta or "이 제품",
+                delta_down=bool(delta) and price < own_median,
+                highlight=mine,
+            )
+        )
+    names = " · ".join(label for label, _ in others)
+    cheaper = all(price < own_median for _, price in others)
+    pricier = all(price > own_median for _, price in others)
+    verdict = "보다 쌈" if cheaper else "보다 비쌈" if pricier else "와 가격이 엇갈림"
+    count = len(getattr(market, "models", ()) or ())
+    note = (
+        f"같은 품목 분류{f' {count}개 모델' if count else ''} 가운데 거래가 많은 것 · 싼 순서 · "
+        "사양은 비교하지 않았습니다"
+    )
+    return theme.BoardCell(question, names, f"{searched_model or '이 제품'}{verdict}", theme.rank_html(rows), note)
+
+
+def price_cell(
+    *,
+    median: Decimal | None,
+    unit_label: str,
+    count_note: str,
+    dist: Distribution | None,
+    quote: Decimal | None,
+    verdict_ok: bool,
+    low: Decimal | None,
+    high: Decimal | None,
+) -> theme.BoardCell:
+    if median is None:
+        # 값이 없으면 숫자 0 으로 채우지 않는다.
+        return theme.BoardCell("얼마에 거래됐나", "미확인", note=count_note)
+    body = distribution_html(dist, quote=quote, verdict_ok=verdict_ok) if dist is not None else ""
+    if dist is None and low is not None and high is not None and low != high:
+        body = f'<p class="pc-one">거래가 {theme.esc(_won(low))} ~ {theme.esc(_won(high))}</p>'
+    note = count_note
+    if dist is not None:
+        note += " · 옅은 띠가 판정 기준 · 막대 하나는 가격 구간 하나"
+    return theme.BoardCell("얼마에 거래됐나", _won(median), f"{unit_label}가운데 값", body, note)
+
+
+def board(cells: Sequence[theme.BoardCell]) -> str:
+    return theme.board_html(cells)

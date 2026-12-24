@@ -1,0 +1,132 @@
+from decimal import Decimal
+from types import SimpleNamespace
+
+from purchase_price.services.price_metrics import (
+    QUOTE_CHECK_THRESHOLD_PERCENT,
+    STATUS_CHECK,
+    STATUS_IN_RANGE,
+)
+from purchase_price.ui import result_board as rb
+
+D = Decimal
+
+
+def test_distribution_counts_add_up_and_axis_outliers_are_dropped_not_clamped() -> None:
+    prices = [D(p) for p in (100, 100, 150, 200, 200, 400)]
+    dist = rb.build_distribution(prices, low=D(100), high=D(200), median=D(150), quote=None)
+    assert dist is not None
+    assert dist.dropped == 1 and dist.drawn == 5
+    assert dist.drawn + dist.dropped == len(prices)
+    assert len(dist.counts) == rb.HIST_BINS
+    assert dist.counts[0] == 2 and dist.counts[-1] == 2  # 최고값은 마지막 구간에 들어간다
+    assert dist.quote_at is None
+
+
+def test_distribution_puts_a_quote_outside_the_axis_at_the_ends() -> None:
+    kw = {"low": D(100), "high": D(200), "median": D(150)}
+    above = rb.build_distribution([D(100), D(150), D(200)], quote=D(900), **kw)
+    below = rb.build_distribution([D(100), D(150), D(200)], quote=D(10), **kw)
+    inside = rb.build_distribution([D(100), D(150), D(200)], quote=D(150), **kw)
+    assert (above.quote_at, above.quote_side) == (100.0, "above")
+    assert (below.quote_at, below.quote_side) == (0.0, "below")
+    assert (inside.quote_at, inside.quote_side) == (50.0, "")
+    assert "최고보다 높음" in rb.distribution_html(above, quote=D(900), verdict_ok=False)
+
+
+def test_distribution_band_uses_the_quote_check_threshold() -> None:
+    dist = rb.build_distribution([D(0), D(1000)], low=D(0), high=D(1000), median=D(500), quote=None)
+    share = float(QUOTE_CHECK_THRESHOLD_PERCENT) / 100
+    assert dist.band_from == 500 * (1 - share) / 10
+    assert dist.band_to == 500 * (1 + share) / 10
+
+
+def test_no_distribution_without_a_median_a_range_or_prices() -> None:
+    assert rb.build_distribution([D(1)], low=D(1), high=D(1), median=D(1), quote=None) is None
+    assert rb.build_distribution([D(1), D(2)], low=D(1), high=D(2), median=None, quote=None) is None
+    assert rb.build_distribution([], low=D(1), high=D(2), median=D(1), quote=None) is None
+
+
+def test_tall_bars_are_cut_and_labelled_with_the_count() -> None:
+    dist = rb.build_distribution([D(100)] * 20 + [D(200)], low=D(100), high=D(200), median=D(100), quote=None)
+    html = rb.distribution_html(dist, quote=None, verdict_ok=False)
+    assert f"height:{rb.HIST_MAX_PX}px" in html and "20건" in html
+
+
+def test_judge_range_lines_use_the_threshold_and_stay_empty_without_numbers() -> None:
+    lines = rb.judge_range_lines(median=D(4400000), low=D(2930556), high=D(6585500))
+    assert lines == ["판정 기준 3,520,000~5,280,000원 (가운데 값 ±20%)", "실제 거래 2,930,556~6,585,500원"]
+    assert rb.judge_range_lines(median=None, low=D(1), high=D(2)) == []
+
+
+def test_judge_html_guides_without_a_quote_and_shows_lines_only_when_judged() -> None:
+    kw = {"median": D(4400000), "low": D(1), "high": D(9), "headline_html": "<b>H</b>"}
+    guide = rb.judge_html(quote_entered=False, verdict_made=False, **kw)
+    assert "견적 단가를 넣으면 거래 가운데 값 4,400,000원과 견줘 판정합니다" in guide and "판정 기준" not in guide
+    judged = rb.judge_html(quote_entered=True, verdict_made=True, **kw)
+    assert "<b>H</b>" in judged and "판정 기준 3,520,000" in judged
+    not_judged = rb.judge_html(quote_entered=True, verdict_made=False, **kw)
+    assert "<b>H</b>" in not_judged and "판정 기준" not in not_judged
+
+
+def test_flow_steps_colour_follows_the_status_code() -> None:
+    def tones(**kw):
+        return [s.tone for s in rb.flow_steps(product="M40", label="확인 필요", **kw)]
+
+    assert tones(quote_entered=True, status=STATUS_CHECK)[1] == "warn"
+    assert tones(quote_entered=True, status=STATUS_IN_RANGE)[1] == "ok"
+    assert tones(quote_entered=True, status="insufficient")[1] == ""
+    steps = rb.flow_steps(product="M40", quote_entered=False, status=STATUS_CHECK, label="확인 필요")
+    assert steps[1].note == "견적 단가를 넣으면 판정" and steps[1].tone == ""
+    assert steps[0].note == "M40 · 견적 단가 없음"
+    assert [s.name for s in steps] == ["넣기", "가격 판정", "근거 확인", "검토 의견"]
+
+
+def test_supplier_cell_names_the_most_frequent_supplier_or_says_no_data() -> None:
+    rows = [
+        {"공급업체": "나", "직접거래건수": 3},
+        {"공급업체": "가", "직접거래건수": 17},
+        {"공급업체": "다", "직접거래건수": 1},
+        {"공급업체": "라", "직접거래건수": 1},
+        {"공급업체": "마", "직접거래건수": 1},
+    ]
+    cell = rb.supplier_cell(rows)
+    assert cell.big == "가" and "17건" in cell.big_note
+    assert cell.body_html.count("<li") == rb.SUPPLIERS_SHOWN
+    assert "나라장터 납품 이력 기준" in cell.note and "5곳" in cell.note
+    empty = rb.supplier_cell([])
+    assert empty.big == "자료 없음" and empty.body_html == ""
+
+
+def _market(*models):
+    return SimpleNamespace(models=(), _top=models)
+
+
+def test_models_cell_is_honest_when_the_market_is_missing() -> None:
+    pending = rb.models_cell(None, pending=True, searched_model="M40", main_unit="대", own_median=D(1))
+    assert pending.big == "불러오는 중" and "사양은 비교하지 않았습니다" in pending.note
+    none = rb.models_cell(None, pending=False, searched_model="M40", main_unit="대", own_median=D(1))
+    assert none.big == "자료 없음" and "사양은 비교하지 않았습니다" in none.note
+
+
+def test_models_cell_lists_two_cheaper_models_and_this_product_cheapest_first(monkeypatch) -> None:
+    top = [
+        SimpleNamespace(label="M40", median=D(4400000), unit="대", matches=lambda name: name == "M40"),
+        SimpleNamespace(label="IP-3010", median=D(2970000), unit="대", matches=lambda name: False),
+        SimpleNamespace(label="무가격", median=None, unit="대", matches=lambda name: False),
+        SimpleNamespace(label="VP-700", median=D(3050000), unit="대", matches=lambda name: False),
+        SimpleNamespace(label="셋째", median=D(5000000), unit="대", matches=lambda name: False),
+    ]
+    monkeypatch.setattr("purchase_price.services.category_market.top_models", lambda market, by, limit=0: tuple(top))
+    market = SimpleNamespace(models=(1, 2, 3))
+    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대", own_median=D(4400000))
+    assert cell.big == "IP-3010 · VP-700"
+    assert "−32.5%" in cell.body_html and "−30.7%" in cell.body_html
+    assert cell.body_html.index("IP-3010") < cell.body_html.index("VP-700") < cell.body_html.index("M40")
+    assert "셋째" not in cell.body_html and "무가격" not in cell.body_html
+    assert "사양은 비교하지 않았습니다" in cell.note
+
+
+def test_price_cell_never_fills_a_missing_median_with_zero() -> None:
+    cell = rb.price_cell(median=None, unit_label="", count_note="같은 제품 거래 0건", dist=None, quote=None,
+                         verdict_ok=False, low=None, high=None)
+    assert cell.big == "미확인" and "0원" not in cell.big

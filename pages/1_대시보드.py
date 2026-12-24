@@ -132,12 +132,15 @@ from purchase_price.ui import number_columns as number_columns_ui
 from purchase_price.ui import price_trend as price_trend_ui
 from purchase_price.ui import product_identity as product_identity_ui
 from purchase_price.ui import quote_input as quote_input_ui
+from purchase_price.ui import result_board as result_board_ui
 from purchase_price.ui import result_layout as result_layout_ui
 from purchase_price.ui import result_summary as result_summary_ui
+from purchase_price.ui import review_memo as review_memo_ui
 from purchase_price.ui import same_item_cache
 from purchase_price.ui import same_item_compare as same_item_ui
 from purchase_price.ui import search_overviews as overview_ui
 from purchase_price.ui import table_actions as table_actions_ui
+from purchase_price.ui import theme as theme_ui
 from purchase_price.ui import track_b_transactions as track_b_transactions_ui
 from purchase_price.ui import workspace_header as workspace_header_ui
 from purchase_price.ui.market_research import (
@@ -325,6 +328,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.model_suggestions", "MODEL_PEERS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_PEERS_V1"),
     # 2026-12-22 심평원 신고 사례: the permit row's short text, and the quote review that uses it.
+    # C안 PR 2a: 순서 띠·답 칸·순위 막대·확인할 점 띠 부품(theme) — 새 모듈 result_board 가 호출 시점에 읽는다.
+    ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
@@ -4099,6 +4104,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
     conditions_key = f"workspace_quote_conditions::{quote_key}"
     if price_key not in st.session_state:
         st.session_state[price_key] = default_quote
+    # 순서 띠 자리: 판정이 나온 뒤(아래)에 채운다. 판정 줄 위, 설정 막대 위에 놓인다.
+    flow_slot = st.empty()
     with st.container(key="rl_settings"):
         (
             quote_label_col,
@@ -4526,23 +4533,121 @@ def _render_search_result(state: dict[str, Any]) -> None:
             after_price_html += result_layout_ui.category_reference_html(
                 category_market, priced_count=price_result.summary.priced_count
             )
-    st.markdown(
-        result_layout_ui.lead_row_html(
-            lead,
-            price_html=price_html,
-            panel_html=result_layout_ui.check_panel_html(points),
-            foot_html=chip_row,
-            status_html=(
-                ""
-                if track_b_unavailable
-                else result_layout_ui.comparison_status_html(
-                    price_result, quote_entered=workspace_quote is not None, quote=workspace_quote
+    # 같은 제품 거래가 1건 이상이면 판정 줄 · 답 세 칸 · 확인할 점 띠(C안), 아니면 지금의 결론 카드.
+    use_board = int(stats.direct_count or 0) >= 1 and not track_b_unavailable and not market_main
+    board_slot = None
+    quote_entered = workspace_quote is not None and workspace_quote > 0
+    status_html = (
+        ""
+        if track_b_unavailable
+        else result_layout_ui.comparison_status_html(
+            price_result, quote_entered=workspace_quote is not None, quote=workspace_quote
+        )
+    )
+    if use_board:
+        comparison = price_result.comparison
+        verdict_made = quote_entered and comparison.status in {
+            price_metrics_service.STATUS_CHECK,
+            price_metrics_service.STATUS_IN_RANGE,
+        }
+        flow_slot.markdown(
+            theme_ui.flow_html(
+                result_board_ui.flow_steps(
+                    product=search_text or str(heading),
+                    quote_entered=quote_entered,
+                    status=comparison.status,
+                    label=comparison.label,
                 )
             ),
-            after_price_html=after_price_html,
-        ),
-        unsafe_allow_html=True,
-    )
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            result_board_ui.judge_html(
+                headline_html=lead.headline_html,
+                quote_entered=quote_entered,
+                verdict_made=verdict_made,
+                median=price_result.summary.median,
+                low=stats.min_price,
+                high=stats.max_price,
+                status_html=status_html,
+                foot_html=f'<div class="rl-foot">{chip_row}</div>' if chip_row else "",
+            ),
+            unsafe_allow_html=True,
+        )
+        board_unit_phrase = result_layout_ui.unit_phrase(unit_split.main_unit)
+        board_count_note = result_layout_ui.trade_count_note(
+            all_period_count=len(strict_comparison_candidates(state["track_b"])),
+            period_count=strict_count,
+            period_label=period_choice.label,
+            other_unit_count=len(unit_split.other),
+            other_units=unit_split.other_units,
+        )
+        board_dist = (
+            result_board_ui.build_distribution(
+                price_result.summary.prices,
+                low=conclusion.band.low,
+                high=conclusion.band.high,
+                median=price_result.summary.median,
+                quote=workspace_quote,
+            )
+            if conclusion.band is not None
+            else None
+        )
+        board_suppliers = supplier_rows(track_b)
+        board_searched_model = str(getattr(query, "model_name", "") or "") or str(heading)
+
+        def draw_board(market: category_market_service.CategoryMarket | None, *, pending: bool) -> None:
+            board_slot.markdown(
+                result_board_ui.board(
+                    [
+                        result_board_ui.price_cell(
+                            median=stats.median_price,
+                            unit_label=f"{board_unit_phrase}당 " if board_unit_phrase else "",
+                            count_note=board_count_note,
+                            dist=board_dist,
+                            quote=workspace_quote,
+                            verdict_ok=verdict_made and comparison.status == price_metrics_service.STATUS_IN_RANGE,
+                            low=stats.min_price,
+                            high=stats.max_price,
+                        ),
+                        result_board_ui.supplier_cell(board_suppliers),
+                        result_board_ui.models_cell(
+                            market,
+                            pending=pending,
+                            searched_model=board_searched_model,
+                            main_unit=unit_split.main_unit,
+                            own_median=stats.median_price,
+                        ),
+                    ]
+                ),
+                unsafe_allow_html=True,
+            )
+
+        board_slot = st.empty()
+        draw_board(category_market, pending=bool(state.get("same_item_pending")))
+        check_strip = theme_ui.checks_html([(point.tone, point.text) for point in points])
+        if check_strip:
+            st.markdown(check_strip, unsafe_allow_html=True)
+        if after_price_html:
+            st.markdown(after_price_html, unsafe_allow_html=True)
+    else:
+        st.markdown(
+            result_layout_ui.lead_row_html(
+                lead,
+                price_html=price_html,
+                panel_html=result_layout_ui.check_panel_html(points),
+                foot_html=chip_row,
+                status_html=(
+                    ""
+                    if track_b_unavailable
+                    else result_layout_ui.comparison_status_html(
+                        price_result, quote_entered=workspace_quote is not None, quote=workspace_quote
+                    )
+                ),
+                after_price_html=after_price_html,
+            ),
+            unsafe_allow_html=True,
+        )
     # P2a: seconds from the start of this render to the conclusion card (hidden, for timing runs).
     st.markdown(
         f'<span id="purchase-render-timings-v1" data-card="{monotonic() - render_started:.3f}" '
@@ -4560,6 +4665,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
         market_main = bool(category_market is not None and not any_direct and not track_b_unavailable)
         draw_head(category_market, pending=False)
+        if board_slot is not None:
+            draw_board(category_market, pending=False)
     st.markdown(
         _same_item_timing_marker_html(state, when=same_item_when, render_started=render_started),
         unsafe_allow_html=True,
@@ -4590,6 +4697,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
             show_headline=False,
             model_count_note=mfds_live_count_note,
         )
+        st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
+    elif use_board:
+        # 거래가·납품업체 카드는 답 칸이 대신한다: 식약처 허가와 안전·회수만 한 줄로 남긴다.
         st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
     else:
         # ── 카드 4장 (같은 높이, 오른쪽 위 상태 점) ──
@@ -4784,6 +4894,47 @@ def _render_search_result(state: dict[str, Any]) -> None:
             category_market=category_market,
             market_main=market_main,
             model_count_note=mfds_live_count_note,
+        )
+
+    if use_board:
+        # ── 검토 의견 (품의서용 글) ──
+        st.markdown("#### 검토 의견")
+        st.caption(review_memo_ui.MEMO_NOTE)
+        memo_models = result_board_ui.similar_models(
+            category_market,
+            searched_model=board_searched_model,
+            main_unit=unit_split.main_unit,
+            own_median=None,
+        ) if category_market is not None else []
+        st.code(
+            review_memo_ui.build_review_memo(
+                product=identity_product or str(heading),
+                company=next(iter(identity_companies), "")
+                or workspace_header_ui.most_common_text(direct_rows, "제조사")
+                or "",
+                permit=" / ".join(dict.fromkeys(identity_permits)),
+                quote=workspace_quote,
+                unit=unit_split.main_unit or "",
+                trade_count=int(stats.direct_count or 0),
+                median=stats.median_price,
+                low=stats.min_price,
+                high=stats.max_price,
+                verdict=price_result.comparison.label if quote_entered else "",
+                suppliers=result_board_ui.supplier_ranking(board_suppliers),
+                other_models=[f"{label} {price:,.0f}원" for label, price in memo_models],
+                permit_status=(
+                    result_summary_ui.plain_status(identity_status_label) if identity_status_label else mfds_metric
+                ),
+                recall_status=f"{header_cards[3].value} ({header_cards[3].note})",
+                check_points=[point.text for point in points],
+                data_basis=workspace_header_ui.data_basis_line(
+                    track_b_data_as_of=track_b_data_as_of,
+                    live_note=live_note,
+                    mfds_coverage_percent=mfds_coverage,
+                    mfds_complete=mfds_complete,
+                ),
+            ),
+            language=None,
         )
 
     # ── 2단계 · 상세 자료 (한 묶음) ──
@@ -5116,6 +5267,7 @@ st.markdown(
     '<span id="purchase-workspace-runtime-v39" style="display:none">purchase-workspace-runtime-v39</span>'
     '<span id="purchase-workspace-runtime-v41" style="display:none">purchase-workspace-runtime-v41</span>'
     '<span id="purchase-workspace-runtime-v42" style="display:none">purchase-workspace-runtime-v42</span>'
+    '<span id="purchase-workspace-runtime-v43" style="display:none">purchase-workspace-runtime-v43</span>'
     '<span id="purchase-workspace-mfds-v1" style="display:none">purchase-workspace-mfds-v1</span>'
     '<span id="purchase-workspace-mfds-v2" style="display:none">purchase-workspace-mfds-v2</span>'
     '<span id="purchase-workspace-quote-v1" style="display:none">purchase-workspace-quote-v1</span>'
