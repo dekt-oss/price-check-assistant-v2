@@ -45,15 +45,14 @@ def test_switch_turns_the_box_off(monkeypatch) -> None:
     assert not view.enabled()
 
 
-def _box() -> None:
+def _box(rows) -> None:  # runs as its own script: only what it imports and is handed exists (CI has no `tests` package)
     from purchase_price.ui import award_history
-    from tests.test_award_history_ui import ROWS
 
-    award_history.render(ROWS, since="2023-12-24", data_as_of="2026-12-23", expanded=True)
+    award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23", expanded=True)
 
 
 def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
-    app = AppTest.from_function(_box).run(timeout=60)
+    app = AppTest.from_function(_box, args=(ROWS,)).run(timeout=60)
     assert not app.exception
     assert app.expander[0].label == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후)"
     assert "견적 판정에 쓰지 않음" in app.caption[0].value
