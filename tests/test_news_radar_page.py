@@ -64,6 +64,18 @@ def _captions(app: AppTest) -> list[str]:
     return [item.value for item in app.caption]
 
 
+def _board_html(app: AppTest) -> str:
+    return next(str(item.value) for item in app.markdown if "pc-board" in str(item.value))
+
+
+def _flatten(block):
+    for el in block:
+        yield el
+        children = getattr(el, "children", None)
+        if children:
+            yield from _flatten(children.values())
+
+
 def test_page_shows_stored_articles_and_collection_status_in_korean_time(stored_list) -> None:
     app = _run()
     captions = _captions(app)
@@ -81,7 +93,16 @@ def test_page_presents_a_simple_primary_news_workflow(stored_list) -> None:
     app = _run()
 
     assert app.title[0].value == "병원 뉴스"
-    assert [metric.label for metric in app.metric] == ["새 기사", "오늘 기사", "마지막 확인"]
+    assert len(app.metric) == 0
+    board = _board_html(app)
+    assert all(label in board for label in ("구매팀이 먼저 볼 것", "그 밖에 많이 보도된 이슈", "오늘 나온 기사"))
+    assert "읽지 않은 새 기사 3건" in board and "마지막 확인" in board
+    order = [  # 화면에 나타나는 순서대로 훑는다(종류별 목록 번호끼리는 비교가 안 된다)
+        "board" if el.type == "markdown" and "pc-board" in str(el.value)
+        else "scan" if el.type == "button" and el.label == "새 기사 확인" else None
+        for el in _flatten(app.main)
+    ]
+    assert "board" in order and "scan" in order and order.index("board") < order.index("scan")
     assert app.button[0].label == "새 기사 확인"
     assert app.subheader[0].value == "최근 3일 주요 이슈"
     assert any("관련 기사 3건" in expander.label for expander in app.expander)
@@ -117,7 +138,7 @@ def test_status_survives_a_new_session(stored_list) -> None:
 
     again = _run()
     assert sorted(box.value for box in again.selectbox) == ["important", "new", "new"]
-    assert again.metric[0].value == "2건"
+    assert "읽지 않은 새 기사 2건" in _board_html(again)
 
 
 def test_status_falls_back_to_this_session_when_saving_fails(stored_list, monkeypatch) -> None:
@@ -147,3 +168,37 @@ def test_page_uses_neutral_title_mismatch_wording() -> None:
 
     assert "본문에서만 언급" not in source
     assert "제목에 키워드 없음" in source
+
+
+def _write_issues(stored_list, count: int) -> None:
+    import dataclasses
+
+    import streamlit as st
+
+    store = nri.LocalNewsRadarStore(stored_list)
+    index = store.read_index()
+    base = index.issues[0]
+    index.issues = tuple(dataclasses.replace(base, issue_id=f"x{i}", title=f"이슈 {i}") for i in range(count))
+    store.write_index(index)
+    st.cache_data.clear()  # 화면이 5분 동안 읽은 자료를 기억한다
+
+
+def _issue_cards(app: AppTest) -> int:
+    return sum(1 for t in app.markdown if str(t.value).startswith("**이슈 "))
+
+
+def test_no_more_issues_button_with_five_or_fewer(stored_list) -> None:
+    _write_issues(stored_list, 5)
+    app = _run()
+    assert _issue_cards(app) == 5
+    assert not any("나머지 이슈" in b.label for b in app.button)
+
+
+def test_more_issues_button_shows_every_recent_issue(stored_list) -> None:
+    _write_issues(stored_list, 7)
+    app = _run()
+    button = next(b for b in app.button if "나머지 이슈" in b.label)
+    assert button.label == "나머지 이슈 2건 보기" and _issue_cards(app) == 5
+    button.click().run()
+    assert _issue_cards(app) == 7
+    assert not any("나머지 이슈" in b.label for b in app.button)

@@ -23,6 +23,7 @@ from purchase_price.config import get_settings
 from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
 from purchase_price.services import news_subscriptions as subs
+from purchase_price.ui import news_board, theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 
 hydrate_streamlit_runtime_secrets()
@@ -241,10 +242,30 @@ last_run = stored_index.last_run if stored_index is not None else None
 last_checked_at = last_run.finished_at if last_run is not None else state.last_scan_at
 last_checked_text = _time_text(last_checked_at) if last_checked_at is not None else "확인 전"
 
-m1, m2, m3 = st.columns(3)
-m1.metric("새 기사", f"{summary.unread}건")
-m2.metric("오늘 기사", f"{summary.today}건")
-m3.metric("마지막 확인", last_checked_text)
+active_group_keys = {group.key for group in groups if enabled_overrides[group.key]}
+issues_available = bool(keywords) and not index_failed and stored_index is not None
+recent_issues = (
+    [
+        issue
+        for issue in radar.recent_news_issues(stored_index.issues, now=datetime.now(UTC))
+        if active_group_keys.intersection(issue.group_keys)
+    ]
+    if issues_available
+    else []
+)
+st.markdown(
+    theme.board_html(
+        news_board.board_cells(
+            recent_issues if issues_available else None,
+            stored_index.items if stored_index is not None else {},
+            (r.entry for r in radar.rank_entries(state.entries.values(), _all_keywords, include_ignored=True) if r.relevant),
+            unread=summary.unread,
+            last_checked_text=last_checked_text,
+            today=datetime.now(radar.SEOUL).date(),
+        )
+    ),
+    unsafe_allow_html=True,
+)
 
 if credentials is None:
     action_col, note_col = st.columns([1, 2])
@@ -298,14 +319,9 @@ else:
     st.info("문자 알림 준비 중 · 이메일 알림은 화면 아래에서 신청할 수 있습니다.")
 
 st.subheader("최근 3일 주요 이슈")
-active_group_keys = {group.key for group in groups if enabled_overrides[group.key]}
-stored_issues = [
-    issue
-    for issue in radar.recent_news_issues(
-        stored_index.issues if stored_index is not None else (), now=datetime.now(UTC)
-    )
-    if active_group_keys.intersection(issue.group_keys)
-][:5]
+ISSUE_PREVIEW = 5
+show_all_issues = st.session_state.get("news_radar_show_all_issues", False)
+stored_issues = recent_issues if show_all_issues else recent_issues[:ISSUE_PREVIEW]
 if not keywords:
     st.info("활성화된 관심 키워드가 없습니다. 관심 키워드 설정에서 한 개 이상 켜 주세요.")
 elif index_failed:
@@ -333,6 +349,10 @@ else:
                 for article in related:
                     title = radar.markdown_link_title(article.title)
                     st.markdown(f"- [{title}]({article.url}) · {_time_text(article.published_at)}")
+    if len(recent_issues) > ISSUE_PREVIEW and not show_all_issues:
+        if st.button(f"나머지 이슈 {len(recent_issues) - ISSUE_PREVIEW}건 보기"):
+            st.session_state["news_radar_show_all_issues"] = True
+            st.rerun()
 
 st.caption(
     f"관심 키워드 {len(keywords)}개"

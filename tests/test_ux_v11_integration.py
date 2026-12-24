@@ -28,6 +28,7 @@ TRACK_H_FILES = (
     SRC / "services" / "hira_hospital_info.py",
     SRC / "clients" / "naver_news.py",
     SRC / "ui" / "benchmark_charts.py",
+    SRC / "ui" / "news_board.py",
     ROOT / "pages" / "20_병원_News_Radar.py",
     ROOT / "pages" / "21_병원_경영_Benchmark.py",
 )
