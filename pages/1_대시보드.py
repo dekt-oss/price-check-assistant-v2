@@ -132,6 +132,7 @@ from purchase_price.ui import number_columns as number_columns_ui
 from purchase_price.ui import price_trend as price_trend_ui
 from purchase_price.ui import product_identity as product_identity_ui
 from purchase_price.ui import quote_input as quote_input_ui
+from purchase_price.ui import recent_reviews as recent_reviews_ui
 from purchase_price.ui import result_board as result_board_ui
 from purchase_price.ui import result_layout as result_layout_ui
 from purchase_price.ui import result_summary as result_summary_ui
@@ -332,10 +333,14 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
     # C안 PR 2b: 근거 구역 탭 넷과 거래 내역 탭 맨 위 건수 한 줄(result_board.trade_count_line).
     ("purchase_price.ui.result_board", "RESULT_BOARD_TABS_V1"),
+    # C안 PR 3a: 시작 화면 순서 띠(result_board.start_flow_steps).
+    ("purchase_price.ui.result_board", "RESULT_BOARD_START_FLOW_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_TABS_V1"),
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
+    # C안 PR 3a: 가격 조사 시작 화면의 최근 검토 기록(새 모듈).
+    ("purchase_price.ui.recent_reviews", "RECENT_REVIEWS_V1"),
 )
 
 
@@ -540,7 +545,8 @@ HOME_SEARCH_STATE_KEY = "home_unified_search_result"
 HOME_SEARCH_DETAILS_KEY = "home_search_details"
 # Searches made in this browser session; nothing is stored on the server.
 HOME_RECENT_SEARCHES_KEY = "home_recent_searches"
-HOME_RECENT_SEARCH_LIMIT = 5
+# 최근 검토 표에서 고른 행의 견적 글: (검색어, 견적 글). 다음 실행의 공유 주소 갈래가 한 번 꺼내 쓰고 지운다.
+HOME_OPEN_QUOTE_KEY = "home_open_query_quote"
 HOME_EXAMPLE_QUERIES = ("HeartOn A16-DS", "DFM100", "심장충격기")
 HOME_WORKSPACE_VIEW_KEY = "home_workspace_view"
 
@@ -4059,6 +4065,46 @@ def _render_safety_details(
         _render_medical_lookup_link(indexed_identity, mfds, query)
 
 
+def _record_recent_review(
+    search_text: str,
+    identity_fields: Sequence[product_identity_ui.IdentityField],
+    price_result: Any,
+    *,
+    quote: Decimal | None,
+    unit_phrase: str,
+    lookup_failed: bool,
+) -> None:
+    """Copy what this result screen already shows onto the query's recent-review record (시작 화면 표).
+
+    Nothing is calculated here. A failed price lookup leaves no verdict (it must not read as
+    "비교 근거 부족"); the percent is kept only where the screen itself shows one.
+    """
+
+    fields = product_identity_ui.field_map(identity_fields)
+    # 머리글의 "품목명(식약처)" 과 "제조·수입업체" 값: 비지 않은 것만 잇는다(자리 채움 글은 저장하지 않는다).
+    names = (str(fields[key].value or "").strip() for key in ("mfds_product", "company") if key in fields)
+    display = " · ".join(name for name in names if name)
+    comparison, summary = price_result.comparison, price_result.summary
+    judged = not lookup_failed
+    recent_reviews_ui.update_result(
+        st.session_state,
+        search_text,
+        display=display,
+        status=comparison.status if judged else "",
+        label=comparison.label if judged else "",
+        percent=(
+            comparison.difference_percent
+            if judged
+            and quote is not None
+            and comparison.status in {price_metrics_service.STATUS_CHECK, price_metrics_service.STATUS_IN_RANGE}
+            else None
+        ),
+        quote=quote,
+        unit_phrase=unit_phrase,
+        priced_count=summary.priced_count if judged else None,
+    )
+
+
 def _render_search_result(state: dict[str, Any]) -> None:
     render_started = monotonic()
     heading = state["heading"]
@@ -4523,6 +4569,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
         preferred_unit=all_period_unit,
         data_as_of=live_checked_until or track_b_data_as_of,
         today=contract_today,
+    )
+    _record_recent_review(
+        search_text,
+        identity_fields,
+        price_result,
+        quote=workspace_quote if workspace_quote is not None and workspace_quote > 0 else None,
+        unit_phrase=result_layout_ui.unit_phrase(unit_split.main_unit),
+        lookup_failed=track_b_unavailable,
     )
 
     # ── 결론 줄: 왼쪽 결론 카드 + 가격 막대, 오른쪽 "최종 판단 전에 확인하세요" ──
@@ -5439,7 +5493,6 @@ st.markdown(
 .st-key-home_search_box input {font-size:15px;}
 .st-key-home_search_box button {height:50px; font-size:15px; font-weight:700;}
 [data-testid="stFileUploader"] {margin-top: 0.2rem;}
-.home-section {margin-top:1.15rem;}
 </style>
 """,
     unsafe_allow_html=True,
@@ -5447,18 +5500,20 @@ st.markdown(
 
 
 def _remember_search(query: str) -> None:
-    query = query.strip()
-    if not query:
-        return
-    recent = [item for item in st.session_state.get(HOME_RECENT_SEARCHES_KEY, []) if item[0] != query]
-    recent.insert(0, (query, datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M")))
-    st.session_state[HOME_RECENT_SEARCHES_KEY] = recent[:HOME_RECENT_SEARCH_LIMIT]
+    recent_reviews_ui.remember(st.session_state, query, datetime.now(ZoneInfo("Asia/Seoul")))
 
 
-def _open_query(query: str) -> None:
-    """Search ``query`` through the shared-link path so examples and recent searches act alike."""
+def _open_query(query: str, *, quote_text: str = "") -> None:
+    """Search ``query`` through the shared-link path so examples and recent searches act alike.
+
+    The address cannot carry a quote, so ``quote_text`` waits in the session for the next run only.
+    """
 
     st.session_state.pop(HOME_SEARCH_STATE_KEY, None)
+    if quote_text:
+        st.session_state[HOME_OPEN_QUOTE_KEY] = (query, quote_text)
+    else:
+        st.session_state.pop(HOME_OPEN_QUOTE_KEY, None)
     # A new search keeps the trade period the reader picked (?period=); the other parameters
     # belonged to the previous result. "새 검색" clears everything, the period included.
     period = st.query_params.get(result_summary_ui.PERIOD_URL_PARAM)
@@ -5481,49 +5536,41 @@ def _render_home_shortcuts() -> None:
         _open_query(str(picked))
 
 
-def _render_home_other_work() -> None:
-    with st.container(border=True):
-        st.markdown(
-            '<div class="pc-eyebrow pc-muted">다른 업무</div>'
-            '<div class="pc-feature"><h4>허가·안전과 병원 정보</h4>'
-            "<p>식약처 허가·회수 정보를 따로 확인하거나, 병원 뉴스와 경영 비교로 이동합니다.</p></div>",
-            unsafe_allow_html=True,
-        )
-        for path, label, icon in (
-            ("pages/4_의료기기_조회.py", "의료기기 허가·안전 확인", "🏥"),
-            ("pages/20_병원_News_Radar.py", "병원 뉴스 보기", "📰"),
-            ("pages/21_병원_경영_Benchmark.py", "병원 경영 비교 보기", "📈"),
-        ):
-            try:
-                st.page_link(path, label=label, icon=icon)
-            except Exception:
-                st.caption(label)
-
-
 def _render_home_recent() -> None:
-    recent = st.session_state.get(HOME_RECENT_SEARCHES_KEY) or []
-    if not recent:
+    """최근 검토: this window's searches with their verdict and quote. Picking a row reopens it."""
+
+    items = recent_reviews_ui.records(st.session_state.get(HOME_RECENT_SEARCHES_KEY))
+    if not items:
         return
-    st.markdown('<div class="pc-section-title" style="margin-top:22px">최근 조사</div>', unsafe_allow_html=True)
-    st.caption("이 브라우저 창에서 조사한 것만 보입니다.")
-    for index, (query, at) in enumerate(recent):
-        query_col, time_col = st.columns([10, 1])
-        if query_col.button(query, key=f"home_recent_{index}", type="tertiary", icon="🔎"):
-            _open_query(query)
-        time_col.caption(at)
+    table_base = "home_recent_table"
+    st.markdown('<div class="pc-section-title" style="margin-top:22px">최근 검토</div>', unsafe_allow_html=True)
+    st.caption("이 창에서 조사한 것 · 행을 누르면 이어서 봅니다")
+    event = st.dataframe(
+        recent_reviews_ui.table_rows(items, datetime.now(ZoneInfo("Asia/Seoul"))),
+        use_container_width=True,
+        hide_index=True,
+        key=table_actions_ui.table_key(table_base),
+        on_select="rerun",
+        selection_mode="single-row",
+    )
+    st.caption(
+        f"{price_metrics_service.STATUS_LABELS[price_metrics_service.STATUS_INSUFFICIENT]}은 가격 계산에 쓴 같은 제품 거래가 "
+        f"{price_metrics_service.MIN_COMPARABLE_TRADES}건 미만이라 견적과 비교하기 어렵다는 뜻입니다."
+    )
+    picked = table_actions_ui.selected_row(event)
+    if picked is not None:
+        # 표의 key 판을 올려 선택을 비운다: 검색이 실패해 이 화면에 남아도 같은 행이 되풀이해 열리지 않는다.
+        # (콜백 안의 st.rerun() 은 실행되지 않으므로 본문에서 연다.)
+        st.session_state[f"{table_base}::version"] = int(st.session_state.get(f"{table_base}::version", 0)) + 1
+        if 0 <= picked < len(items):
+            _open_query(items[picked]["query"], quote_text=str(items[picked].get("quote") or ""))
 
 
 existing_result = isinstance(st.session_state.get(HOME_SEARCH_STATE_KEY), dict)
 handoff_pending = PURCHASE_WORKSPACE_HANDOFF_SESSION_KEY in st.session_state
 if not existing_result and not handoff_pending:
-    today = datetime.now(ZoneInfo("Asia/Seoul"))
-    weekday = "월화수목금토일"[today.weekday()]
     st.markdown(
-        page_header_html(
-            "무엇을 조사할까요?",
-            subtitle="모델명, 품목명, 업체명 중 하나만 넣으면 나라장터 거래가와 식약처 허가정보를 함께 찾습니다.",
-            eyebrow=f"{today.year}년 {today.month}월 {today.day}일 ({weekday})",
-        ),
+        page_header_html("가격 조사", subtitle="나라장터 거래가와 견적을 비교합니다."),
         unsafe_allow_html=True,
     )
 
@@ -5565,6 +5612,8 @@ if handoff is not None:
     except ValueError as exc:
         st.warning(f"견적 품목을 조사하지 못했습니다: {exc}")
 
+# 최근 검토 표에서 연 행의 견적 글: 한 번만 쓴다(검색어가 같을 때만).
+pending_open = st.session_state.pop(HOME_OPEN_QUOTE_KEY, None)
 search_state = st.session_state.get(HOME_SEARCH_STATE_KEY)
 shared_query = str(st.query_params.get("q") or "").strip()
 if not isinstance(search_state, dict) and shared_query and handoff is None:
@@ -5577,7 +5626,11 @@ if not isinstance(search_state, dict) and shared_query and handoff is None:
                 manufacturer="",
                 model_name="",
                 specification="",
-                quote_text="",
+                quote_text=(
+                    str(pending_open[1])
+                    if isinstance(pending_open, tuple) and len(pending_open) == 2 and pending_open[0] == shared_query
+                    else ""
+                ),
                 lookback_days=G2B_DEFAULT_LOOKBACK_DAYS,
                 selected_identity_token=str(st.query_params.get("identity") or ""),
                 prefer_traded_company=str(st.query_params.get("exact") or "") != "1",
@@ -5631,38 +5684,39 @@ if result_mode:
             key="home_quote_upload_result",
         )
 else:
-    with st.form("home_unified_search"), st.container(key="home_search_box"):
-        search_col, button_col = st.columns([8, 1.35], gap="small", vertical_alignment="bottom")
-        search_text = search_col.text_input(
-            "통합 검색",
-            value=default_query,
-            placeholder="모델명 · 품목명 · 업체명 · 허가번호",
-            label_visibility="collapsed",
-        )
-        submitted = button_col.form_submit_button("검색", type="primary", use_container_width=True)
-
-        with st.expander("조건 직접 입력", expanded=False):
-            a1, a2 = st.columns(2)
-            product_name = a1.text_input("품명", placeholder="예: 가스마취기")
-            manufacturer = a2.text_input("제조사", placeholder="예: Getinge / Maquet")
-            model_name = a1.text_input("모델명", placeholder="예: FLOW-C")
-            specification = a2.text_input("규격", placeholder="선택")
-            quote_text = a1.text_input("내 견적가", placeholder="선택 · 예: 66000000")
-            lookback_days = a2.selectbox(
-                "나라장터 검색기간",
-                options=G2B_LOOKBACK_OPTIONS,
-                index=G2B_LOOKBACK_OPTIONS.index(G2B_DEFAULT_LOOKBACK_DAYS),
-                format_func=g2b_lookback_label,
+    search_pane, upload_pane = st.columns([1.5, 1], gap="medium")
+    with search_pane:
+        st.markdown('<div class="pc-section-title">제품 하나 조사</div>', unsafe_allow_html=True)
+        with st.form("home_unified_search"), st.container(key="home_search_box"):
+            search_col, button_col = st.columns([8, 1.35], gap="small", vertical_alignment="bottom")
+            search_text = search_col.text_input(
+                "통합 검색",
+                value=default_query,
+                placeholder="모델명 · 품목명 · 업체명 · 허가번호",
+                label_visibility="collapsed",
             )
+            submitted = button_col.form_submit_button("검색", type="primary", use_container_width=True)
+            quote_text = st.text_input("견적 단가 (선택)", placeholder="예: 6,500,000 · 650만")
 
-    _render_home_shortcuts()
-    st.markdown('<div class="home-section"></div>', unsafe_allow_html=True)
-    quote_col, other_col = st.columns([1.15, 1], gap="medium")
-    with quote_col, st.container(border=True):
+            with st.expander("조건 직접 입력", expanded=False):
+                a1, a2 = st.columns(2)
+                product_name = a1.text_input("품명", placeholder="예: 가스마취기")
+                manufacturer = a2.text_input("제조사", placeholder="예: Getinge / Maquet")
+                model_name = a1.text_input("모델명", placeholder="예: FLOW-C")
+                specification = a2.text_input("규격", placeholder="선택")
+                lookback_days = a1.selectbox(
+                    "나라장터 검색기간",
+                    options=G2B_LOOKBACK_OPTIONS,
+                    index=G2B_LOOKBACK_OPTIONS.index(G2B_DEFAULT_LOOKBACK_DAYS),
+                    format_func=g2b_lookback_label,
+                )
+
+        _render_home_shortcuts()
+        st.caption("견적 단가를 넣으면 거래 가운데 값과 바로 비교합니다. 결과 화면에서도 넣거나 고칠 수 있습니다.")
+    with upload_pane, st.container(border=True):
         st.markdown(
-            '<div class="pc-eyebrow pc-muted">구매 업무</div>'
-            '<div class="pc-feature"><h4>견적서로 시작하기</h4>'
-            "<p>PDF · Excel · 사진 견적서를 올리면 견적서 검토로 넘어가 모든 품목을 나라장터 거래가와 나란히 비교합니다.</p></div>",
+            '<div class="pc-feature"><h4>견적서로 여러 품목 한 번에</h4>'
+            "<p>PDF · Excel · 사진 견적서를 올리면 견적서 검토로 넘어가 모든 품목을 한 번에 비교합니다.</p></div>",
             unsafe_allow_html=True,
         )
         uploaded = st.file_uploader(
@@ -5676,8 +5730,7 @@ else:
         if loaded_note:
             st.markdown(f'<div class="pc-muted">{loaded_note}</div>', unsafe_allow_html=True)
             st.page_link("pages/2_견적_검토.py", label="견적서 검토로 돌아가기", icon="📋")
-    with other_col:
-        _render_home_other_work()
+    st.markdown(theme_ui.flow_html(result_board_ui.start_flow_steps()), unsafe_allow_html=True)
     _render_home_recent()
 
 if uploaded is not None:
@@ -5696,6 +5749,8 @@ if uploaded is not None:
 
 if submitted:
     try:
+        # 못 읽는 견적 단가는 어느 갈래로 끝나는 검색이든 먼저 안내하고 검색하지 않는다.
+        _parse_quote(quote_text)
         with _search_status("거래가와 허가정보를 찾고 있습니다...") as status:
             search_state = _execute_search(
                 progress=_stage_reporter(status),

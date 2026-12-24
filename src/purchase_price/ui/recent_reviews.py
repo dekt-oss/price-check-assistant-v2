@@ -1,7 +1,7 @@
 """최근 검토 기록(C안 PR 3a): 이 브라우저 창에서 조사한 것과, 결과 화면이 낸 판정을 세션에만 둔다.
 
 Streamlit 을 쓰지 않는 순수 모듈이다. 세션에는 평범한 dict 의 list 로 둔다(다시 읽힌 모듈의 클래스와 어긋나지 않게).
-금액·차이 %는 글(str(Decimal)), 시각은 한국 시각 ISO 글. 옛 모양 ``(검색어, "HH:MM")`` 도 읽는다.
+금액·차이 %는 글(Decimal 을 글로), 시각은 한국 시각 ISO 글. 옛 모양 ``(검색어, "HH:MM")`` 도 읽는다.
 새 값을 계산하지 않는다: 결과 화면이 이미 가진 값을 옮겨 적을 뿐이다.
 새 모듈이라 배포 뒤에도 옛 모듈을 쥔 프로세스와 섞이지 않는다.
 """
@@ -121,7 +121,7 @@ def update_result(
             status=status,
             label=label,
             percent=None if percent is None else str(percent),
-            quote=None if quote is None else str(quote),
+            quote=None if quote is None else f"{quote:f}",  # no exponent: the text is parsed again as a quote
             unit_phrase=unit_phrase,
             priced_count=priced_count,
         )

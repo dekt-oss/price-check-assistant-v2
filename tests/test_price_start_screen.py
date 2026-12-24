@@ -1,0 +1,270 @@
+"""가격 조사 시작 화면(C안 PR 3a): 머리글 · 두 칸 · 순서 띠 · 최근 검토 표 · 운영 점검이 찾는 이름표."""
+
+from __future__ import annotations
+
+import importlib
+import pathlib
+from datetime import datetime
+
+import pytest
+import streamlit
+
+from purchase_price.services import price_metrics
+from purchase_price.ui import quote_input, recent_reviews
+
+AppTest = importlib.import_module("streamlit.testing.v1").AppTest
+PAGE = pathlib.Path(__file__).resolve().parents[1] / "pages" / "1_대시보드.py"
+RESULT_KEY = "home_unified_search_result"
+RECENT_KEY = "home_recent_searches"
+
+
+@pytest.fixture(autouse=True)
+def _no_page_links(monkeypatch):
+    """AppTest 는 다른 화면 파일을 모른다: 결과 화면의 화면 이동 링크는 시험에서 빼 둔다."""
+
+    monkeypatch.setattr(streamlit, "page_link", lambda *args, **kwargs: None)
+
+
+@pytest.fixture
+def parsed_quotes(monkeypatch) -> list[str]:
+    """견적 단가 글이 읽힌 순서(시작 화면의 사전 검사, 검색 안쪽, 결과 화면 입력란)."""
+
+    seen: list[str] = []
+    original = quote_input.parse_quote_input
+
+    def spy(text):
+        seen.append(str(text))
+        return original(text)
+
+    monkeypatch.setattr(quote_input, "parse_quote_input", spy)
+    return seen
+
+
+def _record(query: str = "M40", **kw) -> dict:
+    record = recent_reviews.records([(query, "09:00")])[0]
+    record.update(at="2026-12-24T09:00:00+09:00")
+    record.update(kw)
+    return record
+
+
+def _checked_record(**kw) -> dict:
+    return _record(
+        display="환자감시장치 · 가업체",
+        status=price_metrics.STATUS_CHECK,
+        label=price_metrics.STATUS_LABELS[price_metrics.STATUS_CHECK],
+        percent="47.7",
+        quote="6500000",
+        unit_phrase="1대",
+        priced_count=6,
+        **kw,
+    )
+
+
+def _start(recent: list | None = None) -> AppTest:
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    if recent is not None:
+        app.session_state[RECENT_KEY] = recent
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    return app
+
+
+def _html(app: AppTest) -> str:
+    return " ".join(str(m.value) for m in app.markdown)
+
+
+# ── 머리글 · 두 칸 · 순서 띠 ──
+
+
+def test_start_screen_header_two_panes_and_flow_strip() -> None:
+    app = _start()
+    html = _html(app)
+    assert '<div class="pc-title">가격 조사</div>' in html
+    assert "나라장터 거래가와 견적을 비교합니다." in html
+    assert "pc-eyebrow" not in html.split("pc-title")[0][-200:]  # 날짜 줄이 없다
+    assert "제품 하나 조사" in html and "견적서로 여러 품목 한 번에" in html
+    flow = next(str(m.value) for m in app.markdown if "pc-flow" in str(m.value))
+    for name in ("넣기", "가격 판정", "근거 확인", "검토 의견"):
+        assert f"<b>{name}</b>" in flow
+    assert f"거래 가운데 값 ±{price_metrics.QUOTE_CHECK_THRESHOLD_PERCENT:g}% 기준" in flow
+    assert "pc-ok" not in flow and "pc-warn" not in flow
+    assert "무엇을 조사할까요" not in html
+    assert "다른 업무" not in html and "의료기기 허가·안전 확인" not in html
+    # 운영 표식은 그대로
+    assert "purchase-home-v2" in html
+
+
+def test_start_screen_without_records_draws_no_recent_table() -> None:
+    app = _start()
+    assert len(app.dataframe) == 0
+    assert "최근 검토" not in _html(app)
+    assert not any("행을 누르면 이어서 봅니다" in str(c.value) for c in app.caption)
+
+
+def test_start_screen_keeps_the_names_the_production_checks_look_for() -> None:
+    app = _start()
+    assert [t.label for t in app.text_input].count("통합 검색") == 1
+    assert [b.label for b in app.button].count("검색") == 1
+    assert app.file_uploader[0].label == "견적서 업로드" and app.file_uploader[0].key == "home_quote_upload"
+    assert next(t for t in app.text_input if t.label == "통합 검색").placeholder == "모델명 · 품목명 · 업체명 · 허가번호"
+    # 견적 단가는 처음부터 넣을 수 있고, 결과 화면의 "내 견적 단가" 와 이름이 다르다
+    labels = [t.label for t in app.text_input]
+    assert "견적 단가 (선택)" in labels and "내 견적 단가" not in labels and "내 견적가" not in labels
+    for label in ("품명", "제조사", "모델명", "규격"):
+        assert label in labels
+    assert [s.label for s in app.selectbox] == ["나라장터 검색기간"]
+
+
+# ── 최근 검토 표 ──
+
+
+def test_recent_table_cells_and_the_explanation_line() -> None:
+    app = _start([_checked_record(), _record("DFM100", status="", at="2026-12-23T10:30:00+09:00"), ("OLD", "14:05")])
+    html = _html(app)
+    assert "최근 검토" in html and "최근 조사" not in html
+    assert any(str(c.value) == "이 창에서 조사한 것 · 행을 누르면 이어서 봅니다" for c in app.caption)
+    table = app.dataframe[0].value
+    assert list(table.columns) == ["검토 대상", "검토 결과", "견적 금액", "마지막 검토"]
+    assert table.iloc[0].tolist() == ["M40 · 환자감시장치 · 가업체", "확인 필요 +47.7%", "1대당 6,500,000원", "오늘 09:00"]
+    assert table.iloc[1].tolist() == ["DFM100", "—", "—", "어제 10:30"]
+    assert table.iloc[2].tolist() == ["OLD", "—", "—", "14:05"]
+    insufficient = price_metrics.STATUS_LABELS[price_metrics.STATUS_INSUFFICIENT]
+    assert any(
+        str(c.value)
+        == f"{insufficient}은 가격 계산에 쓴 같은 제품 거래가 {price_metrics.MIN_COMPARABLE_TRADES}건 미만이라 "
+        "견적과 비교하기 어렵다는 뜻입니다."
+        for c in app.caption
+    )
+
+
+def test_recent_table_skips_malformed_records_and_keeps_the_rest() -> None:
+    app = _start(["oops", None, ("", "1"), ("PNB-704", "14:05")])
+    assert app.dataframe[0].value["검토 대상"].tolist() == ["PNB-704"]
+
+
+def test_picking_a_row_reopens_that_search_with_its_quote(parsed_quotes) -> None:
+    app = _start([_checked_record(), ("OLD", "14:05")])
+    app.session_state["home_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    assert app.query_params["q"] == ["M40"] or app.query_params["q"] == "M40"
+    # 기록의 견적 글이 검색에 그대로 넘어가고, 결과 화면 견적 입력란에 들어간다
+    assert "6500000" in parsed_quotes
+    assert RESULT_KEY in app.session_state
+    assert next(t for t in app.text_input if t.label == "내 견적 단가").value == "6,500,000"
+    # 한 번 쓰고 지운다 · 같은 행이 되풀이해 열리지 않게 표의 key 판이 올라갔다
+    assert "home_open_query_quote" not in app.session_state
+    assert app.session_state["home_recent_table::version"] == 1
+    # 다시 연 검색은 맨 앞으로 올라오고 견적은 기록에 남아 있다(결과 화면이 다시 적는다)
+    first = recent_reviews.records(app.session_state[RECENT_KEY])[0]
+    assert first["query"] == "M40" and first["quote"] == "6500000"
+
+
+def test_a_failed_reopen_stays_on_the_start_screen_without_reopening_again(parsed_quotes) -> None:
+    app = _start([_record("M40", quote="abc"), ("OLD", "14:05")])
+    app.session_state["home_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
+    app.run()
+    assert RESULT_KEY not in app.session_state
+    assert any("공유된 검색을 불러오지 못했습니다" in str(w.value) for w in app.warning)
+    calls = len(parsed_quotes)
+    assert app.session_state["home_recent_table::version"] == 1
+    assert "home_open_query_quote" not in app.session_state
+    app.run()  # 표의 선택이 비어 있어 행을 다시 열지 않는다
+    assert app.session_state["home_recent_table::version"] == 1
+    assert "abc" not in parsed_quotes[calls:]
+
+
+# ── 검색 ──
+
+
+def test_an_unreadable_quote_is_refused_before_any_search(parsed_quotes) -> None:
+    app = _start()
+    next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
+    next(t for t in app.text_input if t.label == "견적 단가 (선택)").set_value("abc")
+    app.button[0].click().run()
+    assert any(quote_input.MSG_NOT_NUMBER in str(w.value) for w in app.warning)
+    assert RESULT_KEY not in app.session_state
+    assert RECENT_KEY not in app.session_state
+    assert parsed_quotes == ["abc"]  # 사전 검사에서 멈춰 검색 안쪽까지 가지 않는다
+
+
+def test_the_quote_typed_on_the_start_screen_goes_into_the_search(parsed_quotes) -> None:
+    app = _start()
+    next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
+    next(t for t in app.text_input if t.label == "견적 단가 (선택)").set_value("650만")
+    app.button[0].click().run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    assert parsed_quotes[:2] == ["650만", "650만"]  # 사전 검사 + 검색 안쪽
+    record = recent_reviews.records(app.session_state[RECENT_KEY])[0]
+    assert record["query"] == "M40" and record["quote"] == "6500000"
+    # 조회가 실패한 검색은 판정을 남기지 않는다("비교 근거 부족" 으로 적으면 틀린 말이 된다)
+    assert record["status"] == "" and record["priced_count"] is None
+
+
+def test_a_search_without_a_quote_leaves_no_quote_in_the_record() -> None:
+    app = _start()
+    next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
+    app.button[0].click().run()
+    record = recent_reviews.records(app.session_state[RECENT_KEY])[0]
+    assert record["query"] == "M40" and record["quote"] is None
+
+
+# ── 결과 화면이 기록에 적는 것 ──
+
+
+def _result(quote: str | None, *, records: list[str] | None = None) -> AppTest:
+    # 같은 제품 거래 6건(가운데 값 4,400,000원)이 있는 결과
+    from test_result_board_render import _state
+
+    session: dict = {}
+    for index, query in enumerate(records if records is not None else ["A", "M40", "B"]):
+        recent_reviews.remember(session, query, recent_reviews_now(index))
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state[RESULT_KEY] = _state(quote)
+    if session:
+        app.session_state[RECENT_KEY] = session[RECENT_KEY]
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    return app
+
+
+def recent_reviews_now(minute: int) -> datetime:
+    return datetime(2026, 12, 24, 9, minute, tzinfo=recent_reviews.KST)
+
+
+def test_result_screen_writes_its_verdict_onto_the_searched_record_only() -> None:
+    app = _result("6500000")
+    items = recent_reviews.records(app.session_state[RECENT_KEY])
+    assert [r["query"] for r in items] == ["B", "M40", "A"]  # 순서는 검색했을 때만 바뀐다
+    mine = items[1]
+    assert mine["status"] == price_metrics.STATUS_CHECK and mine["label"] == "확인 필요"
+    assert mine["percent"] == "47.7" and mine["quote"] == "6500000"
+    assert mine["unit_phrase"] == "1대" and mine["priced_count"] == 6
+    assert mine["at"] == recent_reviews_now(1).isoformat(timespec="seconds")  # 시각도 그대로
+    assert items[0]["status"] == "" and items[2]["status"] == ""
+    # 표 한 줄은 결과 화면의 판정 줄과 같은 말
+    row = recent_reviews.table_rows([mine], recent_reviews_now(5))[0]
+    assert row["검토 결과"] == "확인 필요 +47.7%" and row["견적 금액"] == "1대당 6,500,000원"
+    assert "내 견적가 6,500,000원은" in _html(app)
+
+
+def test_result_screen_without_a_quote_records_no_quote_and_no_percent() -> None:
+    mine = recent_reviews.records(_result(None).session_state[RECENT_KEY])[1]
+    assert mine["status"] == price_metrics.STATUS_INSUFFICIENT and mine["quote"] is None and mine["percent"] is None
+    assert recent_reviews.table_rows([mine], recent_reviews_now(5))[0]["검토 결과"] == "견적 넣지 않음"
+
+
+def test_changing_the_quote_on_the_result_screen_changes_the_record_but_not_its_order() -> None:
+    app = _result("6500000")
+    next(t for t in app.text_input if t.label == "내 견적 단가").set_value("4,400,000")
+    app.run()
+    items = recent_reviews.records(app.session_state[RECENT_KEY])
+    assert [r["query"] for r in items] == ["B", "M40", "A"]
+    assert items[1]["quote"] == "4400000" and items[1]["status"] == price_metrics.STATUS_IN_RANGE
+    assert items[1]["percent"] == "0.0"
+    assert items[1]["at"] == recent_reviews_now(1).isoformat(timespec="seconds")
+
+
+def test_result_screen_does_not_create_a_record_for_a_search_it_did_not_remember() -> None:
+    app = _result("6500000", records=[])
+    assert RECENT_KEY not in app.session_state  # 견적서 검토에서 넘어온 검색 · 후보 고르기는 기록에 새로 넣지 않는다

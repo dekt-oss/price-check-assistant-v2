@@ -25,6 +25,8 @@ from purchase_price.ui import theme
 RESULT_BOARD_V1 = True
 # C안 PR 2b: 근거 구역이 탭 네 개로 묶였다. 배포 전부터 떠 있던 프로세스의 옛 모듈을 다시 읽게 하는 표식.
 RESULT_BOARD_TABS_V1 = True
+# C안 PR 3a: 가격 조사 시작 화면의 순서 띠(start_flow_steps).
+RESULT_BOARD_START_FLOW_V1 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -40,6 +42,11 @@ def _won(value: Decimal | None) -> str:
 # ── 순서 띠 ──
 
 
+FLOW_NAMES = ("넣기", "가격 판정", "근거 확인", "검토 의견")
+_EVIDENCE_NOTE = "거래 · 납품업체 · 다른 모델 · 허가"
+_OPINION_NOTE = "품의서용 글 복사"
+
+
 def flow_steps(*, product: str, quote_entered: bool, status: str, label: str) -> list[theme.FlowStep]:
     """넣기 → 가격 판정 → 근거 확인 → 검토 의견. 색은 판정 상태 코드로만 정한다."""
 
@@ -49,10 +56,21 @@ def flow_steps(*, product: str, quote_entered: bool, status: str, label: str) ->
     else:
         verdict, tone = "견적 단가를 넣으면 판정", ""
     return [
-        theme.FlowStep("넣기", f"{product} · 견적 단가 {'있음' if quote_entered else '없음'}", "ok" if quote_entered else ""),
-        theme.FlowStep("가격 판정", verdict, tone),
-        theme.FlowStep("근거 확인", "거래 · 납품업체 · 다른 모델 · 허가"),
-        theme.FlowStep("검토 의견", "품의서용 글 복사"),
+        theme.FlowStep(FLOW_NAMES[0], f"{product} · 견적 단가 {'있음' if quote_entered else '없음'}", "ok" if quote_entered else ""),
+        theme.FlowStep(FLOW_NAMES[1], verdict, tone),
+        theme.FlowStep(FLOW_NAMES[2], _EVIDENCE_NOTE),
+        theme.FlowStep(FLOW_NAMES[3], _OPINION_NOTE),
+    ]
+
+
+def start_flow_steps() -> list[theme.FlowStep]:
+    """가격 조사 시작 화면의 순서 띠: 같은 네 단계 이름, 아직 조사 전이라 색은 주지 않는다."""
+
+    return [
+        theme.FlowStep(FLOW_NAMES[0], "제품 이름 또는 견적서"),
+        theme.FlowStep(FLOW_NAMES[1], f"거래 가운데 값 ±{QUOTE_CHECK_THRESHOLD_PERCENT:g}% 기준"),
+        theme.FlowStep(FLOW_NAMES[2], _EVIDENCE_NOTE),
+        theme.FlowStep(FLOW_NAMES[3], _OPINION_NOTE),
     ]
 
 
