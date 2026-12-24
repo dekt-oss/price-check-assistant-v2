@@ -116,8 +116,10 @@ def _trade(model, maker, price, n=0, unit="대"):
 
 
 def _real_market(*specs):
-    """specs: (model, maker, price, 거래 건수)."""
-    trades = tuple(_trade(m, mk, pr, n) for m, mk, pr, count in specs for n in range(count))
+    """specs: (model, maker, price, 거래 건수[, 단위])."""
+    trades = tuple(
+        _trade(m, mk, pr, n, *unit) for m, mk, pr, count, *unit in specs for n in range(count)
+    )
     return CategoryMarket(status="ok", product_name="환자감시장치", trades=trades)
 
 
@@ -134,12 +136,16 @@ def test_models_cell_lists_two_cheaper_models_and_this_product_cheapest_first() 
         ("IP-3010", "", 2970000, 8),
         ("VP-700", "", 3050000, 7),
         ("셋째", "", 5000000, 6),
+        ("무가격", "", 1000000, 10, "개"),  # 거래가 가장 많지만 시장 기준 단위(대)의 가격이 없다
     )
     cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
     assert cell.big == "IP-3010 · VP-700"
     assert "−32.5%" in cell.body_html and "−30.7%" in cell.body_html
     assert cell.body_html.index("IP-3010") < cell.body_html.index("VP-700") < cell.body_html.index("M40")
-    assert "셋째" not in cell.body_html
+    assert "셋째" not in cell.body_html and "무가격" not in cell.body_html
+    assert [label for label, _ in rb.similar_models(market, searched_model="M40", main_unit="대")] == [
+        "IP-3010", "VP-700", ""
+    ]
     assert "사양은 비교하지 않았습니다" in cell.note
 
 
