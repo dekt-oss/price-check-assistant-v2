@@ -875,15 +875,15 @@ LAYOUT_CSS = """
 .qr-cell {min-width:0;}
 .qr-prices {grid-template-columns:repeat(2,minmax(0,1fr));}
 .st-key-qr_grid_compact {display:none;}
-/* The side menu leaves little room below ~1400px: put the selected-item card under the table
-   instead of beside it, and below ~1130px swap in the shorter table so 판정 stays visible. */
-@media (max-width: 1400px) {
+/* The side menu leaves little room below ~1560px: put the selected-item card under the table
+   instead of beside it, and below ~1200px swap in the shorter table so 판정 stays visible. */
+@media (max-width: 1560px) {
   div[data-testid="stHorizontalBlock"]:has(.st-key-qr_table_card) {flex-wrap:wrap !important;}
   div[data-testid="stHorizontalBlock"]:has(.st-key-qr_table_card) > div[data-testid="stColumn"] {
     flex:1 1 100% !important; width:100% !important; min-width:100% !important;}
   .qr-prices {max-width:560px;}
 }
-@media (max-width: 1130px) {
+@media (max-width: 1200px) {
   .st-key-qr_grid_wide {display:none;}
   .st-key-qr_grid_compact {display:block;}
 }

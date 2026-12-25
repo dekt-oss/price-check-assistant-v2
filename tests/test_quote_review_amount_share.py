@@ -278,6 +278,12 @@ def test_wide_grid_fixed_widths_leave_room_for_the_verdict_column() -> None:
     assert sum(column["width"] or 0 for column in config.values()) <= 600
 
 
+def test_layout_switch_points_follow_the_wider_table() -> None:
+    css = layout.LAYOUT_CSS
+    assert "@media (max-width: 1560px)" in css and "@media (max-width: 1200px)" in css
+    assert "max-width: 1400px" not in css and "max-width: 1130px" not in css
+
+
 def test_the_note_under_the_table_says_thin_items_are_held_back() -> None:
     source = (ROOT / "src" / "purchase_price" / "ui" / "quote_market_research.py").read_text(encoding="utf-8")
     assert "같은 제품 거래가 3건 미만이면 차이를 적지 않고 비교 보류로 둡니다" in source
