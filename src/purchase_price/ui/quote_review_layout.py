@@ -13,7 +13,7 @@ half of it.
 from __future__ import annotations
 
 import html
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -46,6 +46,9 @@ QUOTE_REVIEW_PRICE_CONTRACT_V1 = True
 QUOTE_REVIEW_LOW_CHECK_V1 = True
 # Review fix A-02: the rule sentence states the lower bound too.
 QUOTE_REVIEW_RULE_BOTH_SIDES_V1 = True
+# Runtime marker: 결론 문장 + 판정별 견적 금액 비중 띠 replace the four summary cards, the table gets
+# 견적 금액 and 비교 보류 (2026-12-25). quote_market_research imports these names, so it reloads after this.
+QUOTE_REVIEW_AMOUNT_SHARE_V1 = True
 
 # A quote this many percent above the median of same-product trades is flagged for a check.
 QUOTE_CHECK_THRESHOLD_PERCENT = Decimal("20")
@@ -212,6 +215,9 @@ class QuoteItemComparison:
     check_points: tuple[str, ...]
     # Same-product trades left out of the prices as 입력 오류 의심 (counted in the same period).
     entry_error_count: int = 0
+    # 견적 금액 for display only (see quote_amount). It never feeds the unit price, the verdict, the
+    # percent or the median.
+    quote_amount: Decimal | None = None
 
     @property
     def number(self) -> int:
@@ -260,6 +266,21 @@ def quantity_text(item: Any) -> str:
     return f"{_number(quantity)} {unit}".strip()
 
 
+def quote_amount(item: Any) -> Decimal | None:
+    """견적 금액 of one item: 단가 × 수량, else the amount written on the quote, else unknown.
+
+    단가 × 수량 comes first so a fixed 단가 or 수량 (읽은 값 고치기) moves the amount too. Zero and
+    negative values are not amounts, and a missing 수량 is never assumed to be 1. Display only.
+    """
+
+    unit_price = _decimal(getattr(item, "unit_price", None))
+    quantity = _decimal(getattr(item, "quantity", None))
+    if unit_price is not None and unit_price > 0 and quantity is not None and quantity > 0:
+        return unit_price * quantity
+    written = _decimal(getattr(item, "total_amount", None))
+    return written if written is not None and written > 0 else None
+
+
 # Same wording as the 가격 조사 result's check panel.
 LIVE_FAILURE_POINT = "나라장터 실시간 확인에 실패해 최근 며칠 거래가 빠졌을 수 있습니다."
 
@@ -273,7 +294,7 @@ def _data_problem(track_b: Any, *, failed: bool) -> str | None:
     if status in {"unavailable", "not_ingested"}:
         return "나라장터 가격 자료를 아직 쓸 수 없습니다. 잠시 뒤 '가격 다시 검색'을 누르세요."
     if status == "insufficient_identity":
-        return "품명이나 모델명을 읽지 못해 거래를 찾지 못했습니다. '추출 내용 확인·수정'에서 고쳐 주세요."
+        return "품명이나 모델명을 읽지 못해 거래를 찾지 못했습니다. 화면 위 '잘못 읽은 값 고치기'에서 고쳐 주세요."
     return None
 
 
@@ -484,10 +505,11 @@ def build_item_comparison(
             entry_error_count=stats.entry_error_count,
         ),
         entry_error_count=stats.entry_error_count,
+        quote_amount=quote_amount(item),
     )
 
 
-# ── 요약 카드와 표 ──
+# ── 결론 문장, 금액 비중 띠, 표 ──
 
 
 @dataclass(frozen=True)
@@ -510,29 +532,107 @@ def verdict_counts(comparisons: Sequence[QuoteItemComparison]) -> VerdictCounts:
     )
 
 
-def _short_list(titles: Iterable[str], *, limit: int = 3) -> str:
-    names = list(titles)
-    if not names:
-        return "해당 품목 없음"
-    shown = " · ".join(names[:limit])
-    return shown + (f" 외 {len(names) - limit}개" if len(names) > limit else "")
+def conclusion_sentence(comparisons: Sequence[QuoteItemComparison]) -> str:
+    """One plain sentence on the whole quote. It counts verdicts and never judges or recommends."""
+
+    counts = verdict_counts(comparisons)
+    total = counts.total
+    if not total:
+        return ""
+    if len(counts.insufficient) == total:
+        return f"{total}개 품목 모두 비교할 근거가 부족해 판정하지 않았습니다."
+    if counts.check:
+        # 높음 / 낮음 follow the sign of the 차이 % the table shows.
+        deltas = [c.delta_percent for c in comparisons if c.verdict.kind == VERDICT_CHECK]
+        high = sum(1 for d in deltas if d is not None and d > 0)
+        low = sum(1 for d in deltas if d is not None and d < 0)
+        return (
+            f"{total}개 품목 가운데 {len(counts.check)}개는 견적 조건을 확인해야 합니다. "
+            f"거래보다 높음 {high}개, 낮음 {low}개입니다."
+        )
+    if counts.insufficient:
+        return (
+            f"{total}개 품목 가운데 확인 필요로 나온 품목은 없습니다. "
+            f"{len(counts.insufficient)}개는 비교할 근거가 부족해 판정하지 않았습니다."
+        )
+    return f"{total}개 품목 모두 거래 범위 안입니다. 부가세·설치·옵션 조건이 같은지는 확인하지 않았습니다."
 
 
-def summary_cards_html(counts: VerdictCounts, *, file_name: str) -> str:
-    cards = [
-        _metric_card("견적서 품목", f"{counts.total}개", _file_tag(file_name), None),
-        _metric_card(VERDICT_CHECK, f"{len(counts.check)}개", html.escape(_short_list(counts.check)), TONE_WARN),
-        _metric_card(
-            VERDICT_INSUFFICIENT,
-            f"{len(counts.insufficient)}개",
-            html.escape(_short_list(counts.insufficient)),
-            TONE_MUTED,
-        ),
-        _metric_card(
-            VERDICT_IN_RANGE, f"{len(counts.in_range)}개", html.escape(_short_list(counts.in_range)), TONE_OK
-        ),
-    ]
-    return '<div class="qr-metrics">' + "".join(cards) + "</div>"
+@dataclass(frozen=True)
+class AmountShareRow:
+    kind: str
+    count: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class AmountShares:
+    rows: tuple[AmountShareRow, ...]  # in VERDICT_ORDER
+    unknown_count: int  # items whose 견적 금액 is unknown: left out of every amount
+
+    @property
+    def total(self) -> Decimal:
+        return sum((row.amount for row in self.rows), Decimal(0))
+
+
+def amount_shares(comparisons: Sequence[QuoteItemComparison]) -> AmountShares:
+    """Count and 견적 금액 per verdict. Display only: nothing here feeds a verdict."""
+
+    rows = tuple(
+        AmountShareRow(
+            kind,
+            sum(1 for c in comparisons if c.verdict.kind == kind),
+            sum((c.quote_amount for c in comparisons if c.verdict.kind == kind and c.quote_amount is not None), Decimal(0)),
+        )
+        for kind in VERDICT_ORDER
+    )
+    return AmountShares(rows, sum(1 for c in comparisons if c.quote_amount is None))
+
+
+def amount_share_html(shares: AmountShares, *, file_name: str) -> str:
+    """The 판정별 견적 금액 비중 band. Each verdict is named in text next to its colour."""
+
+    total = shares.total
+    name = _file_tag(file_name)
+    if total <= 0:
+        lines = "".join(
+            f'<li><i class="qr-share-dot qr-share-{VERDICT_TONES[row.kind]}"></i>{html.escape(row.kind)} {row.count}개</li>'
+            for row in shares.rows
+        )
+        return (
+            f'<div class="qr-share">{name}'
+            '<p class="qr-share-note">견적 금액을 읽지 못해 금액 비중을 보여 주지 않습니다</p>'
+            f'<ul class="qr-share-legend">{lines}</ul></div>'
+        )
+
+    percents = {row.kind: row.amount * 100 / total for row in shares.rows}
+    segments = "".join(
+        f'<i class="qr-share-seg qr-share-{VERDICT_TONES[row.kind]}" style="width:{percents[row.kind]:.4f}%"></i>'
+        for row in shares.rows
+        if row.amount > 0
+    )
+    label = "견적 금액 비중: " + ", ".join(f"{row.kind} {percents[row.kind]:.1f}%" for row in shares.rows)
+    lines = "".join(
+        f'<li><i class="qr-share-dot qr-share-{VERDICT_TONES[row.kind]}"></i>'
+        f"{html.escape(row.kind)} {row.count}개 · {_won(row.amount)} ({percents[row.kind]:.1f}%)</li>"
+        for row in shares.rows
+    )
+    unknown = (
+        f'<p class="qr-share-note">금액을 알 수 없는 품목 {shares.unknown_count}개는 비중에서 뺐습니다</p>'
+        if shares.unknown_count
+        else ""
+    )
+    return (
+        f'<div class="qr-share"><div class="qr-share-head">{name}<span>견적 합계 {_won(total)}</span></div>'
+        f'<div class="qr-share-bar" role="img" aria-label="{html.escape(label)}">{segments}</div>'
+        f'<ul class="qr-share-legend">{lines}</ul>{unknown}</div>'
+    )
+
+
+def overview_html(comparisons: Sequence[QuoteItemComparison], *, file_name: str) -> str:
+    sentence = conclusion_sentence(comparisons)
+    head = f'<p class="qr-conclusion">{html.escape(sentence)}</p>' if sentence else ""
+    return head + amount_share_html(amount_shares(comparisons), file_name=file_name)
 
 
 def _file_tag(file_name: str) -> str:
@@ -540,17 +640,9 @@ def _file_tag(file_name: str) -> str:
     return f'<span class="qr-filetag" title="{html.escape(name)}">{html.escape(name)}</span>'
 
 
-def _metric_card(label: str, value: str, sub_html: str, tone: str | None) -> str:
-    dot = f'<span class="pc-dot pc-{tone}"></span>' if tone else ""
-    return (
-        f'<div class="pc-card pc-metric qr-metric">{dot}<div class="pc-label">{html.escape(label)}</div>'
-        f'<div class="pc-value">{html.escape(value)}</div><div class="pc-sub">{sub_html}</div></div>'
-    )
-
-
 # Wide screens show both name columns; narrow ones (a 1024px window with the side menu open) drop
 # 번호/수량 so 판정 stays on screen without sideways scrolling.
-TABLE_COLUMNS = ("번호", "모델", "품명", "수량", "견적 단가", "거래 가운데 값", "차이 %", "판정")
+TABLE_COLUMNS = ("번호", "모델", "품명", "수량", "견적 단가", "견적 금액", "거래 가운데 값", "차이 %", "판정")
 COMPACT_TABLE_COLUMNS = ("모델", "품명", "견적 단가", "거래 가운데 값", "차이 %", "판정")
 
 
@@ -575,12 +667,34 @@ def table_rows(comparisons: Sequence[QuoteItemComparison], items: Sequence[Any] 
                 "품명": product or (c.title if not model else ""),
                 "수량": c.quantity_text,
                 "견적 단가": float(c.quote_unit_price) if c.quote_unit_price is not None else None,
+                "견적 금액": float(c.quote_amount) if c.quote_amount is not None else None,
                 "거래 가운데 값": float(c.median_price) if c.median_price is not None else None,
                 "차이 %": float(c.delta_percent) if c.delta_percent is not None else None,
                 "판정": [c.verdict.kind],
             }
         )
     return rows
+
+
+DIFFERENCE_HELD = "비교 보류"
+
+
+def difference_text(delta: float | None, verdict_kind: str) -> str | None:
+    """The 차이 % cell as the screen shows it: 비교 근거 부족 items say 비교 보류 instead of a number."""
+
+    if verdict_kind == VERDICT_INSUFFICIENT:
+        return DIFFERENCE_HELD
+    return None if delta is None else f"{delta:+.1f}%"
+
+
+def screen_table_rows(rows: Sequence[dict[str, object]]) -> list[dict[str, object]]:
+    """Copies of ``table_rows`` for st.dataframe. Only 차이 % turns into text; the numbers in ``rows``
+    stay as they are because the downloaded Excel reads them."""
+
+    return [
+        {**row, "차이 %": difference_text(row["차이 %"], (row["판정"] or [""])[0])}
+        for row in rows
+    ]
 
 
 # ── 선택한 품목의 견적 조건 ──
@@ -703,9 +817,21 @@ def detail_card_html(comparison: QuoteItemComparison, *, total: int, identity_ht
 
 LAYOUT_CSS = """
 <style>
-.qr-metrics {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:4px 0 12px 0;}
-.qr-metric {display:flex; flex-direction:column;}
-.qr-metric .pc-sub {overflow-wrap:anywhere; word-break:keep-all;}
+.qr-conclusion {font-size:17px; font-weight:700; color:var(--pc-navy); line-height:1.55; margin:6px 0 10px 0;
+  word-break:keep-all;}
+.qr-share {margin:0 0 14px 0;}
+.qr-share-head {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px;
+  margin:0 0 6px 0; font-size:12px; color:#4a524c; font-weight:700;}
+.qr-share-bar {display:flex; width:100%; height:16px; border-radius:8px; overflow:hidden; background:#f7f7f4;
+  border:1px solid #e3e3dd; margin:0 0 8px 0;}
+.qr-share-seg {display:block; height:100%; min-width:3px;}
+.qr-share-seg + .qr-share-seg {border-left:2px solid #fff;}
+.qr-share-warn {background:#9a5b00;} .qr-share-muted {background:#cfcfc7;} .qr-share-ok {background:#16734b;}
+.qr-share-legend {display:flex; flex-wrap:wrap; gap:4px 18px; list-style:none; margin:0; padding:0; font-size:12px;
+  color:#4a524c; font-variant-numeric:tabular-nums;}
+.qr-share-legend li {margin:0; padding:0;}
+.qr-share-dot {display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:baseline;}
+.qr-share-note {font-size:11px; color:#667069; margin:6px 0 0 0;}
 .qr-filetag {display:inline-block; max-width:100%; overflow-wrap:anywhere; word-break:break-all;
   vertical-align:bottom; font-size:11px; color:#667069; border:1px solid #e3e3dd; background:#f7f7f4;
   padding:3px 8px; border-radius:6px;}
@@ -761,6 +887,5 @@ LAYOUT_CSS = """
   .st-key-qr_grid_wide {display:none;}
   .st-key-qr_grid_compact {display:block;}
 }
-@media (max-width: 900px) { .qr-metrics {grid-template-columns:repeat(2,minmax(0,1fr));} }
 </style>
 """

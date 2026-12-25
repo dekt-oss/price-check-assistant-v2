@@ -53,6 +53,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
+    # C안 PR 4a: 결론 문장·금액 비중 띠·견적 금액 칸·비교 보류(layout 먼저, 그것을 가져오는 화면 모듈 나중).
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_AMOUNT_SHARE_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_AMOUNT_SHARE_V1"),
 )
 
 

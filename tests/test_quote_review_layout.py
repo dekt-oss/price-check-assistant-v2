@@ -15,9 +15,9 @@ from purchase_price.ui.quote_review_layout import (
     build_item_comparison,
     condition_rows,
     detail_card_html,
+    overview_html,
     quote_verdict,
     rule_sentence,
-    summary_cards_html,
     table_rows,
     verdict_counts,
 )
@@ -232,9 +232,9 @@ def test_summary_counts_cards_and_table_rows() -> None:
         ("A16-DS",),
     )
 
-    cards = summary_cards_html(counts, file_name="견적서_<3품목>.xlsx")
-    assert "견적서_&lt;3품목&gt;.xlsx" in cards
-    assert cards.count("pc-metric") == 4
+    overview = overview_html([check, thin, ok], file_name="견적서_<3품목>.xlsx")
+    assert "견적서_&lt;3품목&gt;.xlsx" in overview
+    assert "pc-metric" not in overview and "3개 품목 가운데 1개는 견적 조건을 확인해야 합니다" in overview
 
     rows = table_rows([check, thin, ok])
     assert list(rows[0]) == list(layout.TABLE_COLUMNS)

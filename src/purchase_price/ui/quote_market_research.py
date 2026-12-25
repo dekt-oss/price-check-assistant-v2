@@ -75,9 +75,9 @@ from purchase_price.ui.quote_review_layout import (
     condition_rows,
     condition_table_html,
     detail_card_html,
+    overview_html,
     rule_sentence,
-    summary_cards_html,
-    verdict_counts,
+    screen_table_rows,
 )
 from purchase_price.ui.quote_review_layout import table_rows as quote_review_table_rows
 from purchase_price.ui.quote_review_state import QuoteReviewState
@@ -123,6 +123,8 @@ NEGOTIATION_CARD_V1 = True
 QUOTE_REVIEW_EXCEL_V1 = True
 # 판정 기준 문장을 쉬운 말로 (rule_sentence 를 다시 가져오게 하는 표지)
 QUOTE_REVIEW_PLAIN_RULE_V1 = True
+# 2026-12-25: 결론 문장·금액 비중 띠·견적 금액 칸·비교 보류 (imports overview_html / screen_table_rows).
+QUOTE_REVIEW_AMOUNT_SHARE_V1 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(
@@ -396,10 +398,17 @@ def _render_inline_manual_item_form(state: QuoteReviewState) -> None:
     st.rerun()
 
 
+def _render_extraction_warnings(state: QuoteReviewState) -> None:
+    if state.extraction is not None and state.extraction.warnings:
+        with st.expander(f"견적서를 읽을 때 확인할 점 {len(state.extraction.warnings)}건", expanded=False):
+            for warning in state.extraction.warnings:
+                st.warning(warning)
+
+
 def _render_compact_item_editor(state: QuoteReviewState) -> None:
     if not state.items:
         return
-    with st.expander("추출 내용 확인·수정", expanded=False):
+    with st.expander(f"견적서에서 읽은 품목 {len(state.items)}개 · 잘못 읽은 값 고치기", expanded=False):
         st.caption(
             "자동 추출이 틀린 경우 품명·제조사·모델·규격·견적 단가만 수정하세요."
         )
@@ -824,15 +833,24 @@ def _verdict_column():
     )
 
 
+def _difference_column(width: int):
+    # shortcut: 비교 보류 is text, so clicking this header sorts by text, not by number. A numeric
+    # column can only show one grid-wide placeholder for an empty cell (Streamlit 1.69), so it cannot say
+    # 비교 보류; upgrade when a column can show a per-cell placeholder.
+    return st.column_config.TextColumn("차이 %", width=width, alignment="right")
+
+
+# Fixed widths add up to 578px so 판정 stays on screen; 품명 takes what is left.
 def _wide_column_config() -> dict[str, object]:
     return {
         "번호": st.column_config.NumberColumn("번호", width=34, format="%d"),
-        "모델": st.column_config.TextColumn("모델", width=110),
+        "모델": st.column_config.TextColumn("모델", width=100),
         "품명": st.column_config.TextColumn("품명"),
         "수량": st.column_config.TextColumn("수량", width=44),
         "견적 단가": st.column_config.NumberColumn("견적 단가", format="localized", width=78),
-        "거래 가운데 값": st.column_config.NumberColumn("거래 가운데 값", format="localized", width=88),
-        "차이 %": st.column_config.NumberColumn("차이 %", format="%+.1f%%", width=54),
+        "견적 금액": st.column_config.NumberColumn("견적 금액", format="localized", width=84),
+        "거래 가운데 값": st.column_config.NumberColumn("거래 가운데 값", format="localized", width=84),
+        "차이 %": _difference_column(68),
         "판정": _verdict_column(),
     }
 
@@ -843,7 +861,7 @@ def _compact_column_config() -> dict[str, object]:
         "품명": st.column_config.TextColumn("품명"),
         "견적 단가": st.column_config.NumberColumn("견적 단가", format="localized", width=76),
         "거래 가운데 값": st.column_config.NumberColumn("거래 가운데 값", format="localized", width=90),
-        "차이 %": st.column_config.NumberColumn("차이 %", format="%+.1f%%", width=58),
+        "차이 %": _difference_column(68),
         "판정": _verdict_column(),
     }
 
@@ -893,7 +911,8 @@ def _render_item_table(
         unsafe_allow_html=True,
     )
     version = int(st.session_state.get(TABLE_VERSION_SESSION_KEY, 0))
-    rows = quote_review_table_rows(comparisons, state.items)
+    # 차이 % is text on the screen only (비교 보류); the numeric rows stay for the Excel.
+    rows = screen_table_rows(quote_review_table_rows(comparisons, state.items))
     # Two grids, one shown at a time by CSS: the full one on wide windows, a shorter one when the
     # side menu leaves little room (a 1024px window), so 판정 never scrolls out of sight.
     wide_pick = _item_grid(
@@ -918,7 +937,7 @@ def _render_item_table(
         st.session_state[SELECTED_ITEM_SESSION_KEY] = selected
     st.markdown(
         '<div class="qr-foot">금액 단위는 원이고, 견적 단가와 거래 가운데 값은 1단위 가격입니다. 거래 가운데 값은 같은 제품으로 확인된 '
-        "나라장터 거래만, 가장 많이 쓰인 단위 하나로 계산합니다. 차이 %가 있어도 거래가 3건 미만이면 판정하지 않습니다.</div>",
+        "나라장터 거래만, 가장 많이 쓰인 단위 하나로 계산합니다. 같은 제품 거래가 3건 미만이면 차이를 적지 않고 비교 보류로 둡니다.</div>",
         unsafe_allow_html=True,
     )
 
@@ -1222,7 +1241,7 @@ def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemC
 
 
 def render_quote_market_research(state: QuoteReviewState) -> None:
-    """견적서 검토: upload, summary cards, item table + selected item, then folded details.
+    """견적서 검토: upload, reading checks, conclusion + amount share, item table + selected item, then folded details.
 
     The table is a summary of several items; each item's full research opens in the 가격 조사
     screen (the same search as a typed model name) through the purchase-workspace handoff.
@@ -1261,6 +1280,10 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         _render_inline_manual_item_form(state)
         return
 
+    # A wrongly read value would skew every verdict below, so the checks on the reading come first.
+    _render_extraction_warnings(state)
+    _render_compact_item_editor(state)
+
     if any(index not in state.track_b_db for index in range(len(state.items))):
         with st.spinner(f"품목 {len(state.items)}개의 나라장터 거래가와 허가정보를 찾고 있습니다..."):
             _ensure_mfds_identity(state)
@@ -1274,10 +1297,7 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         _ensure_safety_lookup(state)
 
     comparisons = _item_comparisons(state)
-    st.markdown(
-        summary_cards_html(verdict_counts(comparisons), file_name=state.file_name or ""),
-        unsafe_allow_html=True,
-    )
+    st.markdown(overview_html(comparisons, file_name=state.file_name or ""), unsafe_allow_html=True)
     st.markdown(
         f'<div class="qr-rule"><b>판정 기준</b> · {html.escape(rule_sentence())}</div>',
         unsafe_allow_html=True,
@@ -1293,11 +1313,6 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         with st.container(border=True, key="qr_detail_card"):
             _render_detail_card(state, comparisons[selected])
 
-    if state.extraction.warnings:
-        with st.expander(f"견적서를 읽을 때 확인할 점 {len(state.extraction.warnings)}건", expanded=False):
-            for warning in state.extraction.warnings:
-                st.warning(warning)
-    _render_compact_item_editor(state)
     _render_failure_retry(state)
     _render_research_details(state, selected)
     _render_search_settings(state)
