@@ -285,3 +285,19 @@ def test_condition_rows_say_what_to_ask_when_the_quote_is_silent() -> None:
     assert by_label["단위"].status == "거래와 다름"
     assert by_label["설치·운송"].value == "설치 포함"
     assert by_label["보증·유지보수"].status == "견적처에 확인"
+
+
+def test_production_smoke_reads_the_trade_count_from_the_detail_card_even_for_one_trade() -> None:
+    # 판정 문장은 3건부터만 건수를 말해서, 운영 검사가 그 문장을 읽으면 1~2건일 때 거짓 실패한다.
+    import runpy
+
+    pattern = runpy.run_path("scripts/production_unified_search_smoke.py")["QUOTE_REVIEW_DIRECT_PATTERN"]
+
+    def count(*prices: str) -> str | None:
+        comparison = build_item_comparison(0, _item(), _track_b(*map(_candidate, prices)), today=TODAY)
+        found = pattern.search(detail_card_html(comparison, total=1))
+        return found and found.group(1)
+
+    assert count("4000000") == "1"
+    assert count("4000000", "4400000", "4800000") == "3"
+    assert count() is None

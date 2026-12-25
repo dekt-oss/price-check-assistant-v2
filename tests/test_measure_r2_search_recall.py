@@ -171,7 +171,7 @@ def test_reference_diagnostic_flags_unverified_origin_qualifier_for_review() -> 
     )
     reference = SimpleNamespace(
         source_record_id="minion-1",
-        product_title="DNA서열분석기, Oxford nanopore technologies, (GB)MinION MK1D",
+        product_title="DNA서열분석기, Oxford nanopore technologies, (임의표시)MinION MK1D",
         price=13310000,
         product_id="12345678",
         detail_code="4111549901",
@@ -182,7 +182,7 @@ def test_reference_diagnostic_flags_unverified_origin_qualifier_for_review() -> 
     assert diagnostic["blocker"] == "UNVERIFIED_MODEL_QUALIFIER"
     assert diagnostic["promotion_candidate"] is True
     assert diagnostic["parsed_model_name"] == "MinION MK1D"
-    assert diagnostic["model_qualifier"] == "GB"
+    assert diagnostic["model_qualifier"] == "임의표시"
     assert diagnostic["catalog_url"] == (
         "https://goods.g2b.go.kr/search/productSearchView.do?"
         "goodsClsfcNo=4111549901&goodsIdntfcNo=12345678"
@@ -219,7 +219,7 @@ def test_report_counts_broad_reference_promotion_candidates() -> None:
     ]
     reference = SimpleNamespace(
         source_record_id="minion-1",
-        product_title="DNA서열분석기, Oxford nanopore technologies, (GB)MinION MK1D",
+        product_title="DNA서열분석기, Oxford nanopore technologies, (임의표시)MinION MK1D",
         price=13310000,
         reference_reason="모델명 포함 거래 참고",
         raw_object_key="raw/minion",
@@ -261,7 +261,7 @@ def test_reference_diagnostic_preserves_catalog_identity_for_review() -> None:
     reference = SimpleNamespace(
         source_record_id="minion-1",
         raw_object_key="raw/v1/example.json.gz",
-        product_title="DNA서열분석기, Oxford nanopore technologies, (GB)MinION MK1D",
+        product_title="DNA서열분석기, Oxford nanopore technologies, (임의표시)MinION MK1D",
         price=13310000,
         product_id="25900137",
         detail_code="4110530101",

@@ -18,7 +18,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from purchase_price.services.model_suggestions import Suggester, guess_detail_code
+from purchase_price.services.matching import normalize_text
+from purchase_price.services.model_suggestions import Suggester, _is_model_code, guess_detail_code
 from purchase_price.services.track_b_model_stats import build_rows, read_model_stats
 
 NONSENSE = ("ZZ-9999X", "QWERTY", "가나다라마", "ABCDEFG", "XYZ-0000", "테스트모델", "NOPE-1234", "AAAAAA", "12345", "모델명없음")
@@ -72,6 +73,16 @@ def evaluate(path: Path) -> dict[str, Any]:
             hit[kind] += key in {s.model_key for s in suggester.suggest(variant)}
     report["recall_at_5"] = {kind: round(hit[kind] / total[kind], 3) for kind in total}
     report["recall_at_5_all"] = round(sum(hit.values()) / sum(total.values()), 3)
+    # "HeartGuardian HR-503" searched as "HR-503": every such code nobody else sells under that name.
+    bare = [
+        (code, s.model_key)
+        for s in stats
+        if len(words := s.model_name.split()) > 1
+        and _is_model_code(code := normalize_text(words[-1]))
+        and code not in by_key
+    ]
+    found = sum(key in {s.model_key for s in suggester.suggest(code)} for code, key in bare)
+    report["bare_code_recall_at_5"] = {"models": len(bare), "recall": round(found / len(bare), 3) if bare else None}
     report["nonsense_with_suggestions"] = {
         q: [(s.model_name, s.similarity, s.trades) for s in got] for q in NONSENSE if (got := suggester.suggest(q))
     }

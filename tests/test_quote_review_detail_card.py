@@ -363,7 +363,6 @@ def _page_state() -> QuoteReviewState:
         state.track_b_db[index] = _track_b(*prices)
         state.track_b_live_status[index] = "up_to_date"
         state.mfds_identity[index] = None
-        state.mfds_workspace[index] = None
         state.safety_lookup[index] = None
     return state
 

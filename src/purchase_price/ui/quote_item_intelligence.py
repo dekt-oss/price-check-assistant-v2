@@ -17,6 +17,8 @@ QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 QUOTE_REVIEW_ITEM_STATUS_V1 = True
 # Runtime marker: the 모든 품목 조사 상태 list is one wrapping card per item (no sideways scrolling table).
 QUOTE_REVIEW_STATUS_OVERVIEW_V1 = True
+# Runtime marker: mfds_workspace argument removed (2026-12-23).
+QUOTE_REVIEW_NO_MODEL_INFO_V1 = True
 
 
 @dataclass(frozen=True)
@@ -68,54 +70,17 @@ def _identity_status(identity: Any) -> str:
     return "확인함"
 
 
-def mfds_permit_note(mfds_workspace: Any, mfds_identity: Any) -> tuple[str, str] | None:
-    """식약처 허가 대조 안내문 (수준, 문장). 수준: success / warning / info.
+def mfds_permit_note(mfds_identity: Any) -> tuple[str, str] | None:
+    """식약처 허가 대조 안내문 (수준, 문장). 수준: success / warning. 전체 허가 목록(R2 색인)에서 못 찾으면 None."""
 
-    전체 허가 목록(R2 색인)에서 모델명을 찾은 결과를 먼저 믿는다. 식약처 API 조회는 품목명으로
-    첫 몇 쪽만 가져오므로 모델명이 그 안에 없다고 해서 '같은 모델이 없다'고 말하면 안 된다.
-    """
-
-    identity_state = ""
-    if mfds_identity is not None and str(getattr(mfds_identity, "status", "")) == "success":
-        match_type = str(getattr(mfds_identity, "match_type", "") or "")
-        if match_type in {"model", "udi", "permit"}:
-            permits = " / ".join(_tuple_attr(mfds_identity, "permit_numbers")) or "허가번호 미표기"
-            if getattr(mfds_identity, "identity_status", None) == IdentityEvidenceStatus.AMBIGUOUS:
-                return (
-                    "warning",
-                    f"같은 모델명이 여러 허가에 있어 직접 확인해야 합니다 · {permits}",
-                )
-            identity_state = f"식약처 허가 목록에서 같은 모델 확인 · {permits}"
-
-    workspace = mfds_workspace
-    status = str(getattr(workspace, "status", "") or "")
-    if workspace is not None and status in {"success", "success_0"}:
-        if getattr(workspace, "exact_ambiguous", False):
-            permits = " / ".join(_tuple_attr(workspace, "permit_numbers"))
-            tail = f" · {permits}" if permits else ""
-            return ("warning", f"같은 모델명이 여러 허가에 있어 직접 확인해야 합니다{tail}")
-        if getattr(workspace, "exact_confirmed", False):
-            permits = " / ".join(_tuple_attr(workspace, "permit_numbers")) or "허가번호 미표기"
-            active = len(getattr(workspace, "active_records", ()) or ())
-            return (
-                "success",
-                f"식약처 허가 목록에서 같은 모델 확인 · {permits} · "
-                f"같은 품목의 국내 정상 등록 모델 {active}건",
-            )
-        if identity_state:
-            return ("success", identity_state)
-        records = getattr(workspace, "records", ()) or ()
-        if records:
-            return (
-                "info",
-                f"식약처에서 같은 품목의 모델 {len(records)}건을 살펴봤지만 "
-                "견적서의 모델명과 같은 모델은 그 안에서 찾지 못했습니다. "
-                "전체 허가 목록에는 있을 수 있어 식약처에서 직접 확인해 주세요.",
-            )
+    if str(getattr(mfds_identity, "status", "")) != "success":
         return None
-    if identity_state:
-        return ("success", identity_state)
-    return None
+    if str(getattr(mfds_identity, "match_type", "") or "") not in {"model", "udi", "permit"}:
+        return None
+    permits = " / ".join(_tuple_attr(mfds_identity, "permit_numbers")) or "허가번호 미표기"
+    if getattr(mfds_identity, "identity_status", None) == IdentityEvidenceStatus.AMBIGUOUS:
+        return ("warning", f"같은 모델명이 여러 허가에 있어 직접 확인해야 합니다 · {permits}")
+    return ("success", f"식약처 허가 목록에서 같은 모델 확인 · {permits}")
 
 
 def _tuple_attr(value: Any, attr: str) -> tuple[str, ...]:
@@ -127,7 +92,6 @@ def build_quote_item_intelligence_summary(
     *,
     item: Any,
     track_b: Any,
-    mfds_workspace: Any,
     mfds_identity: Any,
     safety_lookup: Any = None,
 ) -> QuoteItemIntelligenceSummary:
@@ -144,18 +108,8 @@ def build_quote_item_intelligence_summary(
     )
 
     permit_numbers = set(_tuple_attr(mfds_identity, "permit_numbers"))
-    permit_numbers.update(_tuple_attr(mfds_workspace, "permit_numbers"))
 
     responsible_companies = _tuple_attr(mfds_identity, "companies")
-    business_records = tuple(
-        getattr(mfds_workspace, "business_records", ()) or ()
-        if mfds_workspace is not None
-        else ()
-    )
-    if business_records:
-        business_license_status = f"제조·수입업 허가 {len(business_records)}건 확인"
-    else:
-        business_license_status = "식약처에서 직접 확인"
 
     model_name = str(getattr(item, "model_name", "") or "").strip()
     product_name = str(getattr(item, "product_name", "") or "").strip()
@@ -189,7 +143,7 @@ def build_quote_item_intelligence_summary(
         identity_status=_identity_status(mfds_identity),
         permit_numbers=tuple(sorted(permit_numbers)),
         responsible_companies=responsible_companies,
-        business_license_status=business_license_status,
+        business_license_status="식약처에서 직접 확인",
         safety_status=safety.status.value,
         safety_message=safety.message,
     )

@@ -332,7 +332,6 @@ def _page_state() -> QuoteReviewState:
         state.track_b_live_status[index] = "up_to_date"
         # 이미 조회한 것으로 표시해 바깥 조회를 하지 않게 한다(값이 없어도 키가 있으면 건너뛴다)
         state.mfds_identity[index] = None
-        state.mfds_workspace[index] = None
         state.safety_lookup[index] = None
     return state
 

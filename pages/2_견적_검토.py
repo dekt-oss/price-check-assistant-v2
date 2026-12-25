@@ -8,9 +8,16 @@ import streamlit as st
 # page file updates, its imports do not). Reload the ones whose wording or table changed, in
 # dependency order, before this page imports names from them.
 _UI_RUNTIME_MARKERS = (
+    # 2026-12-23 원산지 표시 (JP)·(DE)…: 이름으로 가져다 쓰는 순서대로, 다른 줄보다 먼저 다시 읽는다.
+    ("purchase_price.services.product_matching", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.track_b_db_quote_comparison", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.track_b_live_gap_fill", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.track_b_quote_with_live", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.quote_upload_security", "QUOTE_UPLOAD_IMAGES_V1"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_ACCEPTANCE_V3"),
+    # 인자가 바뀐 모듈: 아래 어느 줄이 quote_market_research 를 다시 읽든 그보다 먼저 새 판이어야 한다.
+    ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
     ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     ("purchase_price.ui.quote_review_summary", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     ("purchase_price.ui.quote_review_steps", "QUOTE_REVIEW_ACCEPTANCE_V3"),
@@ -66,6 +73,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.purchase_workspace", "LIVE_RAW_KEY_V2"),
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_DETAIL_CARD_V2"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_DETAIL_CARD_V2"),
+    # 2026-12-23: 느린 식약처 형명 API 를 자동으로 부르지 않는다.
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
+    ("purchase_price.ui.quote_market_research", "ORIGIN_COUNTRIES_V1"),
 )
 
 

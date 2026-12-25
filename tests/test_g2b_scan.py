@@ -154,7 +154,7 @@ def test_scan_paginates_every_window_and_dedupes_repeated_identities() -> None:
 
 
 def test_scan_keeps_unverified_qualifier_candidates_at_x() -> None:
-    # Only (CN)/(VN) were verified as G2B origin metadata. Every other leading qualifier must
+    # Only officially checked country codes count as G2B origin metadata. Every other leading qualifier must
     # still fail closed through the scan path, so an unverified one never reaches A/B and can
     # never enter the direct reference range.
     window = (date(2026, 7, 1), date(2026, 7, 10))

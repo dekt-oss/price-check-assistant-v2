@@ -144,7 +144,6 @@ def _page_state(fingerprint: str = "fp-a", prices=PRICES, trades=TRADES) -> Quot
         state.track_b_db[index] = _track_b(*t)
         state.track_b_live_status[index] = "up_to_date"
         state.mfds_identity[index] = None
-        state.mfds_workspace[index] = None
         state.safety_lookup[index] = None
     return state
 
@@ -403,7 +402,6 @@ def _fake_lookups(monkeypatch) -> None:
         return fill
 
     monkeypatch.setattr(qmr, "_ensure_track_b_comparison", track_b)
-    monkeypatch.setattr(qmr, "_ensure_mfds_workspace", empty("mfds_workspace"))
     monkeypatch.setattr(qmr, "_ensure_mfds_identity", empty("mfds_identity"))
     monkeypatch.setattr(qmr, "_ensure_safety_lookup", empty("safety_lookup"))
 

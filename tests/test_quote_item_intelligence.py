@@ -95,15 +95,10 @@ def test_integrated_summary_uses_only_ab_direct_prices_and_suppliers() -> None:
         match_type="model",
         records=(_identity_record(),),
     )
-    mfds = SimpleNamespace(
-        permit_numbers=("수허 12-3456",),
-        business_records=(SimpleNamespace(company_name="Philips", industry_type="수입업"),),
-    )
 
     result = build_quote_item_intelligence_summary(
         item=_item(),
         track_b=track_b,
-        mfds_workspace=mfds,
         mfds_identity=identity,
     )
 
@@ -114,7 +109,7 @@ def test_integrated_summary_uses_only_ab_direct_prices_and_suppliers() -> None:
     assert "참고업체" not in result.supplier_names
     assert result.identity_status == "허가 목록에서 같은 모델 확인"
     assert result.responsible_companies == ("필립스코리아",)
-    assert result.business_license_status == "제조·수입업 허가 1건 확인"
+    assert result.business_license_status == "식약처에서 직접 확인"
     assert result.safety_status == "공식 확인 필요"
 
 
@@ -135,7 +130,6 @@ def test_ambiguous_identity_is_not_presented_as_confirmed() -> None:
     result = build_quote_item_intelligence_summary(
         item=_item(),
         track_b=SimpleNamespace(candidates=(), reference_candidates=()),
-        mfds_workspace=None,
         mfds_identity=identity,
     )
 
@@ -148,7 +142,6 @@ def test_no_identity_does_not_invent_company_or_safety_clearance() -> None:
     result = build_quote_item_intelligence_summary(
         item=_item(model=""),
         track_b=SimpleNamespace(candidates=(), reference_candidates=()),
-        mfds_workspace=None,
         mfds_identity=None,
     )
 
@@ -172,7 +165,6 @@ def test_integrated_rows_keep_evidence_roles_separate() -> None:
             ),
             reference_candidates=(),
         ),
-        mfds_workspace=None,
         mfds_identity=MfdsIdentityLookup(
             status="success",
             query="DFM100",
@@ -265,7 +257,6 @@ def test_integrated_summary_surfaces_recall_api_authorization_state() -> None:
     result = build_quote_item_intelligence_summary(
         item=_item(),
         track_b=SimpleNamespace(candidates=(), reference_candidates=()),
-        mfds_workspace=None,
         mfds_identity=None,
         safety_lookup=MfdsRecallLookupResult(
             status="not_authorized",
@@ -433,18 +424,8 @@ def _ambiguous_identity() -> MfdsIdentityLookup:
     )
 
 
-def test_permit_note_never_says_no_match_when_the_full_list_has_the_model() -> None:
-    # The live API only reads the first pages of the product list, so it can miss a model that the
-    # full permit index has. The note must follow the index and list the permits once.
-    workspace = SimpleNamespace(
-        status="success",
-        records=tuple(range(721)),
-        active_records=(),
-        exact_confirmed=False,
-        exact_ambiguous=False,
-        permit_numbers=(),
-    )
-    level, text = mfds_permit_note(workspace, _ambiguous_identity())
+def test_permit_note_lists_every_permit_of_an_ambiguous_model_once() -> None:
+    level, text = mfds_permit_note(_ambiguous_identity())
 
     assert level == "warning"
     assert "여러 허가" in text
@@ -459,26 +440,15 @@ def test_permit_note_single_index_match_is_confirmed() -> None:
         match_type="model",
         records=(_identity_record(),),  # type: ignore[arg-type]
     )
-    workspace = SimpleNamespace(
-        status="success", records=(1, 2), active_records=(), exact_confirmed=False,
-        exact_ambiguous=False, permit_numbers=(),
-    )
-    level, text = mfds_permit_note(workspace, identity)
+    level, text = mfds_permit_note(identity)
 
     assert level == "success"
     assert "수허 12-3456" in text
 
 
-def test_permit_note_only_hedges_when_neither_source_found_the_model() -> None:
-    workspace = SimpleNamespace(
-        status="success", records=(1, 2), active_records=(), exact_confirmed=False,
-        exact_ambiguous=False, permit_numbers=(),
-    )
-    level, text = mfds_permit_note(workspace, None)
-
-    assert level == "info"
-    assert "직접 확인" in text
-    assert mfds_permit_note(None, None) is None
+def test_permit_note_is_silent_when_the_index_has_no_model_match() -> None:
+    assert mfds_permit_note(None) is None
+    assert mfds_permit_note(MfdsIdentityLookup("success", "제세동기", "product", (_identity_record(),))) is None  # type: ignore[arg-type]
 
 
 def test_amount_check_labels_are_plain_korean() -> None:
@@ -566,3 +536,20 @@ def test_quote_page_reloads_the_status_overview_marker_and_uses_it() -> None:
         assert f'("purchase_price.ui.{module}", "QUOTE_REVIEW_STATUS_OVERVIEW_V1")' in page
     assert "status_overview_html(integrated_summaries)" in source
     assert "st.dataframe(\n            quote_item_intelligence_rows" not in source
+
+
+def test_quote_page_reloads_the_changed_summary_before_any_module_that_imports_it() -> None:
+    # 재시작 없는 배포: quote_market_research 가 먼저 다시 읽히면 옛 함수를 붙잡아 인자 오류(TypeError)가 난다.
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse(Path("pages/2_견적_검토.py").read_text(encoding="utf-8"))
+    markers = next(
+        ast.literal_eval(node.value) for node in tree.body
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_UI_RUNTIME_MARKERS"
+    )
+    changed = markers.index(("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"))
+    importers = [i for i, (name, _marker) in enumerate(markers) if name == "purchase_price.ui.quote_market_research"]
+
+    assert changed < min(importers)
+    assert ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_NO_MODEL_INFO_V1") in markers

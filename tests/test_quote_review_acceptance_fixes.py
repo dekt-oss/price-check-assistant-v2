@@ -147,7 +147,7 @@ def test_item_status_row_uses_the_same_trades_as_the_comparison_table() -> None:
         _candidate("4400000"), _candidate("6585500"), _candidate("36513000", unit="SET"), status="success"
     )
     summary = build_quote_item_intelligence_summary(
-        item=_item(), track_b=track_b, mfds_workspace=None, mfds_identity=None
+        item=_item(), track_b=track_b, mfds_identity=None
     )
     row = quote_item_intelligence_rows([(0, "환자감시장치", summary)])[0]
 
@@ -158,7 +158,7 @@ def test_item_status_row_uses_the_same_trades_as_the_comparison_table() -> None:
 
 def test_status_wording_has_no_developer_terms_and_explains_permit_vs_trades() -> None:
     summary = build_quote_item_intelligence_summary(
-        item=_item(), track_b=_track_b(), mfds_workspace=None, mfds_identity=None
+        item=_item(), track_b=_track_b(), mfds_identity=None
     )
     row = quote_item_intelligence_rows([(0, "환자감시장치", summary)])[0]
 

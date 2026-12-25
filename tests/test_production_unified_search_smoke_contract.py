@@ -19,9 +19,7 @@ def test_production_unified_search_smoke_uses_user_visible_result_contract() -> 
     assert 'report["supplier_section_rendered"] = True' in script
     assert 'report["comparison_section_rendered"] = "같은 품목의 다른 모델" in body' in script
     assert 'report["price_section_rendered"] = True' in script
-    assert 'f"견적서 {quote_path.name}" in body' in script
     assert 'report["direct_research_status"] = _research_status(page)' in script
-    assert 'report["quote_research_status"] = _research_status(page)' in script
     assert "Initial DFM100 A/B workspace exceeded 25 second latency gate" in script
     assert "AttributeError" in script
     assert "This app has encountered an error" in script
@@ -50,6 +48,18 @@ def test_smoke_follows_the_evidence_tabs_of_the_result() -> None:
     # 그 밖은 그대로: 표식과 접힌 블록 검사.
     assert 'DEPLOYMENT_MARKER = "#purchase-workspace-runtime-v43"' in script
     assert 'block = app.locator("#category-market-compact-v1")' in script
+
+
+def test_quote_upload_smoke_looks_for_text_the_quote_review_page_really_shows() -> None:
+    # 2026-12-21 부터 올린 견적서는 견적서 검토로 넘어가는데 검사는 가격 조사 문구를 기다려 늘 실패했다.
+    script = Path("scripts/production_unified_search_smoke.py").read_text(encoding="utf-8")
+    page = Path("pages/2_견적_검토.py").read_text(encoding="utf-8")
+    ui = Path("src/purchase_price/ui/quote_market_research.py").read_text(encoding="utf-8")
+
+    assert 'QUOTE_REVIEW_TEXTS = ("견적서 검토", "품목별 비교표", "DFM100")' in script
+    assert 'PAGE_TITLE = "견적서 검토"' in page and "품목별 비교표" in ui
+    assert 'f"지금 보는 견적서: {quote_path.name}"' in script and 'f"지금 보는 견적서: {state.file_name}' in ui
+    assert '_save_snapshot(page, report, "quote-upload-failure")' in script
 
 
 def test_browser_workflow_runs_dedicated_unified_search_smoke_after_merge() -> None:

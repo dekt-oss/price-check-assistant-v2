@@ -17,11 +17,16 @@ DEFAULT_MANUFACTURER_ALIAS_PATH = (
 )
 DEFAULT_MODEL_ALIAS_PATH = Path(__file__).resolve().parents[3] / "data" / "model_aliases.csv"
 
-# G2B 목록정보 공식 품목 상세에서 상품원산지국가명 중국(CN)/베트남(VN)이
-# 품목명의 모델 앞에 `(CN)`/`(VN)`으로 반복 표기되는 것을 검증했다. 이 두 값만
-# G2B parser가 원산지 메타데이터로 확인한다. Generic ProductIdentity의 qualifier 문자열만으로
-# 신뢰하지 않으며, 다른 qualifier는 계속 fail-closed한다.
-VERIFIED_G2B_ORIGIN_QUALIFIERS = frozenset({"CN", "VN", "US"})
+# G2B 공식 상품 화면의 상품원산지국가명(예: `일본(JP)`)이 품목명의 모델 앞에 `(JP)`로 표기된다.
+# 아래 값은 모두 그 칸과 하나씩 대조했다(2026-12-23, docs/G2B_ORIGIN_COUNTRY_MARKS.md).
+# Generic ProductIdentity의 qualifier 문자열만으로 신뢰하지 않으며, 여기 없는 표시는 계속 fail-closed한다.
+LATER_VERIFIED_G2B_ORIGINS = frozenset(
+    "AR AT AU BE BG BR CA CH CZ DE DJ DK EE ES ET FI FJ FR FX GB GE GR HK HU ID IE IL IN IS IT JP "
+    "LI LT LU LV MM MS MX MY NL NO NZ PH PK PL PT RO RS RU SC SE SG SI SK SZ TF TH TN TR TW UA VA ZA".split()
+)
+VERIFIED_G2B_ORIGIN_QUALIFIERS = frozenset({"CN", "VN", "US"}) | LATER_VERIFIED_G2B_ORIGINS
+# Runtime marker: pages reload a retained copy that only knows CN/VN/US.
+ORIGIN_COUNTRIES_V1 = True
 
 
 @dataclass(frozen=True)
@@ -411,7 +416,7 @@ def grade_product_identity(
 
     A model token that matches only after removing an unverified leading qualifier stays X. The
     qualifier is surfaced for human review instead of being reported as a model conflict. The G2B
-    parser can mark `(CN)` and `(VN)` as verified origin-country metadata after official evidence;
+    parser marks only officially checked country codes (`(CN)`, `(JP)`) as origin-country metadata;
     only that parser-derived flag preserves model identity. A generic qualifier string alone cannot
     unlock A/B. A manufacturer that matches only after removing a qualifier such as
     `(주문자상표부착)` counts as incomplete manufacturer evidence and caps the grade at B.

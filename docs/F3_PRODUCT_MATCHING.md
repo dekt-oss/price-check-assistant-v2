@@ -181,5 +181,5 @@ python -m purchase_price.scripts.scan_g2b_exact_model_candidates \
 - 규격 비교는 현재 token presence 기반의 보수적 1차 규칙이며, 용량/전압/패키지/옵션처럼 의미 단위의 충돌 판정은 후속 확장 대상이다.
 - `Sophie` 등 특정 benchmark에 대한 실제 나라장터 동일모델 A/B 레코드 존재 여부는 별도 live 조사로 검증해야 한다. synthetic test fixture를 실제 근거로 간주하지 않는다.
 - 2026-07-14~08-13 구간 전체 스캔(run 33765916042)에서 Sophie(9건), NT960XJG-K72AG(1,021건) 모두 exact 모델 토큰 후보 0건이었다(당시 Ground Truth 10건은 전부 X). 이후 C5570 A 1건이 추가되어 지금은 11행, 양성 1행이다.
-- `(VN)`/`(CN)` 같은 모델 한정어의 업무적 의미는 공개 문서로 확인하지 않았다. 확인되면 `exact_with_unverified_qualifier`를 B로 승격하는 규칙을 별도 PR에서 검토한다.
+- `(VN)`/`(JP)` 같은 나라 표시는 공식 상품 화면의 상품원산지국가명으로 확인했다(`docs/G2B_ORIGIN_COUNTRY_MARKS.md`). 그 밖의 모델 한정어는 의미를 확인하지 않았으므로 `exact_with_unverified_qualifier`(X)로 둔다.
 - 더 넓은 기간의 window 스캔은 `DATA_GO_KR_SERVICE_KEY`가 있는 환경에서 workflow 수동 실행이 필요하며, 이 저장소 작업환경에서는 아직 실행하지 않았다.

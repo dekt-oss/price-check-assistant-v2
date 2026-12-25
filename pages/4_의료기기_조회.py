@@ -10,6 +10,11 @@ from streamlit.errors import StreamlitPageNotFoundError
 # file updates, its imports do not). Reload the ones this page uses, in dependency order, so the 거래가격
 # section applies the same 입력 오류 의심 rule as 가격 조사 and the page can use the new helpers.
 _UI_RUNTIME_MARKERS = (
+    # 2026-12-23 원산지 표시 (JP)·(DE)…: 이름으로 가져다 쓰는 순서대로, 다른 줄보다 먼저 다시 읽는다.
+    ("purchase_price.services.product_matching", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.track_b_db_quote_comparison", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.track_b_live_gap_fill", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.track_b_quote_with_live", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.price_entry_check", "ENTRY_CHECK_V1"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
     ("purchase_price.ui.track_b_transactions", "QUANTITY_COMMAS_V1"),

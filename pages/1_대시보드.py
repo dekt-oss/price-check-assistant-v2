@@ -4,6 +4,7 @@ import dataclasses
 import functools
 import html
 import importlib
+import logging
 import os
 import re
 import sqlite3
@@ -42,6 +43,7 @@ from purchase_price.services import mfds_workspace as mfds_workspace_service
 from purchase_price.services import model_suggestions as model_suggestions_service
 from purchase_price.services import price_entry_check as price_entry_check_service
 from purchase_price.services import price_metrics as price_metrics_service
+from purchase_price.services import product_matching as product_matching_service
 from purchase_price.services import search_routing
 from purchase_price.services import track_b_db_quote_comparison as track_b_comparison_service
 from purchase_price.services import track_b_live_gap_fill as track_b_live_service
@@ -117,7 +119,6 @@ from purchase_price.services.structured_query_identity import canonicalize_produ
 from purchase_price.services.track_b_live_gap_fill import (
     LIVE_TRANSACTION_TYPE,
     TrackBLiveGapFill,
-    fetch_live_gap,
     indexed_detail_codes,
     live_gap_window,
 )
@@ -125,6 +126,7 @@ from purchase_price.services.unified_search_intent import (
     UnifiedSearchInterpretation,
     interpret_unified_search,
 )
+from purchase_price.ui import award_history as award_history_ui
 from purchase_price.ui import category_market as category_market_ui
 from purchase_price.ui import hira_report as hira_report_ui
 from purchase_price.ui import model_links as model_links_ui
@@ -204,6 +206,9 @@ _TRACK_B_RELOAD_LOCK = Lock()
 _TRACK_B_RUNTIME_MARKERS = (
     # #329 trigram side index: the helper module first, then the modules that import it.
     (track_b_search_index_service, "SEARCH_INDEX_V1"),
+    # 2026-12-23 원산지 표시 (JP)·(DE)…: the mark list, then the lookup that imports it.
+    (product_matching_service, "ORIGIN_COUNTRIES_V1"),
+    (track_b_comparison_service, "ORIGIN_COUNTRIES_V1"),
     (track_b_comparison_service, "SEARCH_INDEX_V1"),
     (track_b_reference_quality_service, "SEARCH_INDEX_V1"),
     (supplier_summary_service, "SEARCH_INDEX_V1"),
@@ -219,6 +224,7 @@ _TRACK_B_RUNTIME_MARKERS = (
     # Review B-05: the live module imports live_raw_key from g2b_delivery_record; that one first.
     (delivery_record_service, "LIVE_RAW_KEY_V2"),
     (track_b_live_service, "LIVE_RAW_KEY_V2"),
+    (track_b_live_service, "ORIGIN_COUNTRIES_V1"),
     (track_b_transactions_ui, "AMOUNT_CHECK_WORDS"),
     (same_item_ui, "ITEM_STATUS_AWARE"),
     # UX v1.1 P2b: one SELECT per lookup (no per-row lazy loads), grading cached per 품명.
@@ -328,6 +334,9 @@ _UI_RUNTIME_MARKERS = (
     # A2 같은 분류 다른 제조사 모델: Suggester.peers, then the HTML helper's basis/element_id arguments.
     ("purchase_price.services.model_suggestions", "MODEL_PEERS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_PEERS_V1"),
+    # 2026-12-23: "HR-503" also suggests "HeartGuardian HR-503", and the card's basis line says so.
+    ("purchase_price.services.model_suggestions", "BARE_MODEL_SUGGESTIONS_V1"),
+    ("purchase_price.ui.result_layout", "RESULT_LAYOUT_BARE_MODEL_V1"),
     # 2026-12-22 심평원 신고 사례: the permit row's short text, and the quote review that uses it.
     # C안 PR 2a: 순서 띠·답 칸·순위 막대·확인할 점 띠 부품(theme) — 새 모듈 result_board 가 호출 시점에 읽는다.
     ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
@@ -350,6 +359,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_DETAIL_CARD_V2"),
     # C안 PR 3a: 가격 조사 시작 화면의 최근 검토 기록(새 모듈).
     ("purchase_price.ui.recent_reviews", "RECENT_REVIEWS_V1"),
+    # 2026-12-24 공공 입찰 기록: download_current takes the award-history snapshot's names.
+    ("purchase_price.services.equipment_radar", "AWARD_HISTORY_V1"),
 )
 
 
@@ -500,7 +511,8 @@ def _track_b_live_gap_fill(
         return TrackBLiveGapFill("not_applicable", "나라장터 서비스키 미설정")
     try:
         with PublicDataPortalClient(service_key, timeout_seconds=8.0, max_retries=0) as client:
-            return fetch_live_gap(
+            # Through the module: _track_b_runtime may have reloaded it after this page imported it.
+            return track_b_live_service.fetch_live_gap(
                 query,
                 detail_codes=detail_codes,
                 window=window,
@@ -1553,6 +1565,28 @@ def _build_category_market(
     except Exception:
         return None
     return market if market.has_content else None
+
+
+def _award_history(
+    market: category_market_service.CategoryMarket | None,
+) -> tuple[list[dict[str, Any]], str, str] | None:
+    """공공 입찰 기록 (rows, since, data_as_of) of the 같은 품목 시장's 세부품명 (price.md 8절).
+
+    Reference only. Optional: off, unreadable or empty gives None and the result draws without it.
+    """
+
+    if market is None or not award_history_ui.enabled():
+        return None
+    try:
+        path = award_history_ui.snapshot_path()
+        if not path:
+            return None
+        found = award_history_ui.notices(path, tuple(sorted(code.code for code in market.codes)))
+        return found if found[0] else None
+    except Exception as exc:  # noqa: BLE001 - never breaks the result
+        # The type only: tells "could not read" from "no records" in the logs without leaking a URL.
+        logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
+        return None
 
 
 def _item_status_labels(permits: list[str]) -> dict[str, str]:
@@ -4839,26 +4873,28 @@ def _render_search_result(state: dict[str, Any]) -> None:
             ),
             unsafe_allow_html=True,
         )
-        if after_price_html:
-            st.markdown(after_price_html, unsafe_allow_html=True)
-    else:
-        st.markdown(
+    lead_slot = st.empty()
+
+    def draw_lead(award_html: str = "") -> None:
+        if use_board:
+            # 답 칸 화면에는 결론 카드가 없다: 참고 줄(최근 출처·품목 참고) 자리에 공공 입찰 한 줄을 잇는다.
+            if after_price_html or award_html:
+                lead_slot.markdown(after_price_html + award_html, unsafe_allow_html=True)
+            return
+        lead_slot.markdown(
             result_layout_ui.lead_row_html(
                 lead,
                 price_html=price_html,
                 panel_html=result_layout_ui.check_panel_html(points),
                 foot_html=chip_row,
-                status_html=(
-                    ""
-                    if track_b_unavailable
-                    else result_layout_ui.comparison_status_html(
-                        price_result, quote_entered=workspace_quote is not None, quote=workspace_quote
-                    )
-                ),
-                after_price_html=after_price_html,
+                status_html=status_html,
+                after_price_html=after_price_html + award_html,
             ),
             unsafe_allow_html=True,
         )
+
+    # The card first; the 공공 입찰 line joins it below, once the 품목 and the snapshot are read.
+    draw_lead()
     # P2a: seconds from the start of this render to the conclusion card (hidden, for timing runs).
     st.markdown(
         f'<span id="purchase-render-timings-v1" data-card="{monotonic() - render_started:.3f}" '
@@ -4893,6 +4929,16 @@ def _render_search_result(state: dict[str, Any]) -> None:
         _render_model_suggestions(state)
     else:
         _render_peer_models(state)
+    # 공공 입찰 기록 is part of the price information: one line in the conclusion card for every
+    # search with a 품목, and the notices behind it here, above the long 같은 품목 lists. A 세부품명
+    # guessed from spelling alone (fallback) gets none: they could be another 품목's.
+    award = _award_history(None if fallback_used else category_market)
+    if award:
+        try:
+            draw_lead(award_history_ui.reference_html(award[0], since=award[1]))
+            award_history_ui.render(award[0], since=award[1], data_as_of=award[2], expanded=not any_direct)
+        except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
+            logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
     if market_main and category_market is not None and fallback_used:
         st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
     if market_main and category_market is not None:

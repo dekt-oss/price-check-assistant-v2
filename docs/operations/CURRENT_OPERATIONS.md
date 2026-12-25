@@ -14,6 +14,7 @@
 | 실시간 보강 거래 | 보관 안 함 | 조회 순간 응답 | "원문 위치"에 "보관 안 됨"으로 표시. 보관 원본은 다음 수집 뒤에 생긴다 |
 | 병원 경영 회계 | `data/hospital_financial.csv` (KHIDI 공시 2016~2024) | 같은 파일 | 병상수는 심평원 키 활성화 대기 |
 | 뉴스 | R2 `news/v1/` | 같은 곳 | 21일 보관 |
+| 낙찰 이력(전국 의료기기 입찰·낙찰) | 조달청 API(다시 받을 수 있음) | R2 `derived/v1/award-history/` SQLite, 포인터 `award-history-current` | 2026-12-24 소급 수집: 2021-12-30 ~ 2026-12-23(5년) 37,763행. 주 1회 `award-history-collect.yml` 이 최근 182일을 다시 받는다. 가격 조사 결과의 "이 품목의 공공 입찰 기록" 상자가 읽는다(참고 전용, 끄기 `PRICE_CHECK_AWARD_HISTORY=0`, 정의 `docs/metrics/price.md` 8절). 계획: [`docs/plans/2026-12-24-award-history-in-price-search.md`](../plans/2026-12-24-award-history-in-price-search.md) |
 | 제품→나라장터 분류 매핑 | `data/g2b_product_mappings.csv` | 같은 파일 | 21개 중 **verified 10개** (테스트가 CSV와 대조) |
 | 신의료기술 고시 화면 | `data/medtech/` (고시 원문에서 만든 JSON·CSV, 식약처 조회로 만든 업체·제품 `makers.csv`) | 같은 파일 | 고시는 매달 사람이 수동으로 갱신한다: [`docs/operations/MEDTECH_REFRESH.md`](MEDTECH_REFRESH.md) |
 | 심평원 신고 사례 | `data/hira_report/` (심평원 「의료장비 상세 현황」에서 만든 CSV 2개와 `meta.json`, 기준일 2025-12-31) | 같은 파일 | 원본 CSV(약 144MB)는 커밋하지 않는다. 연 1회 사람이 갱신한다: [`docs/operations/HIRA_REPORT_REFRESH.md`](HIRA_REPORT_REFRESH.md) |
@@ -60,6 +61,7 @@ CI는 두 가지 Python에서 돈다: 개발 기준 3.11(`ci.yml`의 `test`)과 
 | `mfds-identity-index.yml` | `23 0 * * 0` | 120 | 식약처 제품 인덱스(주 1회, KST 일요일 09:23) |
 | `mfds-item-status-index.yml` | `47 3 * * 0,3` | 115 | 식약처 품목 상태 인덱스(수·일에만 실행 — 한 바퀴 약 한 달) |
 | `track-b-search-timings.yml` | `17 0 * * 1` | 30 | 검색 속도 측정(주 1회, 월 09:17 KST) |
+| `award-history-collect.yml` | `20 20 * * 6` | 45 | 낙찰 이력: 전국 의료기기 입찰·낙찰 최근 182일 다시 받기(주 1회, KST 일 05:20 — 호출 약 150회·20분, 2026-12-24 소유자 결정으로 추가) |
 | `news-radar-collect.yml` | `7 1-13/2,21,23 * * *` | 10 | 뉴스 수집(2시간마다, KST 00~06시 쉼 — 06:07~22:07 하루 9회) |
 | `hospital-weekly-report.yml` | (수동 실행만) | 15 | 병원 경영 비교 리포트. 2026-12-17 매주 자동 실행 중지 — 새 연도 공시자료가 들어오면 수동 실행 |
 
