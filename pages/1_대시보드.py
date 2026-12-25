@@ -345,6 +345,9 @@ _UI_RUNTIME_MARKERS = (
     # C안 PR 4b: 판정으로 거르기·고른 품목 유지(layout 먼저, 그것을 가져오는 화면 모듈 나중).
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
+    # C안 PR 4c: 오른쪽 칸 정리(layout 먼저, 그것을 가져오는 화면 모듈 나중).
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_DETAIL_CARD_V2"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_DETAIL_CARD_V2"),
     # C안 PR 3a: 가격 조사 시작 화면의 최근 검토 기록(새 모듈).
     ("purchase_price.ui.recent_reviews", "RECENT_REVIEWS_V1"),
 )

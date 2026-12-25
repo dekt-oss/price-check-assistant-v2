@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from purchase_price.services import price_metrics
 from purchase_price.services.safety_support import SafetyCheckStatus
-from purchase_price.ui import result_summary
+from purchase_price.ui import result_board, result_summary
 from purchase_price.ui.theme import TONE_MUTED, TONE_OK, TONE_WARN, pill_html
 from purchase_price.ui.track_b_transactions import (
     category_reference_candidates,
@@ -51,6 +51,9 @@ QUOTE_REVIEW_RULE_BOTH_SIDES_V1 = True
 QUOTE_REVIEW_AMOUNT_SHARE_V1 = True
 # Runtime marker: 판정으로 거르기 (the pure helpers below). quote_market_research imports them, so it reloads after this.
 QUOTE_REVIEW_VERDICT_FILTER_V1 = True
+# Runtime marker: the right-hand card shows 비교 보류, the 판정 기준 띠, a 납품업체 line (2026-12-25).
+# quote_market_research imports detail_card_html, so it reloads after this module.
+QUOTE_REVIEW_DETAIL_CARD_V2 = True
 
 # A quote this many percent above the median of same-product trades is flagged for a check.
 QUOTE_CHECK_THRESHOLD_PERCENT = Decimal("20")
@@ -220,6 +223,9 @@ class QuoteItemComparison:
     # 견적 금액 for display only (see quote_amount). It never feeds the unit price, the verdict, the
     # percent or the median.
     quote_amount: Decimal | None = None
+    # The same-product unit prices the verdict was made on (TradeStats.prices), only for the 판정 기준 띠
+    # in the detail card. They never feed the unit price, the verdict, the percent, the median or the Excel.
+    comparable_prices: tuple[Decimal, ...] = ()
 
     @property
     def number(self) -> int:
@@ -308,7 +314,6 @@ def _check_points(
     *,
     item: Any,
     verdict: QuoteVerdict,
-    delta: Decimal | None,
     comparable_count: int,
     other_unit_count: int,
     reference_count: int,
@@ -326,14 +331,8 @@ def _check_points(
         points.append(data_problem)
     if verdict.kind == VERDICT_CHECK:
         points.append("구성품·설치·보증 조건이 거래된 제품과 같은지 견적처에 확인하세요.")
-    elif delta is not None and delta < -QUOTE_CHECK_THRESHOLD_PERCENT and comparable_count:
-        points.append(
-            f"가운데 값보다 {abs(delta):.1f}% 낮습니다. 빠진 구성품이 없는지 확인하세요."
-        )
     if 0 < comparable_count < MIN_COMPARABLE_TRADES:
-        points.append(
-            f"같은 제품 거래가 {comparable_count}건뿐입니다. 차이 %는 참고만 하고 가격 조사 화면에서 거래 원문을 보세요."
-        )
+        points.append(f"같은 제품 거래가 {comparable_count}건뿐입니다. 품목 상세 조사에서 거래 원문을 보세요.")
     if comparable_count == 0 and reference_count and not data_problem:
         points.append(
             f"이름이 비슷한 거래 {reference_count}건은 같은 제품인지 확인되지 않아 비교에서 뺐습니다."
@@ -495,7 +494,6 @@ def build_item_comparison(
         check_points=_check_points(
             item=item,
             verdict=verdict,
-            delta=delta,
             comparable_count=count,
             other_unit_count=len(split.other),
             reference_count=stats.reference_count,
@@ -508,6 +506,7 @@ def build_item_comparison(
         ),
         entry_error_count=stats.entry_error_count,
         quote_amount=quote_amount(item),
+        comparable_prices=stats.prices,
     )
 
 
@@ -822,9 +821,50 @@ def _per_unit(unit: str | None) -> str:
     return result_summary.per_unit_label(unit).strip() or "1단위당"
 
 
-def detail_card_html(comparison: QuoteItemComparison, *, total: int, identity_html: str = "") -> str:
+SUPPLIERS_NAMED = 2
+SUPPLIER_BASIS = "나라장터 납품 이력 기준"
+OTHER_MODELS_LINE = "같은 품목의 다른 모델 · 품목 상세 조사에서 봅니다"
+HIST_NOTE = "옅은 띠가 판정 기준 · 막대 하나는 가격 구간 하나"
+
+
+def _distribution_block(c: QuoteItemComparison) -> str:
+    """The 가격 조사 result's 분포 + 판정 기준 띠 + 견적 위치, drawn only for an item that got a verdict
+    (비교 근거 부족 and a missing quote get none), from the prices that verdict used."""
+
+    if c.verdict.kind == VERDICT_INSUFFICIENT or c.quote_unit_price is None:
+        return ""
+    dist = result_board.build_distribution(
+        c.comparable_prices, low=c.low_price, high=c.high_price, median=c.median_price, quote=c.quote_unit_price
+    )
+    if dist is None:
+        return ""
+    picture = result_board.distribution_html(
+        dist, quote=c.quote_unit_price, verdict_ok=c.verdict.kind == VERDICT_IN_RANGE
+    )
+    return f'<div class="qr-hist">{picture}<div class="qr-histnote">{HIST_NOTE}</div></div>'
+
+
+def _supplier_lines_html(suppliers: Sequence[tuple[str, int]]) -> str:
+    """Who delivered most, from the same count as 가격 조사's 누가 파는가 (all 나라장터 납품 이력, no period)."""
+
+    if suppliers:
+        named = " · ".join(f"{html.escape(str(name))} {count}건" for name, count in suppliers[:SUPPLIERS_NAMED])
+        line = f"많이 납품한 곳 · {named} · 모두 {len(suppliers)}곳 · {SUPPLIER_BASIS}"
+    else:
+        line = "많이 납품한 곳 · 나라장터 납품 이력 없음"
+    return f'<div class="qr-supplier">{line}</div><div class="qr-supplier">{OTHER_MODELS_LINE}</div>'
+
+
+def detail_card_html(
+    comparison: QuoteItemComparison,
+    *,
+    total: int,
+    identity_html: str = "",
+    suppliers: Sequence[tuple[str, int]] = (),
+) -> str:
     """The selected item. ``identity_html`` (견적서에 적힌 값 next to 확인된 제품, from
-    product_identity.pair_html) replaces the model title and the glued grey line under it."""
+    product_identity.pair_html) replaces the model title and the glued grey line under it.
+    ``suppliers`` is (업체, 거래 건수) most deliveries first, from result_board.supplier_ranking."""
 
     c = comparison
     tone = c.verdict.tone
@@ -834,7 +874,11 @@ def detail_card_html(comparison: QuoteItemComparison, *, total: int, identity_ht
     else:
         median_sub = "같은 제품 거래 없음" if c.data_problem is None else "거래 자료 없음"
 
-    if c.delta_percent is not None:
+    if c.verdict.kind == VERDICT_INSUFFICIENT:
+        # Same word as the table: a thin item shows no percent, even when one can be computed.
+        headline = DIFFERENCE_HELD
+        headline_class = "qr-delta qr-muted"
+    elif c.delta_percent is not None:
         sign = "+" if c.delta_percent > 0 else ""
         headline = f"가운데 값보다 {sign}{c.delta_percent:.1f}%"
         headline_class = f"qr-delta qr-{tone}"
@@ -845,8 +889,10 @@ def detail_card_html(comparison: QuoteItemComparison, *, total: int, identity_ht
     points = "".join(f"<li>{html.escape(point)}</li>" for point in c.check_points) or (
         "<li>추가로 확인할 점이 없습니다. 그래도 VAT·설치 조건은 견적서 원문으로 확인하세요.</li>"
     )
+    picture = _distribution_block(c)
     range_line = ""
-    if c.low_price is not None and c.high_price is not None and c.comparable_count >= 2:
+    # The picture's axis already says 최저·최고, so the line stays only where there is no picture.
+    if not picture and c.low_price is not None and c.high_price is not None and c.comparable_count >= 2:
         range_line = (
             f'<div class="qr-range">거래 가격 {_won(c.low_price)} ~ {_won(c.high_price)}</div>'
         )
@@ -870,8 +916,9 @@ def detail_card_html(comparison: QuoteItemComparison, *, total: int, identity_ht
         f'<div class="{headline_class}">{html.escape(headline)}</div>'
         f'<div class="qr-verdict">{pill_html(c.verdict.label, tone)}</div>'
         f'<p class="qr-reason">{html.escape(c.verdict.reason)}</p>'
-        f"{range_line}"
+        f"{picture}{range_line}"
         f'<div class="qr-points"><b>확인할 점</b><ul>{points}</ul></div>'
+        f"{_supplier_lines_html(suppliers)}"
         "</div>"
     )
 
@@ -918,6 +965,11 @@ LAYOUT_CSS = """
 .qr-delta.qr-warn {color:#9a5b00;} .qr-delta.qr-ok {color:#16734b;} .qr-delta.qr-muted {color:#667069; font-size:17px;}
 .qr-reason {font-size:13px; color:#4a524c; line-height:1.65; margin:8px 0 6px 0; word-break:keep-all;}
 .qr-range {font-size:12px; color:#667069; margin:0 0 8px 0;}
+.qr-hist {margin:10px 0 8px 0;}
+.qr-histnote {font-size:11px; color:#667069; margin:2px 0 0 0;}
+.qr-supplier {font-size:11px; color:#667069; line-height:1.6; margin:8px 0 0 0; word-break:keep-all;
+  overflow-wrap:anywhere;}
+.qr-supplier + .qr-supplier {margin-top:2px;}
 .qr-points {padding:12px 14px; background:#fff6dd; border:1px solid #f0dda6; border-radius:9px; color:#9a5b00;
   font-size:12px; line-height:1.7; margin:12px 0 4px 0;}
 .qr-points b {color:#9a5b00;}

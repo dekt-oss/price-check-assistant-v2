@@ -59,6 +59,13 @@ _UI_RUNTIME_MARKERS = (
     # C안 PR 4b: 판정으로 거르기·고른 품목 유지(layout 먼저, 그것을 가져오는 화면 모듈 나중).
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
+    # C안 PR 4c: 오른쪽 칸 정리. 이 화면이 result_board·purchase_workspace 를 모듈째 쓰므로 그 표식도 함께 확인하고
+    # (theme → result_board → purchase_workspace → layout → 화면 모듈 순), 옛 사본이 남아 있으면 다시 읽는다.
+    ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
+    ("purchase_price.ui.result_board", "RESULT_BOARD_START_FLOW_V1"),
+    ("purchase_price.ui.purchase_workspace", "LIVE_RAW_KEY_V2"),
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_DETAIL_CARD_V2"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_DETAIL_CARD_V2"),
 )
 
 

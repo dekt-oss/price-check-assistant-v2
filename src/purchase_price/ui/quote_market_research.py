@@ -37,6 +37,7 @@ from purchase_price.services.unified_search_intent import lookup_identity_with_m
 
 # 금액검증 wording shared with the 가격 조사 tables (one definition, re-exported here).
 from purchase_price.ui import hira_report as hira_report_ui
+from purchase_price.ui import purchase_workspace, result_board
 from purchase_price.ui.amount_check import AMOUNT_CHECK_LABELS, amount_check_label  # noqa: F401
 from purchase_price.ui.market_research import (
     render_external_research_links,
@@ -136,6 +137,9 @@ QUOTE_REVIEW_PLAIN_RULE_V1 = True
 QUOTE_REVIEW_AMOUNT_SHARE_V1 = True
 # 2026-12-25: 판정으로 거르기, 고른 품목·거르기를 다른 화면에 다녀와도 유지 (imports the filter helpers from the layout).
 QUOTE_REVIEW_VERDICT_FILTER_V1 = True
+# 2026-12-25: the right-hand card has its buttons on top, 비교 보류, the 판정 기준 띠 and a 납품업체 line
+# (imports detail_card_html; also reads result_board / purchase_workspace as modules).
+QUOTE_REVIEW_DETAIL_CARD_V2 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(
@@ -1079,8 +1083,6 @@ def _render_detail_card(
     except Exception:
         # An older cached result shape must never hide the comparison itself.
         identity = ""
-    st.markdown(detail_card_html(comparison, total=total, identity_html=identity), unsafe_allow_html=True)
-
     item = state.items[index]
     handoff = build_purchase_workspace_handoff(
         product_name=item.product_name,
@@ -1089,34 +1091,43 @@ def _render_detail_card(
         specification=item.specification,
         quote_unit_price=item.unit_price,
     )
+    # The buttons sit above the card so a long card never pushes them out of sight.
+    columns = st.columns([1, 1, 1.8] if handoff is not None else 2, gap="small")
+    columns[0].button(
+        "← 이전",
+        key="quote_review_previous_item",
+        disabled=previous_item is None,
+        on_click=_select_item,
+        args=(previous_item,),
+        width="stretch",
+    )
+    columns[1].button(
+        "다음 →",
+        key="quote_review_next_item",
+        disabled=next_item is None,
+        on_click=_select_item,
+        args=(next_item,),
+        width="stretch",
+    )
     if handoff is not None:
-        if st.button(
-            "가격 조사에서 이 품목 자세히 보기 →",
+        if columns[2].button(
+            "품목 상세 조사",
             key=f"quote_open_purchase_workspace_{index}",
             type="primary",
-            use_container_width=True,
+            help="가격 조사에서 이 품목 자세히 보기",
+            width="stretch",
         ):
             st.session_state[PURCHASE_WORKSPACE_HANDOFF_SESSION_KEY] = {**handoff.to_session_payload(), "source": "quote_review"}
             st.switch_page("pages/1_대시보드.py")
     else:
         st.caption("품명이나 모델명이 없어 가격 조사 화면으로 넘길 수 없습니다.")
 
-    previous_col, next_col = st.columns(2)
-    previous_col.button(
-        "← 이전 품목",
-        key="quote_review_previous_item",
-        disabled=previous_item is None,
-        on_click=_select_item,
-        args=(previous_item,),
-        use_container_width=True,
-    )
-    next_col.button(
-        "다음 품목 →",
-        key="quote_review_next_item",
-        disabled=next_item is None,
-        on_click=_select_item,
-        args=(next_item,),
-        use_container_width=True,
+    # Same count as the 가격 조사 result's 누가 파는가 (all 나라장터 납품 이력); nothing is looked up here.
+    track_b = state.track_b_db.get(index)
+    suppliers = result_board.supplier_ranking(purchase_workspace.supplier_rows(track_b)) if track_b is not None else []
+    st.markdown(
+        detail_card_html(comparison, total=total, identity_html=identity, suppliers=suppliers),
+        unsafe_allow_html=True,
     )
 
 
