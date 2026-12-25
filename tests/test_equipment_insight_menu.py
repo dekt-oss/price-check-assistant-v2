@@ -31,7 +31,7 @@ def test_every_page_gets_its_own_browser_tab_title():
     assert home.index("page = st.navigation(") < home.index("st.set_page_config(page_title=page.title") < home.index("page.run()")
 
 
-def _home_card_titles(monkeypatch, radar: str) -> str:
+def _home_html(monkeypatch, radar: str) -> str:
     from streamlit.testing.v1 import AppTest
 
     monkeypatch.setenv("PRICE_CHECK_EQUIPMENT_RADAR", radar)
@@ -40,8 +40,10 @@ def _home_card_titles(monkeypatch, radar: str) -> str:
     return " ".join(str(m.value) for m in app.markdown)
 
 
-def test_home_shows_one_equipment_card_for_either_switch_state(monkeypatch):
-    on = _home_card_titles(monkeypatch, "1")
-    assert "<h4>의료장비 최신동향</h4>" in on and "<h4>의료기기 허가·안전</h4>" not in on
-    off = _home_card_titles(monkeypatch, "0")
-    assert "<h4>의료기기 허가·안전</h4>" in off and "<h4>의료장비 최신동향</h4>" not in off
+def test_home_draws_without_the_move_cards_for_either_switch_state(monkeypatch):
+    on = _home_html(monkeypatch, "1")
+    off = _home_html(monkeypatch, "0")
+    assert "pc-home-card" not in on and "pc-home-card" not in off  # 이동 카드 묶음이 없다
+    assert "<h4>의료장비 최신동향</h4>" not in on and "<h4>의료기기 허가·안전</h4>" not in on
+    assert "<h4>의료기기 허가·안전</h4>" not in off and "<h4>의료장비 최신동향</h4>" not in off
+    assert "<h4>병원 뉴스</h4>" in on and "<h4>병원 뉴스</h4>" in off  # 스위치와 상관없이 같은 화면
