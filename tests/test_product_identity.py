@@ -248,7 +248,7 @@ def test_result_header_uses_the_grid_and_keeps_the_smoke_heading():
 
     source = (Path(__file__).resolve().parents[1] / "pages" / "1_대시보드.py").read_text(encoding="utf-8")
     # 2026-11: one row per official name, each a search link with its own price or count.
-    assert "product_identity_ui.official_rows_html(" in source
+    assert "product_identity_ui.titled_rows_html(" in source
     assert 'marker_heading=f"{search_text or heading} 거래가격"' in source
     # The 같은 품목 시장 follows the result's 거래 기간.
     assert "category_market_service.within_period(" in source
@@ -276,3 +276,27 @@ def test_official_rows_link_names_and_escape_values() -> None:
     assert "저출력 &lt;심장&gt; 충격기 ›" in html
     assert "<b>10,340,000원</b>" in html  # the line is caller-built HTML
     assert "pi-row-main" in html and "확인 전" in html and "<h2>DFM100 거래가격</h2>" in html
+
+
+def test_titled_rows_show_one_title_line_and_fold_the_official_names() -> None:
+    rows = [
+        pi.OfficialRow("model", "모델명", "M40 <b>", main=True),
+        pi.OfficialRow("detail_class", "세부품명", "환자감시장치 (4218190401)"),
+        pi.OfficialRow("company", "업체", "가업체"),
+    ]
+    closed = pi.titled_rows_html(rows, marker_heading="M40 거래가격")
+    assert '<div class="pi-title">M40 &lt;b&gt; 환자감시장치</div>' in closed  # 품명번호는 제목에서 뺀다
+    assert "<span>가업체</span>" in closed and "M40 거래가격" in closed
+    assert '<details class="pi-fold"><summary>' in closed and "(4218190401)" in closed.split("<details", 1)[1]
+    assert '<details class="pi-fold" open>' in pi.titled_rows_html(rows, opened=True)
+
+
+def test_titled_rows_keep_an_unchecked_permit_and_the_alias_note_outside_the_fold() -> None:
+    rows = [
+        pi.OfficialRow("model", "모델명", "ABC-1", status="나라장터 거래 확인", tone=pi.TONE_OK, main=True),
+        pi.OfficialRow("permit", "식약처 허가번호", "", empty_text=pi.NOT_CHECKED, line="심평원 신고 3곳"),
+    ]
+    head, fold = pi.titled_rows_html(rows, note="검색어를 정식 이름으로 찾았습니다").split("<details", 1)
+    assert "이름을 누르면" in fold and "이름을 누르면" not in head
+    assert f"식약처 허가번호 {pi.NOT_CHECKED}" in head and "심평원 신고 3곳" in head
+    assert "검색어를 정식 이름으로 찾았습니다" in head

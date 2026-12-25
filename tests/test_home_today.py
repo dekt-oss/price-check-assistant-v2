@@ -316,7 +316,7 @@ def _fake_notices(monkeypatch, ends: list[date] | Exception) -> None:
         assert days == 90
         if isinstance(ends, Exception):
             raise ends
-        return tuple(SimpleNamespace(item=SimpleNamespace(end=end)) for end in ends)
+        return tuple(SimpleNamespace(item=SimpleNamespace(end=end, title="기술 이름")) for end in ends)
 
     monkeypatch.setattr(medtech, "load_catalog", lambda *args, **kwargs: ())
     monkeypatch.setattr(medtech, "ending_soon", ending_soon)
@@ -325,8 +325,9 @@ def _fake_notices(monkeypatch, ends: list[date] | Exception) -> None:
 def test_medtech_cell_counts_notices_ending_within_ninety_days(monkeypatch) -> None:
     _fake_notices(monkeypatch, [date(2027, 1, 15), date(2027, 2, 1), date(2027, 2, 2)])
     html = _html(_run())
-    assert "곧 끝나는 기술 3건" in html
-    assert "90일 안에 고시 기간이 끝남 · 가장 빠른 종료 2027.01.15" in html
+    assert '<p class="pc-big">3건<small>곧 끝나는 기술</small></p>' in html
+    assert "90일 안에 고시 기간이 끝나는 순서" in html
+    assert html.index("2027.01.15") < html.index("2027.02.01") < html.index("2027.02.02")
 
 
 def test_medtech_cell_says_none_when_nothing_ends_soon(monkeypatch) -> None:

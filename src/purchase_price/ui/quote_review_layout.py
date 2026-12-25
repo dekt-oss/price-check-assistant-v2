@@ -13,6 +13,7 @@ half of it.
 from __future__ import annotations
 
 import html
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -632,7 +633,8 @@ def amount_share_html(shares: AmountShares, *, file_name: str) -> str:
 
 def overview_html(comparisons: Sequence[QuoteItemComparison], *, file_name: str) -> str:
     sentence = conclusion_sentence(comparisons)
-    head = f'<p class="qr-conclusion">{html.escape(sentence)}</p>' if sentence else ""
+    marked = re.sub(r"\d+개는 견적 조건을 확인", r"<em>\g<0></em>", html.escape(sentence))
+    head = f'<p class="qr-conclusion">{marked}</p>' if sentence else ""
     return head + amount_share_html(amount_shares(comparisons), file_name=file_name)
 
 
@@ -928,17 +930,18 @@ def detail_card_html(
 
 LAYOUT_CSS = """
 <style>
-.qr-conclusion {font-size:17px; font-weight:700; color:var(--pc-navy); line-height:1.55; margin:6px 0 10px 0;
-  word-break:keep-all;}
+.qr-conclusion {font-size:23px !important; font-weight:400; color:var(--pc-navy); line-height:1.5; margin:0 0 14px 0;
+  letter-spacing:-0.6px; word-break:keep-all;}
+.qr-conclusion em {font-style:normal; font-weight:700; background:linear-gradient(transparent 62%, #ffd7a8 62%);}
 .qr-share {margin:0 0 14px 0;}
 .qr-share-head {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px;
   margin:0 0 6px 0; font-size:12px; color:#4a524c; font-weight:700;}
-.qr-share-bar {display:flex; width:100%; height:16px; border-radius:8px; overflow:hidden; background:#f7f7f4;
-  border:1px solid #e3e3dd; margin:0 0 8px 0;}
+.qr-share-bar {display:flex; width:100%; height:10px; border-radius:5px; overflow:hidden; background:#f7f7f4;
+  margin:0 0 10px 0;}
 .qr-share-seg {display:block; height:100%; min-width:3px;}
 .qr-share-seg + .qr-share-seg {border-left:2px solid #fff;}
 .qr-share-warn {background:#9a5b00;} .qr-share-muted {background:#cfcfc7;} .qr-share-ok {background:#16734b;}
-.qr-share-legend {display:flex; flex-wrap:wrap; gap:4px 18px; list-style:none; margin:0; padding:0; font-size:12px;
+.qr-share-legend {display:flex; flex-wrap:wrap; gap:4px 18px; list-style:none; margin:0; padding:0; font-size:13px;
   color:#4a524c; font-variant-numeric:tabular-nums;}
 .qr-share-legend li {margin:0; padding:0;}
 .qr-share-dot {display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:baseline;}
@@ -946,8 +949,7 @@ LAYOUT_CSS = """
 .qr-filetag {display:inline-block; max-width:100%; overflow-wrap:anywhere; word-break:break-all;
   vertical-align:bottom; font-size:11px; color:#667069; border:1px solid #e3e3dd; background:#f7f7f4;
   padding:3px 8px; border-radius:6px;}
-.qr-rule {font-size:12px; color:#667069; line-height:1.6; margin:0 0 14px 0; padding:10px 14px;
-  background:#f7f7f4; border:1px solid #e3e3dd; border-radius:9px;}
+.qr-rule {font-size:13px; color:#667069; line-height:1.6; margin:0;}
 .qr-rule b {color:#4a524c;}
 .qr-section-title {font-size:17px; font-weight:700; color:var(--pc-navy); margin:0;}
 .qr-section-sub {font-size:12px; color:var(--pc-muted); margin:2px 0 0 0;}
@@ -985,21 +987,21 @@ LAYOUT_CSS = """
 .qr-cond-label {width:110px; font-weight:700; color:#1b1f1c !important; white-space:nowrap;}
 .qr-cond-status {width:120px; text-align:right;}
 .qr-subhead {font-size:15px; font-weight:700; color:var(--pc-navy); margin:18px 0 8px 0;}
-.st-key-qr_table_card,.st-key-qr_detail_card {border-radius:13px !important; box-shadow:0 2px 11px rgba(27,31,28,.035);
+.st-key-qr_table_card,.st-key-qr_detail_card {background:var(--pc-surface); border-radius:10px !important;
   border-color:#e3e3dd !important;}
 .st-key-qr_detail_card button[kind="primary"], .st-key-qr_detail_card button[kind="secondary"] {border-radius:9px;}
 .qr-cell {min-width:0;}
 .qr-prices {grid-template-columns:repeat(2,minmax(0,1fr));}
 .st-key-qr_grid_compact {display:none;}
-/* The side menu leaves little room below ~1560px: put the selected-item card under the table
-   instead of beside it, and below ~1200px swap in the shorter table so 판정 stays visible. */
-@media (max-width: 1560px) {
+/* The side menu leaves little room below ~1560px: swap in the shorter table so 판정 stays visible beside
+   the selected-item card, and below ~1200px put that card under the table. */
+@media (max-width: 1200px) {
   div[data-testid="stHorizontalBlock"]:has(.st-key-qr_table_card) {flex-wrap:wrap !important;}
   div[data-testid="stHorizontalBlock"]:has(.st-key-qr_table_card) > div[data-testid="stColumn"] {
     flex:1 1 100% !important; width:100% !important; min-width:100% !important;}
   .qr-prices {max-width:560px;}
 }
-@media (max-width: 1200px) {
+@media (max-width: 1560px) {
   .st-key-qr_grid_wide {display:none;}
   .st-key-qr_grid_compact {display:block;}
 }

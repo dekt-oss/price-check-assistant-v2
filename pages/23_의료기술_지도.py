@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import importlib
-from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 
@@ -147,16 +146,21 @@ def _render_list(
     groups = nv.filter_groups(cards, today)
     defaults = nv.default_selection(groups)
     selection: dict[str, list[str]] = {}
-    for group in groups:
-        key = f"medtech_f_{group.key}"
-        st.session_state[key] = [c for c in st.session_state.get(key, defaults[group.key]) if c in group.codes]
-        with st.expander(nv.AREA_EXPANDER) if group.key == "area" else nullcontext():
-            selection[group.key] = st.pills(
-                group.title, group.codes, selection_mode="multi", format_func=group.labels.__getitem__, key=key
-            ) or []
-    sort = st.selectbox(
-        nv.SORT_LABEL, list(nv.SORT_LABELS), format_func=nv.SORT_LABELS.__getitem__, key=_SORT_KEY
-    )
+    with theme.sheet("medtech_filters"):
+        plain = [group for group in groups if group.key != "area"]
+        # 제도 · 종류 · 기간 · 정렬은 한 줄에, 항목이 많은 분야는 그 아래 접어 둔다.
+        columns = dict(zip([group.key for group in plain], st.columns([1.15, 1.75, 1.15]), strict=True))
+        area_col, sort_col = st.columns([3, 1], vertical_alignment="bottom")
+        for group in groups:
+            key = f"medtech_f_{group.key}"
+            st.session_state[key] = [c for c in st.session_state.get(key, defaults[group.key]) if c in group.codes]
+            with area_col.expander(nv.AREA_EXPANDER) if group.key == "area" else columns[group.key]:
+                selection[group.key] = st.pills(
+                    group.title, group.codes, selection_mode="multi", format_func=group.labels.__getitem__, key=key
+                ) or []
+        sort = sort_col.selectbox(
+            nv.SORT_LABEL, list(nv.SORT_LABELS), format_func=nv.SORT_LABELS.__getitem__, key=_SORT_KEY
+        )
 
     found = nv.search_cards(cards, query, synonyms, makers, today=today, adopters=adopters)
     rows = nv.select_rows(found, makers, today, groups, selection, sort, adopters)

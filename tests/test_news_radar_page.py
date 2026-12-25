@@ -84,7 +84,7 @@ def test_page_shows_stored_articles_and_collection_status_in_korean_time(stored_
     assert "키워드 2개 중 1개 확인" in status and "확인 못 한 키워드: 병원 AI 도입" in status
     assert "읽음·중요 표시의 저장 연결 상태는 표시를 처음 바꿀 때 확인됩니다." in captions
     assert len(app.selectbox) == 3
-    assert any(f"**NEW** {radar.seoul_time_text(FINISHED)}" == item.value for item in app.markdown)
+    assert any(f"<b>NEW</b> · {radar.seoul_time_text(FINISHED)} · a.kr" in str(item.value) for item in app.markdown)
     assert all("HTTP 500" not in warning.value for warning in app.warning)
     assert all("HTTP 500" not in caption for caption in captions)
 
@@ -105,12 +105,12 @@ def test_page_presents_a_simple_primary_news_workflow(stored_list) -> None:
     assert "board" in order and "scan" in order and order.index("board") < order.index("scan")
     assert app.button[0].label == "새 기사 확인"
     assert app.subheader[0].value == "최근 3일 주요 이슈"
-    assert any("관련 기사 3건" in expander.label for expander in app.expander)
+    assert any(f"<summary>관련 기사 3건 · 첫 보도 {radar.seoul_time_text(FINISHED)}</summary>" in str(item.value) for item in app.markdown)
     assert [expander.label for expander in app.expander if expander.label in {"관심 키워드 설정", "상세 필터"}] == [
         "관심 키워드 설정",
         "상세 필터",
     ]
-    assert any("문자·이메일 알림 준비 중" in item.value for item in app.info)
+    assert any("문자·이메일 알림 준비 중" in text for text in _captions(app))
 
 
 def test_page_explains_how_to_get_issues_when_old_index_has_none(stored_list) -> None:
@@ -123,6 +123,9 @@ def test_page_explains_how_to_get_issues_when_old_index_has_none(stored_list) ->
     app = _run()
 
     assert any("다음 자동 확인" in item.value for item in app.info)
+    # 주요 이슈가 없어도 기사 목록의 꾸밈은 들어간다
+    assert any(".nb-art {" in str(item.value) for item in app.markdown)
+    assert any('<div class="nb-art' in str(item.value) for item in app.markdown)
 
 
 def test_stale_warning_threshold_covers_the_overnight_pause() -> None:
@@ -164,7 +167,8 @@ def test_sort_explanation_follows_the_chosen_sort(stored_list) -> None:
 
 
 def test_page_uses_neutral_title_mismatch_wording() -> None:
-    source = PAGE.read_text(encoding="utf-8")
+    board = PAGE.parents[1] / "src/purchase_price/ui/news_board.py"
+    source = PAGE.read_text(encoding="utf-8") + board.read_text(encoding="utf-8")
 
     assert "본문에서만 언급" not in source
     assert "제목에 키워드 없음" in source
@@ -184,7 +188,7 @@ def _write_issues(stored_list, count: int) -> None:
 
 
 def _issue_cards(app: AppTest) -> int:
-    return sum(1 for t in app.markdown if str(t.value).startswith("**이슈 "))
+    return sum(str(t.value).count('<div class="nb-row"><div>') for t in app.markdown)
 
 
 def test_no_more_issues_button_with_five_or_fewer(stored_list) -> None:
@@ -214,3 +218,21 @@ def test_page_survives_a_stale_theme_copy_without_board_parts(stored_list, monke
     monkeypatch.delitem(sys.modules, "purchase_price.ui.news_board", raising=False)
     app = _run()
     assert any("pc-board" in str(m.value) for m in app.markdown)
+
+
+def test_issue_table_and_article_rows_escape_text_and_link_only_http() -> None:
+    from purchase_price.ui import news_board
+
+    entry = radar.NewsEntry(
+        article_id="a", title="<script>제목", url="javascript:alert(1)", naver_link="", source_domain="a.kr",
+        published_at=FINISHED, keywords=("병원",), detected_at=FINISHED,
+    )
+    row = news_board.article_row_html(entry, None)
+    assert "<script>" not in row and "&lt;script&gt;제목" in row and "javascript:" not in row
+    issue = radar.NewsIssue(
+        issue_id="i", title="<i>이슈", representative_article_id="a", article_ids=("a",), article_count=1,
+        source_count=1, first_published_at=FINISHED, latest_published_at=FINISHED, group_keys=(), group_names=(), score=0,
+    )
+    table = news_board.issues_table_html([issue], {"a": entry})
+    assert "&lt;i&gt;이슈" in table and "<i>이슈" not in table and "javascript:" not in table
+    assert "분류 확인 안 됨" in table and "관련 기사 1건" in table

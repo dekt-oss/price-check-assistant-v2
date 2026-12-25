@@ -2190,7 +2190,7 @@ def _render_medical_lookup_link(indexed_identity: object, mfds: object, query: o
     st.page_link(
         "pages/4_의료기기_조회.py",
         label="이 제품을 의료기기 상세에서 열기",
-        icon="🏥",
+        icon=":material/verified_user:",
     )
 
 
@@ -2857,7 +2857,7 @@ def _render_search_interpretation(
     if not interpretation.auto_hydrated:
         return
 
-    with st.container(border=True):
+    with theme_ui.sheet("search_reading"):
         st.markdown("**검색어를 이렇게 풀었습니다**")
         c1, c2, c3 = st.columns(3)
         c1.caption("품명")
@@ -3884,7 +3884,7 @@ def _official_name_rows(
     hira_label: str,
 ) -> tuple[list[product_identity_ui.OfficialRow], str]:
     """The product as official names (2026-11): each name searches itself in a new tab, and says
-    what the whole name costs (품목) or holds (분류 · 허가 · 업체). Returns the rows and a footnote."""
+    what the whole name costs (품목) or holds (분류 · 허가 · 업체). Returns the rows and a note on the matched name."""
 
     esc_ = result_layout_ui.esc
     by_key = product_identity_ui.field_map(fields)
@@ -3960,11 +3960,7 @@ def _official_name_rows(
         ),
     ]
     search = field("search").value
-    note = (
-        f"검색어 ‘{search}’을(를) 정식 이름 ‘{model.value}’(으)로 찾았습니다. 이름을 누르면 그 이름으로 새 탭에서 검색합니다."
-        if search and model.value
-        else "이름을 누르면 그 이름으로 새 탭에서 검색합니다."
-    )
+    note = f"검색어 ‘{search}’을(를) 정식 이름 ‘{model.value}’(으)로 찾았습니다." if search and model.value else ""
     return rows, note
 
 
@@ -4199,7 +4195,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
         else ""
     )
 
-    st.divider()
     st.markdown(result_layout_ui.RESULT_CSS, unsafe_allow_html=True)
     identity_known = (
         isinstance(indexed_identity, MfdsIdentityLookup) and indexed_identity.status == "success"
@@ -4294,14 +4289,15 @@ def _render_search_result(state: dict[str, Any]) -> None:
         st.session_state[price_key] = default_quote
     # 순서 띠 자리: 판정이 나온 뒤(아래)에 채운다. 판정 줄 위, 설정 막대 위에 놓인다.
     flow_slot = st.empty()
-    with st.container(key="rl_settings"):
+    settings_box = st.container(key="rl_settings")
+    with settings_box:
         (
             quote_label_col,
             quote_col,
             quote_unit_col,
             period_label_col,
             period_col,
-        ) = st.columns([0.85, 1.7, 2.8, 0.75, 1.8], vertical_alignment="center")
+        ) = st.columns([0.85, 1.7, 2.45, 0.75, 2.15], vertical_alignment="center")
         quote_label_col.markdown(
             '<span class="rl-setting-label">내 견적 단가</span>', unsafe_allow_html=True
         )
@@ -4531,8 +4527,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
             hira_label=hira_label,
         )
         head_slot.markdown(
-            product_identity_ui.official_rows_html(
-                rows, marker_heading=f"{search_text or heading} 거래가격", note=rows_note
+            product_identity_ui.titled_rows_html(
+                # 거래가 없으면 이름별 시세가 답이라 펴 둔다.
+                rows, marker_heading=f"{search_text or heading} 거래가격", note=rows_note, opened=not any_direct
             ),
             unsafe_allow_html=True,
         )
@@ -4793,7 +4790,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 )
                 or judge_headline
             )
-        st.markdown(
+        # 견적 단가 칸과 판정 문장은 한 장 안에 있다: 값을 고치면 바로 아래 문장이 바뀐다.
+        settings_box.markdown(
             result_board_ui.judge_html(
                 headline_html=judge_headline,
                 quote_entered=quote_entered,
@@ -4801,10 +4799,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 median=summary.median,
                 low=summary.low,
                 high=summary.high,
-                basis=judge_basis,
-                ref_line=ref_line if not verdict_made or not quote_entered else "",
                 status_html=status_html,
-                foot_html=f'<div class="rl-foot">{chip_row}</div>' if chip_row else "",
             ),
             unsafe_allow_html=True,
         )
@@ -4815,9 +4810,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
             other_unit_count=len(unit_split.other),
             other_units=unit_split.other_units,
         )
-        if verdict_made and ref_line:
-            # 판정 줄 안에는 판정에 쓴 값만 둔다(계산 단가 포함 값은 바로 아래 참고 한 줄로).
-            st.caption(ref_line)
         if summary.priced_count == 0:
             board_count_note = result_board_ui.no_priced_note(direct_n)
         elif summary.priced_count != direct_n:
@@ -4871,6 +4863,11 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 [(point.tone, point.text) for point in points]
                 + [(result_layout_ui.TONE_INFO, result_layout_ui.GENERAL_CHECK)]
             ),
+            unsafe_allow_html=True,
+        )
+        # 판정 줄에는 판정에 쓴 값만 둔다: 거래 기준 문장·계산 단가까지 넣은 참고 값·기간 칩은 여기.
+        st.markdown(
+            result_board_ui.basis_html(basis=judge_basis, ref_line=ref_line, chips_html=chip_row),
             unsafe_allow_html=True,
         )
     lead_slot = st.empty()
@@ -5110,7 +5107,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
         file_name=f"시장조사표_{safe_export_name}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         key=f"workspace_market_survey_export::{quote_key}",
-        type="primary",
         use_container_width=True,
         help="같은 제품 거래, 참고 자료, 납품업체, 식약처 정보와 원문 위치를 모두 담은 시장조사표입니다.",
     )
@@ -5509,7 +5505,7 @@ def _render_mfds_raw_details(indexed_identity: object, mfds: object) -> None:
 
 hydrate_streamlit_runtime_secrets()
 _refresh_ui_modules()
-st.set_page_config(page_title="가격 조사", page_icon="🔎", layout="wide")
+st.set_page_config(page_title="가격 조사", page_icon=":material/search:", layout="wide")
 st.markdown(
     '<span id="unified-search-runtime-v3" style="display:none">unified-search-runtime-v3</span>'
     '<span id="unified-search-runtime-v4" style="display:none">unified-search-runtime-v4</span>'
@@ -5733,7 +5729,8 @@ default_query = (
 
 uploaded = None
 if result_mode:
-    with st.form("home_unified_search_compact"):
+    form_pane, upload_pane = st.columns([7.6, 1.4], gap="small")
+    with form_pane, st.form("home_unified_search_compact", border=False):
         search_col, button_col, reset_col = st.columns([7.4, 1.3, 1.3], gap="small")
         search_text = search_col.text_input(
             "통합 검색",
@@ -5756,7 +5753,7 @@ if result_mode:
         st.query_params.clear()
         st.rerun()
 
-    with st.expander("다른 견적서 올리기", expanded=False):
+    with upload_pane, st.popover("견적서 올리기", use_container_width=True):
         uploaded = st.file_uploader(
             "견적서 업로드",
             type=["pdf", "xlsx", "xls", "png", "jpg", "jpeg"],
@@ -5764,19 +5761,17 @@ if result_mode:
             key="home_quote_upload_result",
         )
 else:
-    search_pane, upload_pane = st.columns([1.5, 1], gap="medium")
-    with search_pane:
+    with theme_ui.sheet("price_start"):
         st.markdown('<div class="pc-section-title">제품 하나 조사</div>', unsafe_allow_html=True)
-        with st.form("home_unified_search"), st.container(key="home_search_box"):
-            search_col, button_col = st.columns([8, 1.35], gap="small", vertical_alignment="bottom")
+        with st.form("home_unified_search", border=False), st.container(key="home_search_box"):
+            search_col, quote_col, button_col = st.columns([6, 2.1, 1.2], gap="small", vertical_alignment="bottom")
             search_text = search_col.text_input(
                 "통합 검색",
                 value=default_query,
                 placeholder="모델명 · 품목명 · 업체명 · 허가번호",
-                label_visibility="collapsed",
             )
             submitted = button_col.form_submit_button("검색", type="primary", use_container_width=True)
-            quote_text = st.text_input("견적 단가 (선택)", placeholder="예: 6,500,000 · 650만")
+            quote_text = quote_col.text_input("견적 단가 (선택)", placeholder="예: 6,500,000 · 650만")
 
             with st.expander("조건 직접 입력", expanded=False):
                 a1, a2 = st.columns(2)
@@ -5793,9 +5788,8 @@ else:
 
         _render_home_shortcuts()
         st.caption("견적 단가를 넣으면 거래 가운데 값과 바로 비교합니다. 결과 화면에서도 넣거나 고칠 수 있습니다.")
-    with upload_pane, st.container(border=True):
         st.markdown(
-            '<div class="pc-feature"><h4>견적서로 여러 품목 한 번에</h4>'
+            '<div class="pc-feature pc-split"><h4>견적서로 여러 품목 한 번에</h4>'
             "<p>PDF · Excel · 사진 견적서를 올리면 견적서 검토로 넘어가 모든 품목을 한 번에 비교합니다.</p></div>",
             unsafe_allow_html=True,
         )
@@ -5809,7 +5803,7 @@ else:
         loaded_note = _loaded_quote_note()
         if loaded_note:
             st.markdown(f'<div class="pc-muted">{loaded_note}</div>', unsafe_allow_html=True)
-            st.page_link("pages/2_견적_검토.py", label="견적서 검토로 돌아가기", icon="📋")
+            st.page_link("pages/2_견적_검토.py", label="견적서 검토로 돌아가기", icon=":material/receipt_long:")
     st.markdown(theme_ui.flow_html(result_board_ui.start_flow_steps()), unsafe_allow_html=True)
     _render_home_recent()
 
@@ -5872,7 +5866,7 @@ if isinstance(search_state, dict):
     if search_state.get("origin") in ("quote_review", "quote"):
         _render_quote_review_strip(search_state)
     elif search_state.get("origin") == "device":
-        _render_back_strip("의료기기 허가·안전에서 연 제품입니다", "pages/4_의료기기_조회.py", "의료기기 허가·안전으로 돌아가기", "🏥")
+        _render_back_strip("의료기기 허가·안전에서 연 제품입니다", "pages/4_의료기기_조회.py", "의료기기 허가·안전으로 돌아가기", ":material/verified_user:")
     else:
         _render_loaded_quote_strip()  # 견적서 검토는 메뉴에 없어 보던 견적서로 돌아가는 길을 여기 둔다
     if search_state.get("route") == "candidate_selection":

@@ -234,7 +234,7 @@ def test_summary_counts_cards_and_table_rows() -> None:
 
     overview = overview_html([check, thin, ok], file_name="견적서_<3품목>.xlsx")
     assert "견적서_&lt;3품목&gt;.xlsx" in overview
-    assert "pc-metric" not in overview and "3개 품목 가운데 1개는 견적 조건을 확인해야 합니다" in overview
+    assert "pc-metric" not in overview and "3개 품목 가운데 <em>1개는 견적 조건을 확인</em>해야 합니다" in overview
 
     rows = table_rows([check, thin, ok])
     assert list(rows[0]) == list(layout.TABLE_COLUMNS)

@@ -17,6 +17,7 @@ keeps older modules after a deploy never mixes it up.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
@@ -545,6 +546,12 @@ ROWS_CSS = """
 .pi-rvalue.pi-empty {color:#667069; font-weight:600;}
 .pi-rline {font-size:12.5px; color:#4a524c; line-height:1.5; min-width:0; overflow-wrap:anywhere; word-break:keep-all;}
 .pi-rline b {color:var(--pc-navy);}
+.pi-title {display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; margin:0; font-size:28px; font-weight:750;
+  line-height:1.35; letter-spacing:-0.8px; color:var(--pc-navy); word-break:keep-all; overflow-wrap:anywhere;}
+.pi-sub {display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-top:4px; font-size:15px; color:var(--pc-text-2);}
+.pi-fold {margin:6px 0 10px;}
+.pi-fold > summary {width:fit-content; cursor:pointer; font-size:14px; font-weight:600; color:var(--pc-primary);}
+.pi-fold[open] > summary {margin-bottom:8px;}
 .pi-rows-note {font-size:11.5px; color:#667069; margin:6px 2px 0 2px; line-height:1.5;}
 @container (max-width: 640px) {
   .pi-row {grid-template-columns:minmax(0,1fr); padding:9px 12px;}
@@ -604,4 +611,36 @@ def official_rows_html(
         (CSS + ROWS_CSS if include_css else "")
         + f'<div class="pi-cq" id="product-identity-v1">{heading}'
         f'<div class="pi-frame"><div class="pi-rows" id="product-official-names-v1">{body}</div></div>{foot}</div>'
+    )
+
+
+def titled_rows_html(
+    rows: Sequence[OfficialRow], *, marker_heading: str = "", note: str = "", opened: bool = False
+) -> str:
+    """화면 제목: 모델명·품목명 한 줄, 업체·허가번호(없으면 확인 전)·등급·신고 사례 한 줄. 공식 이름 표는 그 아래 접어 둔다(``opened`` 면 편다)."""
+
+    by_key = {row.key: row for row in rows}
+
+    def value(key: str) -> str:
+        row = by_key.get(key)
+        return row.value if row else ""
+
+    name = " ".join(_unique([value("model"), value("mfds_product") or re.sub(r"\s*\(\d{6,}\)\s*$", "", value("detail_class"))]))
+    permit = by_key.get("permit")
+    permit_text = ""
+    if permit:  # 허가를 확인하지 못했으면 접힌 칸에 숨기지 않고 제목 아래에 그대로 적는다
+        permit_text = esc(permit.value or f"{permit.label} {permit.empty_text}")
+    # ``line`` 은 official_rows_html 과 같이 이미 이스케이프된 HTML 이다(등급·허가 메모·심평원 신고 사례).
+    facts = " · ".join(text for text in (esc(value("company")), permit_text, permit.line if permit else "") if text)
+    pills = "".join(
+        pill_html(row.status, row.tone) for row in (permit, by_key.get("model")) if row and row.status
+    )
+    heading = f'<div class="pi-sr"><h2>{esc(marker_heading)}</h2></div>' if marker_heading else ""
+    sub = f'<div class="pi-sub">{f"<span>{facts}</span>" if facts else ""}{pills}</div>' if facts or pills else ""
+    foot = f'<div class="pi-rows-note">{esc(note)}</div>' if note else ""
+    return (
+        CSS + ROWS_CSS + heading + f'<div class="pi-title">{esc(name)}</div>{sub}{foot}'
+        f'<details class="pi-fold"{" open" if opened else ""}><summary>제품 정보 · 이름별 시세</summary>'
+        + official_rows_html(rows, note="이름을 누르면 그 이름으로 새 탭에서 검색합니다.", include_css=False)
+        + "</details>"
     )

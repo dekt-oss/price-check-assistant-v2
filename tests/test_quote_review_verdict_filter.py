@@ -514,3 +514,17 @@ def test_the_handoff_still_carries_no_item_number() -> None:
     body = source.split("def _render_detail_card", 1)[1].split("\ndef ", 1)[0]
     assert "PURCHASE_WORKSPACE_HANDOFF_SESSION_KEY" in body and "switch_page" in body
     assert '"source": "quote_review"}' in body
+
+
+def test_first_upload_folds_the_uploader_and_a_failed_read_drops_the_old_name(monkeypatch) -> None:
+    _fake_lookups(monkeypatch)
+    app = _run(QuoteReviewState())
+    assert "지금 보는 견적서" not in _html(app)
+    _upload_another_quote(app)  # 처음 올림: 결과 화면으로 바로 넘어간다
+    assert "지금 보는 견적서: synthetic-quote-b.xlsx · 품목 5개" in _html(app)
+
+    app.file_uploader[0].upload("broken.xlsx", b"not a workbook", XLSX_MIME)
+    app.run(timeout=60)
+    assert [e.value for e in app.exception] == []
+    assert "지금 보는 견적서" not in _html(app)  # 옛 이름과 "품목 0개"를 적지 않는다
+    assert app.session_state[QUOTE_REVIEW_STATE_SESSION_KEY].extraction is None

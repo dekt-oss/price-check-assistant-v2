@@ -292,10 +292,10 @@ if credentials is None:
         "시작할 수 있습니다. 키워드 관리는 지금도 가능합니다."
     )
 else:
-    action_col, note_col = st.columns([1, 2])
+    action_col, note_col = st.columns([1, 5], vertical_alignment="center")
     with action_col:
         run_scan = st.button(
-            "새 기사 확인", type="primary", disabled=not keywords, width="stretch"
+            "새 기사 확인", disabled=not keywords, width="stretch"
         )
     with note_col:
         st.caption(f"현재 {len(keywords)}개 키워드 확인 · 마지막 직접 확인 {_time_text(state.last_scan_at)}")
@@ -327,9 +327,9 @@ else:
                 st.rerun()
 
 if subscriber_store is None:
-    st.info("문자·이메일 알림 준비 중 · 관심 키워드별 새 기사 알림 기능을 준비하고 있습니다.")
+    st.caption("문자·이메일 알림 준비 중 · 관심 키워드별 새 기사 알림 기능을 준비하고 있습니다.")
 else:
-    st.info("문자 알림 준비 중 · 이메일 알림은 화면 아래에서 신청할 수 있습니다.")
+    st.caption("문자 알림 준비 중 · 이메일 알림은 화면 아래에서 신청할 수 있습니다.")
 
 st.subheader("최근 3일 주요 이슈")
 ISSUE_PREVIEW = 5
@@ -344,24 +344,10 @@ elif stored_index is None:
 elif not stored_issues:
     st.info("최근 3일에 묶어서 보여 줄 주요 이슈가 없습니다. 다음 자동 확인 뒤 다시 확인해 주세요.")
 else:
-    for issue in stored_issues:
-        representative = stored_index.items.get(issue.representative_article_id)
-        related = [stored_index.items[key] for key in issue.article_ids if key in stored_index.items]
-        with st.container(border=True):
-            st.markdown(f"**{issue.title}**")
-            st.caption(
-                f"{' · '.join(issue.group_names) or '분류 확인 안 됨'} · "
-                f"매체 {issue.source_count}곳 · 기사 {issue.article_count}건"
-            )
-            st.caption(
-                f"최초 {_time_text(issue.first_published_at)} · 최근 {_time_text(issue.latest_published_at)}"
-            )
-            if representative is not None:
-                st.link_button("대표 기사 보기", representative.url)
-            with st.expander(f"관련 기사 {issue.article_count}건", expanded=False):
-                for article in related:
-                    title = radar.markdown_link_title(article.title)
-                    st.markdown(f"- [{title}]({article.url}) · {_time_text(article.published_at)}")
+    st.markdown(
+        news_board.NEWS_LIST_CSS + news_board.issues_table_html(stored_issues, stored_index.items),
+        unsafe_allow_html=True,
+    )
     if len(recent_issues) > ISSUE_PREVIEW and not show_all_issues:
         if st.button(f"나머지 이슈 {len(recent_issues) - ISSUE_PREVIEW}건 보기"):
             st.session_state["news_radar_show_all_issues"] = True
@@ -459,45 +445,25 @@ visible_entries = entries[:page_size]
 if len(entries) > len(visible_entries):
     st.caption(f"{len(visible_entries)}건을 보여 줍니다 (전체 {len(entries)}건).")
 
-for entry in visible_entries:
-    with st.container(border=True):
-        body_col, status_col = st.columns([5, 1.3])
-        with body_col:
-            if entry.status == radar.STATUS_NEW:
-                st.markdown(f"**NEW** {_time_text(entry.published_at)}")
-            else:
-                st.markdown(_time_text(entry.published_at))
-            info = rank_by_id.get(entry.article_id)
-            st.markdown(f"**{entry.title}**")
-            badges = []
-            if info and info.tier:
-                badges.append(info.tier.label)
-            if info and not info.relevant:
-                badges.append("제목에 키워드 없음")
-            st.caption(
-                f"{entry.source_domain or '출처 확인 안 됨'} | {_time_text(entry.published_at)}"
-                + (" | " + " · ".join(badges) if badges else "")
+if visible_entries:
+    st.markdown(news_board.NEWS_LIST_CSS, unsafe_allow_html=True)  # 주요 이슈가 없는 날에도 기사 목록은 꾸며진다
+    with theme.sheet("news_list"):
+        for entry in visible_entries:
+            body_col, status_col = st.columns([6, 1.2], vertical_alignment="center")
+            body_col.markdown(
+                news_board.article_row_html(entry, rank_by_id.get(entry.article_id)), unsafe_allow_html=True
             )
-            st.caption(
-                "키워드 · " + " · ".join(info.matched_keywords if info and info.matched_keywords else entry.keywords)
-            )
-            link_col, naver_col = st.columns(2)
-            with link_col:
-                st.link_button("원문 보기", entry.url)
-            with naver_col:
-                if entry.naver_link and entry.naver_link != entry.url:
-                    st.link_button("네이버에서 보기", entry.naver_link)
-        with status_col:
             widget_key = STATUS_WIDGET_PREFIX + entry.article_id
             if widget_key not in st.session_state:
                 st.session_state[widget_key] = entry.status
-            st.selectbox(
+            status_col.selectbox(
                 "상태",
                 STATUS_OPTIONS,
                 key=widget_key,
                 format_func=lambda value: radar.STATUS_LABELS[value],
                 on_change=_apply_status,
                 args=(entry.article_id,),
+                label_visibility="collapsed",
             )
 
 if len(entries) > len(visible_entries):

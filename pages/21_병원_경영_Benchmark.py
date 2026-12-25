@@ -174,11 +174,13 @@ by_id = {hospital.hospital_id: hospital for hospital in hospitals}
 
 st.title("병원 경영 비교")
 st.caption("공개 회계자료로 병원을 같은 기준에서 비교합니다. 숫자는 모두 프로그램이 계산합니다.")
+# 조건 한 줄(기준 병원 · 비교 방식 · 회계연도) 바로 아래에 답 칸이 온다.
+target_col, peer_col, year_col = st.columns([2.1, 3.2, 1], gap="small")
 
 target_options = [h.hospital_id for h in hospitals if h.group == "core"] + [
     h.hospital_id for h in sorted(hospitals, key=lambda h: h.short_name) if h.group != "core"
 ]
-target_id = st.selectbox(
+target_id = target_col.selectbox(
     "기준 병원",
     target_options,
     index=target_options.index(DEFAULT_TARGET_ID),
@@ -187,26 +189,27 @@ target_id = st.selectbox(
 )
 target = by_id[target_id]
 
-info_cols = st.columns(5)
-for column, (label, value) in zip(
-    info_cols,
-    (
-        ("법인", target.foundation or "확인 안 됨"),
-        ("의료원", target.network or "확인 안 됨"),
-        ("지역", target.region or "확인 안 됨"),
-        ("종별", target.hospital_type or "확인 안 됨"),
-        ("병상수", target.size_beds_text),
-    ),
-    strict=True,
-):
-    with column:
-        st.caption(label)
-        st.markdown(f"**{value}**")
+st.markdown(
+    '<div class="pc-subtitle">'
+    + theme.esc(
+        " · ".join(
+            (
+                target.canonical_name,
+                target.foundation or "법인 확인 안 됨",
+                target.network or "의료원 확인 안 됨",
+                target.region or "지역 확인 안 됨",
+                target.hospital_type or "종별 확인 안 됨",
+                f"병상 {target.size_beds_text}",
+            )
+        )
+    )
+    + "</div>",
+    unsafe_allow_html=True,
+)
 if not target.type_verified or target.bed_count is None:
     st.caption("종별과 병상수는 심평원 병원정보 연계 후 확정합니다. 지금 종별은 공개자료 기준 1차 입력입니다.")
 
-st.subheader("비교군")
-peer_kind = st.radio(
+peer_kind = peer_col.radio(
     "비교 방식",
     list(master_service.PEER_GROUP_LABELS),
     format_func=lambda value: master_service.PEER_GROUP_LABELS[value],
@@ -258,7 +261,9 @@ else:
             for peer in peers
         ]
     )
-    edited = st.data_editor(
+    peer_names = ", ".join(peer.short_name for peer in peers)
+    peers_box = st.expander(f"비교 병원 {len(peers)}곳 · {peer_names}")
+    edited = peers_box.data_editor(
         peer_table,
         hide_index=True,
         width="stretch",
@@ -287,16 +292,11 @@ if not fiscal_years:
     st.info("회계자료가 아직 적재되지 않았습니다. 아래 표는 모두 '자료 없음'으로 표시됩니다.")
     fiscal_year = None
 else:
-    fiscal_year = st.selectbox(
+    fiscal_year = year_col.selectbox(
         "회계연도",
         fiscal_years,
         index=0,
         help="공시 회계연도입니다. 학교법인 병원은 그해 3월부터 다음 해 2월까지가 한 회계연도입니다.",
-    )
-    st.caption(
-        f"회계정보 공시는 회계연도가 끝나고 약 10~12개월 뒤에 올라옵니다(2024년 자료는 2026년 1월 6일 공개). "
-        f"그래서 지금은 {fiscal_years[0]}년이 최신이고, {fiscal_years[0] + 1}년 자료는 "
-        f"{fiscal_years[0] + 3}년 1월 전후에 나올 예정입니다."
     )
 
 screen_report = None
@@ -328,12 +328,19 @@ if fiscal_year is not None:
         unsafe_allow_html=True,
     )
 
+if fiscal_year is not None:
+    st.caption(
+        f"회계정보 공시는 회계연도가 끝나고 약 10~12개월 뒤에 올라옵니다(2024년 자료는 2026년 1월 6일 공개). "
+        f"그래서 지금은 {fiscal_years[0]}년이 최신이고, {fiscal_years[0] + 1}년 자료는 "
+        f"{fiscal_years[0] + 3}년 1월 전후에 나올 예정입니다."
+    )
+
 st.subheader("경영 브리핑")
 if screen_report is None:
     st.caption("회계자료가 적재되면 선택한 회계연도 기준 브리핑이 표시됩니다.")
 else:
     briefing = screen_report.briefing
-    with st.container(border=True):
+    with theme.sheet("briefing"):
         st.markdown(f"**{briefing.heading}**")
         if briefing.status:
             st.markdown(briefing.status)
@@ -406,7 +413,7 @@ else:
     trend_years = [y for y in range(fiscal_year - TREND_YEARS + 1, fiscal_year + 1)]
     chart_hospitals = [target, *peers]
     st.caption(
-        f"파란 선은 {target.short_name}, 검은 점선은 비교군 평균, 회색 선은 비교 병원 하나하나입니다. "
+        f"초록 선은 {target.short_name}, 검은 점선은 비교군 평균, 회색 선은 비교 병원 하나하나입니다. "
         "선이나 점에 마우스를 올리면 병원 이름과 값이 보입니다. 세로축은 차이가 잘 보이도록 값의 범위에 맞췄고, "
         "값이 아주 크거나 작은 비교 병원 선은 그래프 가장자리에서 잘립니다(정확한 값은 '숫자로 보기')."
     )
@@ -472,7 +479,7 @@ if fiscal_year is None:
 else:
     quality = benchmark.quality_report(data, target, peers, fiscal_year)
     target_period = benchmark.target_period(data, target.hospital_id, fiscal_year)
-    with st.container(border=True):
+    with theme.sheet("quality"):
         st.markdown(
             f"**{target.short_name} {fiscal_year} 회계기간:** "
             + (f"{target_period[0]} ~ {target_period[1]}" if target_period else "확인 안 됨")

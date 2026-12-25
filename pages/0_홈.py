@@ -18,9 +18,17 @@ from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
 from purchase_price.services.hospital_master import PEER_GROUP_LABELS, PEER_REGION
 from purchase_price.services.news_radar import NewsRadarState, seoul_time_text, summarize
-from purchase_price.ui import medtech_map, quote_input, recent_reviews, table_actions
+from purchase_price.ui import medtech_map, quote_input, recent_reviews, table_actions, theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
-from purchase_price.ui.theme import APP_NAME, BoardCell, board_html, esc, page_header_html
+from purchase_price.ui.theme import (
+    APP_NAME,
+    BoardCell,
+    RankRow,
+    board_html,
+    esc,
+    page_header_html,
+    rank_html,
+)
 
 hydrate_streamlit_runtime_secrets()
 
@@ -43,14 +51,15 @@ BRIEFING_PEER_KIND = PEER_REGION
 PRICE_PAGE = "pages/1_대시보드.py"
 RECENT_TABLE = "today_recent_table"
 ENDING_SOON_DAYS = 90
+HOME_LINES = 3  # 참고 소식 칸마다 보여 줄 줄 수
 SEARCH_PLACEHOLDER = "모델명 · 품목명 · 업체명 · 허가번호"
 
 HOME_CSS = """
 <style>
 .pc-home-head {display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 16px;}
-.pc-home-date {font-size:14px; color:var(--pc-muted); margin:0 0 6px 0;}
+.pc-home-date {font-size:15px; color:var(--pc-muted); margin:0 0 6px 0;}
 .pc-home-h {font-size:17px; font-weight:700; color:var(--pc-navy); margin:0 0 8px 0;}
-.pc-home-sub {font-size:13px; color:var(--pc-muted); line-height:1.6; margin:0 0 10px 0; word-break:keep-all;}
+.pc-home-sub {font-size:14px; color:var(--pc-text-2); line-height:1.6; margin:0; word-break:keep-all;}
 .pc-home-sec {font-size:17px; font-weight:700; color:var(--pc-navy); margin:22px 0 6px 0;}
 .pc-home-ref-2 .pc-board {grid-template-columns:repeat(2,minmax(0,1fr));}
 @media (max-width: 1100px) {.pc-home-ref-2 .pc-board {grid-template-columns:1fr;}}
@@ -66,8 +75,8 @@ def today_text(today: date) -> str:
 
 def news_overview(
     index: nri.NewsRadarIndex, groups: tuple[radar.KeywordGroup, ...], *, now: datetime
-) -> tuple[int, int, datetime | None]:
-    """(최근 3일 주요 이슈 수, 오늘 제목 일치 기사 수, 마지막 자동 확인 시각) from the stored list.
+) -> tuple[int, int, datetime | None, tuple[tuple[str, int], ...]]:
+    """(최근 3일 주요 이슈 수, 오늘 제목 일치 기사 수, 마지막 자동 확인 시각, 많이 보도된 이슈 (제목, 매체 수)) from the stored list.
 
     Same window as the 병원 뉴스 page (latest article within 72 hours). Only issues that more than one
     article reported count here — a single article is a cluster too, and counting those would show
@@ -76,8 +85,9 @@ def news_overview(
     """
 
     keywords = [keyword for group in groups for keyword in group.keywords]
-    issue_count = sum(
-        1 for issue in radar.recent_news_issues(index.issues, now=now) if issue.article_count >= 2
+    issues = [issue for issue in radar.recent_news_issues(index.issues, now=now) if issue.article_count >= 2]
+    top = tuple(
+        (issue.title, issue.source_count) for issue in sorted(issues, key=lambda issue: -issue.source_count)[:HOME_LINES]
     )
     relevant = (
         ranked.entry
@@ -86,7 +96,7 @@ def news_overview(
     )
     today_count = summarize(relevant, today=radar.to_seoul(now).date()).today
     last_run = index.last_run
-    return issue_count, today_count, last_run.finished_at if last_run is not None else None
+    return len(issues), today_count, last_run.finished_at if last_run is not None else None, top
 
 
 def briefing_line(briefing: object) -> str:
@@ -108,7 +118,7 @@ def _news_store() -> nri.NewsRadarStore | None:
 
 
 @st.cache_data(ttl=NEWS_INDEX_CACHE_SECONDS, show_spinner=False)
-def _load_news_overview(source: str) -> tuple[int, int, datetime | None] | tuple[()] | None:
+def _load_news_overview(source: str) -> tuple[int, int, datetime | None, tuple[tuple[str, int], ...]] | tuple[()] | None:
     """Stored-list numbers; ``()`` when no list has been collected yet; None when it cannot be read.
     ``source`` only keys the cache."""
 
@@ -149,8 +159,8 @@ def _latest_briefing() -> tuple[str, int, int, str] | None:
 
 
 @st.cache_data(show_spinner=False)
-def _load_medtech_ending(stamp: tuple[int | None, ...], today_iso: str) -> tuple[int, str] | None:
-    """(90일 안에 고시 기간이 끝나는 기술 수, 가장 빠른 종료일 글) — None when the notices cannot be read.
+def _load_medtech_ending(stamp: tuple[int | None, ...], today_iso: str) -> tuple[int, tuple[tuple[str, str], ...]] | None:
+    """(90일 안에 고시 기간이 끝나는 기술 수, 빨리 끝나는 순서의 (종료일 글, 기술 이름)) — None when the notices cannot be read.
     ``stamp`` (the data files' change marks) only keys the cache, so a monthly update shows up."""
 
     del stamp
@@ -159,7 +169,7 @@ def _load_medtech_ending(stamp: tuple[int | None, ...], today_iso: str) -> tuple
         from purchase_price.ui.medtech_notices_view import date_dots
 
         soon = medtech.ending_soon(medtech.load_catalog(), date.fromisoformat(today_iso), days=ENDING_SOON_DAYS)
-        return len(soon), (date_dots(soon[0].item.end) if soon else "")
+        return len(soon), tuple((date_dots(card.item.end), card.item.title) for card in soon[:HOME_LINES])
     except Exception:
         return None
 
@@ -199,11 +209,14 @@ def _news_cell() -> BoardCell:
                 "최근 3일 주요 이슈",
                 note="아직 자동 수집 자료가 없습니다. 다음 자동 확인 뒤 표시됩니다.",
             )
-        issue_count, today_count, last_checked = overview
+        issue_count, today_count, last_checked, top = overview
+        widest = max((count for _, count in top), default=0) or 1
         return BoardCell(
             "병원 뉴스",
             f"{issue_count}건",
             "최근 3일 주요 이슈",
+            # 기사 제목은 원문 그대로(네이버 검색 이용약관). 긴 제목은 CSS 말줄임만 쓴다.
+            body_html=rank_html([RankRow(title, count / widest * 100, f"{count}곳") for title, count in top]),
             note=f"기사 2건 이상 묶인 이슈 · 오늘 기사 {today_count}건 · 자동 확인 {seoul_time_text(last_checked)}",
         )
     # No stored list (no R2 and no local file): fall back to what this session checked by hand.
@@ -229,15 +242,19 @@ def _medtech_cell(today: date) -> BoardCell:
             "확인 안 됨",
             note="고시 자료를 읽지 못했습니다. 신의료기술 고시 화면에서 다시 확인해 주세요.",
         )
-    count, first_end = ending
+    count, first = ending
     if not count:
         return BoardCell(
-            "신의료기술 고시", "곧 끝나는 기술 없음", note=f"{ENDING_SOON_DAYS}일 안에 고시 기간이 끝나는 기술이 없습니다."
+            "신의료기술 고시", "0건", "곧 끝나는 기술 없음", note=f"{ENDING_SOON_DAYS}일 안에 고시 기간이 끝나는 기술이 없습니다."
         )
     return BoardCell(
         "신의료기술 고시",
-        f"곧 끝나는 기술 {count}건",
-        note=f"{ENDING_SOON_DAYS}일 안에 고시 기간이 끝남 · 가장 빠른 종료 {first_end}",
+        f"{count}건",
+        "곧 끝나는 기술",
+        body_html='<ul class="pc-list">'
+        + "".join(f"<li><b>{esc(end)}</b><span>{esc(title)}</span></li>" for end, title in first)
+        + "</ul>",
+        note=f"{ENDING_SOON_DAYS}일 안에 고시 기간이 끝나는 순서",
     )
 
 
@@ -257,14 +274,14 @@ def _management_cell() -> BoardCell:
 def _render_start_box() -> None:
     """머리글 바로 아래 한 상자: 가격 조사 시작(왼쪽)과 견적서 올리기(오른쪽)."""
 
-    with st.container(border=True):
-        search_pane, upload_pane = st.columns([1.5, 1], gap="large")
-        with search_pane:
+    with theme.sheet("home_start"):
+        with st.container():
             st.markdown('<div class="pc-home-h">가격 조사</div>', unsafe_allow_html=True)
             with st.form("today_price_search", border=False):
-                query = st.text_input("검색어", placeholder=SEARCH_PLACEHOLDER, label_visibility="collapsed")
-                quote_text = st.text_input("견적 단가 (선택)", placeholder="예: 6,500,000 · 650만")
-                submitted = st.form_submit_button("가격 조사", type="primary")
+                query_col, quote_col, go_col = st.columns([6, 2.2, 1.2], gap="small", vertical_alignment="bottom")
+                query = query_col.text_input("검색어", placeholder=SEARCH_PLACEHOLDER)
+                quote_text = quote_col.text_input("견적 단가 (선택)", placeholder="예: 6,500,000 · 650만")
+                submitted = go_col.form_submit_button("가격 조사", type="primary", width="stretch")
             if submitted:
                 parsed = quote_input.parse_quote_input(quote_text)  # 가격 조사 화면과 같은 읽기·같은 안내
                 if not query.strip():
@@ -273,13 +290,14 @@ def _render_start_box() -> None:
                     st.warning(parsed.error)
                 else:
                     _open_price_page(query, quote_text=quote_text.strip())
-        with upload_pane:
+        note_col, upload_col = st.columns([8.2, 1.2], gap="small", vertical_alignment="center")
+        with note_col:
             st.markdown(
-                '<div class="pc-home-h">견적서로 여러 품목 한 번에</div>'
-                '<div class="pc-home-sub">PDF · Excel · 사진 견적서를 올리면 모든 품목을 한 번에 비교합니다.</div>',
+                '<div class="pc-home-sub"><b>견적서로 여러 품목 한 번에</b> · PDF · Excel · 사진 견적서를 올리면 모든 품목을 한 번에 비교합니다.</div>',
                 unsafe_allow_html=True,
             )
-            if st.button("견적서 올리기", key="today_upload_quote"):
+        with upload_col:
+            if st.button("견적서 올리기", key="today_upload_quote", width="stretch"):
                 # 이전 검색 결과가 남아 있으면 올리는 칸이 접힌 결과 화면이 열린다: 지우고 시작 화면으로 보낸다.
                 recent_reviews.stage_open(st.session_state, "")
                 st.switch_page(PRICE_PAGE)
@@ -318,10 +336,10 @@ def _render_reference(today: date) -> None:
     """참고 소식: 칸마다 제목 · 큰 글자 · 한 줄 설명. 그 화면으로 가는 링크는 칸 바로 아래(HTML 링크는 세션을 지운다)."""
 
     st.markdown('<div class="pc-home-sec">참고 소식</div>', unsafe_allow_html=True)
-    cells = [(_news_cell(), "pages/20_병원_News_Radar.py", "병원 뉴스 열기", "📰")]
+    cells = [(_news_cell(), "pages/20_병원_News_Radar.py", "병원 뉴스 열기", ":material/newspaper:")]
     if medtech_map.enabled():
-        cells.append((_medtech_cell(today), "pages/23_의료기술_지도.py", "신의료기술 고시 열기", "📑"))
-    cells.append((_management_cell(), "pages/21_병원_경영_Benchmark.py", "병원 경영 비교 열기", "📈"))
+        cells.append((_medtech_cell(today), "pages/23_의료기술_지도.py", "신의료기술 고시 열기", ":material/science:"))
+    cells.append((_management_cell(), "pages/21_병원_경영_Benchmark.py", "병원 경영 비교 열기", ":material/bar_chart:"))
     board = board_html([cell for cell, *_ in cells])
     st.markdown(board if len(cells) == 3 else f'<div class="pc-home-ref-2">{board}</div>', unsafe_allow_html=True)
     for column, (_, path, label, icon) in zip(st.columns(len(cells)), cells, strict=True):

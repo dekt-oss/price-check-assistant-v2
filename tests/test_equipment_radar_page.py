@@ -173,13 +173,17 @@ def test_feed_tab_puts_answer_board_first_and_deadline_table_last(monkeypatch, t
         kind = type(child).__name__
         if kind == "Markdown" and "pc-board" in child.value:
             order.append("board")
+        elif kind == "Block" and any("pc-board" in str(getattr(c, "value", "")) for c in child.children.values()):
+            order.append("board")
+        elif kind == "Block" and any(c.type == "column" for c in child.children.values()):
+            order.append("filters")
         elif kind == "Dataframe":
             order.append("table")
         elif kind == "Expander":
             order.append("ratio")
         elif kind == "Block" and any(type(c).__name__ == "Dataframe" for c in child.children.values()):
             order.append("soon")
-    assert order == ["board", "table", "ratio", "soon"]
+    assert order == ["board", "filters", "table", "ratio", "soon"]
     board = next(m.value for m in feed.markdown if "pc-board" in m.value)
     assert "90.0%" in board and "1건" in board
     st.cache_data.clear()

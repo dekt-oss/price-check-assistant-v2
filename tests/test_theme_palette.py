@@ -12,7 +12,7 @@ from purchase_price.ui import result_layout, theme
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWED = set(
     "#f2f2ef #ffffff #e3e3dd #cfcfc7 #1b1f1c #4a524c #667069 #0b6b55 #e7f2ee #16734b #e8f4ee "
-    "#9a5b00 #fff6dd #f0dda6 #b42318 #fdeeec #f3c7c1 #f7f7f4 #000000".split()
+    "#9a5b00 #fff6dd #f0dda6 #b42318 #fdeeec #f3c7c1 #f7f7f4 #000000 #e9e9e4 #ffec8a #ffd7a8".split()
 )
 # Per-file extras: chart series grays that must stay distinguishable from each other.
 FILE_ALLOWED = {"benchmark_charts.py": {"#c3c2b7", "#52514e", "#0b0b0b", "#898781", "#e1e0d9"}}
@@ -75,13 +75,14 @@ def test_only_c_design_colors():
 def test_config_matches_theme_constants():
     t = tomllib.loads((ROOT / ".streamlit/config.toml").read_text(encoding="utf-8"))["theme"]
     pairs = {
-        "primaryColor": theme.PRIMARY, "backgroundColor": theme.BACKGROUND,
+        "primaryColor": theme.PRIMARY, "backgroundColor": theme.SURFACE,  # 표가 이 값만 읽는다
         "secondaryBackgroundColor": theme.SURFACE, "textColor": theme.TEXT, "borderColor": theme.BORDER,
         "redColor": theme.DANGER, "orangeColor": theme.WARNING, "greenColor": theme.SUCCESS,
         "linkColor": theme.PRIMARY, "dataframeHeaderBackgroundColor": theme.SUBTLE, "blueColor": "#4a524c",
     }
     for key, const in pairs.items():
         assert t[key].lower() == const.lower(), key
+    assert '[data-testid="stApp"]' in theme.THEME_CSS  # 회색 책상은 CSS 로 칠한다
     sb = t["sidebar"]
     assert sb["backgroundColor"].lower() == theme.BACKGROUND.lower()
     assert sb["secondaryBackgroundColor"].lower() == theme.SURFACE.lower()
@@ -114,3 +115,9 @@ def test_used_pc_vars_are_defined():
     for p in _files():
         for name in re.findall(r"var\(--pc-([\w-]+)", p.read_text(encoding="utf-8")):
             assert name in root, f"{p.name}: --pc-{name}"
+
+
+def test_white_sheets_are_painted_by_key():
+    """테두리 상자에는 Streamlit 이 구별할 표식을 달지 않는다: key 로만 흰 종이를 칠할 수 있다."""
+    assert '[class*="st-key-pc_sheet_"]' in theme.THEME_CSS
+    assert "stVerticalBlockBorderWrapper" not in theme.THEME_CSS

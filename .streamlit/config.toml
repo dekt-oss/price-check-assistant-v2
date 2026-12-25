@@ -8,8 +8,10 @@ gatherUsageStats = false
 [theme]
 base = "light"
 primaryColor = "#0b6b55"
-backgroundColor = "#f2f2ef"
+# 표·입력칸은 흰색이고, 회색 책상은 ui/theme.py 가 앱 바탕(stApp)에 칠한다: 표(캔버스)는 이 값만 읽는다.
+backgroundColor = "#ffffff"
 secondaryBackgroundColor = "#ffffff"
+font = "SUIT Variable:https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2.0.5/fonts/variable/woff2/SUIT-Variable.css"
 textColor = "#1b1f1c"
 linkColor = "#0b6b55"
 borderColor = "#e3e3dd"
@@ -26,6 +28,7 @@ redColor = "#b42318"
 orangeColor = "#9a5b00"
 greenColor = "#16734b"
 blueColor = "#4a524c"
+blueBackgroundColor = "#f7f7f4"
 
 [theme.sidebar]
 backgroundColor = "#f2f2ef"

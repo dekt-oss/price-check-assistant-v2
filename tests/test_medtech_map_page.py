@@ -205,7 +205,7 @@ def test_home_registers_the_page_always_and_shows_the_menu_entry_only_when_on():
     assert 'st.Page("pages/23_의료기술_지도.py"' in text and 'url_path="medtech-map"' in text
     assert f'title="{MENU_LABEL}"' in text
     assert "        medtech_page,\n" in text  # 항상 등록
-    assert 'if medtech_enabled():\n        st.page_link(medtech_page, label="신의료기술 고시"' in text
+    assert 'if medtech_enabled():\n        _menu_link(medtech_page, "신의료기술 고시"' in text
     assert "탐색" not in text.split("apply_app_theme()")[1]  # 「탐색」 묶음은 없앴다
 
 
@@ -360,7 +360,9 @@ def test_first_screen_is_the_notice_table_with_no_map_wording_or_area_filters(fi
     assert "조건에 맞는 기술 64건 / 전체 94건" in text  # 기본은 기간 중·예정만
     assert [t.placeholder for t in app.text_input] == [nv.SEARCH_PLACEHOLDER]
     assert not app.checkbox and not app.radio and not app.sidebar.radio  # 체크칸·라디오 대신 선택 버튼(pills)
-    assert [p.label for p in app.get("button_group")] == [nv.FILTER_TITLES[k] for k in nv.FILTER_KEYS]
+    assert [p.label for p in app.get("button_group")] == [
+        nv.FILTER_TITLES[k] for k in sorted(nv.FILTER_KEYS, key=lambda k: k == "area")  # 분야는 한 줄 아래에 접혀 있다
+    ]
     assert [e.label for e in app.expander] == [nv.TRACK_HELP_TITLE, nv.AREA_EXPANDER]  # 제도 설명과 분야만 접혀 있다
     assert [p.key for p in app.expander[1].get("button_group")] == ["medtech_f_area"]
     assert [s.label for s in app.selectbox] == [nv.SORT_LABEL] and app.selectbox[0].value == nv.DEFAULT_SORT

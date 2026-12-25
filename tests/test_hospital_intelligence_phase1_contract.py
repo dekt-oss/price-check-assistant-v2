@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.machinery
+import re
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -29,14 +30,14 @@ NEW_PAGES = (
 
 def test_root_url_still_opens_the_price_search() -> None:
     source = HOME.read_text(encoding="utf-8")
-    assert 'st.Page("pages/1_대시보드.py", title="가격 조사", icon="🔎", default=True)' in source
+    assert 'st.Page("pages/1_대시보드.py", title="가격 조사", icon=":material/search:", default=True)' in source
     assert 'url_path="home"' in source
     assert 'url_path="news-radar"' in source
     assert 'url_path="hospital-benchmark"' in source
     for label in ("홈", "가격 조사", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
-        assert f'label="{label}"' in source
+        assert re.search(rf'_menu_link\(\w+, "{label}", ":material/', source), label
     # 2026-12-21: 견적서 검토 is 가격 조사's result screen, registered but not a menu entry
-    assert 'label="견적서 검토"' not in source
+    assert '"견적서 검토", ":material/' not in source
     assert 'st.Page("pages/2_견적_검토.py", title="견적서 검토"' in source
 
 

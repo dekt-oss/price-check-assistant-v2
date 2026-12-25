@@ -220,7 +220,7 @@ def test_no_amount_at_all_draws_no_bar_but_keeps_the_file_name_and_counts() -> N
 
 def test_overview_has_the_sentence_and_no_summary_cards() -> None:
     html = overview_html([_high(0), _ok(1)], file_name="q.pdf")
-    assert "qr-conclusion" in html and "2개 품목 가운데 1개는" in html
+    assert "qr-conclusion" in html and "2개 품목 가운데 <em>1개는 견적 조건을 확인</em>해야" in html
     assert "pc-metric" not in html and "qr-metrics" not in html
     assert not hasattr(layout, "summary_cards_html")
     assert "qr-metrics" not in layout.LAYOUT_CSS
@@ -383,7 +383,7 @@ def test_screen_has_no_summary_cards_and_keeps_the_rule_line_and_excel_button() 
 
     assert "qr-metric" not in html
     assert "판정 기준" in html and "qr-share-bar" in html
-    assert "3개 품목 가운데 1개는 견적 조건을 확인해야 합니다. 거래보다 높음 1개, 낮음 0개입니다." in html
+    assert "3개 품목 가운데 <em>1개는 견적 조건을 확인</em>해야 합니다. 거래보다 높음 1개, 낮음 0개입니다." in html
     assert any("Excel" in str(getattr(b, "label", "")) for b in app.get("download_button"))
 
 

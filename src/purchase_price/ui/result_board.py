@@ -43,7 +43,7 @@ def _won(value: Decimal | None) -> str:
 
 
 FLOW_NAMES = ("넣기", "가격 판정", "근거 확인", "검토 의견")
-_EVIDENCE_NOTE = "거래 · 납품업체 · 다른 모델 · 허가"
+_EVIDENCE_NOTE = "거래·납품업체·다른 모델·허가"
 _OPINION_NOTE = "품의서용 글 복사"
 
 
@@ -190,13 +190,10 @@ def judge_html(
     median: Decimal | None,
     low: Decimal | None,
     high: Decimal | None,
-    basis: str = "",
-    ref_line: str = "",
     status_html: str = "",
-    foot_html: str = "",
 ) -> str:
     """견적이 있으면 headline_html(판정이 났으면 판정값 문장, 아니면 lead_view 문장), 없으면 안내 문장.
-    작은 글씨: 거래 기준 문장(basis), 판정이 났을 때만 판정 기준·실제 거래 두 줄."""
+    작은 글씨 한 줄: 판정이 났을 때만 판정 기준·실제 거래. 거래 기준 문장과 칩은 basis_html 이 답 칸 아래에 둔다."""
 
     if quote_entered:
         line = headline_html
@@ -211,20 +208,26 @@ def judge_html(
         else []
     )
     subs = (
-        ([basis] if basis else [])
-        + (judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else [])
+        (judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else [])
         + no_quote_range
-        + ([ref_line] if ref_line else [])
     )
-    sub_html = "".join(f"<div>{theme.esc(text)}</div>" for text in subs)
+    sub_html = " · ".join(theme.esc(text) for text in subs)
     return (
         '<div class="pc-judge rl-keep" id="purchase-judge-v1">'
         f'<div class="pc-judge-line">{line}</div>'
-        + (f'<div class="pc-judge-sub">{sub_html}</div>' if sub_html else "")
         + status_html
-        + foot_html
+        + (f'<div class="pc-judge-sub">{sub_html}</div>' if sub_html else "")
         + "</div>"
     )
+
+
+def basis_html(*, basis: str = "", ref_line: str = "", chips_html: str = "") -> str:
+    """답 칸과 확인할 점 아래의 조용한 줄: 판정에 쓴 거래, 참고 값, 기간·단위·이상 거래·자료 기준."""
+
+    lines = "".join(f"<div>{theme.esc(text)}</div>" for text in (basis, ref_line) if text)
+    if not lines and not chips_html:
+        return ""
+    return f'<div class="pc-basis rl-keep" id="purchase-basis-v1">{lines}{chips_html}</div>'
 
 
 # ── 거래가 분포 ──

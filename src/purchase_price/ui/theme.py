@@ -18,6 +18,8 @@ APP_NAME = "병원 구매정보 도우미"
 THEME_MARKER = "app-theme-v1"
 # Runtime marker (C안 PR 2a): board_html / rank_html / checks_html / flow_html exist.
 THEME_RESULT_BOARD_V1 = True
+# 표식: sheet() (흰 종이 상자)가 있다. Home.py 가 옛 사본인지 이 값으로 가린다.
+THEME_SHEET_V1 = True
 
 PRIMARY = "#0b6b55"
 NAVY = "#1b1f1c"
@@ -49,27 +51,41 @@ THEME_CSS = f"""
   --pc-text-2:#4a524c; --pc-border-strong:#cfcfc7; --pc-primary-bg:#e7f2ee; --pc-success-bg:#e8f4ee;
   --pc-warning-bg:#fff6dd; --pc-warning-border:#f0dda6; --pc-danger-bg:#fdeeec; --pc-danger-border:#f3c7c1;
 }}
-.block-container {{max-width:1240px; padding-top:4.5rem; padding-bottom:3rem;}}
+.block-container {{max-width:1240px; padding-top:3.25rem; padding-bottom:4rem;}}
+@media (min-width:768px) {{.block-container {{padding-left:2.5rem; padding-right:2.5rem;}}}}
 h1 {{letter-spacing:-0.9px; color:var(--pc-navy);}}
 h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
-[data-testid="stVerticalBlockBorderWrapper"] {{background:var(--pc-surface);}}
+/* 회색 책상 위 흰 종이. 테두리 상자는 Streamlit 화면 구조에 구별할 이름이 없어, sheet() 가 붙인 key 로 칠한다. */
+[data-testid="stApp"] {{background:var(--pc-bg); word-break:keep-all; font-variant-numeric:tabular-nums;}}
+[data-testid="stHeader"] {{background:transparent;}}
+[class*="st-key-pc_sheet_"] {{background:var(--pc-surface); border-color:var(--pc-border); border-radius:10px; padding:22px 26px;}}
+[data-testid="stExpander"] details {{background:var(--pc-surface); border-color:var(--pc-border);}}
+/* Streamlit 이 본문 목록(li)에 주는 왼쪽 여백·글자 크기를 이 부품들에서는 없앤다. */
+.pc-flow li, .pc-rank li, .pc-checks li, .pc-list li, .pc-board li {{margin:0; padding:0; font-size:inherit;}}
+.st-key-pc_sheet_medtech_filters [role="toolbar"] {{flex-wrap:wrap; mask-image:none;}}
+[data-testid="stAlertContainer"] {{border:1px solid var(--pc-border);}}
 [data-testid="stSidebar"] {{border-right:1px solid var(--pc-border);}}
-.pc-brand {{display:flex; align-items:center; gap:10px; font-weight:800; font-size:17px;
-  color:var(--pc-navy); margin:0 0 18px 2px; letter-spacing:-0.4px;}}
-.pc-brandmark {{width:34px; height:34px; border-radius:10px; flex:none; color:#fff; font-size:19px;
+.pc-brand {{display:flex; align-items:center; gap:10px; font-weight:750; font-size:16px;
+  color:var(--pc-navy); margin:0 0 0 8px; padding-bottom:26px; letter-spacing:-0.3px;}}
+.pc-brandmark {{width:24px; height:24px; border-radius:6px; flex:none; color:#fff; font-size:13px;
   display:grid; place-items:center; background:var(--pc-primary);}}
-.pc-navgroup {{color:#667069; font-size:12px; font-weight:700; letter-spacing:.4px; margin:16px 0 4px 4px;}}
-.pc-sidefoot {{color:#667069; font-size:11px; line-height:1.6; margin-top:24px;}}
-/* Streamlit colours only the open page's link; a sub-tab (허가·안전 조회) borrows that look for its parent menu. */
-/* shortcut: Streamlit 이 계산한 선택 배경 값을 그대로 적었다, Streamlit 을 올려 선택 모양이 달라지면 다시 잰다. */
-.st-key-side_insight_current [data-testid="stPageLink-NavLink"] {{background-color:rgba(183,183,159,0.15);}}
-.st-key-side_insight_current [data-testid="stPageLink-NavLink"] p {{font-weight:700;}}
+.pc-navgroup {{color:#667069; font-size:13px; font-weight:600; margin:0 0 0 10px; padding:14px 0 18px;}}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{gap:4px;}}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {{min-height:38px; padding:0 10px; border-radius:8px; gap:10px;}}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-text-2); font-weight:500;}}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {{color:var(--pc-text-2); font-size:19px;}}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {{background:#e9e9e4;}}
+/* 지금 화면: 흰 바탕 + 굵은 글자 + 초록 아이콘 */
+[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] {{background:var(--pc-surface); box-shadow:inset 0 0 0 1px var(--pc-border);}}
+[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-text); font-weight:700;}}
+[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {{color:var(--pc-primary);}}
+.pc-sidefoot {{color:#667069; font-size:12.5px; line-height:1.6; margin:26px 6px 0; padding-top:14px; border-top:1px solid var(--pc-border);}}
 .pc-card {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
   box-shadow:0 2px 11px rgba(27,31,28,.035); padding:16px 18px;}}
 .pc-eyebrow {{color:var(--pc-teal); font-weight:800; font-size:12px; margin-bottom:8px;}}
 .pc-eyebrow.pc-muted {{color:var(--pc-muted);}}
-.pc-title {{font-size:29px; font-weight:800; letter-spacing:-0.9px; color:var(--pc-navy); margin:0 0 6px 0;}}
-.pc-subtitle {{font-size:13px; color:var(--pc-muted); margin:0 0 10px 0;}}
+.pc-title {{font-size:28px; line-height:1.35; font-weight:750; letter-spacing:-0.8px; color:var(--pc-navy); margin:0 0 6px 0;}}
+.pc-subtitle {{font-size:15px; color:var(--pc-text-2); margin:0 0 10px 0;}}
 .pc-section-title {{font-size:17px; font-weight:700; color:var(--pc-navy); margin:0 0 12px 0;}}
 .pc-metrics {{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0 0 14px 0;}}
 .pc-metric {{position:relative; min-height:99px; padding:16px 18px;}}
@@ -83,26 +99,27 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-dot.pc-muted {{background:var(--pc-border-strong);}}
 .pc-chips {{display:flex; flex-wrap:wrap; gap:7px; margin:8px 0 12px 0;}}
 .pc-chip {{display:inline-block; background:var(--pc-subtle); color:var(--pc-text-2); border-radius:6px;
-  padding:5px 9px; font-size:11px; line-height:1.4;}}
+  padding:5px 9px; font-size:12.5px; line-height:1.4;}}
 .pc-chip b {{color:var(--pc-text);}}
-.pc-pill {{display:inline-block; border-radius:15px; padding:4px 9px; font-size:11px; font-weight:800;}}
+.pc-pill {{display:inline-block; border-radius:4px; padding:3px 9px; font-size:13px; font-weight:600;}}
 .pc-pill.pc-ok {{background:var(--pc-success-bg); color:#16734b;}}
 .pc-pill.pc-info {{background:#ffffff; color:var(--pc-text-2); box-shadow:inset 0 0 0 1px var(--pc-border-strong);}}
 .pc-pill.pc-warn {{background:var(--pc-warning-bg); color:#9a5b00;}}
 .pc-pill.pc-danger {{background:var(--pc-danger-bg); color:{DANGER};}}
 .pc-pill.pc-muted {{background:#f7f7f4; color:#667069;}}
 .pc-notice {{display:flex; gap:10px; align-items:flex-start; border-radius:9px; padding:12px 16px;
-  font-size:12.5px; line-height:1.6; margin:0 0 14px 0; border:1px solid;}}
+  font-size:14px; line-height:1.6; margin:0 0 14px 0; border:1px solid;}}
 .pc-notice.pc-warn {{background:var(--pc-warning-bg); border-color:var(--pc-warning-border); color:#9a5b00;}}
 .pc-notice.pc-danger {{background:var(--pc-danger-bg); border-color:var(--pc-danger-border); color:#b42318;}}
 .pc-notice.pc-info {{background:#f7f7f4; border-color:var(--pc-border-strong); color:var(--pc-text-2);}}
 .pc-notice.pc-muted {{background:#f7f7f4; border-color:var(--pc-border); color:var(--pc-text-2);}}
-.pc-table {{width:100%; border-collapse:collapse; font-size:12px; text-align:left;}}
-.pc-table th {{color:var(--pc-muted); background:#f7f7f4; font-size:11px; font-weight:700; white-space:nowrap;}}
+.pc-table {{width:100%; border-collapse:collapse; font-size:14px; text-align:left;}}
+.pc-table th {{color:var(--pc-muted); background:#f7f7f4; font-size:13px; font-weight:600; white-space:nowrap;}}
 .pc-table th, .pc-table td {{padding:11px 10px; border-bottom:1px solid #e3e3dd;}}
 .pc-table td.pc-num, .pc-table th.pc-num {{text-align:right; font-variant-numeric:tabular-nums;}}
 .pc-feature h4 {{font-size:17px; font-weight:800; color:var(--pc-navy); margin:2px 0 6px 0;}}
-.pc-feature p {{font-size:13px; color:#667069; line-height:1.6; margin:0 0 10px 0;}}
+.pc-feature p {{font-size:14px; color:#667069; line-height:1.6; margin:0 0 10px 0;}}
+.pc-split {{margin-top:6px; padding-top:18px; border-top:1px solid var(--pc-border);}}
 .pc-bignum {{font-size:26px; font-weight:800; color:var(--pc-navy); line-height:1.2;}}
 .pc-bignum-label {{font-size:12px; color:var(--pc-muted); margin-top:4px;}}
 @media (max-width: 900px) {{ .pc-metrics {{grid-template-columns:repeat(2,minmax(0,1fr));}} }}
@@ -118,24 +135,24 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   border:1px solid var(--pc-border-strong); color:var(--pc-text-2); font-size:13px; font-weight:700;
   display:grid; place-items:center;}}
 .pc-flow b {{font-size:14px; line-height:20px; color:var(--pc-text);}}
-.pc-flow span {{color:var(--pc-text-2); font-size:13px; line-height:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}}
+.pc-flow span {{color:var(--pc-text-2); font-size:13px; line-height:20px; word-break:keep-all;}}
 .pc-flow li.pc-ok::before {{background:var(--pc-success-bg); border-color:var(--pc-success-bg); color:var(--pc-success);}}
 .pc-flow li.pc-warn::before {{background:var(--pc-warning-bg); border-color:var(--pc-warning-border); color:var(--pc-warning);}}
 .pc-flow li.pc-warn span {{color:var(--pc-warning); font-weight:600;}}
 .pc-board {{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--pc-surface);
-  border:1px solid var(--pc-border); border-radius:13px; margin:0 0 12px 0;}}
-.pc-board > div {{min-width:0; padding:20px 24px 18px;}}
+  border:1px solid var(--pc-border); border-radius:10px; margin:0 0 12px 0;}}
+.pc-board > div {{min-width:0; padding:22px 26px 20px;}}
 .pc-board > div + div {{border-left:1px solid var(--pc-border);}}
-.pc-board h4 {{margin:0; font-size:15px; font-weight:700; color:var(--pc-navy);}}
-.pc-board .pc-big {{margin:8px 0 0 0; font-size:26px; font-weight:800; line-height:1.25; color:var(--pc-navy); word-break:keep-all;}}
-.pc-board .pc-big small {{display:block; font-size:13px; font-weight:400; color:var(--pc-muted);}}
-.pc-board .pc-one {{margin:10px 0 0 0; font-size:12.5px; line-height:1.6; color:var(--pc-text-2);}}
-.pc-rank {{list-style:none; margin:12px 0 0 0; padding:0; display:grid; gap:2px; font-size:13px;}}
+.pc-board h4 {{margin:0; padding:0; font-size:14px; font-weight:600; letter-spacing:0; color:var(--pc-text-2);}}
+.pc-board .pc-big {{display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin:4px 0 0 0; font-size:28px; font-weight:750; letter-spacing:-0.8px; line-height:1.35; color:var(--pc-navy); word-break:keep-all;}}
+.pc-board .pc-big small {{font-size:14px; font-weight:400; letter-spacing:0; color:var(--pc-text-2);}}
+.pc-board .pc-one {{margin:12px 0 0 0; font-size:14px; line-height:1.6; color:var(--pc-text-2);}}
+.pc-rank {{list-style:none; margin:12px 0 0 0; padding:0; display:grid; gap:4px; font-size:14px;}}
 .pc-rank li {{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto auto; gap:10px; align-items:center; min-height:26px;}}
 .pc-rank span {{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}}
 .pc-rank i {{display:block; height:8px; border-radius:4px; background:var(--pc-border-strong);}}
 .pc-rank b {{font-weight:600;}}
-.pc-rank em {{font-style:normal; font-size:12px; color:var(--pc-muted); text-align:right;}}
+.pc-rank em {{font-style:normal; font-size:13px; color:var(--pc-muted); text-align:right;}}
 .pc-rank em.pc-down {{color:var(--pc-primary); font-weight:600;}}
 .pc-rank li.pc-me span, .pc-rank li.pc-me b {{font-weight:800;}}
 .pc-rank li.pc-me i {{background:var(--pc-navy);}}
@@ -158,9 +175,20 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-checks li {{display:flex; gap:8px; padding:10px 20px;}}
 .pc-checks li b {{color:var(--pc-warning);}}
 .pc-checks li.pc-info b {{color:var(--pc-text-2);}}
-.pc-judge {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px; padding:14px 22px; margin:0 0 12px 0;}}
-.pc-judge .pc-judge-line {{font-size:18px; font-weight:600; line-height:1.6; color:var(--pc-navy);}}
-.pc-judge .pc-judge-sub {{font-size:13px; line-height:1.6; color:var(--pc-muted);}}
+.pc-judge {{padding:10px 0 8px; border-top:1px solid var(--pc-border);}}
+.pc-judge .pc-judge-line {{font-size:20px; font-weight:600; line-height:1.6; letter-spacing:-0.4px; color:var(--pc-navy);}}
+.pc-judge .pc-judge-line em {{font-style:normal; font-weight:750; padding:0 2px;
+  background:linear-gradient(transparent 60%, #ffd7a8 60%, #ffd7a8 94%, transparent 94%);}}
+.pc-judge .pc-judge-line em.rl-down {{background:linear-gradient(transparent 60%, #ffec8a 60%, #ffec8a 94%, transparent 94%);}}
+.pc-judge .pc-judge-line .pc-pill {{margin-left:10px; vertical-align:3px; letter-spacing:0;}}
+.pc-judge .pc-judge-sub {{font-size:14px; line-height:1.6; color:var(--pc-text-2);}}
+.pc-list {{list-style:none; margin:12px 0 0 0; padding:0; font-size:14px;}}
+.pc-list li {{display:flex; gap:12px; padding:6px 0; border-bottom:1px solid var(--pc-border);}}
+.pc-list li:last-child {{border-bottom:0;}}
+.pc-list b {{flex:none; font-weight:600; color:var(--pc-text);}}
+.pc-list span {{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--pc-text-2);}}
+.pc-basis {{margin:0 4px 8px; font-size:13px; line-height:1.7; color:var(--pc-muted);}}
+.pc-basis .rl-chiprow {{margin-top:6px;}}
 @media (max-width: 1100px) {{
   .pc-board {{grid-template-columns:1fr;}}
   .pc-board > div + div {{border-left:0; border-top:1px solid var(--pc-border);}}
@@ -169,6 +197,12 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 </style>
 <span id="{THEME_MARKER}" style="display:none">{THEME_MARKER}</span>
 """
+
+
+def sheet(key: str, **kwargs):
+    """흰 종이 한 장(테두리 상자). ``key`` 는 한 화면에서 겹치지 않아야 한다."""
+
+    return st.container(border=True, key=f"pc_sheet_{key}", **kwargs)
 
 
 def apply_app_theme() -> None:

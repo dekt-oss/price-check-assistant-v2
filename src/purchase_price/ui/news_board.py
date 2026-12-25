@@ -105,3 +105,79 @@ def _today_cell(entries, unread: int, last_checked_text: str, today: date) -> Bo
         body_html=f'<ul style="margin:.25rem 0;padding:0">{lines}</ul>' if lines else "",
         note=f"마지막 확인 {last_checked_text} · 제목에 관심 키워드가 있는 기사만 셉니다",
     )
+
+
+NEWS_LIST_CSS = """
+<style>
+.nb-sheet {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px; padding:8px 26px 14px; margin:0 0 12px;}
+.nb-row {display:grid; grid-template-columns:minmax(0,1fr) 190px 150px 64px 96px; gap:16px; align-items:start;
+  padding:11px 0; border-bottom:1px solid var(--pc-border); font-size:14px; line-height:1.55; color:var(--pc-text-2);}
+.nb-row:last-child {border-bottom:0;}
+.nb-row.nb-head {font-size:13px; font-weight:600; border-bottom:2px solid var(--pc-navy);}
+.nb-num {text-align:right; white-space:nowrap;}
+.nb-row a, .nb-art a {color:var(--pc-text); font-weight:600; font-size:15px; text-decoration:underline;
+  text-decoration-color:var(--pc-border-strong); text-underline-offset:3px;}
+.nb-row a:hover, .nb-art a:hover {color:var(--pc-primary);}
+.nb-bar {display:flex; align-items:center; justify-content:flex-end; gap:8px;}
+.nb-bar i {display:block; height:8px; border-radius:4px; background:var(--pc-border-strong);}
+.nb-row summary {cursor:pointer; width:fit-content; font-size:13px; color:var(--pc-primary); margin-top:2px;}
+.nb-row ul {margin:6px 0 0; padding:0; list-style:none; max-height:320px; overflow:auto;}
+.nb-row li {margin:0; padding:3px 0; font-size:13.5px;}
+.nb-row li a {font-size:13.5px; font-weight:400;}
+.nb-art {font-size:13px; line-height:1.6; color:var(--pc-muted);}
+.nb-art.nb-read a {font-weight:400;}
+.nb-art a.nb-small {font-size:13px; font-weight:400; color:var(--pc-muted);}
+.st-key-pc_sheet_news_list {gap:6px;}
+.st-key-pc_sheet_news_list > [data-testid="stLayoutWrapper"] + [data-testid="stLayoutWrapper"] {border-top:1px solid var(--pc-border); padding-top:8px;}
+@media (max-width: 1100px) {.nb-row {grid-template-columns:minmax(0,1fr) 110px 56px;} .nb-row > :nth-child(2), .nb-row > :nth-child(5) {display:none;}}
+</style>
+"""
+
+
+def issues_table_html(issues: Sequence[radar.NewsIssue], items: Mapping[str, object]) -> str:
+    """주요 이슈 표: 제목(대표 기사 링크) · 분류 · 보도한 매체 막대 · 기사 수 · 최근 보도. 관련 기사는 제목 아래에 접는다."""
+
+    widest = max((issue.source_count for issue in issues), default=0) or 1
+    rows = []
+    for issue in issues:
+        representative = items.get(issue.representative_article_id)
+        related = "".join(
+            f"<li>{_link(items[key].title, items[key].url)} · {esc(radar.seoul_time_text(items[key].published_at))}</li>"
+            for key in issue.article_ids
+            if key in items
+        )
+        rows.append(
+            f'<div class="nb-row"><div>{_link(issue.title, getattr(representative, "url", None))}'
+            f"<details><summary>관련 기사 {issue.article_count}건 · 첫 보도 "
+            f"{esc(radar.seoul_time_text(issue.first_published_at))}</summary><ul>{related}</ul></details></div>"
+            f'<div>{esc(" · ".join(issue.group_names) or "분류 확인 안 됨")}</div>'
+            f'<div class="nb-bar"><i style="width:{issue.source_count / widest * 90:.0f}px"></i>{issue.source_count}곳</div>'
+            f'<div class="nb-num">{issue.article_count}건</div>'
+            f'<div class="nb-num">{esc(radar.seoul_time_text(issue.latest_published_at))}</div></div>'
+        )
+    head = (
+        '<div class="nb-row nb-head"><div>이슈</div><div>분류</div><div class="nb-num">보도한 매체</div>'
+        '<div class="nb-num">기사</div><div class="nb-num">최근 보도</div></div>'
+    )
+    return f'<div class="nb-sheet">{head}{"".join(rows)}</div>'
+
+
+def article_row_html(entry: radar.NewsEntry, info: radar.RankedEntry | None) -> str:
+    """최신 기사 한 줄: 제목(원문 링크)과 그 아래 시각 · 출처 · 키워드. 읽지 않은 기사만 굵다."""
+
+    facts = [radar.seoul_time_text(entry.published_at), entry.source_domain or NO_SOURCE]
+    if info and info.tier:
+        facts.append(info.tier.label)
+    if info and not info.relevant:
+        facts.append("제목에 키워드 없음")
+    facts.append("키워드 " + ", ".join(info.matched_keywords if info and info.matched_keywords else entry.keywords))
+    new = entry.status == radar.STATUS_NEW
+    naver = ""
+    if entry.naver_link and entry.naver_link != entry.url and entry.naver_link.startswith(("http://", "https://")):
+        naver = (
+            f' · <a class="nb-small" href="{esc(entry.naver_link)}" target="_blank" rel="noopener noreferrer">네이버에서 보기</a>'
+        )
+    return (
+        f'<div class="nb-art{"" if new else " nb-read"}">{_link(entry.title, entry.url)}'
+        f'<div>{"<b>NEW</b> · " if new else ""}{esc(" · ".join(facts))}{naver}</div></div>'
+    )

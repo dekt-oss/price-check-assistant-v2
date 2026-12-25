@@ -56,7 +56,7 @@ if not view.enabled():
     st.info(f"{view.INSIGHT_TITLE}가 꺼져 있습니다.")
     st.stop()
 
-for _column, (_path, _label) in zip(st.columns([1.3, 1.3, 5]), view.INSIGHT_TABS):
+for _column, (_path, _label) in zip(st.columns([1.6, 1.6, 4.4]), view.INSIGHT_TABS):
     try:
         _column.page_link(_path, label=_label)
     except StreamlitPageNotFoundError:  # 이 화면만 따로 실행될 때(시작 시험): 글자로만
@@ -162,7 +162,8 @@ def _render_feed() -> None:
     today = datetime.now(ZoneInfo("Asia/Seoul")).date()
     st.caption(f"자료 기준일 {meta.get('data_as_of', '미확인')} · 공고 {len(rows):,}건")
 
-    left, middle, right = st.columns([2, 2, 1.3])
+    board_slot = st.container()  # 답 칸은 탭 바로 아래, 조건은 그 밑(값은 조건을 읽은 뒤에 채운다)
+    left, middle, right, where = st.columns([1.4, 2.2, 1, 1.6])
     categories = left.multiselect(
         "구분", list(view.CATEGORY_LABELS), default=["equipment"], format_func=view.CATEGORY_LABELS.get
     )
@@ -170,7 +171,7 @@ def _render_feed() -> None:
     periods = view.period_options(rows)  # 구분·단계를 바꿔도 선택지가 사라지지 않게 전체 공고로 만든다
     period = right.selectbox("기간", periods, index=periods.index(view.default_period(periods, today)), format_func=view.period_label)
     since, until = view.period_range(period)
-    institutions = st.multiselect("기관", sorted({r["institution"] for r in rows}), placeholder="전체 기관")
+    institutions = where.multiselect("기관", sorted({r["institution"] for r in rows}), placeholder="전체 기관")
     text = st.text_input("공고명·세부품명 검색", placeholder="예: 초음파, MRI, 인공호흡기")
 
     soon = view.closing_soon(view.filter_rows(rows, categories=categories, kinds=['prespec'], institutions=institutions, text=text), today=today)
@@ -189,7 +190,7 @@ def _render_feed() -> None:
     )
     pairs = view.award_budget_ratios(awards, rows)
 
-    st.markdown(theme.board_html(view.feed_board_cells(awards, pairs, soon)), unsafe_allow_html=True)
+    board_slot.markdown(theme.board_html(view.feed_board_cells(awards, pairs, soon)), unsafe_allow_html=True)
     st.markdown(f"**{len(shown):,}건**")
     st.dataframe(
         view.table_rows(shown),
@@ -206,7 +207,7 @@ def _render_feed() -> None:
         st.caption("예산 대비 낙찰액 비율: 이 조건의 낙찰 중 배정예산과 이어지는 공고가 없습니다.")
 
     if soon:  # 공고 표 아래: 사전규격 마감은 맨 위에 둘 만큼 중요하지 않다(소유자 결정 2026-12-23)
-        with st.container(border=True):
+        with theme.sheet("prespec"):
             st.markdown(f"**사전규격 의견 마감 임박 (7일 이내) · {len(soon)}건**")
             st.dataframe(
                 view.table_rows(soon),

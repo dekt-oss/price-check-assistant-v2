@@ -68,7 +68,9 @@ from purchase_price.ui.quote_review_layout import (
 from purchase_price.ui.quote_review_layout import LAYOUT_CSS as QUOTE_REVIEW_LAYOUT_CSS
 from purchase_price.ui.quote_review_layout import TABLE_COLUMNS as QUOTE_TABLE_COLUMNS
 from purchase_price.ui.quote_review_layout import (
+    VERDICT_CHECK,
     VERDICT_FILTER_ALL,
+    VERDICT_IN_RANGE,
     VERDICT_ORDER,
     VERDICT_TABLE_COLORS,
     QuoteItemComparison,
@@ -97,7 +99,7 @@ from purchase_price.ui.quote_review_steps import (
     needs_extraction,
 )
 from purchase_price.ui.quote_review_summary import render_purchase_review_summary
-from purchase_price.ui.theme import TONE_WARN, notice_html
+from purchase_price.ui.theme import TONE_WARN, FlowStep, flow_html, notice_html, sheet
 from purchase_price.ui.track_b_transactions import (
     model_price_group_rows,
     strict_comparison_candidates,
@@ -613,7 +615,7 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
         safety_lookup=safety_lookup,
     )
 
-    with st.container(border=True):
+    with sheet(f"quote_item_{index}"):
         title = item.product_name or item.model_name or f"품목 {index + 1}"
         st.subheader(f"{index + 1}. {title}")
         identity_text = " · ".join(
@@ -887,12 +889,12 @@ def _item_comparisons(state: QuoteReviewState) -> list[QuoteItemComparison]:
     return comparisons
 
 
-def _verdict_column():
+def _verdict_column(width: int = 86):
     return st.column_config.MultiselectColumn(
         "판정",
         options=list(VERDICT_ORDER),
         color=[VERDICT_TABLE_COLORS[kind] for kind in VERDICT_ORDER],
-        width=86,
+        width=width,
     )
 
 
@@ -920,12 +922,12 @@ def _wide_column_config() -> dict[str, object]:
 
 def _compact_column_config() -> dict[str, object]:
     return {
-        "모델": st.column_config.TextColumn("모델", width=108),
-        "품명": st.column_config.TextColumn("품명"),
+        "모델": st.column_config.TextColumn("모델", width=90),
+        "품명": st.column_config.TextColumn("품명", width=84),
         "견적 단가": st.column_config.NumberColumn("견적 단가", format="localized", width=76),
         "거래 가운데 값": st.column_config.NumberColumn("거래 가운데 값", format="localized", width=90),
         "차이 %": _difference_column(68),
-        "판정": _verdict_column(),
+        "판정": _verdict_column(150),  # 「거래 범위 안 (조건 미확인)」이 잘리지 않는 폭
     }
 
 
@@ -1324,8 +1326,23 @@ def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemC
         file_name=f"견적검토_{stem or 'quote'}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         key="quote_review_excel_download",
+        width="stretch",
         help="품목 요약·품목별 거래·협상 카드(고른 업체) 시트. 품의서 첨부용입니다.",
     )
+
+
+def _flow_steps(comparisons: list[QuoteItemComparison]) -> list[FlowStep]:
+    """순서 띠: 가격 조사 결과 화면과 같은 네 단계. 색은 확인 필요 품목이 있는지로만 정한다."""
+
+    kinds = verdict_filter_options(comparisons)[1:]
+    tone = "warn" if VERDICT_CHECK in kinds else "ok" if kinds == [VERDICT_IN_RANGE] else ""
+    names = result_board.FLOW_NAMES
+    return [
+        FlowStep(names[0], f"견적서에서 품목 {len(comparisons)}개를 읽음", "ok"),
+        FlowStep(names[1], " · ".join(verdict_filter_label(comparisons, kind) for kind in kinds), tone),
+        FlowStep(names[2], "품목을 골라 거래와 조건 보기"),
+        FlowStep(names[3], "복사 · Excel로 저장"),
+    ]
 
 
 def render_quote_market_research(state: QuoteReviewState) -> None:
@@ -1336,16 +1353,19 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
     """
 
     st.markdown(QUOTE_REVIEW_LAYOUT_CSS, unsafe_allow_html=True)
-    uploaded = st.file_uploader(
+    loaded = state.extraction is not None
+    if loaded:  # 견적서를 읽은 뒤에는 결과가 첫 화면에 오게, 올리는 칸을 단추 안에 접는다
+        name_col, upload_col, excel_col = st.columns([4, 1.4, 1.6], vertical_alignment="center")
+        upload_box = upload_col.popover("다른 견적서 올리기", icon=":material/upload:", width="stretch")
+    else:
+        name_col = excel_col = upload_box = st.container()
+    uploaded = upload_box.file_uploader(
         "견적서 파일",
         type=["pdf", "xlsx", "xls", "png", "jpg", "jpeg"],
         key="quote_auto_market_upload",
         help="PDF · Excel(.xlsx/.xls) · PNG · JPG/JPEG 견적서를 올릴 수 있습니다.",
     )
-    if uploaded is None and state.extraction is not None and state.file_name:
-        # 가격 조사에서 올렸거나 다른 화면에 다녀오면 칸은 비어 보여도 견적서는 그대로 있다
-        st.caption(f"지금 보는 견적서: {state.file_name} · 다른 견적서를 보려면 위 칸에 올리세요.")
-    st.caption(
+    upload_box.caption(
         "올린 파일은 품목을 읽은 뒤 바로 지우고, 원문을 외부 AI 서비스로 보내지 않습니다."
     )
     newly_extracted = bool(uploaded is not None and needs_extraction(uploaded, state))
@@ -1356,7 +1376,11 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         # This page shows every item side by side; it no longer jumps to 가격 조사 with item 1.
         st.session_state.pop(QUOTE_AUTO_ROUTE_FILE_SESSION_KEY, None)
         _reset_quote_view(state)
+        if not loaded and state.extraction is not None:
+            st.rerun()  # 올리는 칸을 접은 결과 화면으로 바로 넘어간다
 
+    if loaded and state.extraction is not None and state.file_name:  # 새 파일을 못 읽으면 옛 이름을 적지 않는다
+        name_col.markdown(f"지금 보는 견적서: {state.file_name} · 품목 {len(state.items)}개".replace("*", "\\*"))
     if state.extraction is None:
         _render_empty_state(uploaded)
         st.caption(
@@ -1383,12 +1407,15 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         _ensure_safety_lookup(state)
 
     comparisons = _item_comparisons(state)
-    st.markdown(overview_html(comparisons, file_name=state.file_name or ""), unsafe_allow_html=True)
-    st.markdown(
-        f'<div class="qr-rule"><b>판정 기준</b> · {html.escape(rule_sentence())}</div>',
-        unsafe_allow_html=True,
-    )
-    _render_excel_download(state, comparisons)
+    st.markdown(flow_html(_flow_steps(comparisons)), unsafe_allow_html=True)
+    with sheet("qr_overview"):
+        st.markdown(overview_html(comparisons, file_name=state.file_name or ""), unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="qr-rule"><b>판정 기준</b> · {html.escape(rule_sentence())}</div>',
+            unsafe_allow_html=True,
+        )
+    with excel_col:
+        _render_excel_download(state, comparisons)
 
     _sync_view_owner(state)
     verdict_filter, filtered, selected = _resolve_quote_view(comparisons)

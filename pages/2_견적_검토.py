@@ -118,7 +118,7 @@ PAGE_TITLE = "견적서 검토"
 DETAIL_EXPANDER_LABEL = "상세 검증 (선택) · 원문 확인 · 조건 대조 · 승인"
 DETAIL_SYNCED_ITEM_KEY = "quote_review_detail_synced_item_v1"
 
-st.set_page_config(page_title=PAGE_TITLE, page_icon="📋", layout="wide")
+st.set_page_config(page_title=PAGE_TITLE, page_icon=":material/receipt_long:", layout="wide")
 
 if QUOTE_REVIEW_STATE_SESSION_KEY not in st.session_state:
     st.session_state[QUOTE_REVIEW_STATE_SESSION_KEY] = QuoteReviewState()

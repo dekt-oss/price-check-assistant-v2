@@ -111,8 +111,9 @@ RESULT_CSS = """
 .rl-headline em.rl-down {color:#0b6b55;}
 .rl-basis {font-size:12.5px; color:#667069; line-height:1.6; word-break:keep-all;}
 .rl-status {display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 10px 0;}
-.rl-status .pc-pill {font-size:12.5px; font-weight:800;}
-.rl-evidence {font-size:12px; color:#667069; word-break:keep-all;}
+.pc-judge .rl-status {margin:2px 0;}
+.rl-status .pc-pill {font-size:13px; font-weight:600;}
+.rl-evidence {font-size:14px; color:#667069; word-break:keep-all;}
 .rl-status-note {flex-basis:100%; font-size:12.5px; color:#667069; line-height:1.6; word-break:keep-all;}
 .rl-evidence b {color:var(--pc-navy);}
 .rl-diff {font-size:15px; font-weight:700; color:#667069; white-space:nowrap;}
@@ -164,9 +165,9 @@ RESULT_CSS = """
 .rl-outlier-head {font-size:13px; font-weight:800; color:#9a5b00;}
 .rl-section-note {font-size:12px; color:#667069; margin:-6px 0 8px 0;}
 /* Streamlit pieces on the result screen */
-.st-key-rl_settings {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
-  box-shadow:0 2px 11px rgba(27,31,28,.035); padding:10px 18px; margin:0 0 2px 0;}
-.st-key-rl_settings .rl-setting-label {font-size:12px; font-weight:700; color:#667069; white-space:nowrap;}
+.st-key-rl_settings {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;
+  padding:14px 24px; gap:10px;}
+.st-key-rl_settings .rl-setting-label {font-size:14px; font-weight:600; color:#1b1f1c; white-space:nowrap;}
 .st-key-rl_settings .rl-setting-unit {font-size:12px; color:#667069; white-space:nowrap;}
 .st-key-rl_settings input {font-weight:800; font-size:15px;}
 .st-key-rl_settings input::placeholder {font-weight:400; font-size:13px;}

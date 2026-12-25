@@ -15,6 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = (
     "pages/0_홈.py",
+    "pages/1_대시보드.py",
+    "pages/20_병원_News_Radar.py",
+    "pages/21_병원_경영_Benchmark.py",
     "pages/4_의료기기_조회.py",
     "pages/23_의료기술_지도.py",
     "pages/22_주요장비_Radar.py",
@@ -44,7 +47,7 @@ def make_stale():
         stale.__file__ = real.__file__
         # 다른 표식은 남긴다: 화면마다 둔 표식 목록으로는 이 사본을 가려내지 못하고, Home.py 만 가려낸다
         for key, value in vars(real).items():
-            if key.isupper() and value is True and key != "THEME_RESULT_BOARD_V1":
+            if key.isupper() and value is True and key != "THEME_SHEET_V1":
                 setattr(stale, key, True)
         sys.modules[real.__name__] = stale
 

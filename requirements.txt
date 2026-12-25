@@ -1,6 +1,7 @@
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-26a: restart so the SUIT font and white table background in .streamlit/config.toml load.
 # Revision 2026-12-25a: restart so baseFontSize 15 in .streamlit/config.toml loads.
 # Revision 2026-12-24a: restart so the C-design green theme in .streamlit/config.toml loads.
 # Revision 2026-12-02a: zstandard for zstd-compressed R2 indexes (restart also loads #405's read-ahead).

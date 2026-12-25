@@ -24,13 +24,14 @@ _C_DESIGN_MODULES = (
     "category_market",
     "quote_review_layout",
     "result_layout",
+    "result_board", "news_board", "recent_reviews",
     "quote_item_intelligence",
     "quote_review_summary",
     "device_page",
     "quote_market_research",
 )
 _stale_theme = sys.modules.get("purchase_price.ui.theme")
-if _stale_theme is not None and not hasattr(_stale_theme, "THEME_RESULT_BOARD_V1"):
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_SHEET_V1"):
     for _name in _C_DESIGN_MODULES:
         _stale = sys.modules.get(f"purchase_price.ui.{_name}")
         if _stale is not None:
@@ -140,42 +141,42 @@ _render_runtime_readiness_notice()
 
 # The sidebar lists only what the purchasing team uses. Every other page stays registered so
 # links (st.page_link / st.switch_page) and the production smoke URLs keep working.
-price_page = st.Page("pages/1_대시보드.py", title="가격 조사", icon="🔎", default=True)
+price_page = st.Page("pages/1_대시보드.py", title="가격 조사", icon=":material/search:", default=True)
 # The integrated home lives at /home so the root URL keeps opening the price search that the
 # production smokes and purchasing-team bookmarks expect.
-home_page = st.Page("pages/0_홈.py", title="홈", icon="🏠", url_path="home")
+home_page = st.Page("pages/0_홈.py", title="홈", icon=":material/home:", url_path="home")
 # Titles match the page headings (병원 뉴스 / 병원 경영 비교) so the browser tab says the same thing.
-news_page = st.Page("pages/20_병원_News_Radar.py", title="병원 뉴스", icon="📰", url_path="news-radar")
+news_page = st.Page("pages/20_병원_News_Radar.py", title="병원 뉴스", icon=":material/newspaper:", url_path="news-radar")
 benchmark_page = st.Page(
     "pages/21_병원_경영_Benchmark.py",
     title="병원 경영 비교",
-    icon="📈",
+    icon=":material/bar_chart:",
     url_path="hospital-benchmark",
 )
-radar_page = st.Page("pages/22_주요장비_Radar.py", title="의료장비 최신동향", icon="📡", url_path="equipment-radar")
+radar_page = st.Page("pages/22_주요장비_Radar.py", title="의료장비 최신동향", icon=":material/monitor_heart:", url_path="equipment-radar")
 # Always registered; the switch (on unless PRICE_CHECK_MEDTECH_MAP=0) only shows the menu entry, and a
 # direct URL shows a short notice while it is off.
-medtech_page = st.Page("pages/23_의료기술_지도.py", title="신의료기술 고시", icon="📑", url_path="medtech-map")
-medical_page = st.Page("pages/4_의료기기_조회.py", title="의료기기 허가·안전", icon="🏥")
-quote_detail_page = st.Page("pages/2_견적_검토.py", title="견적서 검토", icon="📋")
-legacy_search_page = st.Page("pages/3_빠른_검색.py", title="상세 검색(이전 화면)", icon="🧭")
+medtech_page = st.Page("pages/23_의료기술_지도.py", title="신의료기술 고시", icon=":material/science:", url_path="medtech-map")
+medical_page = st.Page("pages/4_의료기기_조회.py", title="의료기기 허가·안전", icon=":material/verified_user:")
+quote_detail_page = st.Page("pages/2_견적_검토.py", title="견적서 검토", icon=":material/receipt_long:")
+legacy_search_page = st.Page("pages/3_빠른_검색.py", title="상세 검색(이전 화면)", icon=":material/manage_search:")
 validation_pages = [
     st.Page(
         "pages/13_견적추출_UAT.py",
         title="견적추출 UAT",
-        icon="🧪",
+        icon=":material/labs:",
         url_path="quote-extraction-uat",
     ),
     st.Page(
         "pages/15_전체구매검토_UAT.py",
         title="전체 구매검토 UAT",
-        icon="📊",
+        icon=":material/table_chart:",
         url_path="purchase-review-uat",
     ),
 ]
 admin_pages: list[st.Page] = []
 if _admin_mode():
-    admin_pages = [st.Page("pages/9_관리.py", title="관리", icon="🛠️")]
+    admin_pages = [st.Page("pages/9_관리.py", title="관리", icon=":material/build:")]
 
 page = st.navigation(
     [
@@ -200,25 +201,31 @@ apply_app_theme()
 
 # Up to three groups (docs/design/DESIGN_DECISIONS.md): home, purchasing work (the medtech notices page is
 # its last entry unless the switch is 0), hospital management info last.
+def _menu_link(target: st.Page, label: str, icon: str, *also: st.Page) -> None:
+    """메뉴 한 줄. 지금 화면(또는 그 아래 화면 ``also``)이면 key 에 _current 를 붙이고, 칠은 theme.py 가 한다."""
+
+    current = page.url_path in {item.url_path for item in (target, *also)}
+    with st.container(key=f"side_{target.url_path or 'price'}{'_current' if current else ''}"):
+        st.page_link(target, label=label, icon=icon)
+
+
 with st.sidebar:
     st.markdown(sidebar_brand_html(), unsafe_allow_html=True)
-    st.page_link(home_page, label="홈", icon="🏠")
+    _menu_link(home_page, "홈", ":material/home:")
     st.markdown(sidebar_group_html("구매 업무"), unsafe_allow_html=True)
-    st.page_link(price_page, label="가격 조사", icon="🔎")
+    _menu_link(price_page, "가격 조사", ":material/search:", quote_detail_page)
     # 견적서 검토는 가격 조사의 결과 화면(견적서를 올리면 넘어감)이라 메뉴에 따로 두지 않는다(2026-12-21 소유자 결정).
     # 의료기기 허가·안전은 「의료장비 최신동향」 안의 탭(두 화면 맨 위 버튼). 그 메뉴가 꺼지면 따로 보인다.
     if radar_enabled():
         # 허가·안전 조회는 이 메뉴 아래 탭이라, 그 화면에서도 이 메뉴를 지금 위치로 칠한다
-        on_device_tab = page.url_path == medical_page.url_path  # 칠하는 규칙은 theme.py
-        with st.container(key="side_insight_current" if on_device_tab else "side_insight"):
-            st.page_link(radar_page, label="의료장비 최신동향", icon="📡")
+        _menu_link(radar_page, "의료장비 최신동향", ":material/monitor_heart:", medical_page)
     else:
-        st.page_link(medical_page, label="의료기기 허가·안전", icon="🏥")
+        _menu_link(medical_page, "의료기기 허가·안전", ":material/verified_user:")
     if medtech_enabled():
-        st.page_link(medtech_page, label="신의료기술 고시", icon="📑")
+        _menu_link(medtech_page, "신의료기술 고시", ":material/science:")
     st.markdown(sidebar_group_html("병원 경영 정보"), unsafe_allow_html=True)
-    st.page_link(news_page, label="병원 뉴스", icon="📰")
-    st.page_link(benchmark_page, label="병원 경영 비교", icon="📈")
+    _menu_link(news_page, "병원 뉴스", ":material/newspaper:")
+    _menu_link(benchmark_page, "병원 경영 비교", ":material/bar_chart:")
     st.markdown(
         '<div class="pc-sidefoot">나라장터 거래자료 · 식약처 허가정보 기준<br>'
         "가격 판단은 거래 원문을 확인한 뒤 진행해 주세요.</div>",
