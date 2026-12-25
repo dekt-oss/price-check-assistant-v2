@@ -844,12 +844,15 @@ def _distribution_block(c: QuoteItemComparison) -> str:
     return f'<div class="qr-hist">{picture}<div class="qr-histnote">{HIST_NOTE}</div></div>'
 
 
-def _supplier_lines_html(suppliers: Sequence[tuple[str, int]]) -> str:
+def _supplier_lines_html(suppliers: Sequence[tuple[str, int]], *, not_checked: bool = False) -> str:
     """Who delivered most, from the same count as 가격 조사's 누가 파는가 (all 나라장터 납품 이력, no period)."""
 
     if suppliers:
         named = " · ".join(f"{html.escape(str(name))} {count}건" for name, count in suppliers[:SUPPLIERS_NAMED])
         line = f"많이 납품한 곳 · {named} · 모두 {len(suppliers)}곳 · {SUPPLIER_BASIS}"
+    elif not_checked:
+        # The 확인할 점 above already says why; "none" would claim a search that never happened.
+        line = "많이 납품한 곳 · 확인하지 못했습니다"
     else:
         line = "많이 납품한 곳 · 나라장터 납품 이력 없음"
     return f'<div class="qr-supplier">{line}</div><div class="qr-supplier">{OTHER_MODELS_LINE}</div>'
@@ -918,7 +921,7 @@ def detail_card_html(
         f'<p class="qr-reason">{html.escape(c.verdict.reason)}</p>'
         f"{picture}{range_line}"
         f'<div class="qr-points"><b>확인할 점</b><ul>{points}</ul></div>'
-        f"{_supplier_lines_html(suppliers)}"
+        f"{_supplier_lines_html(suppliers, not_checked=bool(c.data_problem))}"
         "</div>"
     )
 

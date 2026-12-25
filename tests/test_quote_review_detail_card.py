@@ -252,6 +252,32 @@ def test_supplier_line_without_data_says_so_once() -> None:
         assert "나라장터 납품 이력 기준" not in card
 
 
+def _unsearched(quote: str = "4500000"):
+    comparison = build_item_comparison(0, _item(unit_price=Decimal(quote)), None, today=TODAY)
+    assert comparison.data_problem
+    return comparison
+
+
+def test_supplier_line_says_not_checked_when_the_trades_could_not_be_read() -> None:
+    for failed in (False, True):
+        comparison = build_item_comparison(0, _item(), None, today=TODAY, failed=failed)
+        card = _card(comparison, suppliers=[])
+        assert "많이 납품한 곳 · 확인하지 못했습니다" in card
+        assert "납품 이력 없음" not in card
+
+
+def test_supplier_line_keeps_the_no_history_text_when_the_search_worked() -> None:
+    comparison = _comparison("4500000", track_b=_track_b())
+    assert comparison.data_problem is None
+    assert "많이 납품한 곳 · 나라장터 납품 이력 없음" in _card(comparison, suppliers=[])
+
+
+def test_supplier_line_lists_makers_whatever_the_data_problem() -> None:
+    card = _card(_unsearched(), suppliers=[("가업체", 5)])
+    assert "많이 납품한 곳 · 가업체 5건 · 모두 1곳 · 나라장터 납품 이력 기준" in card
+    assert "확인하지 못했습니다" not in card
+
+
 def test_supplier_names_are_escaped_and_wrap_instead_of_being_cut() -> None:
     card = _card(_comparison("4500000"), suppliers=[("<b>x</b>&사", 4)])
     assert "&lt;b&gt;x&lt;/b&gt;&amp;사 4건" in card and "<b>x</b>&사" not in card
@@ -445,3 +471,20 @@ def test_the_detail_card_function_keeps_the_handoff_inside_its_body() -> None:
     assert '"source": "quote_review"}' in body
     assert 'key=f"quote_open_purchase_workspace_{index}"' in body
     assert body.index("quote_review_previous_item") < body.index("detail_card_html(")
+
+
+def test_an_item_whose_lookup_failed_never_says_no_delivery_history(monkeypatch) -> None:
+    def boom(*args, **kwargs):
+        raise RuntimeError("조회 실패")
+
+    monkeypatch.setattr(qmr, "lookup_track_b_quote_with_live", boom)
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    state = _page_state()
+    del state.track_b_db[0]
+    app.session_state[QUOTE_REVIEW_STATE_SESSION_KEY] = state
+    app.session_state[qmr.SELECTED_ITEM_SESSION_KEY] = 0
+    app.run()
+    assert [e.value for e in app.exception] == []
+    cards = [str(el.value) for el in _flatten(app.main) if el.type == "markdown" and 'class="qr-detail"' in str(el.value)]
+    assert cards and "많이 납품한 곳 · 확인하지 못했습니다" in cards[0]
+    assert "납품 이력 없음" not in cards[0]
