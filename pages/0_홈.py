@@ -118,11 +118,11 @@ def _load_news_overview(source: str) -> tuple[int, int, datetime | None] | tuple
         return None
     try:
         index = store.read_index()
+        if index is None:
+            return ()
+        return news_overview(index, radar.load_keyword_groups(), now=datetime.now(UTC))
     except Exception:
         return None
-    if index is None:
-        return ()
-    return news_overview(index, radar.load_keyword_groups(), now=datetime.now(UTC))
 
 
 @st.cache_data(show_spinner=False)

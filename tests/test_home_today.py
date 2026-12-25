@@ -19,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 HOME = ROOT / "pages" / "0_홈.py"
 PRICE_PAGE = "pages/1_대시보드.py"
 RECENT_KEY = "home_recent_searches"
+HANDOFF_KEY = "purchase_workspace_handoff_v1"
 
 
 @pytest.fixture(autouse=True)
@@ -110,6 +111,14 @@ def test_stage_open_without_quote_or_period_drops_the_one_time_value() -> None:
     assert recent_reviews.stage_open({}, "   ") == ""
 
 
+def test_stage_open_drops_a_quote_review_handoff_left_in_the_session() -> None:
+    # 견적서 검토가 넘긴 품목이 남아 있으면 가격 조사 화면이 주소의 검색어보다 먼저 쓴다.
+    for query in ("M40", ""):
+        state = {HANDOFF_KEY: {"model_name": "OLD", "source": "quote_review"}}
+        recent_reviews.stage_open(state, query, quote_text="650만")
+        assert HANDOFF_KEY not in state
+
+
 def test_session_keys_match_the_price_page_and_a_marker_exists() -> None:
     price = (ROOT / "pages" / "1_대시보드.py").read_text(encoding="utf-8")
     result = re.search(r'^HOME_SEARCH_STATE_KEY = "([^"]+)"', price, re.M)
@@ -181,6 +190,46 @@ def test_query_and_quote_hand_the_quote_over_the_session_not_the_address(switche
     assert app.session_state[recent_reviews.OPEN_QUOTE_KEY] == ("M40", "650만", "")
 
 
+def test_handoff_left_by_the_quote_review_is_dropped_by_each_way_out_of_home(switched) -> None:
+    handoff = {HANDOFF_KEY: {"model_name": "OLD", "quote_unit_price": 42, "source": "quote_review"}}
+    app = _run(**handoff)
+    _input(app, "검색어").set_value("NEW")
+    _button(app, "가격 조사").click().run()
+    assert HANDOFF_KEY not in app.session_state
+    app = _run([_record("M40")], **handoff)
+    app.session_state["today_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
+    app.run()
+    assert HANDOFF_KEY not in app.session_state
+    app = _run(**handoff)
+    _button(app, "견적서 올리기").click().run()
+    assert HANDOFF_KEY not in app.session_state
+
+
+def test_price_screen_searches_the_home_query_not_a_left_over_quote_review_item(monkeypatch) -> None:
+    """Home.py 를 실제 메뉴·실제 st.switch_page 로 돌려 받는 쪽까지 본다. 조회만 가짜다(식별 조회 첫 걸음에서 멈춘다)."""
+
+    from purchase_price.services import search_routing
+
+    looked_up: list[str] = []
+
+    def stop_at_lookup(text, *args, **kwargs):
+        looked_up.append(str(text))
+        raise ValueError("조회 대체")  # 가격 조사 화면이 경고로 받아 넘기는 오류
+
+    monkeypatch.setattr(search_routing, "parse_permit_number", stop_at_lookup)
+    app = AppTest.from_file(str(ROOT / "Home.py"), default_timeout=90)
+    app.session_state[HANDOFF_KEY] = {"model_name": "OLD", "quote_unit_price": 42, "source": "quote_review"}
+    app.switch_page("pages/0_홈.py").run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    _input(app, "검색어").set_value("NEW")
+    _input(app, "견적 단가 (선택)").set_value("111")
+    _button(app, "가격 조사").click().run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    assert app.query_params["q"] == "NEW"  # 주소에는 검색어만
+    assert looked_up == ["NEW"]  # 옛 품목(OLD)으로 조회하지 않는다
+    assert HANDOFF_KEY not in app.session_state
+
+
 def test_upload_button_opens_the_start_screen_without_an_old_result(switched) -> None:
     app = _run(**{recent_reviews.RESULT_KEY: {"old": 1}, recent_reviews.OPEN_QUOTE_KEY: ("OLD", "1", "")})
     _button(app, "견적서 올리기").click().run()
@@ -220,12 +269,12 @@ def test_recent_table_shows_every_record_not_only_three() -> None:
 
 
 def test_picking_a_row_reopens_that_search_with_its_quote_and_period(switched) -> None:
-    app = _run([_record("M40", quote="6500000", period="최근 1년"), ("OLD", "14:05")])
+    app = _run([_record("M40", quote="6500000", period="최근 5년"), ("OLD", "14:05")])
     app.session_state["today_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
     app.run()
     assert not app.exception, [str(item.value) for item in app.exception]
     assert switched == [(PRICE_PAGE, {"q": "M40"})]
-    assert app.session_state[recent_reviews.OPEN_QUOTE_KEY] == ("M40", "6500000", "최근 1년")
+    assert app.session_state[recent_reviews.OPEN_QUOTE_KEY] == ("M40", "6500000", "최근 5년")
     assert app.session_state["today_recent_table::version"] == 1  # 같은 행이 되풀이해 열리지 않게 표 key 판을 올린다
 
 
@@ -342,6 +391,27 @@ def test_old_cards_and_group_headings_are_gone() -> None:
 def test_footer_line_says_where_recent_reviews_stay() -> None:
     app = _run()
     assert any("최근 검토는 이 브라우저 창에만 남습니다." in text for text in _captions(app) + [_html(app)])
+
+
+def test_news_cell_says_not_checked_when_the_keyword_list_cannot_be_read(tmp_path, monkeypatch) -> None:
+    from purchase_price.config import get_settings
+    from purchase_price.services import news_radar as radar
+    from purchase_price.services import news_radar_index as nri
+
+    path = tmp_path / "news.json.gz"
+    nri.LocalNewsRadarStore(path).write_index(nri.NewsRadarIndex())
+    monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(path))
+    get_settings.cache_clear()
+
+    def broken(*args, **kwargs):
+        raise OSError("keywords unreadable")
+
+    monkeypatch.setattr(radar, "load_keyword_groups", broken)
+    app = _run()  # 예외 없이 그려져야 한다
+    html = _html(app)
+    assert "확인 안 됨" in html and "자동 수집 자료를 불러오지 못했습니다." in html
+    assert "<h4>신의료기술 고시</h4>" in html and "<h4>병원 경영 비교</h4>" in html
+    assert any("최근 검토는 이 브라우저 창에만 남습니다." in text for text in _captions(app) + [html])
 
 
 def test_home_survives_every_source_failing(monkeypatch) -> None:

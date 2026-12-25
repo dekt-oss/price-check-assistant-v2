@@ -15,6 +15,9 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from purchase_price.services.price_metrics import STATUS_CHECK, STATUS_IN_RANGE, STATUS_INSUFFICIENT
+from purchase_price.services.purchase_workspace_handoff import (
+    PURCHASE_WORKSPACE_HANDOFF_SESSION_KEY,
+)
 
 RECENT_REVIEWS_V1 = True
 # 표식(C안 PR 3b): 홈 화면이 이 모듈을 쓰기 전에, 이 값이 없는 옛 사본이면 다시 읽는다.
@@ -145,11 +148,13 @@ def stage_open(
     The same preparation the page's own ``_open_query`` makes: an earlier result would make the page skip
     the shared-address path, so it is dropped; a quote or trade period waits in the session for the next run
     only (the address cannot carry them). The query is stripped because the page compares it with the
-    address text, and a different one would silently drop the quote.
+    address text, and a different one would silently drop the quote. An item left by 견적서 검토 is dropped
+    too: the page reads it before the address, so it would replace the search made here.
     """
 
     key = str(query or "").strip()
     state.pop(RESULT_KEY, None)
+    state.pop(PURCHASE_WORKSPACE_HANDOFF_SESSION_KEY, None)
     if quote_text or period_label:
         state[OPEN_QUOTE_KEY] = (key, quote_text, period_label)
     else:
