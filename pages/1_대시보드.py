@@ -2984,7 +2984,9 @@ def _apply_search_period(
     # 최근 검토 행을 다시 연 결과: 그 판정에 쓴 기간이 먼저다(이전에 고른 기간 표시가 남아 있어도).
     if result_summary_ui.period_url_token(reopen_period) is not None:
         st.session_state[key] = reopen_period
-        st.session_state[picked_key] = True
+        result_summary_ui.remember_picked_period(
+            st.session_state, st.query_params, key=key, picked_key=picked_key
+        )
     result_summary_ui.adopt_url_period(
         st.session_state,
         key=key,
@@ -4173,6 +4175,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
         mfds_records=len(getattr(mfds, "records", ()) or ()) if isinstance(mfds, MfdsWorkspaceResult) else 0,
         recall_records=len(tuple(getattr(safety_lookup, "records", ()) or ())),
     ):
+        state.pop("reopen_period", None)  # 판정 없이 끝났다: 그 행의 기간은 다음 검색으로 넘기지 않는다
         # Nothing to show for a product: no title, cards or green "no recall" for a made-up word.
         _render_diagnostic_markers(state)
         empty_status = _load_mfds_collection_status()
@@ -5525,9 +5528,10 @@ def _open_query(query: str, *, quote_text: str = "", period_label: str = "") -> 
     """Search ``query`` through the shared-link path so examples and recent searches act alike.
 
     The address cannot carry a quote, so ``quote_text`` waits in the session for the next run only.
-    ``period_label`` (a recent review's trade period) is put in the address and, once the search
-    succeeds, stored in that search's own state for the result screen to take once: a period
-    picked earlier must not win over it, and it can never reach another search.
+    ``period_label`` (a recent review's trade period) is not put in the address: once the search
+    succeeds it is stored in that search's own state for the result screen to take once (and write
+    to the address then): a period picked earlier must not win over it, and it can never reach
+    another search.
     """
 
     st.session_state.pop(HOME_SEARCH_STATE_KEY, None)
@@ -5540,7 +5544,6 @@ def _open_query(query: str, *, quote_text: str = "", period_label: str = "") -> 
     period = st.query_params.get(result_summary_ui.PERIOD_URL_PARAM)
     st.query_params.clear()
     st.query_params["q"] = query
-    period = result_summary_ui.period_url_token(period_label) or period
     if result_summary_ui.period_label_from_url(period) is not None:
         st.query_params[result_summary_ui.PERIOD_URL_PARAM] = str(period)
     st.rerun()
@@ -5666,9 +5669,6 @@ if not isinstance(search_state, dict) and shared_query and handoff is None:
             status.update(label="검색 결과를 불러왔습니다", state="complete")
             st.rerun()
     except ValueError as exc:
-        if pending_open and pending_open[0] == shared_query and pending_open[2]:
-            # 다시 열기가 실패했다: 주소에 얹은 그 행의 기간이 다음 검색에 붙지 않게 지운다.
-            st.query_params.pop(result_summary_ui.PERIOD_URL_PARAM, None)
         st.warning(f"공유된 검색을 불러오지 못했습니다: {exc}")
 
 search_state = st.session_state.get(HOME_SEARCH_STATE_KEY)
@@ -5813,9 +5813,9 @@ if isinstance(search_state, dict):
     if (
         route in ("candidate_selection", overview_ui.CATEGORY_ROUTE, NO_MATCH_ROUTE)
         or route in overview_ui.OVERVIEW_ROUTES
-    ) and search_state.pop("reopen_period", None):
-        # 판정 없이 끝난 다시 열기: 주소에 얹은 그 행의 기간이 다음 검색에 붙지 않게 지운다.
-        st.query_params.pop(result_summary_ui.PERIOD_URL_PARAM, None)
+    ):
+        # 판정 없이 끝난 다시 열기: 그 행의 기간은 다음 검색으로 넘기지 않는다.
+        search_state.pop("reopen_period", None)
     # "quote" 는 배포 전 세션(가격 조사 안 품목 목록)에 남은 값: 견적서 검토로 돌아가는 띠를 같이 쓴다
     if search_state.get("origin") in ("quote_review", "quote"):
         _render_quote_review_strip(search_state)

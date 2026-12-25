@@ -435,3 +435,33 @@ def test_a_failed_reopen_does_not_leak_its_period_into_the_next_item(m40_trades)
     shown = _shown(app)
     assert shown[0] == "최근 3년" and shown[4] == 3
     assert "period" not in app.query_params or app.query_params["period"] in (["3y"], "3y")
+
+
+def test_a_reopen_ending_at_the_result_screens_nothing_found_does_not_leak_its_period(m40_trades) -> None:
+    m40_trades.add("ZZ99")  # 모델명이라 결과 화면(workspace)까지 가지만 거래·허가·회수가 모두 없다
+    app = _start([_record("ZZ99", period="전체", quote="6500000")])
+    _click_row(app)
+    assert app.session_state[RESULT_KEY]["route"] == "workspace"
+    assert "period" not in app.query_params  # 그 행의 기간(전체)이 주소에 남지 않는다
+    next(b for b in app.get("form_submit_button") if b.proto.label == "새 검색").click().run()
+    assert RESULT_KEY not in app.session_state
+
+    next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
+    next(t for t in app.text_input if t.label == "견적 단가 (선택)").set_value("6500000")
+    app.button[0].click().run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    shown = _shown(app)
+    assert shown == _fresh_m40_650()
+    assert shown[0] == "최근 3년" and shown[2] == price_metrics.STATUS_CHECK and shown[4] == 3
+
+
+@pytest.mark.parametrize("query", ["ZZ99", "수액펌프"])
+def test_a_reopen_without_a_verdict_keeps_the_period_the_reader_picked(m40_trades, query) -> None:
+    m40_trades.add(query)
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state[RECENT_KEY] = [_record(query, period="전체", quote="6500000")]
+    app.query_params["period"] = "5y"  # 읽는 사람이 전에 고른 기간
+    app.run()
+    _click_row(app)
+    assert RESULT_KEY in app.session_state
+    assert app.query_params["period"] in (["5y"], "5y")
