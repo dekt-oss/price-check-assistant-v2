@@ -1,8 +1,44 @@
+# ruff: noqa: E402  (imports follow the stale-module refresh below)
 from __future__ import annotations
 
+import importlib
 import os
+import sys
 
 import streamlit as st
+
+# 재시작 없이 배포되면 이 프로세스에 옛 화면 모듈 사본이 남는다(화면 파일만 새것). C안 개편(2026-12)은 공통 모양(theme)과
+# 그것을 쓰는 화면 모듈을 함께 바꿨다. 모든 화면이 이 파일을 먼저 거치므로, 옛 theme 이 보이면 이미 읽어 둔 것들을
+# 의존 순서대로 여기서 한 번 다시 읽는다. 어느 화면으로 곧바로 들어와도 새 부품(답 칸 등)과 새 CSS 를 쓴다.
+_C_DESIGN_MODULES = (
+    "theme",
+    "table_actions",
+    "result_summary",
+    "price_trend",
+    "quote_review_steps",
+    "workspace_header",
+    "benchmark_charts",
+    "equipment_radar",
+    "medtech_notices_view",
+    "product_identity",
+    "category_market",
+    "quote_review_layout",
+    "result_layout",
+    "quote_item_intelligence",
+    "quote_review_summary",
+    "device_page",
+    "quote_market_research",
+)
+_stale_theme = sys.modules.get("purchase_price.ui.theme")
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_RESULT_BOARD_V1"):
+    for _name in _C_DESIGN_MODULES:
+        _stale = sys.modules.get(f"purchase_price.ui.{_name}")
+        if _stale is not None:
+            try:
+                importlib.invalidate_caches()
+                importlib.reload(_stale)
+            except Exception:  # noqa: BLE001 - 다시 읽기에 실패해도 메뉴는 뜬다
+                pass
 
 from purchase_price.config import Settings
 from purchase_price.ui import medtech_map
