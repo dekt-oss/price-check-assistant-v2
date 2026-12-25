@@ -49,6 +49,8 @@ QUOTE_REVIEW_RULE_BOTH_SIDES_V1 = True
 # Runtime marker: 결론 문장 + 판정별 견적 금액 비중 띠 replace the four summary cards, the table gets
 # 견적 금액 and 비교 보류 (2026-12-25). quote_market_research imports these names, so it reloads after this.
 QUOTE_REVIEW_AMOUNT_SHARE_V1 = True
+# Runtime marker: 판정으로 거르기 (the pure helpers below). quote_market_research imports them, so it reloads after this.
+QUOTE_REVIEW_VERDICT_FILTER_V1 = True
 
 # A quote this many percent above the median of same-product trades is flagged for a check.
 QUOTE_CHECK_THRESHOLD_PERCENT = Decimal("20")
@@ -674,6 +676,65 @@ def table_rows(comparisons: Sequence[QuoteItemComparison], items: Sequence[Any] 
             }
         )
     return rows
+
+
+# ── 판정으로 거르기: 표의 행 위치와 품목 번호는 거르면 달라지므로 바꾸는 일은 모두 여기서 한다 ──
+
+VERDICT_FILTER_ALL = "전체"
+
+
+def verdict_filter_options(comparisons: Sequence[QuoteItemComparison]) -> list[str]:
+    """Button values: 전체, then every verdict that has at least one item. Counts go in the label only."""
+
+    present = {c.verdict.kind for c in comparisons}
+    return [VERDICT_FILTER_ALL, *(kind for kind in VERDICT_ORDER if kind in present)]
+
+
+def verdict_filter_label(comparisons: Sequence[QuoteItemComparison], value: str) -> str:
+    count = len(comparisons) if value == VERDICT_FILTER_ALL else sum(c.verdict.kind == value for c in comparisons)
+    return f"{value} {count}"
+
+
+def resolve_verdict_filter(comparisons: Sequence[QuoteItemComparison], value: object) -> str:
+    """The filter to draw: None, an unknown name or a verdict with no items left all mean 전체."""
+
+    return value if value in verdict_filter_options(comparisons) else VERDICT_FILTER_ALL  # type: ignore[return-value]
+
+
+def filter_comparisons(comparisons: Sequence[QuoteItemComparison], value: object) -> list[QuoteItemComparison]:
+    if value not in VERDICT_ORDER:
+        return list(comparisons)
+    return [c for c in comparisons if c.verdict.kind == value]
+
+
+def item_for_row(filtered: Sequence[QuoteItemComparison], row: int) -> int | None:
+    """Item number (not row position) of a row in the filtered table."""
+
+    return filtered[row].index if 0 <= row < len(filtered) else None
+
+
+def row_for_item(filtered: Sequence[QuoteItemComparison], item: int) -> int:
+    for row, comparison in enumerate(filtered):
+        if comparison.index == item:
+            return row
+    return 0
+
+
+def item_after_filter(filtered: Sequence[QuoteItemComparison], current: int) -> int:
+    """Keep the chosen item if the filtered list has it, else take the list's first."""
+
+    if not filtered or any(c.index == current for c in filtered):
+        return current
+    return filtered[0].index
+
+
+def neighbor_items(filtered: Sequence[QuoteItemComparison], current: int) -> tuple[int | None, int | None]:
+    """Item numbers of the previous and next item inside the filtered list (None at either end)."""
+
+    row = row_for_item(filtered, current)
+    previous_item = filtered[row - 1].index if row > 0 else None
+    next_item = filtered[row + 1].index if row + 1 < len(filtered) else None
+    return previous_item, next_item
 
 
 DIFFERENCE_HELD = "비교 보류"

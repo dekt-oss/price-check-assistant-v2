@@ -56,6 +56,9 @@ _UI_RUNTIME_MARKERS = (
     # C안 PR 4a: 결론 문장·금액 비중 띠·견적 금액 칸·비교 보류(layout 먼저, 그것을 가져오는 화면 모듈 나중).
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_AMOUNT_SHARE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_AMOUNT_SHARE_V1"),
+    # C안 PR 4b: 판정으로 거르기·고른 품목 유지(layout 먼저, 그것을 가져오는 화면 모듈 나중).
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
 )
 
 
@@ -121,7 +124,12 @@ if state.extraction is not None and state.items:
 
     # Open the step-by-step review on the item chosen in the table above.
     main_selected = st.session_state.get(SELECTED_ITEM_SESSION_KEY, 0)
-    if st.session_state.get(DETAIL_SYNCED_ITEM_KEY) != main_selected and 0 <= main_selected < len(state.items):
+    # 다른 화면에 다녀오면 위젯 값(고르기 칸)만 지워지고 DETAIL_SYNCED_ITEM_KEY 는 남으므로, 칸이 비었을 때도 다시 맞춘다.
+    needs_sync = (
+        st.session_state.get(DETAIL_SYNCED_ITEM_KEY) != main_selected
+        or "quote_review_item_selector" not in st.session_state
+    )
+    if needs_sync and 0 <= main_selected < len(state.items):
         st.session_state["quote_review_item_selector"] = main_selected
         st.session_state[DETAIL_SYNCED_ITEM_KEY] = main_selected
 

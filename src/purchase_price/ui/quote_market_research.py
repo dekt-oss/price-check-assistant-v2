@@ -68,6 +68,7 @@ from purchase_price.ui.quote_review_layout import (
 from purchase_price.ui.quote_review_layout import LAYOUT_CSS as QUOTE_REVIEW_LAYOUT_CSS
 from purchase_price.ui.quote_review_layout import TABLE_COLUMNS as QUOTE_TABLE_COLUMNS
 from purchase_price.ui.quote_review_layout import (
+    VERDICT_FILTER_ALL,
     VERDICT_ORDER,
     VERDICT_TABLE_COLORS,
     QuoteItemComparison,
@@ -75,9 +76,17 @@ from purchase_price.ui.quote_review_layout import (
     condition_rows,
     condition_table_html,
     detail_card_html,
+    filter_comparisons,
+    item_after_filter,
+    item_for_row,
+    neighbor_items,
     overview_html,
+    resolve_verdict_filter,
+    row_for_item,
     rule_sentence,
     screen_table_rows,
+    verdict_filter_label,
+    verdict_filter_options,
 )
 from purchase_price.ui.quote_review_layout import table_rows as quote_review_table_rows
 from purchase_price.ui.quote_review_state import QuoteReviewState
@@ -125,6 +134,8 @@ QUOTE_REVIEW_EXCEL_V1 = True
 QUOTE_REVIEW_PLAIN_RULE_V1 = True
 # 2026-12-25: 결론 문장·금액 비중 띠·견적 금액 칸·비교 보류 (imports overview_html / screen_table_rows).
 QUOTE_REVIEW_AMOUNT_SHARE_V1 = True
+# 2026-12-25: 판정으로 거르기, 고른 품목·거르기를 다른 화면에 다녀와도 유지 (imports the filter helpers from the layout).
+QUOTE_REVIEW_VERDICT_FILTER_V1 = True
 QUOTE_AUTO_ROUTE_FILE_SESSION_KEY = "quote_auto_route_file_v1"
 
 _FILENAME_SUFFIX_RE = re.compile(
@@ -778,6 +789,13 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
 
 SELECTED_ITEM_SESSION_KEY = "quote_review_selected_item_v1"
 TABLE_VERSION_SESSION_KEY = "quote_review_table_version_v1"
+# The filter lives in a plain session value; the widget key is only a copy that Streamlit drops when the
+# reader visits another screen, so the widget is redrawn from this value every run.
+VERDICT_FILTER_SESSION_KEY = "quote_review_verdict_filter_v1"
+VERDICT_FILTER_WIDGET_KEY = "quote_review_verdict_filter_widget_v1"
+# Which quote the chosen item / filter belong to (its file_fingerprint), and what the table was last drawn from.
+VIEW_OWNER_SESSION_KEY = "quote_review_view_owner_v1"
+TABLE_SIGNATURE_SESSION_KEY = "quote_review_table_signature_v1"
 TABLE_ROW_HEIGHT = 44
 
 
@@ -789,12 +807,75 @@ def _selected_index(total: int) -> int:
     return min(max(value, 0), max(total - 1, 0))
 
 
+def _bump_table_version() -> None:
+    """A new table key is the only way st.dataframe takes a new selection_default (same key keeps the old mark)."""
+
+    st.session_state[TABLE_VERSION_SESSION_KEY] = int(st.session_state.get(TABLE_VERSION_SESSION_KEY, 0)) + 1
+
+
 def _select_item(index: int) -> None:
     """Button callback: runs before the page script, so the table redraws with the new row."""
 
     st.session_state[SELECTED_ITEM_SESSION_KEY] = index
-    st.session_state[TABLE_VERSION_SESSION_KEY] = (
-        int(st.session_state.get(TABLE_VERSION_SESSION_KEY, 0)) + 1
+    _bump_table_version()
+
+
+def _reset_quote_view(state: QuoteReviewState) -> None:
+    """A new quote came in: item 0, filter 전체, a fresh table."""
+
+    st.session_state[SELECTED_ITEM_SESSION_KEY] = 0
+    st.session_state[VERDICT_FILTER_SESSION_KEY] = VERDICT_FILTER_ALL
+    st.session_state.pop(TABLE_SIGNATURE_SESSION_KEY, None)
+    st.session_state[VIEW_OWNER_SESSION_KEY] = str(state.file_fingerprint or "")
+    _bump_table_version()
+
+
+def _sync_view_owner(state: QuoteReviewState) -> None:
+    """Notice a different quote in one place, however it got here (read here, or uploaded on 가격 조사)."""
+
+    owner = str(state.file_fingerprint or "")
+    known = st.session_state.get(VIEW_OWNER_SESSION_KEY)
+    if known is None:
+        st.session_state[VIEW_OWNER_SESSION_KEY] = owner  # a window opened before this existed: just record it
+    elif known != owner:
+        _reset_quote_view(state)
+
+
+def _resolve_quote_view(
+    comparisons: list[QuoteItemComparison],
+) -> tuple[str, list[QuoteItemComparison], int]:
+    """(filter, filtered list, chosen item number) with the session values made consistent."""
+
+    verdict_filter = resolve_verdict_filter(comparisons, st.session_state.get(VERDICT_FILTER_SESSION_KEY))
+    st.session_state[VERDICT_FILTER_SESSION_KEY] = verdict_filter
+    filtered = filter_comparisons(comparisons, verdict_filter)
+    selected = item_after_filter(filtered, _selected_index(len(comparisons)))
+    st.session_state[SELECTED_ITEM_SESSION_KEY] = selected
+    # The marked row is a row position: when the filter or the filtered list changes, redraw the table.
+    signature = (verdict_filter, tuple(c.index for c in filtered))
+    previous = st.session_state.get(TABLE_SIGNATURE_SESSION_KEY)
+    if previous is not None and previous != signature:
+        _bump_table_version()
+    st.session_state[TABLE_SIGNATURE_SESSION_KEY] = signature
+    return verdict_filter, filtered, selected
+
+
+def _on_verdict_filter_change() -> None:
+    # Clicking the chosen button again clears the widget (None): that means 전체.
+    st.session_state[VERDICT_FILTER_SESSION_KEY] = st.session_state.get(VERDICT_FILTER_WIDGET_KEY) or VERDICT_FILTER_ALL
+
+
+def _render_verdict_filter(comparisons: list[QuoteItemComparison], current: str) -> None:
+    if st.session_state.get(VERDICT_FILTER_WIDGET_KEY) != current:
+        st.session_state[VERDICT_FILTER_WIDGET_KEY] = current
+    st.pills(
+        "판정으로 거르기",
+        verdict_filter_options(comparisons),
+        selection_mode="single",
+        format_func=lambda value: verdict_filter_label(comparisons, value),
+        key=VERDICT_FILTER_WIDGET_KEY,
+        on_change=_on_verdict_filter_change,
+        label_visibility="collapsed",
     )
 
 
@@ -900,26 +981,36 @@ def _item_grid(
     return current if current != previous and 0 <= current < len(rows) else None
 
 
+def _comparison_of(comparisons: list[QuoteItemComparison], item: int) -> QuoteItemComparison:
+    return next(c for c in comparisons if c.index == item)
+
+
 def _render_item_table(
     state: QuoteReviewState,
     comparisons: list[QuoteItemComparison],
+    filtered: list[QuoteItemComparison],
     selected: int,
+    verdict_filter: str,
 ) -> int:
     st.markdown(
         '<div class="qr-section-title">품목별 비교표</div>'
         '<div class="qr-section-sub">행을 누르면 그 품목의 비교 결과가 나옵니다.</div>',
         unsafe_allow_html=True,
     )
+    _render_verdict_filter(comparisons, verdict_filter)
     version = int(st.session_state.get(TABLE_VERSION_SESSION_KEY, 0))
     # 차이 % is text on the screen only (비교 보류); the numeric rows stay for the Excel.
-    rows = screen_table_rows(quote_review_table_rows(comparisons, state.items))
+    rows = screen_table_rows(quote_review_table_rows(filtered, state.items))
+    # The grids show the filtered items, so a row position is not an item number: `selected_row` / `picked_row`
+    # are positions in `filtered`, `selected` is the item number that is saved.
+    selected_row = row_for_item(filtered, selected)
     # Two grids, one shown at a time by CSS: the full one on wide windows, a shorter one when the
     # side menu leaves little room (a 1024px window), so 판정 never scrolls out of sight.
     wide_pick = _item_grid(
         rows,
         name="wide",
         version=version,
-        selected=selected,
+        selected=selected_row,
         columns=QUOTE_TABLE_COLUMNS,
         config=_wide_column_config(),
     )
@@ -927,11 +1018,12 @@ def _render_item_table(
         rows,
         name="compact",
         version=version,
-        selected=selected,
+        selected=selected_row,
         columns=QUOTE_COMPACT_TABLE_COLUMNS,
         config=_compact_column_config(),
     )
-    picked = wide_pick if wide_pick is not None else compact_pick
+    picked_row = wide_pick if wide_pick is not None else compact_pick
+    picked = item_for_row(filtered, picked_row) if picked_row is not None else None
     if picked is not None and picked != selected:
         selected = picked
         st.session_state[SELECTED_ITEM_SESSION_KEY] = selected
@@ -942,9 +1034,10 @@ def _render_item_table(
     )
 
     item = state.items[selected]
+    main_unit = _comparison_of(comparisons, selected).main_unit
     st.markdown(
         f'<div class="qr-subhead">{selected + 1}번 품목 견적 조건</div>'
-        + condition_table_html(condition_rows(item, main_unit=comparisons[selected].main_unit)),
+        + condition_table_html(condition_rows(item, main_unit=main_unit)),
         unsafe_allow_html=True,
     )
     return selected
@@ -965,7 +1058,14 @@ def _identity_pair_html(state: QuoteReviewState, index: int) -> str:
     return identity_pair_html(quote_identity_fields(item), matched)
 
 
-def _render_detail_card(state: QuoteReviewState, comparison: QuoteItemComparison) -> None:
+def _render_detail_card(
+    state: QuoteReviewState,
+    comparison: QuoteItemComparison,
+    previous_item: int | None,
+    next_item: int | None,
+) -> None:
+    """previous_item / next_item are item numbers inside the filtered list (None at its ends)."""
+
     total = len(state.items)
     index = comparison.index
     try:
@@ -999,17 +1099,17 @@ def _render_detail_card(state: QuoteReviewState, comparison: QuoteItemComparison
     previous_col.button(
         "← 이전 품목",
         key="quote_review_previous_item",
-        disabled=index <= 0,
+        disabled=previous_item is None,
         on_click=_select_item,
-        args=(index - 1,),
+        args=(previous_item,),
         use_container_width=True,
     )
     next_col.button(
         "다음 품목 →",
         key="quote_review_next_item",
-        disabled=index >= total - 1,
+        disabled=next_item is None,
         on_click=_select_item,
-        args=(index + 1,),
+        args=(next_item,),
         use_container_width=True,
     )
 
@@ -1267,7 +1367,7 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         state.lookback_days = G2B_DEFAULT_LOOKBACK_DAYS
         # This page shows every item side by side; it no longer jumps to 가격 조사 with item 1.
         st.session_state.pop(QUOTE_AUTO_ROUTE_FILE_SESSION_KEY, None)
-        _select_item(0)
+        _reset_quote_view(state)
 
     if state.extraction is None:
         _render_empty_state(uploaded)
@@ -1304,14 +1404,16 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
     )
     _render_excel_download(state, comparisons)
 
-    selected = _selected_index(len(comparisons))
+    _sync_view_owner(state)
+    verdict_filter, filtered, selected = _resolve_quote_view(comparisons)
     table_col, detail_col = st.columns([67, 33], gap="small")
     with table_col:
         with st.container(border=True, key="qr_table_card"):
-            selected = _render_item_table(state, comparisons, selected)
+            selected = _render_item_table(state, comparisons, filtered, selected, verdict_filter)
     with detail_col:
         with st.container(border=True, key="qr_detail_card"):
-            _render_detail_card(state, comparisons[selected])
+            previous_item, next_item = neighbor_items(filtered, selected)
+            _render_detail_card(state, _comparison_of(comparisons, selected), previous_item, next_item)
 
     _render_failure_retry(state)
     _render_research_details(state, selected)
