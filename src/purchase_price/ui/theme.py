@@ -149,7 +149,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-board .pc-one {{margin:12px 0 0 0; font-size:14px; line-height:1.6; color:var(--pc-text-2);}}
 .pc-rank {{list-style:none; margin:12px 0 0 0; padding:0; display:grid; gap:4px; font-size:14px;}}
 .pc-rank li {{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto auto; gap:10px; align-items:center; min-height:26px;}}
-.pc-rank span {{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}}
+/* 이름은 두 줄까지: 한 줄로 자르면 앞이 같은 모델 이름끼리 구별되지 않는다 */
+.pc-rank span {{overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.4; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-rank i {{display:block; height:8px; border-radius:4px; background:var(--pc-border-strong);}}
 .pc-rank b {{font-weight:600;}}
 .pc-rank em {{font-style:normal; font-size:13px; color:var(--pc-muted); text-align:right;}}

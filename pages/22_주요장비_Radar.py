@@ -19,7 +19,7 @@ from streamlit.errors import StreamlitPageNotFoundError
 _RUNTIME_MARKERS = (
     ("purchase_price.services.equipment_trends", "HOLDINGS_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "FEED_BOARD_V1"),
+    ("purchase_price.ui.equipment_radar", "with_bid_detail_names"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -190,7 +190,7 @@ def _render_feed() -> None:
     )
     pairs = view.award_budget_ratios(awards, rows)
 
-    board_slot.markdown(theme.board_html(view.feed_board_cells(awards, pairs, soon)), unsafe_allow_html=True)
+    board_slot.markdown(theme.board_html(view.feed_board_cells(view.with_bid_detail_names(awards, rows), pairs, soon)), unsafe_allow_html=True)
     st.markdown(f"**{len(shown):,}건**")
     st.dataframe(
         view.table_rows(shown),

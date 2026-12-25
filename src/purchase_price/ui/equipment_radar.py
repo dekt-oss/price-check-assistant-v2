@@ -177,6 +177,13 @@ AWARD_BUDGET_CAPTION = (
 )
 
 
+def with_bid_detail_names(awards: Iterable[Mapping[str, Any]], rows: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """낙찰 자료에는 세부품명이 비어 있는 일이 많아, 같은 공고번호 입찰공고의 세부품명으로 채운다."""
+
+    names = {r["notice_no"]: r["detail_name"] for r in rows if r["kind"] == "bid" and r.get("detail_name")}
+    return [a if a.get("detail_name") else {**a, "detail_name": names.get(a.get("notice_no"))} for a in awards]
+
+
 def award_budget_ratios(awards: Iterable[Mapping[str, Any]], rows: Iterable[Mapping[str, Any]]) -> list[tuple[str, float]]:
     """낙찰마다 (세부품명, 낙찰액 ÷ 같은 공고번호 입찰공고의 배정예산). 예산이나 낙찰액이 없으면 뺀다."""
 

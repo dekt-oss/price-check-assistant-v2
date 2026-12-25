@@ -187,3 +187,14 @@ def test_feed_tab_puts_answer_board_first_and_deadline_table_last(monkeypatch, t
     board = next(m.value for m in feed.markdown if "pc-board" in m.value)
     assert "90.0%" in board and "1건" in board
     st.cache_data.clear()
+
+
+def test_awards_without_a_detail_name_take_it_from_the_bid_with_the_same_notice_number() -> None:
+    rows = [_row(notice_no="N1", detail_name="MRI"), _row(notice_no="N2", detail_name="CT")]
+    awards = [
+        _row(notice_no="N1", kind="award", detail_name=None),
+        _row(notice_no="N2", kind="award", detail_name="초음파"),  # 이미 있으면 그대로
+        _row(notice_no="N9", kind="award", detail_name=""),  # 이어지는 공고가 없으면 비워 둔다
+    ]
+    assert [a["detail_name"] for a in view.with_bid_detail_names(awards, rows)] == ["MRI", "초음파", None]
+    assert view.feed_board_cells(view.with_bid_detail_names(awards[:1], rows), [], [])[0].big == "MRI 1건"
