@@ -5,9 +5,11 @@ from __future__ import annotations
 import re
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
+from openpyxl import Workbook
 from streamlit.testing.v1 import AppTest
 
 from purchase_price.domain import MatchGrade
@@ -365,6 +367,127 @@ def test_reading_a_new_file_on_this_screen_resets_both() -> None:
     source = (ROOT / "src" / "purchase_price" / "ui" / "quote_market_research.py").read_text(encoding="utf-8")
     body = source.split("if newly_extracted and uploaded is not None:", 1)[1].split("if state.extraction is None:", 1)[0]
     assert "_reset_quote_view" in body
+
+
+# ── 같은 화면에서 새 견적서를 읽을 때(실제 올리기) ──
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+DETAIL_SELECTOR = "quote_review_item_selector"
+
+
+def _synthetic_xlsx() -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Quote"
+    sheet.append(["품명", "제조사", "모델명", "규격", "수량", "단위", "단가", "금액", "부가세"])
+    for i, price in enumerate(PRICES):
+        sheet.append([f"SYNTH-UAT-DEVICE-{i}", "SYNTH-MAKER", f"SYNTH-MODEL-{i}", "SYNTH-SPEC", 2, "대", int(price), int(price) * 2, "포함"])
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def _fake_lookups(monkeypatch) -> None:
+    """나라장터·식약처 조회를 외부에 나가지 않는 가짜로 바꾼다(모든 품목에 같은 거래 3건, 허가 값 없음)."""
+
+    def track_b(state) -> None:
+        for index in range(len(state.items)):
+            state.track_b_db[index] = _track_b(*THREE)
+            state.track_b_live_status[index] = "up_to_date"
+
+    def empty(attribute: str):
+        def fill(state) -> None:
+            for index in range(len(state.items)):
+                getattr(state, attribute).setdefault(index, None)
+
+        return fill
+
+    monkeypatch.setattr(qmr, "_ensure_track_b_comparison", track_b)
+    monkeypatch.setattr(qmr, "_ensure_mfds_workspace", empty("mfds_workspace"))
+    monkeypatch.setattr(qmr, "_ensure_mfds_identity", empty("mfds_identity"))
+    monkeypatch.setattr(qmr, "_ensure_safety_lookup", empty("safety_lookup"))
+
+
+def _upload_another_quote(app: AppTest) -> AppTest:
+    app.file_uploader[0].upload("synthetic-quote-b.xlsx", _synthetic_xlsx(), XLSX_MIME)
+    app.run(timeout=60)
+    assert [e.value for e in app.exception] == []
+    return app
+
+
+def test_uploading_a_new_file_on_this_screen_resets_item_filter_and_detail_picker(monkeypatch) -> None:
+    _fake_lookups(monkeypatch)
+    app = _run(**{qmr.VERDICT_FILTER_SESSION_KEY: VERDICT_CHECK, qmr.SELECTED_ITEM_SESSION_KEY: 2})
+    assert _selected(app) == 2 and app.session_state[DETAIL_SELECTOR] == 2
+
+    _upload_another_quote(app)
+    assert app.session_state[QUOTE_REVIEW_STATE_SESSION_KEY].file_name == "synthetic-quote-b.xlsx"
+    assert _selected(app) == 0
+    assert app.session_state[qmr.VERDICT_FILTER_SESSION_KEY] == ALL and _filter_pills(app).value == ALL
+    assert app.session_state[DETAIL_SELECTOR] == 0
+    assert [len(g) for g in _grids(app)] == [5, 5]
+
+
+def test_uploading_a_new_file_also_resets_a_detail_picker_the_reader_moved_by_hand(monkeypatch) -> None:
+    # 위쪽 고른 품목은 0 인 채로 아래 고르기 칸만 2 로 바꾼 뒤 다른 견적서를 올린 경우(위쪽과 맞춘 번호가 둘 다 0 이라 따로 맞추지 않던 자리)
+    _fake_lookups(monkeypatch)
+    app = _run()
+    app.get("button_group")[0].select(VERDICT_CHECK).run()
+    app.radio(key=DETAIL_SELECTOR).set_value(2).run()
+    assert _selected(app) == 0 and app.session_state[DETAIL_SELECTOR] == 2
+
+    _upload_another_quote(app)
+    assert _selected(app) == 0 and app.session_state[qmr.VERDICT_FILTER_SESSION_KEY] == ALL
+    assert app.session_state[DETAIL_SELECTOR] == 0
+
+
+# ── 두 표의 선택 표시는 항상 같은 품목 ──
+
+
+def _marked_rows(app: AppTest) -> dict[str, list[int]]:
+    """Each table's own selection (row positions) as the screen would draw it."""
+
+    marked: dict[str, list[int]] = {}
+    for name in ("wide", "compact"):
+        value = app.session_state[f"quote_review_table_{name}_{_version(app)}"]
+        selection = value["selection"] if "selection" in value else value.selection
+        marked[name] = [int(r) for r in selection["rows"]]
+    return marked
+
+
+def test_both_tables_mark_the_same_item_after_a_pick_in_the_wide_table_when_filtered() -> None:
+    app = _run()
+    app.get("button_group")[0].select(VERDICT_CHECK).run()  # 표는 품목 0·2
+    before = _version(app)
+    _click_row(app, 1, name="wide")
+    assert _selected(app) == 2
+    assert _marked_rows(app) == {"wide": [1], "compact": [1]}
+    assert _version(app) == before + 1  # 한 번 고르면 표 버전은 한 번만 올라간다(다시 그리기가 이어지지 않는다)
+
+
+def test_both_tables_mark_the_same_item_after_a_pick_in_the_compact_table_when_filtered() -> None:
+    app = _run()
+    app.get("button_group")[0].select(VERDICT_IN_RANGE).run()  # 표는 품목 1·3
+    _click_row(app, 1, name="compact")
+    assert _selected(app) == 3
+    assert _marked_rows(app) == {"wide": [1], "compact": [1]}
+
+
+def test_both_tables_mark_the_same_item_after_a_pick_when_not_filtered() -> None:
+    app = _run()
+    _click_row(app, 3, name="wide")
+    assert _selected(app) == 3 and _marked_rows(app) == {"wide": [3], "compact": [3]}
+    _click_row(app, 4, name="compact")
+    assert _selected(app) == 4 and _marked_rows(app) == {"wide": [4], "compact": [4]}
+
+
+def test_both_tables_follow_previous_next_and_a_filter_change() -> None:
+    app = _run()
+    app.get("button_group")[0].select(VERDICT_CHECK).run()
+    next(b for b in app.button if b.key == "quote_review_next_item").click().run()
+    assert _selected(app) == 2 and _marked_rows(app) == {"wide": [1], "compact": [1]}
+    app.get("button_group")[0].select(VERDICT_IN_RANGE).run()
+    assert _selected(app) == 1 and _marked_rows(app) == {"wide": [0], "compact": [0]}
 
 
 # ── 구조·표식 ──

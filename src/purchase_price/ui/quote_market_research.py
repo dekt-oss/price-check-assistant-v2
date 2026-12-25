@@ -796,6 +796,8 @@ VERDICT_FILTER_WIDGET_KEY = "quote_review_verdict_filter_widget_v1"
 # Which quote the chosen item / filter belong to (its file_fingerprint), and what the table was last drawn from.
 VIEW_OWNER_SESSION_KEY = "quote_review_view_owner_v1"
 TABLE_SIGNATURE_SESSION_KEY = "quote_review_table_signature_v1"
+# 상세 검증 접기의 품목 고르기 칸(quote_review_steps.render_item_list). A new quote must not keep its old value.
+DETAIL_ITEM_SELECTOR_KEY = "quote_review_item_selector"
 TABLE_ROW_HEIGHT = 44
 
 
@@ -826,6 +828,8 @@ def _reset_quote_view(state: QuoteReviewState) -> None:
     st.session_state[SELECTED_ITEM_SESSION_KEY] = 0
     st.session_state[VERDICT_FILTER_SESSION_KEY] = VERDICT_FILTER_ALL
     st.session_state.pop(TABLE_SIGNATURE_SESSION_KEY, None)
+    # pages/2 refills this from the chosen item; without this it keeps the old quote's number when both are 0.
+    st.session_state.pop(DETAIL_ITEM_SELECTOR_KEY, None)
     st.session_state[VIEW_OWNER_SESSION_KEY] = str(state.file_fingerprint or "")
     _bump_table_version()
 
@@ -1025,8 +1029,10 @@ def _render_item_table(
     picked_row = wide_pick if wide_pick is not None else compact_pick
     picked = item_for_row(filtered, picked_row) if picked_row is not None else None
     if picked is not None and picked != selected:
-        selected = picked
-        st.session_state[SELECTED_ITEM_SESSION_KEY] = selected
+        st.session_state[SELECTED_ITEM_SESSION_KEY] = picked
+        # The other grid still marks its own old row; new keys make both take this item's row as their default.
+        _bump_table_version()
+        st.rerun()
     st.markdown(
         '<div class="qr-foot">금액 단위는 원이고, 견적 단가와 거래 가운데 값은 1단위 가격입니다. 거래 가운데 값은 같은 제품으로 확인된 '
         "나라장터 거래만, 가장 많이 쓰인 단위 하나로 계산합니다. 같은 제품 거래가 3건 미만이면 차이를 적지 않고 비교 보류로 둡니다.</div>",
