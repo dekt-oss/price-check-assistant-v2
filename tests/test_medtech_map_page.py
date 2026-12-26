@@ -8,7 +8,6 @@ import io
 import json
 import re
 from datetime import date
-from html import unescape
 from pathlib import Path
 
 import pytest
@@ -347,28 +346,45 @@ def _set(app, **widgets):
     return app.run()
 
 
-def _open_buttons(app):
-    return [b for b in app.button if str(b.key).startswith("open::list::")]
+def _table_df(app):
+    return app.dataframe[0].value if app.dataframe else None
+
+
+def _table_count(app) -> int:
+    return len(app.dataframe[0].value) if app.dataframe else 0
+
+
+def _table_names(app) -> list[str]:
+    return list(app.dataframe[0].value["기술"]) if app.dataframe else []
+
+
+def _select_table_row_once(monkeypatch, index: int = 0) -> None:
+    """AppTest 는 dataframe 행 클릭 메서드가 없어, 한 번만 행 선택 결과를 돌려준다."""
+    pending = [index]
+    monkeypatch.setattr(nv, "selected_table_row", lambda _event: pending.pop(0) if pending else None)
 
 
 def test_first_screen_is_the_notice_table_with_no_map_wording_or_area_filters(fixture_app):
     app = fixture_app()
     assert not app.exception
     text = _text(app)
-    assert nv.TITLE in text and nv.SUBTITLE in text and nv.EYEBROW in text
+    assert nv.TITLE in text and nv.EYEBROW in text and nv.SUBTITLE not in text
+    assert nv.TIMELINE_TITLE in text and "실시 중" in text and "시작 예정" in text and "90일 안에 끝남" in text
+    assert "pc-board" not in text
     assert "제2026-1호" in text and "https://example.test/notice" in text and "자료 기준일 2026.12.17" in text
     assert "조건에 맞는 기술 64건 / 전체 94건" in text  # 기본은 기간 중·예정만
     assert [t.placeholder for t in app.text_input] == [nv.SEARCH_PLACEHOLDER]
     assert not app.checkbox and not app.radio and not app.sidebar.radio  # 체크칸·라디오 대신 선택 버튼(pills)
     assert [p.label for p in app.get("button_group")] == [
-        nv.FILTER_TITLES[k] for k in sorted(nv.FILTER_KEYS, key=lambda k: k == "area")  # 분야는 한 줄 아래에 접혀 있다
+        nv.FILTER_TITLES[k] for k in sorted(nv.FILTER_KEYS, key=lambda k: k == "area")
     ]
-    assert [e.label for e in app.expander] == [nv.TRACK_HELP_TITLE, nv.AREA_EXPANDER]  # 제도 설명과 분야만 접혀 있다
-    assert [p.key for p in app.expander[1].get("button_group")] == ["medtech_f_area"]
+    assert [e.label for e in app.expander] == [nv.FILTER_EXPANDER, nv.HELP_AND_SOURCE_TITLE]
+    assert {p.key for p in app.expander[0].get("button_group")} == {f"medtech_f_{k}" for k in nv.FILTER_KEYS}
     assert [s.label for s in app.selectbox] == [nv.SORT_LABEL] and app.selectbox[0].value == nv.DEFAULT_SORT
     assert [b.label for b in app.button if str(b.key) == "medtech_reset"] == [nv.RESET_LABEL]
-    assert not [b for b in app.button if str(b.key).startswith("area::")]  # 분야 칩 버튼 없음(분야는 접힌 선택 버튼 안)
-    assert len(_open_buttons(app)) == 64
+    assert not [b for b in app.button if str(b.key).startswith("area::")]
+    assert _table_count(app) == 64
+    assert list(_table_df(app).columns) == list(nv.TABLE_COLUMNS)
     assert "지도" not in text and "분야별" not in text and not app.warning
     for banned in ("미지정", "기간 안", "분류 전", "이름과 분야를 확인하는 중입니다"):
         assert banned not in text
@@ -380,43 +396,42 @@ def test_ended_items_show_only_when_the_period_ended_option_is_on(fixture_app):
     assert _pills(app, "status").value == ["active", "upcoming"]  # 기간 끝남은 처음에 꺼져 있다
     app = _set(app, ended=True)
     assert not app.exception
-    assert "조건에 맞는 기술 94건 / 전체 94건" in _text(app) and len(_open_buttons(app)) == 94
-    assert len(_open_buttons(_set(app, ended=False))) == 64
+    assert "조건에 맞는 기술 94건 / 전체 94건" in _text(app) and _table_count(app) == 94
+    assert _table_count(_set(app, ended=False)) == 64
 
 
 def test_table_rows_are_ordered_by_start_date_newest_first(fixture_app):
     app = _set(fixture_app(), ended=True)
-    by_id = {i.tech_id: i for i in _fixture_items()}
-    starts = [by_id[b.key.rsplit("::", 1)[1]].start for b in _open_buttons(app)]
+    starts = list(_table_df(app)["시작"])
     assert starts == sorted(starts, reverse=True) and len(starts) == 94
 
 
-def test_pressing_a_row_opens_the_detail_and_back_keeps_the_search(fixture_app):
+def test_pressing_a_row_opens_the_detail_and_back_keeps_the_search(monkeypatch, fixture_app):
     app = _set(fixture_app(), query="VN-C-12")
-    keys = [b.key for b in _open_buttons(app)]
-    assert "open::list::defer-58" in keys
-    app.button(key="open::list::defer-58").click().run()
+    assert _table_count(app) == 1
+    _select_table_row_once(monkeypatch, 0)
+    app.run()
     assert not app.exception and app.query_params["tech"] == "defer-58"
     keys_here = [b.key for b in app.button if str(b.key).startswith("handoff::")]
     assert keys_here == ["handoff::defer-58::0", "handoff::defer-58::1"]
-    assert "업체(식약처)" not in _text(app) and "식약처 자료에서 업체·제품명을 찾지 못했습니다." in _text(app)
+    assert "업체(식약처)" not in _text(app) and _text(app).count(nv.MAKER_MISSING_TEXT) == 1  # 제품이 둘이어도 안내는 한 번
     app.button(key="back-top").click().run()
     assert not app.exception and "tech" not in app.query_params
-    assert app.text_input[0].value == "VN-C-12" and "open::list::defer-58" in [b.key for b in _open_buttons(app)]
+    assert app.text_input[0].value == "VN-C-12" and _table_count(app) == 1
 
 
 def test_search_with_no_match_says_so_in_the_table_screen(fixture_app):
     app = _set(fixture_app(), query="없는기술이름")
     assert not app.exception
     text = _text(app)
-    assert "'없는기술이름' 검색 결과 0건" in text and "'없는기술이름'을(를) 찾지 못했습니다" in text
+    assert "'없는기술이름' 검색 결과 0건" in text and "조건에 맞는 기술이 없습니다" in text
     assert "./?q=%EC%97%86%EB%8A%94%EA%B8%B0%EC%88%A0%EC%9D%B4%EB%A6%84" in text  # 가격 조사 링크
-    assert not _open_buttons(app) and not app.exception
+    assert not app.dataframe and not app.exception
 
 
 def test_search_hits_also_end_with_the_price_research_link(fixture_app):
     app = _set(fixture_app(), query="심전도")
-    assert not app.exception and _open_buttons(app)
+    assert not app.exception and app.dataframe
     assert view.price_search_link_html("심전도") in _text(app)
     assert "가격 조사에서" not in _text(fixture_app())  # 검색어가 없으면 링크도 없다
 
@@ -426,7 +441,7 @@ def test_direct_address_with_q_prefills_the_search_box(fixture_app):
     app = fixture_app(q="심전도")
     assert not app.exception
     assert app.text_input[0].value == "심전도"
-    assert [b.key for b in _open_buttons(app)] == [b.key for b in _open_buttons(typed)] and _open_buttons(app)
+    assert _table_names(app) == _table_names(typed) and _table_count(app)
     assert "'심전도' 검색 결과" in _text(app) and view.price_search_link_html("심전도") in _text(app)
     cleared = _set(app, query="")  # 비우면 ?q= 가 다시 채우지 않는다
     assert cleared.text_input[0].value == "" and "조건에 맞는 기술 64건 / 전체 94건" in _text(cleared)
@@ -442,8 +457,8 @@ def test_card_with_two_products_has_two_lookup_buttons(fixture_app):
     keys = [b.key for b in app.button if str(b.key).startswith("handoff::")]
     assert keys == ["handoff::defer-58::0", "handoff::defer-58::1"]
     text = _text(app)
-    assert view.NO_MODEL_TEXT in text  # 모델명이 없는 제품 하나
-    assert esc(view.LOOKUP_GUIDE_TEXT) in text
+    assert "모델명을 입력해" not in text and "허가 조회는 품목명을" not in text  # 제품마다 되풀이되던 안내
+    assert text.count(m.TRACK_LABELS["deferred"]) == 2  # 제목 아래 조각 하나, 접은 원문 칸 하나
     assert "자료 기준일" in text and "제2026-1호" in text and "https://example.test/notice" in text
 
 
@@ -471,14 +486,14 @@ def test_ended_item_says_the_period_ended_without_calling_it_unusable(fixture_ap
 def test_search_lists_hits_and_ai_finds_the_text_with_the_korean_word(fixture_app):
     app = _set(fixture_app(), query="심전도")
     assert not app.exception
-    assert len(_open_buttons(app)) >= 8
+    assert _table_count(app) >= 8
     assert "'심전도' 검색 결과" in _text(app)
-    assert _open_buttons(_set(fixture_app(), query="AI"))
+    assert _table_count(_set(fixture_app(), query="AI"))
 
 
 def test_model_name_search_with_digit_dash_digit_reaches_the_screen(fixture_app):
     app = _set(fixture_app(), query="VN-C-12")
-    assert [b.key for b in _open_buttons(app)]
+    assert _table_count(app)
 
 
 # ---------------------------------------------------------------- AC5: 자료 오류
@@ -528,8 +543,6 @@ def test_handoff_carries_only_the_pressed_product():
     assert view.product_handoff(no_model) == MedicalLookupHandoff(
         model_name="", permit_numbers=("수허 25-1호",), source="신의료기술 고시"
     )
-    assert view.handoff_note(with_model) == view.LOOKUP_GUIDE_TEXT
-    assert view.NO_MODEL_TEXT in view.handoff_note(no_model)
 
 
 def test_staging_a_handoff_clears_the_inputs_left_by_an_earlier_product():
@@ -605,7 +618,7 @@ def test_every_html_function_escapes_script_text():
     pieces = [
         view.row_html(card, TODAY, "title"), view.row_html(plain, TODAY), view.card_head_html(card),
         view.card_head_html(plain), view.card_use_html(card), view.product_html(product),
-        view.handoff_note_html(product), view.card_period_html(card, TODAY), view.card_institution_html(card),
+        view.card_period_html(card, TODAY), view.card_institution_html(card),
         view.card_source_html(card), view.card_source_html(plain), view.not_found_html(SCRIPT, TODAY),
         view.unknown_tech_html(SCRIPT), view.price_search_link_html(SCRIPT), view.load_error_html(SCRIPT),
         view.footer_html(TODAY),
@@ -644,7 +657,7 @@ def test_real_data_opens_and_the_unknown_company_rows_match_the_filled_makers(mo
     assert by_id["defer-44"].company == "(주)이지다이아텍 외 1"  # (주)·㈜ 두 모양은 한 회사, 한국애보트(유)가 둘째
     assert "외" not in by_id["defer-45"].company and "외" not in by_id["defer-60"].company  # 스카이브·브이픽스메디칼은 한 회사
     visible = nv.table_rows(cards, makers, today, include_ended=False)
-    assert f"조건에 맞는 기술 {len(visible)}건 / 전체 {len(cards)}건" in _text(app) and len(_open_buttons(app)) == len(visible)
+    assert f"조건에 맞는 기술 {len(visible)}건 / 전체 {len(cards)}건" in _text(app) and _table_count(app) == len(visible)
     assert len(visible) == 71  # 실제 자료의 처음 화면(2026-12-19 기준: 기간 중·예정)
     for query in ("심전도", "GT-BC2-1", "뷰노", "Lunit"):
         found = _set(AppTest.from_file(str(PAGE), default_timeout=30).run(), query=query)
@@ -755,7 +768,7 @@ def test_a_damaged_makers_file_warns_and_keeps_the_table_with_notice_text_only(m
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.error
     assert [w.value for w in app.warning] == [nv.MAKERS_WARNING]  # 경고 한 줄
-    assert view.LOAD_ERROR_TEXT not in _text(app) and len(_open_buttons(app)) == 64  # 표는 그대로
+    assert view.LOAD_ERROR_TEXT not in _text(app) and _table_count(app) == 64  # 표는 그대로
     detail = AppTest.from_file(str(PAGE), default_timeout=30)
     detail.query_params["tech"] = "defer-58"
     assert [w.value for w in detail.run().warning] == [nv.MAKERS_WARNING]  # 상세에도 같은 경고
@@ -772,7 +785,7 @@ def test_makers_file_with_invalid_utf8_warns_and_keeps_the_table(monkeypatch, tm
     assert nv.load_makers_safe(tmp_path) == ({}, nv.MAKERS_WARNING)
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.error
-    assert [w.value for w in app.warning] == [nv.MAKERS_WARNING] and len(_open_buttons(app)) == 64
+    assert [w.value for w in app.warning] == [nv.MAKERS_WARNING] and _table_count(app) == 64
 
 
 def test_load_makers_safe_returns_an_empty_table_and_a_warning_instead_of_raising(tmp_path):
@@ -836,26 +849,21 @@ def test_csv_holds_exactly_the_rows_and_columns_the_table_shows(monkeypatch, fix
     monkeypatch.setattr(nv, "csv_bytes", lambda rows: (shown.update(rows=list(rows)), original(rows))[1])
     app = _set(fixture_app(), query="심전도")
     assert not app.exception
-    ids = [b.key.rsplit("::", 1)[1] for b in _open_buttons(app)]
-    assert [r.tech_id for r in shown["rows"]] == ids and len(ids) >= 8  # 보이는 줄과 같은 줄·같은 순서
+    names = _table_names(app)
+    assert [r.name for r in shown["rows"]] == names and len(names) >= 8  # 보이는 줄과 같은 줄·같은 순서
     parsed = list(csv.reader(io.StringIO(original(shown["rows"]).decode("utf-8-sig"))))
-    head = next(m.value for m in app.markdown if 'class="mt-thead"' in m.value)
-    headers = [t for t in nv.COLUMN_TITLES if f"<div>{t}</div>" in head]
-    assert headers == list(nv.COLUMN_TITLES) and tuple(parsed[0]) == nv.COLUMN_TITLES  # 화면의 열 이름과 같다
-    assert len(parsed) == len(ids) + 1 and all(len(line) == len(nv.COLUMN_TITLES) for line in parsed)
-    by_id = {r.tech_id: r for r in shown["rows"]}
-    first = by_id[ids[0]]
+    assert tuple(parsed[0]) == nv.COLUMN_TITLES  # CSV 열 구조는 기존 그대로 유지
+    assert len(parsed) == len(names) + 1 and all(len(line) == len(nv.COLUMN_TITLES) for line in parsed)
+    first = shown["rows"][0]
     assert parsed[1] == [first.start_text, first.tech_text, first.company, first.product, first.hospitals]
-    assert first.start_text == f"{nv.date_dots(first.start)} {nv.STATUS_TEXT[first.status][0]}"  # 상태는 시작일 칸 안에
-    pieces = [unescape(t) for t in re.findall(r">([^<]+)<", nv.tech_cell_html(first))]  # 화면 칸의 글 조각 둘
-    assert len(pieces) == 2 and pieces == [first.name, first.sub]
-    assert parsed[1][1] == "\n".join(pieces) == first.tech_text  # CSV 칸 전체가 화면 글과 같다(괄호 등 덧붙임 없음)
+    assert first.start_text == f"{nv.date_dots(first.start)} {nv.STATUS_TEXT[first.status][0]}"
+    assert parsed[1][1] == f"{first.name}\n{first.sub}" == first.tech_text
     assert first.original in first.tech_text and first.track in first.tech_text
-    shown_text = _text(app)  # 칸의 글자가 화면에 그대로 있다
-    assert nv.date_dots(first.start) in shown_text and esc(first.name) in shown_text and first.product in shown_text
+    df = _table_df(app)
+    assert df.iloc[0]["시작"] == nv.date_dots(first.start) and df.iloc[0]["기술"] == first.name
     assert original(shown["rows"]).startswith(b"\xef\xbb\xbf")  # 엑셀에서 한글이 깨지지 않는 utf-8-sig
     ended = _set(app, ended=True)
-    assert [r.tech_id for r in shown["rows"]] == [b.key.rsplit("::", 1)[1] for b in _open_buttons(ended)]
+    assert [r.name for r in shown["rows"]] == _table_names(ended)
 
 
 def test_table_cells_escape_script_text():
@@ -863,13 +871,13 @@ def test_table_cells_escape_script_text():
     makers = {nv.permit_key("제허 1-1호"): nv.Maker(SCRIPT, SCRIPT, SCRIPT, SCRIPT)}
     row = nv.table_row(m.TechCard(card.item, m.Curation(SCRIPT, ("heart",), "ai"), SCRIPT, SCRIPT, TODAY), makers, TODAY)
     pieces = [
-        nv.start_cell_html(row), nv.tech_cell_html(row), nv.plain_cell_html(row.company), nv.plain_cell_html(row.product),
-        nv.maker_html(card.item.products[0], makers), nv.maker_html(card.item.products[0], {}), nv.empty_html(SCRIPT),
+        nv.plain_cell_html(row.company), nv.plain_cell_html(row.product),
+        nv.maker_html(card.item.products[0], makers), nv.maker_html(card.item.products[0], {}),
         nv.source_html((nv.NoticeMeta(SCRIPT, SCRIPT, TODAY, "https://x.test/?a=<b>", TODAY),)),
     ]
     for html_text in pieces:
         assert "<script" not in html_text.lower()
-    assert "&lt;script&gt;" in nv.tech_cell_html(row) and "&lt;script&gt;" in nv.plain_cell_html(row.company)
+    assert "&lt;script&gt;" in nv.plain_cell_html(row.company)
 
 
 def test_detail_shows_the_company_and_product_name_from_makers(monkeypatch, tmp_path):
@@ -888,7 +896,8 @@ def test_detail_shows_the_company_and_product_name_from_makers(monkeypatch, tmp_
     text = _text(detail.run())
     assert "업체(식약처) · 주식회사 시험업체" in text and "제품명(식약처) · 시험제품명" in text
     listing = _set(AppTest.from_file(str(PAGE), default_timeout=30).run(), query="시험업체")  # 업체 이름으로 찾는다
-    assert [b.key for b in _open_buttons(listing)] == ["open::list::defer-58"]
+    # 둘째 제품은 고시 글에 다른 업체(딥카디오 주식회사)가 적혀 있어 「외 1」이 맞다
+    assert _table_count(listing) == 1 and _table_df(listing).iloc[0]["업체"] == "주식회사 시험업체 외 1"
 
 
 # ---------------------------------------------------------------- Run 5: 분류별 거르기·정렬, 업체 나누기, 엑셀 수식 방지
@@ -1028,22 +1037,22 @@ def _curated_app(monkeypatch, tmp_path):
 
 
 def test_page_filters_hide_rows_with_counts_on_every_option(monkeypatch, tmp_path):
-    ids, run = _curated_app(monkeypatch, tmp_path)
+    _, run = _curated_app(monkeypatch, tmp_path)
     app = run()
-    assert not app.exception and len(_open_buttons(app)) == 64
+    assert not app.exception and _table_count(app) == 64
     assert _pills(app, "kind").options == ["의료 AI (1)", "검사 (1)", "시술·치료 (0)", "디지털 치료·소프트웨어 (0)", "분류 전 (92)"]
     assert _pills(app, "track").options == ["혁신의료기술 (43)", "평가유예 신의료기술 (51)"]
     assert len(_pills(app, "area").options) == len(m.AREA_LABELS) + 1 and "심장·혈관 (1)" in _pills(app, "area").options
     assert _pills(app, "status").options == ["기간 중 (64)", "예정 (0)", "기간 끝남 (30)"]
     for code, expected in (("none", 2), ("ai", 63), ("test", 63)):  # 하나씩 끄면 그 값을 가진 줄이 사라진다
-        assert len(_open_buttons(_set_pills(run(), "kind", unselect=code))) == expected, code
+        assert _table_count(_set_pills(run(), "kind", unselect=code)) == expected, code
     only_ai = _set_pills(run(), "kind", value=["ai"])
-    assert [b.key for b in _open_buttons(only_ai)] == [f"open::list::{ids[0]}"] and "조건에 맞는 기술 1건 / 전체 94건" in _text(only_ai)
+    assert _table_names(only_ai) == ["쉬운이름하나"] and "조건에 맞는 기술 1건 / 전체 94건" in _text(only_ai)
     heart = _set_pills(run(), "area", value=["heart"])
-    assert [b.key for b in _open_buttons(heart)] == [f"open::list::{ids[0]}"]  # 분야가 둘(심장·뇌)이어도 하나만 맞으면 보인다
+    assert _table_names(heart) == ["쉬운이름하나"]  # 분야가 둘(심장·뇌)이어도 하나만 맞으면 보인다
     brain_only = _set_pills(run(), "area", value=["brain"])
-    assert [b.key for b in _open_buttons(brain_only)] == [f"open::list::{ids[0]}"]
-    assert not _open_buttons(_set_pills(run(), "track", value=[]))  # 모두 끄면 줄이 없다
+    assert _table_names(brain_only) == ["쉬운이름하나"]
+    assert not _table_count(_set_pills(run(), "track", value=[]))  # 모두 끄면 줄이 없다
 
 
 def _set_pills(app, group, *, value=None, unselect=None):
@@ -1056,80 +1065,83 @@ def _set_pills(app, group, *, value=None, unselect=None):
 
 
 def test_page_sort_select_orders_the_table_and_the_csv(monkeypatch, tmp_path):
-    ids, run = _curated_app(monkeypatch, tmp_path)
-    by_id = {i.tech_id: i for i in _fixture_items()}
+    _, run = _curated_app(monkeypatch, tmp_path)
     default = run()
     assert default.selectbox[0].value == "start_desc" and default.selectbox[0].options == list(nv.SORT_LABELS.values())
-    keys = lambda app: [b.key.rsplit("::", 1)[1] for b in _open_buttons(app)]  # noqa: E731
     oldest = _set(run(), sort="start_asc")
-    assert [by_id[t].start for t in keys(oldest)] == sorted(by_id[t].start for t in keys(oldest)) and len(keys(oldest)) == 64
+    old_starts = list(_table_df(oldest)["시작"])
+    assert old_starts == sorted(old_starts) and len(old_starts) == 64
     soon = _set(run(), sort="end_asc")
-    ends = [by_id[t].end for t in keys(soon)]
+    ends = list(_table_df(soon)["종료"])
     assert ends == sorted(ends)
     named = _set(run(), sort="name")
-    cards = {c.item.tech_id: c for c in m.load_catalog(m.DEFAULT_DATA_DIR)}
-    names = [cards[t].curation.easy_name if cards[t].curation else cards[t].item.title for t in keys(named)]
+    names = _table_names(named)
     assert [n.casefold() for n in names] == sorted(n.casefold() for n in names)
     ended_last = _set(_set_pills(run(), "status", value=["active", "upcoming", "ended"]), sort="end_asc")
-    flags = [m.period_status(by_id[t], TODAY) == "ended" for t in keys(ended_last)]
+    flags = [s == "끝남" for s in _table_df(ended_last)["상태"]]
     assert flags == sorted(flags) and any(flags)  # 기간 끝난 줄은 모두 뒤
 
 
 def test_search_and_filters_combine_and_the_csv_follows_the_shown_rows(monkeypatch, tmp_path):
-    ids, run = _curated_app(monkeypatch, tmp_path)
+    _, run = _curated_app(monkeypatch, tmp_path)
     shown = {}
     original = nv.csv_bytes
     monkeypatch.setattr(nv, "csv_bytes", lambda rows: (shown.update(rows=list(rows)), original(rows))[1])
     searched = _set(run(), query="심전도")
-    count_search = len(_open_buttons(searched))
+    count_search = _table_count(searched)
     assert count_search >= 8
     narrowed = _set_pills(searched, "track", value=["deferred"])  # 검색 + 제도: 둘 다 맞는 줄만
-    both = [b.key.rsplit("::", 1)[1] for b in _open_buttons(narrowed)]
+    both = [r.tech_id for r in shown["rows"]]
     assert 0 < len(both) < count_search and all(t.startswith("defer-") for t in both)
     assert f"조건에 맞는 기술 {len(both)}건 / 전체 94건" in _text(narrowed) and "'심전도' 검색 결과" in _text(narrowed)
-    assert [r.tech_id for r in shown["rows"]] == both  # 엑셀에는 보이는 줄만, 같은 순서로
+    assert [r.name for r in shown["rows"]] == _table_names(narrowed)  # 엑셀에는 보이는 줄만, 같은 순서로
     resorted = _set(narrowed, sort="start_asc")
-    assert [r.tech_id for r in shown["rows"]] == [b.key.rsplit("::", 1)[1] for b in _open_buttons(resorted)]
+    assert [r.name for r in shown["rows"]] == _table_names(resorted)
     assert [r.start for r in shown["rows"]] == sorted(r.start for r in shown["rows"])
 
 
 def test_reset_button_restores_the_defaults_and_clears_the_search(monkeypatch, tmp_path):
-    ids, run = _curated_app(monkeypatch, tmp_path)
+    _, run = _curated_app(monkeypatch, tmp_path)
     app = _set(run(), query="심전도", sort="name", ended=True)
     app = _set_pills(app, "track", value=["deferred"])
     app = _set_pills(app, "kind", value=["ai"])
-    assert len(_open_buttons(app)) < 64
+    assert _table_count(app) < 64
     app.button(key="medtech_reset").click().run()
     assert not app.exception and app.text_input[0].value == "" and app.selectbox[0].value == nv.DEFAULT_SORT
     assert _pills(app, "status").value == ["active", "upcoming"] and _pills(app, "track").value == ["innovative_tech", "deferred"]
-    assert set(_pills(app, "kind").value) == {"ai", "test", "procedure", "digital", "none"} and len(_open_buttons(app)) == 64
+    assert set(_pills(app, "kind").value) == {"ai", "test", "procedure", "digital", "none"} and _table_count(app) == 64
     assert "조건에 맞는 기술 64건 / 전체 94건" in _text(app)
 
 
 def test_filters_and_sort_survive_the_detail_view_and_back(monkeypatch, tmp_path):
-    ids, run = _curated_app(monkeypatch, tmp_path)
+    _, run = _curated_app(monkeypatch, tmp_path)
+    shown = {}
+    original = nv.csv_bytes
+    monkeypatch.setattr(nv, "csv_bytes", lambda rows: (shown.update(rows=list(rows)), original(rows))[1])
     app = _set(run(), query="심전도", sort="end_asc", ended=True)
     app = _set_pills(app, "track", value=["deferred"])
     app = _set_pills(app, "area", value=["heart", "none"])
-    expected = [b.key for b in _open_buttons(app)]
-    assert expected
-    app.button(key=expected[0]).click().run()
-    assert not app.exception and app.query_params["tech"] == expected[0].rsplit("::", 1)[1] and not app.get("button_group")
+    expected_names = _table_names(app)
+    expected_first_id = shown["rows"][0].tech_id
+    assert expected_names
+    _select_table_row_once(monkeypatch, 0)
+    app.run()
+    assert not app.exception and app.query_params["tech"] == expected_first_id and not app.get("button_group")
     app.button(key="back-top").click().run()
     assert not app.exception and "tech" not in app.query_params
     assert app.text_input[0].value == "심전도" and app.selectbox[0].value == "end_asc"
     assert _pills(app, "track").value == ["deferred"] and _pills(app, "area").value == ["heart", "none"]
     assert _pills(app, "status").value == ["active", "upcoming", "ended"]
-    assert [b.key for b in _open_buttons(app)] == expected  # 같은 줄, 같은 순서
+    assert _table_names(app) == expected_names  # 같은 줄, 같은 순서
 
 
 def test_q_address_still_prefills_the_search_with_filters_at_their_defaults(monkeypatch, tmp_path):
-    ids, run = _curated_app(monkeypatch, tmp_path)
+    _, _ = _curated_app(monkeypatch, tmp_path)
     app = AppTest.from_file(str(PAGE), default_timeout=30)
     app.query_params["q"] = "심전도"
     app.run()
     assert app.text_input[0].value == "심전도" and _pills(app, "status").value == ["active", "upcoming"]
-    assert len(_open_buttons(app)) >= 8
+    assert _table_count(app) >= 8
 
 
 def test_real_data_first_screen_has_the_four_filter_groups_and_71_rows(monkeypatch):
@@ -1137,12 +1149,12 @@ def test_real_data_first_screen_has_the_four_filter_groups_and_71_rows(monkeypat
     monkeypatch.setattr(view, "today_kst", lambda: date(2026, 12, 19))
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.error and not app.warning
-    assert len(_open_buttons(app)) == 71 and "조건에 맞는 기술 71건 / 전체 95건" in _text(app)
+    assert _table_count(app) == 71 and "조건에 맞는 기술 71건 / 전체 95건" in _text(app)
     assert _pills(app, "kind").options[0] == "의료 AI (44)"
     assert _pills(app, "track").options == ["혁신의료기술 (44)", "평가유예 신의료기술 (51)"]
     assert len(_pills(app, "area").options) >= len(m.AREA_LABELS) and not app.checkbox
     narrowed = _set_pills(app, "track", unselect="innovative_tech")
-    assert 0 < len(_open_buttons(narrowed)) < 71
+    assert 0 < _table_count(narrowed) < 71
 
 
 # ---------------------------------------------------------------- Run 6: 제도 설명, 실제 제품·도입 병원(언론 보도 조사)
@@ -1208,9 +1220,9 @@ def test_page_shows_the_track_help_the_hospital_column_and_the_detail_section(mo
     _adopters(tmp_path, "defer-58,hospital,가나대학교병원,상급종합,2026-05,https://a.test/h,2026-12-19\n")
     app = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not app.exception and not app.warning
-    assert app.expander[0].label == nv.TRACK_HELP_TITLE and "평가유예 신의료기술" in _text(app)
-    assert "<div>도입 병원</div>" in _text(app) and "가나대학교병원" in _text(app)
-    assert '<span class="mt-label">도입 병원 · </span>가나대학교병원' in _text(app)  # 좁은 화면용 칸 이름
+    assert [e.label for e in app.expander] == [nv.FILTER_EXPANDER, nv.HELP_AND_SOURCE_TITLE]
+    assert "평가유예 신의료기술" in _text(app) and "제2026-1호" in _text(app)
+    assert "도입 병원" in _table_df(app).columns and "가나대학교병원" in list(_table_df(app)["도입 병원"])
     detail = AppTest.from_file(str(PAGE), default_timeout=30)
     detail.query_params["tech"] = "defer-58"
     shown = _text(detail.run())
@@ -1218,7 +1230,7 @@ def test_page_shows_the_track_help_the_hospital_column_and_the_detail_section(mo
     (tmp_path / nv.ADOPTERS_FILE).write_text("tech_id\nx\n", encoding="utf-8")  # 깨진 조사 파일: 경고하고 표는 그대로
     broken = AppTest.from_file(str(PAGE), default_timeout=30).run()
     assert not broken.exception and [w.value for w in broken.warning] == [nv.ADOPTERS_WARNING]
-    assert len(_open_buttons(broken)) == 64
+    assert _table_count(broken) == 64
 
 
 def test_real_adopters_file_points_at_real_techs_with_links():
@@ -1247,14 +1259,9 @@ def test_real_adopters_hospital_reports_are_not_older_than_the_technology():
                 assert a.since >= starts[tech_id].isoformat()[:7], (tech_id, a.name)
 
 
-def test_table_head_matches_column_widths_and_labels_show_only_on_narrow_screens():
-    head = nv.table_head_html([1.2, 3.6, 2.2, 2.8, 2.0, 0.9])
-    assert "grid-template-columns:1.2fr 3.6fr 2.2fr 2.8fr 2.0fr 0.9fr" in head
-    assert all(f"<div>{t}</div>" in head for t in nv.COLUMN_TITLES) and "@media (max-width:640px)" in head
+def test_plain_cell_escapes_text_and_adds_its_label():
     assert nv.plain_cell_html("<b>", "업체") == '<div><span class="mt-label">업체 · </span>&lt;b&gt;</div>'
     assert nv.plain_cell_html("x") == "<div>x</div>"
-    with pytest.raises(ValueError):
-        nv.table_head_html([1, 2, 3])  # 열 수와 폭 수가 다르면 머리줄과 칸이 어긋난다
 
 
 def test_company_cell_marks_notices_that_list_only_one_company():
@@ -1356,34 +1363,198 @@ def test_recent_started_lines_use_the_easy_name_when_it_differs_from_the_notice_
     assert "고시 원문 이름" not in second.body_html
 
 
-def test_start_cell_shows_the_end_date_only_when_there_is_one():
+def test_start_text_of_the_download_has_the_start_and_status():
     row = nv.table_row(_card(), {}, TODAY)
-    assert '<div class="pc-subtitle">~ 2028.05.31</div>' in nv.start_cell_html(row)
-    assert "~" not in nv.start_cell_html(dataclasses_replace_end_none(row))
     assert row.start_text == f"{nv.date_dots(row.start)} {nv.STATUS_TEXT[row.status][0]}"  # 내려받는 파일 칸은 그대로
 
 
-def dataclasses_replace_end_none(row):
-    import dataclasses
-
-    return dataclasses.replace(row, end=None)
-
-
-def test_list_screen_has_the_answer_board_above_the_search_and_detail_does_not(fixture_app):
+def test_list_screen_has_the_timeline_above_search_and_help_at_bottom_while_detail_has_summary(fixture_app):
     app = fixture_app()
     assert not app.exception
-    html = [str(el.value) for el in app.markdown]
-    board = next(i for i, h in enumerate(html) if "pc-board" in h)
-    order = [  # 화면에 나타나는 순서대로 훑는다(종류별 목록 번호끼리는 비교가 안 된다)
-        "board" if el.type == "markdown" and "pc-board" in str(el.value)
-        else "search" if el.type == "text_input" and el.placeholder == nv.SEARCH_PLACEHOLDER else None
-        for el in app.main
+    text = _text(app)
+    assert "pc-board" not in text and "mt-thead" not in text and nv.SUBTITLE not in text
+
+    def _slot(el):
+        if el.type == "text_input" and el.placeholder == nv.SEARCH_PLACEHOLDER:
+            return "search"
+        if el.type in ("arrow_data_frame", "dataframe") or type(el).__name__ == "Dataframe":
+            return "table"
+        if getattr(el, "label", None) == nv.FILTER_EXPANDER:
+            return "filters"
+        if getattr(el, "label", None) == nv.HELP_AND_SOURCE_TITLE:
+            return "help"
+        if hasattr(el, "markdown") and any("mt-tl-head" in str(md.value) for md in el.markdown):
+            return "timeline"
+        return None
+
+    order = list(dict.fromkeys(slot for el in app.main if (slot := _slot(el)) is not None))  # 바깥 블록까지 세므로 첫 등장만
+    assert order == ["timeline", "search", "filters", "table", "help"]
+
+    detail = fixture_app(tech="defer-58")
+    assert not detail.exception
+    detail_text = _text(detail)
+    assert "mt-tl-head" not in detail_text and not detail.dataframe
+    assert "mt-summary" in detail_text and all(k in detail_text for k in ("업체", "제품", "기간", "쓸 수 있는 병원"))
+    assert [e.label for e in detail.expander] == [nv.NOTICE_ORIGINAL_TITLE]
+    assert [b.key for b in detail.button if str(b.key).startswith("handoff::")] == [
+        "handoff::defer-58::0",
+        "handoff::defer-58::1",
     ]
-    assert "board" in order and "search" in order and order.index("board") < order.index("search")
-    assert board < min(i for i, h in enumerate(html) if "mt-thead" in h)  # 표 머리줄보다 위
-    assert [t.placeholder for t in app.text_input] == [nv.SEARCH_PLACEHOLDER]
-    assert "곧 끝나는 기술" in html[board] and "전체 고시 기준" in html[board]
-    assert any('class="pc-subtitle">~ ' in h for h in html)  # 표 첫 칸의 종료일
-    tech = _open_buttons(app)[0].key.rsplit("::", 1)[1]
-    detail = fixture_app(tech=tech)
-    assert not detail.exception and not any("pc-board" in str(el.value) for el in detail.markdown)
+
+
+# ---------------------------------------------------------------- 기간 그림 · st.dataframe · 상세 요약 (VIEW_VERSION 12)
+
+
+def test_timeline_picks_12_newest_including_upcoming_and_draws_only_the_start_when_end_is_missing():
+    base = _card()
+    cards = [
+        _at(base, date(2027, 2, 1), date(2029, 1, 31), "시작 예정 기술", "up-1"),
+        *[
+            _at(base, date(2026, 12, 15 - i), date(2028, 12, 1), f"실시 기술 {i}", f"act-{i:02d}")
+            for i in range(13)
+        ],
+        _at(base, date(2025, 1, 1), date(2026, 6, 1), "끝난 기술", "end-1"),
+    ]
+    # 종료일이 없는 카드 하나 포함
+    cards[2] = _at(base, date(2026, 12, 14), None, "종료일 없는 기술", "open-end")  # type: ignore[arg-type]
+
+    assert nv.timeline_counts(cards, TODAY) == (13, 1, 0)
+    picked = nv.timeline_items(cards, TODAY)
+    assert len(picked) == 12
+    assert picked[0].item.tech_id == "up-1"
+    assert "end-1" not in [c.item.tech_id for c in picked]
+
+    frame, domain_start, domain_end = nv.timeline_frame(cards, {}, TODAY)
+    assert len(frame) == 12
+    assert frame.iloc[0]["상태"] == "예정"
+    no_end_row = frame[frame["tech_id"] == "open-end"].iloc[0]
+    assert no_end_row["종료일"] is None
+    assert "종료일 미기재" in no_end_row["기간"]
+    assert domain_start < TODAY < domain_end
+
+    chart = nv.timeline_chart(cards, {}, TODAY)
+    assert chart is not None
+    spec = chart.to_dict()
+    assert spec["config"]["axis"]["labelFontSize"] >= 13
+    layers = spec["layer"]
+    # 예정 글자, 기술 이름 글자, 오늘 세로선·글자, 맨 위 투명 띠(클릭 선택+툴팁)
+    assert any(layer.get("encoding", {}).get("text", {}).get("value") == "예정" for layer in layers)
+    hit = layers[-1]
+    assert [p["name"] for p in spec["params"]] == [nv.TIMELINE_PARAM] and spec["params"][0]["views"] == [hit["name"]]
+    names = next(layer for layer in layers if layer["encoding"].get("text", {}).get("field") == "이름")
+    assert hit["mark"]["opacity"] == 0 and hit["encoding"]["x2"]["value"] == "width"
+    assert hit["encoding"]["x"]["value"] == names["encoding"]["x"]["value"] < 0 and names["mark"]["fontSize"] >= 13
+    rows_y = [layer["encoding"]["y"] for layer in layers if layer["encoding"].get("y", {}).get("field") == "라벨"]
+    assert len(rows_y) == 6 and all(y == rows_y[0] and y["axis"] is None for y in rows_y)
+    tooltip_fields = {t["field"] for t in hit["encoding"]["tooltip"]}
+    assert {"이름", "업체", "기간"} <= tooltip_fields
+    assert any(layer.get("mark", {}).get("type") == "rule" for layer in layers)
+    assert any(
+        layer.get("mark", {}).get("type") == "text" and layer.get("encoding", {}).get("text", {}).get("field") == "글자"
+        for layer in layers
+    )
+
+
+def test_timeline_header_html_shows_three_counts_and_title():
+    html_text = nv.timeline_header_html(_board_cards(), TODAY)
+    assert nv.TIMELINE_TITLE in html_text
+    assert "실시 중" in html_text and ">5<" in html_text
+    assert "시작 예정" in html_text and ">1<" in html_text
+    assert "90일 안에 끝남" in html_text and ">2<" in html_text
+
+
+def test_selection_helpers_handle_all_event_shapes():
+    assert nv.selected_chart_tech_id({"selection": {nv.TIMELINE_PARAM: [{"tech_id": "defer-58"}]}}) == "defer-58"
+    assert nv.selected_chart_tech_id({"selection": {nv.TIMELINE_PARAM: {"tech_id": ["inno-11"]}}}) == "inno-11"
+    assert nv.selected_chart_tech_id({"selection": {nv.TIMELINE_PARAM: {"tech_id": "defer-1"}}}) == "defer-1"
+    assert nv.selected_chart_tech_id({"selection": {nv.TIMELINE_PARAM: []}}) is None
+    assert nv.selected_chart_tech_id({"selection": {}}) is None
+    assert nv.selected_chart_tech_id(None) is None
+
+    assert nv.selected_table_row({"selection": {"rows": [3]}}) == 3
+    assert nv.selected_table_row({"selection": {"rows": []}}) is None
+    assert nv.selected_table_row(None) is None
+
+
+def test_table_frame_formats_columns_statuses_and_blanks_missing_values_while_csv_stays_unchanged():
+    rows = [
+        nv.TableRow("a", date(2026, 6, 1), "active", "쉬운 기술", "평가유예 신의료기술", "원래 기술", "㈜가", "제품A 외 2", date(2028, 5, 31), "서울병원"),
+        nv.TableRow("b", date(2027, 1, 1), "upcoming", "예정 기술", "혁신의료기술", "예정 기술", nv.NO_COMPANY, nv.NO_PRODUCT, None, nv.NO_COMPANY),
+        nv.TableRow("c", date(2024, 1, 1), "ended", "끝난 기술", "평가유예 신의료기술", "끝난 기술", nv.UNKNOWN, nv.UNKNOWN, date(2026, 1, 1), nv.NO_COMPANY),
+    ]
+    df = nv.table_frame(rows)
+    assert list(df.columns) == list(nv.TABLE_COLUMNS)
+    assert list(df["상태"]) == ["실시 중", "예정", "끝남"]
+    assert list(df["시작"]) == ["2026.06.01", "2027.01.01", "2024.01.01"]
+    assert list(df["종료"]) == ["2028.05.31", "", "2026.01.01"]
+    assert list(df["업체"]) == ["㈜가", "", ""]
+    assert list(df["제품"]) == ["제품A 외 2개", "", ""]
+    assert list(df["도입 병원"]) == ["서울병원", "", ""]
+    # 엑셀(CSV)은 기존 5칸과 문구를 그대로 유지한다
+    parsed = list(csv.reader(io.StringIO(nv.csv_bytes(rows).decode("utf-8-sig"))))
+    assert tuple(parsed[0]) == nv.COLUMN_TITLES
+    assert parsed[1][3] == "제품A 외 2"
+    assert parsed[2][2:] == [nv.NO_COMPANY, nv.NO_PRODUCT, nv.NO_COMPANY]
+    assert parsed[3][2:] == [nv.UNKNOWN, nv.UNKNOWN, nv.NO_COMPANY]
+
+
+def test_clicking_timeline_opens_detail_and_back_rotates_keys_so_stale_selection_does_not_reopen(
+    monkeypatch, fixture_app
+):
+    import streamlit as st
+
+    seen_chart_keys: list[str] = []
+    seen_table_keys: list[str] = []
+    armed = False
+    real_altair = st.altair_chart
+    real_df = st.dataframe
+
+    def spy_altair(*args, **kwargs):
+        key = kwargs.get("key", "")
+        seen_chart_keys.append(key)
+        res = real_altair(*args, **kwargs)
+        # 첫 번째 key 에만 옛 선택이 남아 있다고 가정한다
+        if armed and key == "medtech_timeline::0":
+            return {"selection": {nv.TIMELINE_PARAM: [{"tech_id": "defer-58"}]}}
+        return res
+
+    def spy_df(*args, **kwargs):
+        seen_table_keys.append(kwargs.get("key", ""))
+        return real_df(*args, **kwargs)
+
+    monkeypatch.setattr(st, "altair_chart", spy_altair)
+    monkeypatch.setattr(st, "dataframe", spy_df)
+
+    app = _set(fixture_app(), query="심전도")
+    assert not app.exception and "tech" not in app.query_params
+    assert seen_chart_keys[-1] == "medtech_timeline::0"
+    assert seen_table_keys[-1] == "medtech_table::0"
+
+    # 막대 선택이 들어오면 상세로 이동한다
+    armed = True
+    app.run()
+    assert not app.exception and app.query_params["tech"] == "defer-58"
+
+    # 목록으로 돌아오면 위젯 key 번호가 올라가 옛 선택(key ::0)이 남아 있어도 다시 열리지 않는다
+    app.button(key="back-top").click().run()
+    assert not app.exception and "tech" not in app.query_params
+    assert app.text_input[0].value == "심전도"
+    assert seen_chart_keys[-1] != "medtech_timeline::0"
+    assert seen_table_keys[-1] != "medtech_table::0"
+
+
+def test_detail_summary_html_escapes_script_and_sends_a_long_institution_to_the_original():
+    long_inst = "상급종합병원 및 종합병원 중 한국보건의료연구원에 실시기관으로 신고 접수된 의료기관에 한하여 시행함"
+    item = m.NoticeItem(
+        "t-1", "deferred", 1, SCRIPT, "목적", "대상", "방법",
+        date(2026, 1, 1), date(2028, 12, 31), f"{SCRIPT} {long_inst}", "",
+        (m.NoticeProduct(f"{SCRIPT} 주식회사, {SCRIPT}(제허 1-1호, 2020.1.1.)", "", "제허 1-1호"),),
+    )
+    card = m.TechCard(item, None, "제2026-1호", "https://example.test/n", TODAY)
+    adopters = {"t-1": (nv.Adopter("hospital", f"{SCRIPT}병원", "", "", "https://a.test", "2026-12-19"),)}
+    html_text = nv.detail_summary_html(card, {}, TODAY, adopters)
+    assert "<script" not in html_text.lower() and "&lt;script&gt;" in html_text
+    assert all(k in html_text for k in ("업체", "제품", "기간", "쓸 수 있는 병원"))
+    assert "2026.01.01 ~ 2028.12.31" in html_text and "실시 중" in html_text
+    assert nv.SEE_ORIGINAL in html_text and "상급종합병원 및" not in html_text and "도입 보도" in html_text
+    assert nv._short_institution("종합병원 이상") == "종합병원 이상" and nv._short_institution("") == nv.SEE_ORIGINAL

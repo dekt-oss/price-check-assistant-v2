@@ -13,19 +13,33 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+
+import altair as alt
+import pandas as pd
 
 from purchase_price.services import medtech
 from purchase_price.services.matching import normalize_text
 from purchase_price.services.medtech import (
     MedtechDataError,
+    NoticeItem,
     NoticeProduct,
     PeriodStatus,
     TechCard,
     period_status,
 )
-from purchase_price.ui.theme import BoardCell, esc, pill_html
+from purchase_price.ui.theme import (
+    BORDER,
+    MUTED,
+    PRIMARY,
+    SURFACE,
+    TEXT,
+    WARNING,
+    BoardCell,
+    esc,
+    pill_html,
+)
 
 TITLE = "최신 신의료기술 고시"
 EYEBROW = "구매 업무"
@@ -40,7 +54,22 @@ BACK_TEXT = "← 목록으로"
 UNKNOWN = "확인 안 됨"
 NO_PRODUCT = "고시에 제품 없음(병원 신고제)"
 NO_COMPANY = "—"
+NO_PRODUCT_DETAIL = "제품 정보 미기재"
+SEE_ORIGINAL = "고시 원문에서 확인"
 COLUMN_TITLES = ("시작일", "기술", "업체", "제품", "도입 병원")
+TABLE_COLUMNS = ("기술", "상태", "시작", "종료", "업체", "제품", "도입 병원")
+TABLE_STATUS_LABELS: dict[PeriodStatus, str] = {
+    "active": "실시 중",
+    "upcoming": "예정",
+    "ended": "끝남",
+}
+TIMELINE_TITLE = "기술별 적용 기간 · 최근 시작순"
+TIMELINE_LIMIT = 12
+TIMELINE_NAME_WIDTH = 164
+TIMELINE_PARAM = "pick_tech"
+FILTER_EXPANDER = "조건 바꾸기"
+HELP_AND_SOURCE_TITLE = "제도 설명과 출처"
+NOTICE_ORIGINAL_TITLE = "고시 원문 보기"
 OPEN_BUTTON = "›"
 MAKERS_WARNING = "업체·제품 자료(makers.csv)를 읽지 못해 이 화면에서는 고시 글만으로 업체·제품을 보여 줍니다."
 
@@ -370,6 +399,13 @@ class TableRow:
         return self.track if self.name == self.original else f"{self.track} · {self.original}"
 
 
+def _item_status(item: NoticeItem, today: date) -> PeriodStatus:
+    """종료일이 없는 항목도 오류 없이 상태를 구한다."""
+    if item.end is None:
+        return "upcoming" if today < item.start else "active"
+    return period_status(item, today)
+
+
 def date_dots(value: date) -> str:
     return f"{value.year}.{value.month:02d}.{value.day:02d}"
 
@@ -381,7 +417,7 @@ def table_row(
     return TableRow(
         tech_id=item.tech_id,
         start=item.start,
-        status=period_status(item, today),
+        status=_item_status(item, today),
         name=card.curation.easy_name if card.curation else item.title,
         track=medtech.TRACK_LABELS[item.track],
         original=item.title,
@@ -403,9 +439,304 @@ def table_rows(
     rows = [
         table_row(card, makers, today)
         for card in cards
-        if include_ended or period_status(card.item, today) != "ended"
+        if include_ended or _item_status(card.item, today) != "ended"
     ]
     return sort_rows(rows, DEFAULT_SORT)
+
+
+_EMPTY_CELL_VALUES = frozenset((NO_COMPANY, UNKNOWN, NO_PRODUCT))
+
+
+def _display_cell(value: str) -> str:
+    """화면 표에서는 빈 뜻의 기호·안내 문구를 줄마다 되풀이하지 않고 빈칸으로 둔다."""
+    return "" if value in _EMPTY_CELL_VALUES else value
+
+
+def _count_unit(product: str) -> str:
+    """화면의 제품 칸만 「외 2개」로 쓴다(엑셀은 「외 2」 그대로)."""
+    return re.sub(r"( 외 \d+)(?=$| \()", r"\1개", product)
+
+
+def table_frame(rows: Sequence[TableRow]) -> pd.DataFrame:
+    """st.dataframe 에 넣는 7칸 표. CSV(csv_bytes)는 기존 TableRow 칸을 그대로 쓴다."""
+    data = [
+        {
+            "기술": row.name,
+            "상태": TABLE_STATUS_LABELS[row.status],
+            "시작": date_dots(row.start),
+            "종료": date_dots(row.end) if row.end else "",
+            "업체": _display_cell(row.company),
+            "제품": _count_unit(_display_cell(row.product)),
+            "도입 병원": _display_cell(row.hospitals),
+        }
+        for row in rows
+    ]
+    return pd.DataFrame(data, columns=list(TABLE_COLUMNS))
+
+
+def selected_table_row(event: object) -> int | None:
+    """st.dataframe on_select 결과에서 고른 줄 번호(0부터). 선택이 없으면 None."""
+    selection = event.get("selection") if isinstance(event, Mapping) else getattr(event, "selection", None)
+    rows = selection.get("rows") if isinstance(selection, Mapping) else getattr(selection, "rows", None)
+    picked = list(rows or ())
+    return int(picked[0]) if picked else None
+
+
+# ---------------------------------------------------------------- 최근 시작 기간 그림 (간트)
+
+
+def timeline_counts(cards: Sequence[TechCard], today: date) -> tuple[int, int, int]:
+    """전체 고시 기준 (실시 중, 시작 예정, 90일 안에 끝남)."""
+    active = sum(1 for c in cards if _item_status(c.item, today) == "active")
+    upcoming = sum(1 for c in cards if _item_status(c.item, today) == "upcoming")
+    soon = sum(
+        1
+        for c in cards
+        if _item_status(c.item, today) == "active"
+        and c.item.end is not None
+        and (c.item.end - today).days <= 90
+    )
+    return active, upcoming, soon
+
+
+_TIMELINE_HEAD_CSS = (
+    "<style>.mt-tl-head{display:flex;justify-content:space-between;align-items:baseline;"
+    "flex-wrap:wrap;gap:8px 18px;margin:0 0 8px 0}"
+    ".mt-tl-title{font-size:17px;font-weight:700;color:var(--pc-navy)}"
+    ".mt-tl-stats{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font-size:13.5px;color:var(--pc-text-2)}"
+    ".mt-tl-stat{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap}"
+    ".mt-tl-num{font-size:20px;font-weight:750;color:var(--pc-navy);line-height:1.1}"
+    ".mt-tl-ok{color:var(--pc-primary)}.mt-tl-warn{color:var(--pc-warning)}.mt-tl-muted{color:var(--pc-muted)}"
+    ".mt-tl-sep{color:var(--pc-border-strong)}</style>"
+)
+
+
+def timeline_header_html(cards: Sequence[TechCard], today: date) -> str:
+    """기간 그림 위 한 줄: 제목과 오른쪽 작은 숫자 셋(큰 숫자 옆 짧은 이름)."""
+    active, upcoming, soon = timeline_counts(cards, today)
+    ok_cls = "mt-tl-ok" if active else "mt-tl-muted"
+    up_cls = "" if upcoming else "mt-tl-muted"
+    warn_cls = "mt-tl-warn" if soon else "mt-tl-muted"
+    stats = (
+        f'<span class="mt-tl-stat"><span>실시 중</span><b class="mt-tl-num {ok_cls}">{active}</b></span>'
+        '<span class="mt-tl-sep">·</span>'
+        f'<span class="mt-tl-stat"><span>시작 예정</span><b class="mt-tl-num {up_cls}">{upcoming}</b></span>'
+        '<span class="mt-tl-sep">·</span>'
+        f'<span class="mt-tl-stat"><span>90일 안에 끝남</span><b class="mt-tl-num {warn_cls}">{soon}</b></span>'
+    )
+    return (
+        f'{_TIMELINE_HEAD_CSS}<div class="mt-tl-head">'
+        f'<div class="mt-tl-title">{esc(TIMELINE_TITLE)}</div>'
+        f'<div class="mt-tl-stats">{stats}</div></div>'
+    )
+
+
+def timeline_items(cards: Sequence[TechCard], today: date, *, limit: int = TIMELINE_LIMIT) -> list[TechCard]:
+    """실시 중·시작 예정 기술을 시작일 최신순으로 최대 limit 개."""
+    current = [c for c in cards if _item_status(c.item, today) != "ended"]
+    current.sort(key=lambda c: c.item.tech_id)
+    current.sort(key=lambda c: c.item.start, reverse=True)
+    return current[:limit]
+
+
+_TIMELINE_COLUMNS = ("tech_id", "라벨", "이름", "업체", "기간", "상태", "시작일", "종료일")
+
+
+def timeline_frame(
+    cards: Sequence[TechCard],
+    makers: Mapping[str, Maker],
+    today: date,
+    adopters: Mapping[str, Sequence[Adopter]] | None = None,
+    *,
+    limit: int = TIMELINE_LIMIT,
+) -> tuple[pd.DataFrame, date, date]:
+    """간트 그림용 표와 x축 시작·끝 날짜. 종료일이 없으면 비워 둔다(그림에서는 시작점만)."""
+    picked = timeline_items(cards, today, limit=limit)
+    if not picked:
+        return pd.DataFrame(columns=list(_TIMELINE_COLUMNS)), today, today
+    starts = [c.item.start for c in picked]
+    ends = [c.item.end for c in picked if c.item.end is not None]
+    min_date = min(*starts, today)
+    max_end = max(ends) if ends else max(*starts, today) + timedelta(days=365)
+    max_date = max(max_end, today, max(starts) + timedelta(days=90))
+    domain_start = min_date - timedelta(days=20)
+    domain_end = max_date + timedelta(days=45)
+
+    raw_names = [c.curation.easy_name if c.curation else c.item.title for c in picked]
+    rows = []
+    for card, raw_name in zip(picked, raw_names, strict=True):
+        label = f"{raw_name} ({card.item.tech_id})" if raw_names.count(raw_name) > 1 else raw_name
+        status = _item_status(card.item, today)
+        company_raw = company_cell(card, makers, adopters)
+        company_text = "—" if company_raw in (NO_COMPANY, UNKNOWN) else company_raw
+        period_str = (
+            f"{date_dots(card.item.start)} ~ {date_dots(card.item.end)}"
+            if card.item.end is not None
+            else f"{date_dots(card.item.start)} ~ 종료일 미기재"
+        )
+        rows.append(
+            {
+                "tech_id": card.item.tech_id,
+                "라벨": label,
+                "이름": raw_name,
+                "업체": company_text,
+                "기간": period_str,
+                "상태": TABLE_STATUS_LABELS[status],
+                "시작일": f"{card.item.start.isoformat()}T00:00:00",
+                "종료일": f"{card.item.end.isoformat()}T00:00:00" if card.item.end is not None else None,
+            }
+        )
+    return pd.DataFrame(rows, columns=list(_TIMELINE_COLUMNS)), domain_start, domain_end
+
+
+def timeline_chart(
+    cards: Sequence[TechCard],
+    makers: Mapping[str, Maker],
+    today: date,
+    adopters: Mapping[str, Sequence[Adopter]] | None = None,
+    *,
+    limit: int = TIMELINE_LIMIT,
+) -> alt.LayerChart | None:
+    """최근 시작한 신의료기술 가로 막대(간트) 그림. 이름이나 막대를 누르면 tech_id 선택을 돌려준다."""
+    frame, domain_start, domain_end = timeline_frame(cards, makers, today, adopters, limit=limit)
+    if frame.empty:
+        return None
+    order = list(frame["라벨"])
+    start = alt.X(
+        "시작일:T",
+        scale=alt.Scale(
+            domain=[f"{domain_start.isoformat()}T00:00:00", f"{domain_end.isoformat()}T00:00:00"], nice=False
+        ),
+        axis=alt.Axis(
+            format="%Y.%m",
+            labelColor=MUTED,
+            gridColor=BORDER,
+            gridOpacity=0.65,
+            domainColor=BORDER,
+            ticks=False,
+            title=None,
+            tickCount=alt.ExprRef("width < 600 ? 3 : 5"),
+        ),
+    )
+    row = alt.Y("라벨:N", sort=order, axis=None)
+    base = alt.Chart(frame).encode(y=row)
+    dated = base.transform_filter("datum['종료일'] !== null").encode(x=start, x2=alt.X2("종료일"))
+    layers = [
+        dated.transform_filter(alt.datum["상태"] != "예정").mark_bar(size=14, cornerRadius=3, color=PRIMARY),
+        dated.transform_filter(alt.datum["상태"] == "예정").mark_bar(
+            size=20, cornerRadius=3, fill=SURFACE, stroke=PRIMARY, strokeDash=[4, 3], strokeWidth=1.5
+        ),
+        base.transform_filter(alt.datum["상태"] == "예정")
+        .mark_text(align="left", dx=8, baseline="middle", fontSize=13, fontWeight="bold", color=PRIMARY)
+        .encode(x=start, text=alt.value("예정")),
+        base.transform_filter("datum['종료일'] === null")
+        .mark_point(size=90, filled=True, color=PRIMARY, opacity=1)
+        .encode(x=start),
+        # 이름은 날짜 축 왼쪽 바깥(음수 픽셀)에 그린다: 축 글자와 달리 누를 수 있고 날짜 눈금도 밀리지 않는다
+        base.mark_text(align="left", baseline="middle", fontSize=13, color=TEXT, limit=TIMELINE_NAME_WIDTH).encode(
+            x=alt.value(-TIMELINE_NAME_WIDTH - 10), text="이름:N"
+        ),
+    ]
+    today_base = alt.Chart(pd.DataFrame([{"오늘": f"{today.isoformat()}T00:00:00", "글자": "오늘"}])).encode(x="오늘:T")
+    layers += [
+        today_base.mark_rule(color=WARNING, strokeDash=[4, 3], strokeWidth=1.8),
+        today_base.mark_text(align="left", dx=5, dy=-8, fontSize=13, fontWeight="bold", color=WARNING).encode(
+            y=alt.value(0), text="글자:N"
+        ),
+        # 맨 위 투명 띠가 이름부터 오른쪽 끝까지 덮어 줄 어디를 눌러도 선택된다
+        base.mark_rect(opacity=0, cursor="pointer")
+        .encode(
+            x=alt.value(-TIMELINE_NAME_WIDTH - 10),
+            x2=alt.value("width"),
+            tooltip=[
+                alt.Tooltip("이름:N", title="기술"),
+                alt.Tooltip("업체:N", title="업체"),
+                alt.Tooltip("기간:N", title="기간"),
+                alt.Tooltip("상태:N", title="상태"),
+            ],
+        )
+        .add_params(alt.selection_point(name=TIMELINE_PARAM, fields=["tech_id"], toggle=False)),
+    ]
+    return (
+        alt.layer(*layers)
+        .properties(height=len(frame) * 30 + 60, padding={"top": 4, "left": 4, "right": 38, "bottom": 4})
+        .configure_view(stroke=None)
+        .configure_axis(labelFontSize=13)
+    )
+
+
+def selected_chart_tech_id(event: object, param_name: str = TIMELINE_PARAM) -> str | None:
+    """Altair on_select 결과에서 누른 막대의 tech_id 를 꺼낸다. 선택이 없으면 None."""
+    selection = event.get("selection") if isinstance(event, Mapping) else getattr(event, "selection", None)
+    if selection is None:
+        return None
+    picked = selection.get(param_name) if isinstance(selection, Mapping) else getattr(selection, param_name, None)
+    if isinstance(picked, Sequence) and not isinstance(picked, (str, bytes)):
+        for item in picked:
+            if isinstance(item, Mapping) and item.get("tech_id"):
+                return str(item["tech_id"])
+        return None
+    if isinstance(picked, Mapping):
+        val = picked.get("tech_id")
+        if isinstance(val, Sequence) and not isinstance(val, (str, bytes)):
+            return str(val[0]) if val else None
+        return str(val) if val else None
+    return None
+
+
+# ---------------------------------------------------------------- 상세 화면 요약 4칸
+
+_SUMMARY_CSS = (
+    "<style>.mt-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 18px 0}"
+    ".mt-summary>div{min-width:0;background:var(--pc-surface);border:1px solid var(--pc-border);"
+    "border-radius:10px;padding:14px 16px}"
+    ".mt-summary-k{font-size:12.5px;color:var(--pc-muted);margin-bottom:6px}"
+    ".mt-summary-v{font-size:15px;font-weight:700;color:var(--pc-navy);line-height:1.45;"
+    "word-break:keep-all;overflow-wrap:anywhere}"
+    ".mt-summary-s{font-size:13px;color:var(--pc-text-2);margin-top:6px;line-height:1.45}</style>"
+)
+_SUMMARY_STATUS: dict[PeriodStatus, tuple[str, str]] = {
+    "active": ("실시 중", "ok"),
+    "upcoming": ("예정", "info"),
+    "ended": ("종료일 지남", "warn"),
+}
+
+
+def _short_institution(text: str) -> str:
+    """짧은 값만 그대로. 긴 조문은 잘라 보이지 않고 원문으로 보낸다."""
+    clean = " ".join(text.split())
+    return clean if 0 < len(clean) <= 20 else SEE_ORIGINAL
+
+
+def detail_summary_html(
+    card: TechCard,
+    makers: Mapping[str, Maker],
+    today: date,
+    adopters: Mapping[str, Sequence[Adopter]] | None = None,
+) -> str:
+    """상세 화면 맨 위 4칸 요약: 기간 · 업체 · 제품 · 쓸 수 있는 병원."""
+    item = card.item
+    company = company_cell(card, makers, adopters)
+    if company == NO_COMPANY:
+        company = "고시에 없음"
+    product = _count_unit(product_cell(card, makers, adopters))
+    if product == NO_PRODUCT:
+        product = NO_PRODUCT_DETAIL
+    period = f"{date_dots(item.start)} ~ {date_dots(item.end)}" if item.end else f"{date_dots(item.start)} ~"
+    status_label, status_tone = _SUMMARY_STATUS[_item_status(item, today)]
+    hospitals = hospital_cell(item.tech_id, adopters)
+    hosp_sub = f'<div class="mt-summary-s">도입 보도 · {esc(hospitals)}</div>' if hospitals != NO_COMPANY else ""
+    cells = (
+        ("기간", esc(period), f'<div class="mt-summary-s">{pill_html(status_label, status_tone)}</div>'),
+        ("업체", esc(company), ""),
+        ("제품", esc(product), ""),
+        ("쓸 수 있는 병원", esc(_short_institution(item.institution)), hosp_sub),
+    )
+    body = "".join(
+        f'<div><div class="mt-summary-k">{esc(label)}</div><div class="mt-summary-v">{value_html}</div>{sub_html}</div>'
+        for label, value_html, sub_html in cells
+    )
+    return f'{_SUMMARY_CSS}<div class="mt-summary">{body}</div>'
 
 
 # ---------------------------------------------------------------- 거르기·정렬 (Run 5)
@@ -443,7 +774,7 @@ def card_codes(card: TechCard, today: date) -> dict[str, tuple[str, ...]]:
         "track": (card.item.track,),
         "kind": (cur.kind,) if cur else (NONE_CODE,),
         "area": cur.areas if cur else (NONE_CODE,),
-        "status": (period_status(card.item, today),),
+        "status": (_item_status(card.item, today),),
     }
 
 
@@ -561,16 +892,6 @@ def search_cards(
 # ---------------------------------------------------------------- HTML 조각과 엑셀(CSV)
 
 
-def status_pill_html(status: PeriodStatus) -> str:
-    text, tone = STATUS_TEXT[status]
-    return f'<span class="pc-pill pc-{esc(tone)}">{esc(text)}</span>'
-
-
-def start_cell_html(row: TableRow) -> str:
-    end = f'<div class="pc-subtitle">~ {esc(date_dots(row.end))}</div>' if row.end else ""
-    return f'<div>{esc(date_dots(row.start))}</div><div>{status_pill_html(row.status)}</div>{end}'
-
-
 _ALL_NOTICES = "전체 고시 기준"
 _RECENT_LI = "list-style:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
 
@@ -610,30 +931,6 @@ def answer_board_cells(cards: Sequence[TechCard], today: date) -> list[BoardCell
     return [first, second, third]
 
 
-def tech_cell_html(row: TableRow) -> str:
-    return f'<div><b>{esc(row.name)}</b></div><div class="pc-subtitle">{esc(row.sub)}</div>'
-
-
-# 폭 640px 이하에서 Streamlit 은 열을 세로로 쌓는다: 머리줄은 숨기고 칸마다 이름을 붙인다
-_TABLE_CSS = (
-    "<style>.mt-thead{display:grid;gap:1rem;font-size:.875rem;opacity:.6}"
-    ".mt-label{display:none}"
-    ".mt-more{display:inline}.mt-more summary{cursor:pointer;color:var(--pc-primary)}"
-    ".mt-more ul{margin:.25rem 0 0 1rem;padding:0}"
-    "@media (max-width:640px){.mt-thead{display:none}"
-    ".mt-label{display:inline;font-size:.8rem;opacity:.6}}</style>"
-)
-
-
-def table_head_html(widths: Sequence[float]) -> str:
-    """표 머리줄. st.columns 와 같은 비율의 격자라 넓은 화면에서 칸과 줄이 맞는다."""
-    if len(widths) != len(COLUMN_TITLES) + 1:  # 마지막은 열기 버튼 칸
-        raise ValueError("widths must have one entry per column plus the open button")
-    grid = " ".join(f"{w}fr" for w in widths)
-    cells = "".join(f"<div>{esc(t)}</div>" for t in (*COLUMN_TITLES, ""))
-    return f'{_TABLE_CSS}<div class="mt-thead" style="grid-template-columns:{grid}">{cells}</div>'
-
-
 SOLE_COMPANY_TAG = "고시 업체 1곳"
 
 
@@ -661,17 +958,18 @@ def plain_cell_html(text: str, label: str = "", tail_html: str = "") -> str:
     return f"<div>{head}{esc(text)}{tail_html}</div>"
 
 
+MAKER_MISSING_TEXT = "식약처 이름이 없는 제품은 식약처 자료에서 업체·제품명을 찾지 못했습니다."
+
+
 def maker_html(product: NoticeProduct, makers: Mapping[str, Maker]) -> str:
-    """상세의 제품 줄 아래: 식약처에서 받은 업체·제품명. 못 받았으면 못 받았다고 쓴다."""
+    """상세의 제품 줄 아래: 식약처에서 받은 업체·제품명. 못 받았으면 빈 글(안내는 화면이 한 번만 쓴다)."""
     maker = makers.get(permit_key(product.permit_number))
     lines = []
     if maker and maker.company:
         lines.append(f"업체(식약처) · {esc(maker.company)}")
     if maker and maker.product_name:
         lines.append(f"제품명(식약처) · {esc(maker.product_name)}")
-    if not lines:
-        lines.append("식약처 자료에서 업체·제품명을 찾지 못했습니다.")
-    return '<div class="pc-subtitle">' + "<br>".join(lines) + "</div>"
+    return '<div class="pc-subtitle">' + "<br>".join(lines) + "</div>" if lines else ""
 
 
 def source_html(metas: Sequence[NoticeMeta]) -> str:
@@ -762,7 +1060,7 @@ def track_help_html() -> str:
 
 ADOPTERS_TITLE = "실제 제품·도입 병원 (언론 보도 기준)"
 ADOPTERS_NOTE = "언론 보도·보도자료로 확인한 것만 적었습니다. 지금도 쓰는지, 다른 병원도 쓰는지는 업체에 확인하세요."
-ADOPTERS_EMPTY = "언론 보도에서 확인한 제품·도입 병원이 아직 없습니다."
+ADOPTERS_EMPTY = "도입 병원 확인 자료 없음"
 
 
 def adopters_html(tech_id: str, adopters: Mapping[str, Sequence[Adopter]]) -> str:
@@ -784,7 +1082,7 @@ def adopters_html(tech_id: str, adopters: Mapping[str, Sequence[Adopter]]) -> st
             for a in hospitals
         )
         body.append(f"<p><b>도입 병원</b></p><ul>{items}</ul>")
-    if not body:
+    else:
         body.append(f"<p>{esc(ADOPTERS_EMPTY)}</p>")
     checked = max((a.checked_on for a in (*products, *hospitals)), default="")
     note = ADOPTERS_NOTE + (f" (확인일 {checked})" if checked else "")
@@ -800,9 +1098,8 @@ def count_text(shown: int, total: int, query: str) -> str:
     return f"{text} · '{query}' 검색 결과 {shown}건" if query else text
 
 
-def empty_html(query: str) -> str:
-    where = f"'{esc(query)}'을(를) " if query else ""
-    return f"<div class='pc-subtitle'>{where}찾지 못했습니다. 다른 낱말로 찾거나 「{esc(RESET_LABEL)}」를 눌러 보세요.</div>"
+def empty_html() -> str:
+    return f"<div class='pc-subtitle'>조건에 맞는 기술이 없습니다. 다른 낱말로 찾거나 「{esc(RESET_LABEL)}」를 눌러 보세요.</div>"
 
 
 def _csv_cell(text: str) -> str:
@@ -822,4 +1119,4 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 11
+VIEW_VERSION = 13

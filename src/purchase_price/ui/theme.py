@@ -22,6 +22,8 @@ THEME_RESULT_BOARD_V1 = True
 THEME_SHEET_V1 = True
 # 표식: 화면 안 위치 띠(spy_html)와 넓은 답 구역(.pc-ans) CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
 THEME_SECTIONS_V1 = True
+# 표식: 확인할 점 띠(.pc-checks)를 배경 상자 없는 작은 경고 줄로 바꿨다.
+THEME_COMPACT_CHECKS_V1 = True
 
 PRIMARY = "#0b6b55"
 NAVY = "#1b1f1c"
@@ -238,11 +240,11 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-hist .pc-me.pc-ok b {{color:var(--pc-success);}}
 .pc-hist .pc-me.pc-end b {{left:auto; right:4px;}}
 .pc-axis {{display:flex; justify-content:space-between; margin:4px 2px 0 2px; font-size:12px; color:var(--pc-muted);}}
-.pc-checks {{list-style:none; margin:0 0 14px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
-  background:var(--pc-warning-bg); border:1px solid var(--pc-warning-border); border-radius:10px;
-  font-size:13.5px; line-height:1.6; color:var(--pc-text);}}
-.pc-checks li {{display:flex; gap:8px; padding:10px 20px;}}
-.pc-checks li b {{color:var(--pc-warning);}}
+.pc-checks {{list-style:none; margin:0 0 12px 0; padding:0; display:grid; gap:4px;
+  font-size:14px; line-height:1.55; color:var(--pc-text);}}
+.pc-checks li {{display:flex; gap:7px; padding:2px 0;}}
+.pc-checks li b {{color:var(--pc-warning); font-weight:800;}}
+.pc-checks li.pc-danger b {{color:var(--pc-danger);}}
 .pc-checks li.pc-info b {{color:var(--pc-text-2);}}
 .pc-judge {{padding:10px 0 8px; border-top:1px solid var(--pc-border);}}
 .pc-judge .pc-judge-line {{font-size:20px; font-weight:600; line-height:1.6; letter-spacing:-0.4px; color:var(--pc-navy);}}
