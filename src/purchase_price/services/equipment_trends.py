@@ -13,9 +13,10 @@ import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from statistics import median
+from statistics import median, quantiles
 from typing import Any
 
 import pandas as pd
@@ -25,7 +26,26 @@ from purchase_price.services.search_routing import parse_permit_number
 
 EQUIPMENT_TRENDS_COMPANY_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
 HOLDINGS_V1 = True
+TRENDS_COMPARE_V2 = True
 UNKNOWN_MODEL = "모델명 미기재"
+MIN_PERCENTILE_PEERS = 5
+# 외래·검사량이 보유 대수를 정하는 대형 영상·방사선치료 장비(2025 HIRA 대분류 기준). 병상당 비교에서는 흔한 장비 가운데 맨 아래로 보낸다.
+# 기본 순서에서 먼저 보여 줄 만큼 흔한 장비의 보유 병원 가운데 값(이보다 드물면 작은 차이도 백분위가 크게 벌어진다).
+COMMON_MEDIAN = {"per_100_beds": 0.5, "count": 2.0}
+COUNT_RECOMMENDED_MAJORS = frozenset({
+    "전산화단층촬영장치",
+    "콘 빔(Cone beam) CT",
+    "자기공명영상진단기",
+    "양전자단층촬영장치",
+    "감마카메라",
+    "혈관조영촬영장치",
+    "선형가속기",
+    "후장전치료기",
+    "감마나이프",
+    "사이버나이프",
+    "토모테라피",
+    "양성자치료기",
+})
 TRENDS_SCHEMA = "equipment-trends-sqlite-v1"
 TRENDS_PREFIX = "derived/v1/equipment-trends"
 TRENDS_STATE_NAME = "equipment-trends-current"
@@ -184,7 +204,7 @@ def model_table(
     major_code: str,
     kinds: Iterable[str],
     minor: str | None = None,
-    limit: int = 15,
+    limit: int | None = 15,
     years: Sequence[int] | None = None,
 ) -> list[dict[str, Any]]:
     """Top models of one 대분류 in the newest year with each year's count and the 같은 기관 기준 change."""
@@ -222,7 +242,205 @@ def model_table(
             entry[f"증감({first}→{last}, 같은 기관)"] = cohort[model].get(last, 0) - cohort[model].get(first, 0)
         table.append(entry)
     table.sort(key=lambda e: (-e[f"{last}년"], e["모델"]))
-    return table[:limit]
+    return table if limit is None else table[:limit]
+
+
+def model_trade_counts(stats: Iterable[Any] | None) -> dict[str, int] | None:
+    """track_b_model_stats 결과 -> {model_key: 거래 건수}. 통계를 못 읽었으면 None(0건과 구별)."""
+
+    if stats is None:
+        return None
+    counts: dict[str, int] = {}
+    for stat in stats:
+        key = str(getattr(stat, "model_key", "") or "")
+        if key:
+            counts[key] = max(counts.get(key, 0), int(getattr(stat, "trades", 0) or 0))
+    return counts
+
+
+def lookup_model_trades(model: str, trade_counts: Mapping[str, int] | None) -> int | None:
+    """모델명의 나라장터 거래 수. 통계 읽기 실패(None)와 0건을 구별한다."""
+
+    if trade_counts is None:
+        return None
+    if not model or model == UNKNOWN_MODEL:
+        return 0
+    key = normalize_text(model)
+    return int(trade_counts.get(key, 0)) if key else 0
+
+
+def _trend_end_label(end: int, delta: int, *, multi_year: bool) -> str:
+    if not multi_year:
+        return f"{end:,}대"
+    sign = "+" if delta > 0 else ""
+    return f"{end:,}대 ({sign}{delta:,})"
+
+
+def trend_models(
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    major_code: str,
+    kinds: Iterable[str],
+    minor: str | None = None,
+    years: Sequence[int] | None = None,
+    sort_by: str = "growth",
+    limit: int = 12,
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """덤벨 그림용 모델 목록(최대 limit개, 미기재 제외)과 기준 연도 목록.
+
+    sort_by='growth' 는 같은 기관 기준(cohort)만, 'total' 은 전체 신고 대수만 써서 두 값을 섞지 않는다."""
+
+    kinds_set = set(kinds)
+    rows_list = list(rows)
+    all_years = sorted(set(years) if years else {int(row["year"]) for row in rows_list})
+    if not all_years:
+        return [], []
+    use_cohort = sort_by == "growth" and len(all_years) > 1
+    field = "cohort_devices" if use_cohort else "devices"
+    counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    company: dict[str, str] = {}
+    seen: set[int] = set()
+    for row in rows_list:
+        if row["major_code"] != major_code or row["kind"] not in kinds_set or (minor and row["minor"] != minor):
+            continue
+        model = str(row["model"] or "").strip()
+        if not model or model == UNKNOWN_MODEL:
+            continue
+        year = int(row["year"])
+        seen.add(year)
+        counts[model][year] += int(row[field])
+        company[model] = company.get(model) or str(row.get("registered_company") or "")
+    if not seen:
+        return [], all_years
+    first, last = all_years[0], all_years[-1]
+    multi_year = first != last
+    items: list[dict[str, Any]] = []
+    for model, by_year in counts.items():
+        start = by_year.get(first, 0)
+        end = by_year.get(last, 0)
+        if start == 0 and end == 0:
+            continue
+        delta = end - start
+        items.append({
+            "model": model,
+            "registered_company": company[model],
+            "start": start,
+            "end": end,
+            "delta": delta,
+            "label": _trend_end_label(end, delta, multi_year=multi_year),
+            "basis": "cohort" if use_cohort else "total",
+        })
+    if sort_by == "growth" and multi_year:
+        items.sort(key=lambda e: (-e["delta"], -e["end"], e["model"]))
+    else:
+        items.sort(key=lambda e: (-e["end"], -e["delta"], e["model"]))
+    return items[:limit], all_years
+
+
+def model_detail(
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    major_code: str,
+    model: str,
+    kinds: Iterable[str],
+    minor: str | None = None,
+    years: Sequence[int] | None = None,
+) -> dict[str, Any]:
+    """모델 상세 창 자료: 연도별 신고 대수, 최신 연도 종별 보유 기관 수, 허가업체."""
+
+    kinds_set = set(kinds)
+    rows_list = list(rows)
+    all_years = sorted(set(years) if years else {int(row["year"]) for row in rows_list})
+    by_year_devices: dict[int, int] = defaultdict(int)
+    by_year_cohort: dict[int, int] = defaultdict(int)
+    by_year_inst: dict[int, int] = defaultdict(int)
+    by_kind_inst: dict[str, int] = defaultdict(int)
+    by_kind_devices: dict[str, int] = defaultdict(int)
+    company = ""
+    last_year = all_years[-1] if all_years else None
+    for row in rows_list:
+        if (
+            row["major_code"] != major_code
+            or row["model"] != model
+            or row["kind"] not in kinds_set
+            or (minor and row["minor"] != minor)
+        ):
+            continue
+        year = int(row["year"])
+        devices = int(row["devices"])
+        institutions = int(row["institutions"])
+        by_year_devices[year] += devices
+        by_year_cohort[year] += int(row["cohort_devices"])
+        by_year_inst[year] += institutions
+        company = company or str(row.get("registered_company") or "")
+        if year == last_year:
+            by_kind_inst[str(row["kind"])] += institutions
+            by_kind_devices[str(row["kind"])] += devices
+    yearly = [
+        {
+            "year": y,
+            "devices": by_year_devices.get(y, 0),
+            "cohort_devices": by_year_cohort.get(y, 0),
+            "institutions": by_year_inst.get(y, 0),
+        }
+        for y in all_years
+    ]
+    institutions_by_kind = [
+        {"kind": k, "institutions": by_kind_inst[k], "devices": by_kind_devices[k]}
+        for k in sorted(by_kind_inst, key=lambda k: (-by_kind_inst[k], -by_kind_devices[k], k))
+        if by_kind_inst[k] > 0 or by_kind_devices[k] > 0
+    ]
+    return {
+        "model": model,
+        "major_code": major_code,
+        "registered_company": company,
+        "years": all_years,
+        "yearly": yearly,
+        "institutions_by_kind": institutions_by_kind,
+        "total_institutions": sum(item["institutions"] for item in institutions_by_kind),
+        "latest_devices": by_year_devices.get(last_year, 0) if last_year is not None else 0,
+    }
+
+
+def traded_models_for_major(
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    major_code: str,
+    trade_counts: Mapping[str, int] | None,
+    exclude_model: str | None = None,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """같은 장비 대분류에서 나라장터 거래가 1건 이상 있는 모델 목록(거래 많은 순)."""
+
+    if trade_counts is None:
+        return []
+    rows_list = [r for r in rows if r["major_code"] == major_code]
+    if not rows_list:
+        return []
+    last_year = max(int(r["year"]) for r in rows_list)
+    latest_devices: dict[str, int] = defaultdict(int)
+    company: dict[str, str] = {}
+    seen_models: set[str] = set()
+    for row in rows_list:
+        model = str(row["model"] or "").strip()
+        if not model or model == UNKNOWN_MODEL or model == exclude_model:
+            continue
+        seen_models.add(model)
+        company[model] = company.get(model) or str(row.get("registered_company") or "")
+        if int(row["year"]) == last_year:
+            latest_devices[model] += int(row["devices"])
+    found = []
+    for model in seen_models:
+        trades = lookup_model_trades(model, trade_counts) or 0
+        if trades >= 1:
+            found.append({
+                "model": model,
+                "registered_company": company[model],
+                "trades": trades,
+                "latest_devices": latest_devices.get(model, 0),
+            })
+    found.sort(key=lambda e: (-e["trades"], -e["latest_devices"], e["model"]))
+    return found[:limit]
 
 
 def download_current(settings: Any, cache_dir: Path) -> Path | None:
@@ -347,3 +565,303 @@ def compare_holdings(
         })
     table.sort(key=lambda e: (-e["우리 병원 대수"], -(e["보유 병원 비율(%)"] or 0), e["장비"]))
     return table, peer_count
+
+
+def mid_rank_percentile(value: float, peer_values: Sequence[float]) -> float | None:
+    """비교 병원 값들 안에서의 백분위(0~100, 동률은 mid-rank). 비교 병원이 5곳 미만이면 None."""
+
+    if len(peer_values) < MIN_PERCENTILE_PEERS:
+        return None
+    less = sum(1 for v in peer_values if v < value)
+    equal = sum(1 for v in peer_values if v == value)
+    return round((less + 0.5 * equal) / len(peer_values) * 100.0, 1)
+
+
+def position_label(percentile: float | None) -> str:
+    """판정(부족·과잉·적정) 없이 비교 병원 안에서의 위치만 말한다."""
+
+    if percentile is None:
+        return ""
+    if percentile < 25.0:
+        return "비교 병원보다 적은 쪽"
+    if percentile > 75.0:
+        return "비교 병원보다 많은 쪽"
+    return "비교 병원 가운데 구간"
+
+
+def _holding_metric(devices: int, beds: int | None, unit: str) -> float | None:
+    if unit == "count":
+        return float(devices)
+    if not beds or beds <= 0:
+        return None
+    return devices * 100.0 / beds
+
+
+@dataclass(frozen=True)
+class HoldingItem:
+    major_code: str
+    major: str
+    my_devices: int
+    my_value: float | None
+    peer_median: float | None
+    holder_count: int
+    all_holder_count: int
+    peer_count: int
+    holder_pct: int | None
+    percentile: float | None
+    position: str
+    count_recommended: bool
+    peer_values: tuple[tuple[str, float], ...]
+
+
+@dataclass(frozen=True)
+class HoldingComparison:
+    inst_id: str
+    inst: str
+    kind: str
+    sido: str
+    beds: int | None
+    unit: str
+    peer_count: int
+    peer_names: tuple[str, ...]
+    my_beds_missing: bool
+    chart_items: tuple[HoldingItem, ...]
+    few_peer_items: tuple[HoldingItem, ...]
+    missing_items: tuple[HoldingItem, ...]
+
+
+def holding_comparison(
+    rows: Iterable[Mapping[str, Any]],
+    inst_id: str,
+    *,
+    unit: str = "per_100_beds",
+    same_sido: bool = False,
+    sort_by: str = "gap",
+) -> HoldingComparison | None:
+    """한 병원의 장비별 보유 위치를 백분위 위치도·적은 비교군 표·미보유 목록으로 나눠 계산한다."""
+
+    rows_list = list(rows)
+    mine_rows = [r for r in rows_list if r["inst_id"] == inst_id]
+    if not mine_rows:
+        return None
+    me = mine_rows[0]
+    my_beds = int(me["beds"]) if me.get("beds") else None
+    mine = {r["major_code"]: r for r in mine_rows if int(r["devices"]) > 0}
+    peers = [
+        r
+        for r in rows_list
+        if r["inst_id"] != inst_id
+        and r["kind"] == me["kind"]
+        and (not same_sido or r["sido"] == me["sido"])
+    ]
+    peer_insts = {r["inst_id"]: str(r["inst"]) for r in peers}
+    peer_count = len(peer_insts)
+    peer_names = tuple(sorted(peer_insts.values()))
+
+    by_major: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in peers:
+        if int(row["devices"]) > 0:
+            by_major[row["major_code"]].append(row)
+
+    my_beds_missing = unit == "per_100_beds" and my_beds is None
+    codes = set(mine) | {code for code, held in by_major.items() if peer_count and len(held) * 2 >= peer_count}
+
+    chart_items: list[HoldingItem] = []
+    few_peer_items: list[HoldingItem] = []
+    missing_items: list[HoldingItem] = []
+
+    for code in codes:
+        own = mine.get(code)
+        held = by_major.get(code, [])
+        major_name = str((own or held[0])["major"])
+        my_devices = int(own["devices"]) if own else 0
+        my_value = _holding_metric(my_devices, my_beds, unit) if own else (0.0 if not my_beds_missing else None)
+
+        valid_peers: list[tuple[str, float]] = []
+        for r in held:
+            val = _holding_metric(int(r["devices"]), int(r["beds"]) if r.get("beds") else None, unit)
+            if val is not None:
+                valid_peers.append((str(r["inst"]), val))
+        valid_peers.sort(key=lambda pair: (-pair[1], pair[0]))
+        peer_vals = [val for _, val in valid_peers]
+        peer_med = float(median(peer_vals)) if peer_vals else None
+        all_holder_count = len(held)
+        holder_pct = round(all_holder_count * 100 / peer_count) if peer_count else None
+        count_rec = major_name in COUNT_RECOMMENDED_MAJORS
+
+        if my_devices == 0:
+            if peer_count and all_holder_count * 2 >= peer_count:
+                missing_items.append(
+                    HoldingItem(
+                        major_code=code,
+                        major=major_name,
+                        my_devices=0,
+                        my_value=my_value,
+                        peer_median=peer_med,
+                        holder_count=len(peer_vals),
+                        all_holder_count=all_holder_count,
+                        peer_count=peer_count,
+                        holder_pct=holder_pct,
+                        percentile=None,
+                        position="",
+                        count_recommended=count_rec,
+                        peer_values=tuple(valid_peers),
+                    )
+                )
+            continue
+
+        if my_beds_missing:
+            continue
+
+        assert my_value is not None
+        pct = mid_rank_percentile(my_value, peer_vals)
+        item = HoldingItem(
+            major_code=code,
+            major=major_name,
+            my_devices=my_devices,
+            my_value=my_value,
+            peer_median=peer_med,
+            holder_count=len(peer_vals),
+            all_holder_count=all_holder_count,
+            peer_count=peer_count,
+            holder_pct=holder_pct,
+            percentile=pct,
+            position=position_label(pct),
+            count_recommended=count_rec,
+            peer_values=tuple(valid_peers),
+        )
+        if pct is not None:
+            chart_items.append(item)
+        else:
+            few_peer_items.append(item)
+
+    def _chart_key(item: HoldingItem) -> tuple[Any, ...]:
+        gap = abs((item.percentile if item.percentile is not None else 50.0) - 50.0)
+        bottom = item.count_recommended if unit == "per_100_beds" else False
+        if sort_by == "count":
+            return (bottom, -item.my_devices, -gap, item.major)
+        common = (item.peer_median or 0) >= COMMON_MEDIAN[unit] and item.all_holder_count * 2 >= item.peer_count
+        return (not common, bottom, -gap, -item.my_devices, item.major)
+
+    chart_items.sort(key=_chart_key)
+    few_peer_items.sort(
+        key=lambda item: (item.count_recommended if unit == "per_100_beds" else False, -item.my_devices, item.major)
+    )
+    missing_items.sort(key=lambda item: (-(item.holder_pct or 0), -item.all_holder_count, item.major))
+
+    return HoldingComparison(
+        inst_id=inst_id,
+        inst=str(me["inst"]),
+        kind=str(me["kind"]),
+        sido=str(me["sido"]),
+        beds=my_beds,
+        unit=unit,
+        peer_count=peer_count,
+        peer_names=peer_names,
+        my_beds_missing=my_beds_missing,
+        chart_items=tuple(chart_items),
+        few_peer_items=tuple(few_peer_items),
+        missing_items=tuple(missing_items),
+    )
+
+
+def equipment_holding_detail(
+    rows: Iterable[Mapping[str, Any]],
+    inst_id: str,
+    major_code: str,
+    *,
+    unit: str = "per_100_beds",
+    same_sido: bool = False,
+    limit: int = 40,
+) -> dict[str, Any] | None:
+    """장비 상세 창 자료: 병원별 막대(최대 limit곳, 밖이면 우리 병원을 더함), 전체 병원, 우리 순위, 가운데 값, 보유 비율."""
+
+    rows_list = list(rows)
+    mine_rows = [r for r in rows_list if r["inst_id"] == inst_id]
+    if not mine_rows:
+        return None
+    me = mine_rows[0]
+    my_beds = int(me["beds"]) if me.get("beds") else None
+    own = next((r for r in mine_rows if r["major_code"] == major_code and int(r["devices"]) > 0), None)
+    peers = [
+        r
+        for r in rows_list
+        if r["inst_id"] != inst_id
+        and r["kind"] == me["kind"]
+        and (not same_sido or r["sido"] == me["sido"])
+    ]
+    peer_count = len({r["inst_id"] for r in peers})
+    peer_holders = [r for r in peers if r["major_code"] == major_code and int(r["devices"]) > 0]
+    major_name = str((own or (peer_holders[0] if peer_holders else {})).get("major") or major_code)
+
+    my_devices = int(own["devices"]) if own else 0
+    my_value = _holding_metric(my_devices, my_beds, unit) if own else None
+
+    ranked: list[dict[str, Any]] = []
+    peer_valid_vals: list[float] = []
+    excluded_no_beds = 0
+    for r in peer_holders:
+        beds = int(r["beds"]) if r.get("beds") else None
+        val = _holding_metric(int(r["devices"]), beds, unit)
+        if val is None:
+            excluded_no_beds += 1
+            continue
+        peer_valid_vals.append(val)
+        ranked.append({
+            "inst_id": str(r["inst_id"]),
+            "inst": str(r["inst"]),
+            "devices": int(r["devices"]),
+            "beds": beds,
+            "value": val,
+            "is_me": False,
+        })
+    if own is not None and my_value is not None:
+        ranked.append({
+            "inst_id": inst_id,
+            "inst": str(me["inst"]),
+            "devices": my_devices,
+            "beds": my_beds,
+            "value": my_value,
+            "is_me": True,
+        })
+
+    ranked.sort(key=lambda h: (-h["value"], not h["is_me"], h["inst"]))
+    ranked_total = len(ranked)
+    rank = (
+        1 + sum(1 for h in ranked if h["value"] > my_value)
+        if own is not None and my_value is not None
+        else None
+    )
+
+    truncated = ranked_total > limit
+    shown = ranked[:limit]
+    if truncated and own is not None and my_value is not None and not any(h["is_me"] for h in shown):
+        my_entry = next(h for h in ranked if h["is_me"])
+        shown = [*shown, my_entry]
+
+    peer_med = float(median(peer_valid_vals)) if peer_valid_vals else None
+    pct = mid_rank_percentile(my_value, peer_valid_vals) if my_value is not None else None
+    peer_holder_count = len(peer_holders)
+    holder_pct = round(peer_holder_count * 100 / peer_count) if peer_count else None
+
+    return {
+        "major_code": major_code,
+        "major": major_name,
+        "unit": unit,
+        "inst": str(me["inst"]),
+        "my_devices": my_devices,
+        "my_value": my_value,
+        "peer_count": peer_count,
+        "peer_holder_count": peer_holder_count,
+        "holder_pct": holder_pct,
+        "peer_median": peer_med,
+        "middle_half": tuple(quantiles(peer_valid_vals, n=4, method="inclusive")[::2]) if pct is not None else None,
+        "percentile": pct,
+        "position": position_label(pct),
+        "rank": rank,
+        "ranked_total": ranked_total,
+        "excluded_no_beds": excluded_no_beds,
+        "truncated": truncated,
+        "hospitals": shown,
+        "all_hospitals": ranked,
+    }

@@ -26,8 +26,12 @@ _MIXED_TITLE = re.compile(
     r"외\s*\d|\d+\s*(?:종|품목|건|그룹)|단가|임대|임차|리스|유지보수|수리|부품|구성품|일회용|회로|소모품|재료|및|,|일괄|통합|공동구매|중앙구매|지원|사업|구축"
 )
 # 「식」은 침대 50개도 1식으로 적으므로 뺀다.
-_COUNT_UNIT = re.compile(r"(?:대|개|세트|조|set|sets|ea|sys|system|unit)", re.IGNORECASE)
-_TITLE_COUNT = re.compile(r"(\d+)\s*(?:대|개|세트|조|점|식|sets?|ea|sys)(?![가-힣a-z])", re.IGNORECASE)
+COUNT_UNIT = re.compile(r"(?:대|개|세트|조|set|sets|ea|sys|system|unit)", re.IGNORECASE)
+TITLE_COUNT = re.compile(r"(\d+)\s*(?:대|개|세트|조|점|식|sets?|ea|sys)(?![가-힣a-z])", re.IGNORECASE)
+# 장비 세부품명으로 적혔지만 장비 본체를 산 것이 아닌 공고·납품. 「리스」는 금융리스 구매와 「내자리스」라서 넣지 않는다.
+NOT_DEVICE_PURCHASE = re.compile(
+    r"임대|임차|유지\s*보수|수리|용역|점검|판독|부품|소모품|소프트웨어|업그레이드|upgrade|핸드피스|applicator", re.IGNORECASE
+)
 _REPOST_WORDS = re.compile(r"\d*\s*차?\s*재\s*공고|긴급|\W|_")
 REPOST_DAYS = 120  # 낙찰 없이 이 안에 같은 이름으로 다시 올라온 공고는 같은 구매로 본다
 MIN_PRICED = 3  # 이보다 적으면 평균을 내지 않는다
@@ -42,13 +46,13 @@ def unit_award(row: Mapping[str, Any]) -> int | None:
 
     if row["category"] != "equipment" or not row.get("award_amount") or row.get("award_lots") != 1:
         return None
-    if _MIXED_TITLE.search(row["title"] or "") or not _COUNT_UNIT.fullmatch(str(row.get("unit") or "").strip()):
+    if _MIXED_TITLE.search(row["title"] or "") or not COUNT_UNIT.fullmatch(str(row.get("unit") or "").strip()):
         return None
     try:
         quantity = float(str(row.get("quantity") or "").replace(",", ""))
     except ValueError:
         return None
-    if any(int(count) != quantity for count in _TITLE_COUNT.findall(row["title"])):
+    if any(int(count) != quantity for count in TITLE_COUNT.findall(row["title"])):
         return None  # 제목은 "109 set" 인데 수량 칸은 1
     return round(row["award_amount"] / quantity) if quantity >= 1 else None
 
@@ -108,6 +112,7 @@ def purchases(history: Iterable[Mapping[str, Any]], radar_rows: Iterable[Mapping
             "institution": bid["institution"],
             "title": bid.get("title") or "",
             "detail_name": (bid.get("detail_name") or award.get("detail_name") or "").strip(),
+            "detail_code": bid.get("detail_code") or award.get("detail_code") or "",
             "category": bid["category"],
             "quantity": bid.get("quantity"),
             "unit": bid.get("unit"),
@@ -122,6 +127,21 @@ def purchases(history: Iterable[Mapping[str, Any]], radar_rows: Iterable[Mapping
         }
         out.append({**row, "unit_award": unit_award(row)})
     return _without_reposts(sorted(out, key=lambda r: (r["posted"] or "", r["notice_no"]), reverse=True))
+
+
+def for_detail_code(rows: Iterable[dict[str, Any]], detail_code: str) -> list[dict[str, Any]]:
+    """purchases() 가운데 같은 세부품명번호의 장비 구매(최신순 그대로). 이름은 자료마다 조금씩 달라 번호로 고른다.
+
+    임대·수리·부품·소모품·업그레이드처럼 본체를 산 것이 아닌 공고는 뺀다."""
+
+    return [
+        row
+        for row in rows
+        if detail_code
+        and row["detail_code"] == detail_code
+        and row["category"] == "equipment"
+        and not NOT_DEVICE_PURCHASE.search(row["title"])
+    ]
 
 
 def by_item(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

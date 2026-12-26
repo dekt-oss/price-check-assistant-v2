@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+SYRINGE_IS_SUPPLY_V1 = True
 EQUIPMENT = "equipment"
 SUPPLY = "supply"
 OTHER = "other"
@@ -29,7 +30,7 @@ _DEVICE_DETAIL = re.compile(r"의료용소프트웨어|감시|심박출량계|�
 # 의약품압력주입기, 치과용진료장치및의자, 심전도분석소프트웨어). Checked before title words that would exclude them.
 _DEVICE_DETAIL_KIND = re.compile(r"(?:기|장치|장치및의자|계|경|시스템)$|(?:진단|분석|검출|판독|의료영상).*소프트웨어")
 # Non-device kinds that also end in 기 or 장치.
-_NOT_DEVICE_KIND = re.compile(r"공기여과기|공기조화기|히트펌프|실외기|냉난방기|복사기|세탁기|전화기|컴퓨터|교구|디스플레이|통신|스위치|어댑터|하드디스크")
+_NOT_DEVICE_KIND = re.compile(r"공기여과기|공기조화기|히트펌프|실외기|냉난방기|복사기|세탁기|전화기|컴퓨터|교구|디스플레이|통신|스위치|어댑터|하드디스크|주사기$")
 # Bought items that win over where they are used (공조 필터, 장례식장 상례복, 근무복).
 _SUPPLY_STRONG = re.compile(r"필터|식재료|급식|상례복|근무복|피복|샴푸|shampoo|세정제|시약|의약품")
 _OTHER_TITLE = re.compile(
@@ -44,7 +45,7 @@ _SUPPLY_TITLE = re.compile(
     re.IGNORECASE,
 )
 # 세부품명 words that mean supply or non-medical goods when the title is silent.
-_SUPPLY_DETAIL = re.compile(r"의약품|시약|식품|식육|채소|곡류|생선|사료|봉투|장갑|붕대|드레싱|피복재|카테터|천자침|관절|재료|산소|혼합가스")
+_SUPPLY_DETAIL = re.compile(r"의약품|시약|식품|식육|채소|곡류|생선|사료|봉투|장갑|붕대|드레싱|피복재|카테터|천자침|관절|재료|산소|혼합가스|주사기$")
 _OTHER_DETAIL = re.compile(r"컴퓨터|서버|사무용|보안소프트웨어|패키지소프트웨어|탁자|의자|배전|냉난방|전화|(?<!클)램프|장례|사육장|의학교육")
 
 

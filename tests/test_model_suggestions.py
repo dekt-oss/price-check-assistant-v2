@@ -315,6 +315,7 @@ def test_dashboard_falls_back_after_the_item_market_and_also_on_the_empty_state(
     # The empty state draws it under the suggestions.
     assert "empty_fallback = _fallback_market(state)" in source
     assert 'id="purchase-category-fallback-v1"' in source
+    assert "모델명이 적힌 나라장터 거래가 없어" in source and "이 모델의 나라장터 거래가 없어" not in source
     assert "len(market.equipment) * 2 < len(market.trades)" in source
     # The guessed code is loaded alone and never shown as this product's official 세부품명.
     assert "load_category_trades(snapshot.session, [code])" in source
@@ -388,4 +389,4 @@ def test_a_retained_device_page_is_reloaded_for_the_handoff_wording() -> None:
     source = (ROOT / "pages" / "4_의료기기_조회.py").read_text(encoding="utf-8")
     assert device_page.DEVICE_PAGE_HANDOFF_WORDING_V1 is True
     assert '("purchase_price.ui.device_page", "DEVICE_PAGE_HANDOFF_WORDING_V1"),' in source
-    assert "가져온 제품 정보" in device_page.handoff_notice_html("신의료기술 고시", "D 제허 26-3000호")
+    assert device_page.handoff_caption_text("신의료기술 고시") == "신의료기술 화면에서 가져온 제품입니다."

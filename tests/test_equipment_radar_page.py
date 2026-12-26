@@ -1,22 +1,75 @@
+from __future__ import annotations
+
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from purchase_price.services import purchase_deliveries as pd_svc
 from purchase_price.services import purchase_notices as hp
 from purchase_price.ui import equipment_radar as view
 
 
 def _notice(**kw):
-    base = {"kind": "bid", "notice_no": "N1", "category": "equipment", "institution": "가나병원", "posted": "2026-12-01",
-            "title": "인공호흡기 2대 구매", "detail_name": "인공호흡기", "budget": 100_000_000, "estimate": None,
-            "award_amount": None, "winner": None, "deadline": None, "spec_urls": '["https://www.g2b.go.kr/a"]',
-            "quantity": "2", "unit": "대", "url": "https://www.g2b.go.kr/n", "notice_kind": "등록공고", "award_lots": None}
+    base = {
+        "kind": "bid",
+        "notice_no": "N1",
+        "category": "equipment",
+        "institution": "가나병원",
+        "posted": "2026-12-01",
+        "title": "인공호흡기 2대 구매",
+        "detail_name": "인공호흡기",
+        "budget": 100_000_000,
+        "estimate": None,
+        "award_amount": None,
+        "winner": None,
+        "deadline": None,
+        "spec_urls": '["https://www.g2b.go.kr/a"]',
+        "quantity": "2",
+        "unit": "대",
+        "url": "https://www.g2b.go.kr/n",
+        "notice_kind": "등록공고",
+        "award_lots": None,
+    }
     return {**base, **kw}
 
 
 def _award(no="N1", amount=90_000_000, **kw):
-    return _notice(**{"kind": "award", "notice_no": no, "detail_name": None, "award_amount": amount, "award_lots": 1,
-                      "winner": "A상사", "posted": "2026-12-10", "quantity": None, "unit": None, "url": None, "spec_urls": "[]", **kw})
+    return _notice(
+        **{
+            "kind": "award",
+            "notice_no": no,
+            "detail_name": None,
+            "award_amount": amount,
+            "award_lots": 1,
+            "winner": "A상사",
+            "posted": "2026-12-10",
+            "quantity": None,
+            "unit": None,
+            "url": None,
+            "spec_urls": "[]",
+            **kw,
+        }
+    )
+
+
+def _delivery(**kw):
+    base = {
+        "date": "2026-12-15",
+        "institution": "서울대학교병원",
+        "product_class": "인공호흡기",
+        "manufacturer": "Drager",
+        "model_name": "EVITA V800",
+        "unit_price": 52_000_000,
+        "quantity": 2,
+        "unit": "대",
+        "supplier": "메디컬상사",
+        "business_name": "중환자실 인공호흡기 구매",
+        "delivery_request_number": "D-1",
+        "product_sequence": "1",
+        "change_order_number": 0,
+        "detail_code": "4227220201",
+    }
+    return {**base, **kw}
 
 
 def _rows(*raw):
@@ -24,22 +77,44 @@ def _rows(*raw):
 
 
 def test_hospitals_of_every_kind_are_kept_and_others_are_not() -> None:
-    for name in ["서울대학교병원", "충청북도충주의료원", "(의료）길의료재단", "국립암센터", "한국원자력의학원", "보건복지부 국립재활원", "제주춘강의원"]:
+    for name in [
+        "서울대학교병원",
+        "충청북도충주의료원",
+        "(의료）길의료재단",
+        "국립암센터",
+        "한국원자력의학원",
+        "보건복지부 국립재활원",
+        "제주춘강의원",
+    ]:
         assert hp.is_hospital(name), name
-    for name in ["경상남도", "충북대학교", "전남대학교 동물병원", "연세대학교의료원 산학협력단", "서울특별시공공보건의료재단", "대전광역시 보건환경연구원"]:
+    for name in [
+        "경상남도",
+        "충북대학교",
+        "전남대학교 동물병원",
+        "연세대학교의료원 산학협력단",
+        "서울특별시공공보건의료재단",
+        "대전광역시 보건환경연구원",
+    ]:
         assert not hp.is_hospital(name), name
 
 
 def test_a_notice_and_its_award_become_one_row_and_prespec_and_cancelled_are_left_out() -> None:
-    rows = _rows(_notice(), _award(), _notice(notice_no="N2", kind="prespec"), _notice(notice_no="N3", notice_kind="취소공고"),
-                 _notice(notice_no="N4", institution="경상남도"))
+    rows = _rows(
+        _notice(),
+        _award(),
+        _notice(notice_no="N2", kind="prespec"),
+        _notice(notice_no="N3", notice_kind="취소공고"),
+        _notice(notice_no="N4", institution="경상남도"),
+    )
     assert [r["notice_no"] for r in rows] == ["N1"]
     assert rows[0]["awarded"] and rows[0]["winner"] == "A상사" and rows[0]["unit_award"] == 45_000_000
     assert rows[0]["detail_name"] == "인공호흡기" and rows[0]["url"] and rows[0]["spec_url"]
 
 
 def test_the_daily_university_rows_add_notices_but_never_replace_the_ones_with_a_quantity() -> None:
-    bare = {k: v for k, v in _notice().items() if k not in {"quantity", "unit", "url", "notice_kind", "award_lots"}}
+    bare = {
+        k: v for k, v in _notice().items() if k not in {"quantity", "unit", "url", "notice_kind", "award_lots"}
+    }
     rows = hp.purchases([_notice()], [bare, {**bare, "notice_no": "N9", "posted": "2026-12-20", "title": "초음파"}])
     assert [(r["notice_no"], r["quantity"]) for r in rows] == [("N9", None), ("N1", "2")]
 
@@ -49,9 +124,18 @@ def test_unit_award_only_for_one_kind_of_equipment_bought_by_count() -> None:
         return _rows(_notice(**kw), _award(**(award or {})))[0]["unit_award"]
 
     assert unit() == 45_000_000 and unit(unit="SET") == 45_000_000
-    for bad in [{"unit": "식"}, {"quantity": None}, {"quantity": "0"}, {"category": "supply"}, {"title": "인공호흡기 외 3종"},
-                {"title": "인공호흡기 단가계약"}, {"title": "취약지 응급의료기관 장비지원 사업"},
-                {"title": "2026년 취약지응급의료기관장비지원"}, {"title": "인공호흡기 109 set 구매", "quantity": "1"}, {"title": "환자감시장치 및 인공호흡기"}]:
+    for bad in [
+        {"unit": "식"},
+        {"quantity": None},
+        {"quantity": "0"},
+        {"category": "supply"},
+        {"title": "인공호흡기 외 3종"},
+        {"title": "인공호흡기 단가계약"},
+        {"title": "취약지 응급의료기관 장비지원 사업"},
+        {"title": "2026년 취약지응급의료기관장비지원"},
+        {"title": "인공호흡기 109 set 구매", "quantity": "1"},
+        {"title": "환자감시장치 및 인공호흡기"},
+    ]:
         assert unit(**bad) is None, bad
     assert unit(award={"award_lots": 2}) is None and unit(award={"amount": None}) is None
 
@@ -63,25 +147,39 @@ def test_items_count_purchases_and_average_needs_three_awards() -> None:
     raw += [_notice(notice_no="B1", title="침대", detail_name="전동침대", quantity="1"), _award("B1")]
     vent, bed = hp.by_item(_rows(*raw))
     assert (vent["name"], vent["notices"], vent["priced"], vent["average"], vent["low"], vent["high"]) == (
-        "인공호흡기", 3, 3, 50_000_000, 20_000_000, 90_000_000)
+        "인공호흡기",
+        3,
+        3,
+        50_000_000,
+        20_000_000,
+        90_000_000,
+    )
     assert bed["priced"] == 1 and bed["average"] is None  # 1건으로 평균이라 하지 않는다
 
 
 def test_a_reposted_notice_is_one_purchase_even_under_a_new_number() -> None:
     """2026: 395 of 2,998 equipment notices say 재공고 in the title but are registered as 등록공고."""
 
-    rows = _rows(_notice(notice_no="A", posted="2026-11-12"), _notice(notice_no="B", posted="2026-11-24", title="인공호흡기 2대 구매 (긴급)"),
-                 _notice(notice_no="C", posted="2026-12-23", title="[2차 재공고] 인공호흡기 2대 구매"),
-                 _notice(notice_no="D", posted="2026-06-01"),  # 120일보다 오래됨: 다른 구매
-                 _notice(notice_no="E", posted="2026-12-01", institution="다라병원"))
+    rows = _rows(
+        _notice(notice_no="A", posted="2026-11-12"),
+        _notice(notice_no="B", posted="2026-11-24", title="인공호흡기 2대 구매 (긴급)"),
+        _notice(notice_no="C", posted="2026-12-23", title="[2차 재공고] 인공호흡기 2대 구매"),
+        _notice(notice_no="D", posted="2026-06-01"),  # 120일보다 오래됨: 다른 구매
+        _notice(notice_no="E", posted="2026-12-01", institution="다라병원"),
+    )
     assert [r["notice_no"] for r in rows] == ["C", "E", "D"]
     bought = _rows(_notice(notice_no="A", posted="2026-11-12"), _award("A"), _notice(notice_no="B", posted="2026-12-01"))
     assert [r["notice_no"] for r in bought] == ["B", "A"]  # 낙찰된 뒤 같은 이름은 새 구매
 
 
 def test_filters_by_category_award_period_and_text_with_or_without_spaces() -> None:
-    rows = _rows(_notice(), _award(), _notice(notice_no="N2", category="supply", title="마스크"), _notice(notice_no="N3", posted="2026-01-01"),
-                 _notice(notice_no="N4", title="이동형 초음파 1대", detail_name="초음파영상진단장치", institution="다라 의료원"))
+    rows = _rows(
+        _notice(),
+        _award(),
+        _notice(notice_no="N2", category="supply", title="마스크"),
+        _notice(notice_no="N3", posted="2026-01-01"),
+        _notice(notice_no="N4", title="이동형 초음파 1대", detail_name="초음파영상진단장치", institution="다라 의료원"),
+    )
 
     def nos(**kw):
         return {r["notice_no"] for r in view.filter_rows(rows, categories=["equipment"], **kw)}
@@ -90,18 +188,219 @@ def test_filters_by_category_award_period_and_text_with_or_without_spaces() -> N
     assert nos(text="초음파 영상") == {"N4"} and nos(text="다라의료원") == {"N4"} and nos(institutions=["가나병원"]) == {"N1", "N3"}
 
 
-def test_board_shows_most_bought_average_price_and_recent_hospitals_and_escapes() -> None:
-    raw = [_notice(notice_no="X", detail_name="<b>x</b>", institution="<i>병원</i>", url="javascript:alert(1)", posted="2026-11-01"),
-           _award("X", 5_000_000, posted="2026-12-20")]
-    for n in range(3):
-        raw += [_notice(notice_no=f"V{n}", quantity="1", title="인공호흡기"), _award(f"V{n}", 159_992_558)]
-    rows = _rows(*raw)
-    first, second, third = view.purchase_board_cells(rows, hp.by_item(rows))
-    assert first.big == "3건" and first.big_note == "인공호흡기"
-    assert second.big == "1.6억원" and second.big_note == "인공호흡기" and "참고값" in second.note
-    assert third.big == "2026-12-20" and "&lt;i&gt;병원" in third.body_html and "javascript:" not in third.body_html and "500만원" in third.body_html
-    assert "<b>x</b>" not in first.body_html + third.body_html
-    assert [c.big for c in view.purchase_board_cells([], [])] == ["—", "—", "—"]
+def test_consumable_contracts_with_a_free_lease_are_supplies_not_equipment() -> None:
+    rows = _rows(
+        _notice(notice_no="C1", title="펄스장 절제술 시스템 무상임대 조건부 소모품 단가계약"),
+        _notice(notice_no="C2", title="혈액분석기 2대 임대(소모품단가계약)"),
+        _notice(notice_no="E1", title="전자동정제분류 포장시스템 1SET구매(장비,소모품 일괄입찰)"),
+        _notice(notice_no="E2", title="인공호흡기 단가계약"),
+    )
+    assert {r["notice_no"] for r in view.filter_rows(rows, categories=["equipment"])} == {"E1", "E2"}
+    assert {r["notice_no"] for r in view.filter_rows(rows, categories=["supply"])} == {"C1", "C2"}
+
+
+def test_filter_deliveries_filters_by_category_hospital_period_and_model_text() -> None:
+    deliveries = [
+        _delivery(delivery_request_number="D1", date="2026-12-10", institution="서울대학교병원", model_name="EVITA V800"),
+        _delivery(
+            delivery_request_number="D2",
+            date="2026-02-01",
+            institution="다라 의료원",
+            product_class="초음파영상진단장치",
+            model_name="Voluson E10",
+        ),
+    ]
+    assert view.filter_deliveries(deliveries, categories=["supply"]) == []
+    assert [r["delivery_request_number"] for r in view.filter_deliveries(deliveries, text="voluson")] == ["D2"]
+    assert [r["delivery_request_number"] for r in view.filter_deliveries(deliveries, text="다라의료원")] == ["D2"]
+    assert [
+        r["delivery_request_number"] for r in view.filter_deliveries(deliveries, since=date(2026, 11, 1))
+    ] == ["D1"]
+    assert [
+        r["delivery_request_number"] for r in view.filter_deliveries(deliveries, institutions=["서울대학교병원"])
+    ] == ["D1"]
+
+
+def test_top_items_chart_shows_eight_rows_and_the_whole_row_can_be_clicked() -> None:
+    items = [
+        {"name": f"품목{i}", "notices": 20 - i, "average": 159_992_558 if i == 0 else None} for i in range(15)
+    ]
+    frame = view.top_items_frame(items)
+    assert len(frame) == 8
+    assert list(frame["표시"])[:2] == ["20건 · 평균 1.6억원", "19건"]
+
+    spec = view.top_items_chart(items).to_dict()
+    bars, names, _labels, hit = spec["layer"]
+    assert bars["mark"]["size"] == 14 and names["mark"]["fontSize"] >= 13
+    assert names["encoding"]["text"]["field"] == "품목"
+    # 투명 막대가 맨 위에서 이름(왼쪽 0)부터 오른쪽 끝까지 덮는다
+    assert hit["mark"]["opacity"] == 0
+    assert hit["encoding"]["x"] == {"value": 0} and hit["encoding"]["x2"] == {"value": "width"}
+    assert {tuple(layer["encoding"]["y"]["sort"]) for layer in spec["layer"]} == {tuple(frame["품목"])}
+    (pick,) = spec["params"]
+    assert pick["name"] == "item_pick" and pick["views"] == [hit["name"]]
+    assert view.top_items_chart([]) is None
+
+
+def test_tables_dialog_helpers_and_notes_escape_and_guard_urls(monkeypatch) -> None:
+    monkeypatch.setenv("PUBLIC_APP_URL", "https://example.test/")
+    rows = _rows(
+        _notice(
+            notice_no="X",
+            detail_name="<b>x</b>",
+            institution="<i>병원</i>",
+            url="javascript:alert(1)",
+            posted="2026-11-01",
+        ),
+        _award("X", 5_000_000, posted="2026-12-20"),
+    )
+    listed = view.table_rows(rows)
+    assert list(listed[0]) == ["날짜", "병원", "품목", "공고 종류", "낙찰금액(원)"]
+    assert listed[0]["공고 종류"] == "낙찰"
+    detail = view.record_detail_html(rows[0])
+    assert "<i>" not in detail and "&lt;i&gt;병원&lt;/i&gt;" in detail and "5,000,000원" in detail
+    assert view.record_source(rows[0])[1] is None
+    unpriced = view.record_detail_html(_rows(_notice())[0])
+    assert "1대 가격 미확인" in unpriced and "100,000,000" not in unpriced  # 예산은 가격으로 보이지 않는다
+    bundled = view.record_detail_html(_delivery(), mixed=True)
+    assert "52,000,000원 · 묶음 가격 섞임 가능" in bundled and "104,000,000원" in bundled and "메디컬상사" in bundled
+
+    notice_tbl = view.notice_detail_table(rows)
+    assert list(notice_tbl[0]) == ["병원", "구매 건", "1대당(원)", "총액(원)", "업체", "공고"]
+    assert notice_tbl[0]["공고"] is None
+
+    recent = view.recent_delivery_rows([_delivery(delivery_request_number=f"D{i}") for i in range(10)])
+    assert len(recent) == 8
+    assert list(recent[0]) == ["날짜", "병원", "품목", "모델", "1대 가격(원)"]
+
+    header_few = view.item_dialog_header_html(
+        {"notices": 2, "priced": 1, "average": None, "low": None, "high": None},
+        notice_count=2,
+        highlight_model="<script>bad</script>",
+    )
+    assert "평균 없음" in header_few and "모델·사양 혼합" in header_few
+    assert "<script>" not in header_few and "&lt;script&gt;bad&lt;/script&gt;" in header_few
+
+    header_avg = view.item_dialog_header_html(
+        {"notices": 5, "priced": 3, "average": 159_992_558, "low": 100_000_000, "high": 200_000_000},
+        notice_count=5,
+    )
+    assert "1.6억원" in header_avg and "낙찰 3건" in header_avg and "1.0억원 ~ 2.0억원" in header_avg
+
+    models = pd_svc.by_model(
+        [
+            _delivery(model_name="M-B", unit_price=30_000_000),
+            _delivery(model_name="M-B", unit_price=50_000_000),
+            _delivery(model_name="M-A", unit_price=45_000_000),
+        ]
+    )
+    model_tbl = view.model_summary_table(models, highlight_model="M-A")
+    assert model_tbl[0]["모델"] == "M-A (선택)"
+    assert model_tbl[0]["가격 조사"] == "https://example.test/?q=M-A"
+    assert model_tbl[1]["가운데 값(원)"] == 40_000_000 and model_tbl[1]["가격 범위"] == "3,000만~5,000만원"
+    bundle = pd_svc.by_model([_delivery(unit_price=5_600_000), _delivery(unit_price=123_500_000)])
+    (mixed_row,) = view.model_summary_table(bundle)
+    assert mixed_row["가운데 값(원)"] is None and mixed_row["가격 범위"] == "560만~1.2억원 · 묶음 가격 섞임 가능"
+
+    deliv_tbl = view.delivery_detail_table(
+        [_delivery(model_name="M-B"), _delivery(model_name="M-A")],
+        highlight_model="M-A",
+    )
+    assert list(deliv_tbl[0]) == ["병원", "모델", "1대 가격(원)", "수량", "업체", "날짜"]
+    assert deliv_tbl[0]["모델"] == "M-A (선택)"
+
+    notes = view.data_notes_markdown("전국 병원 2026-12-24까지", "2026-12-25")
+    assert "2026-12-24" in notes and "2026-12-25" in notes and "자체 조달시스템" in notes and "지난해" in notes
+
+
+def test_a_delivery_without_a_price_keeps_its_row_in_every_table() -> None:
+    blank = _delivery(model_name="M-A", unit_price=None)
+    rows = [blank, _delivery(model_name="M-B")]
+    assert [r["1대 가격(원)"] for r in view.recent_delivery_rows(rows)] == [None, 52_000_000]
+    assert [r["1대 가격(원)"] for r in view.delivery_detail_table(rows, highlight_model="M-B")] == [52_000_000, None]
+    priced, unpriced = view.model_summary_table(pd_svc.by_model(rows))
+    assert priced["모델"] == "M-B"
+    assert (unpriced["모델"], unpriced["가격 확인"], unpriced["가운데 값(원)"], unpriced["가격 범위"]) == ("M-A", 0, None, None)
+    detail = view.record_detail_html(blank, mixed=True)
+    assert "1대 가격 미확인" in detail and view.MIXED_PRICE_TEXT not in detail and "None" not in detail
+
+
+def test_resolve_dialog_trigger_opens_once_on_change_and_never_reopens_closed() -> None:
+    state: dict = {}
+    recent_rows = [_delivery(product_class="초음파영상진단장치", model_name="Voluson E10")]
+    listing_rows = [{"detail_name": "인공호흡기"}]
+    f1 = (("year", 2026), ("equipment",), (), False, "")
+    f2 = (("year", 2026), ("equipment",), (), True, "")
+
+    # 첫 실행: 열리지 않는다
+    assert (
+        view.resolve_dialog_trigger(
+            state,
+            chart_item=None,
+            recent_index=None,
+            recent_rows=recent_rows,
+            listing_index=None,
+            listing_rows=listing_rows,
+            filter_key=f1,
+        )
+        is None
+    )
+    # 막대 클릭: 한 번 열린다
+    assert view.resolve_dialog_trigger(
+        state,
+        chart_item="인공호흡기",
+        recent_index=None,
+        recent_rows=recent_rows,
+        listing_index=None,
+        listing_rows=listing_rows,
+        filter_key=f1,
+    ) == ("인공호흡기", None)
+    # 창을 닫고 다시 그려져도 선택값이 그대로면 다시 열리지 않는다
+    assert (
+        view.resolve_dialog_trigger(
+            state,
+            chart_item="인공호흡기",
+            recent_index=None,
+            recent_rows=recent_rows,
+            listing_index=None,
+            listing_rows=listing_rows,
+            filter_key=f1,
+        )
+        is None
+    )
+    # 최근 산 병원 줄 클릭: 누른 납품과 함께 열린다
+    assert view.resolve_dialog_trigger(
+        state,
+        chart_item="인공호흡기",
+        recent_index=0,
+        recent_rows=recent_rows,
+        listing_index=None,
+        listing_rows=listing_rows,
+        filter_key=f1,
+    ) == ("초음파영상진단장치", recent_rows[0])
+    # 조건이 바뀌면 기존 선택이 남아 있어도 창을 열지 않는다
+    assert (
+        view.resolve_dialog_trigger(
+            state,
+            chart_item="인공호흡기",
+            recent_index=0,
+            recent_rows=recent_rows,
+            listing_index=None,
+            listing_rows=listing_rows,
+            filter_key=f2,
+        )
+        is None
+    )
+    # 목록 줄 클릭: 열린다
+    assert view.resolve_dialog_trigger(
+        state,
+        chart_item="인공호흡기",
+        recent_index=0,
+        recent_rows=recent_rows,
+        listing_index=0,
+        listing_rows=listing_rows,
+        filter_key=f2,
+    ) == ("인공호흡기", listing_rows[0])
 
 
 def test_short_won_never_shows_ten_thousand_man() -> None:
@@ -140,9 +439,17 @@ def test_period_range_uses_calendar_quarters_and_filter_applies_both_ends() -> N
     assert view.period_range(("quarter", 2026, 4)) == (date(2026, 10, 1), date(2026, 12, 31))
     assert view.period_range(("year", 2025)) == (date(2025, 1, 1), date(2025, 12, 31))
     assert view.period_range(view.PERIOD_ALL) == (None, None)
-    rows = _rows(*(_notice(notice_no=str(n), posted=d, title=f"구매{n}") for n, d in enumerate(["2026-03-31", "2026-04-01", "2026-06-30", "2026-07-01", None, "깨진값"])))
+    rows = _rows(
+        *(
+            _notice(notice_no=str(n), posted=d, title=f"구매{n}")
+            for n, d in enumerate(["2026-03-31", "2026-04-01", "2026-06-30", "2026-07-01", None, "깨진값"])
+        )
+    )
     since, until = view.period_range(("quarter", 2026, 2))
-    assert [r["posted"] for r in view.filter_rows(rows, categories=["equipment"], since=since, until=until)] == ["2026-06-30", "2026-04-01"]
+    assert [r["posted"] for r in view.filter_rows(rows, categories=["equipment"], since=since, until=until)] == [
+        "2026-06-30",
+        "2026-04-01",
+    ]
     assert len(view.filter_rows(rows, categories=["equipment"])) == 6  # 전체일 때만 날짜 없는 행도 남는다
 
 
@@ -153,7 +460,7 @@ def test_default_period_is_this_year_else_latest_year_else_all() -> None:
     assert view.default_period(view.period_options(_dated(None)), date(2026, 1, 2)) == view.PERIOD_ALL
 
 
-def _page(monkeypatch, tmp_path, history, radar_rows):
+def _page(monkeypatch, tmp_path, history, radar_rows, deliveries=()):
     import streamlit as st
     from streamlit.testing.v1 import AppTest
 
@@ -162,16 +469,22 @@ def _page(monkeypatch, tmp_path, history, radar_rows):
     from purchase_price.ui import award_history
 
     def give(value):
-        def call(*_a):
+        def call(*_a, **_kw):
             if isinstance(value, Exception):
                 raise value
             return value
+
         return call
 
     monkeypatch.setattr(award_history, "snapshot_path", lambda: "x")
     monkeypatch.setattr(hp, "read_history", give(history))
     monkeypatch.setattr(radar, "download_current", lambda *_: (tmp_path / "x.sqlite", {}))
     monkeypatch.setattr(radar, "read_sqlite", lambda _p: (radar_rows, {"data_as_of": "2026-12-24"}))
+    monkeypatch.setattr(
+        pd_svc,
+        "load_deliveries",
+        give(deliveries if isinstance(deliveries, Exception) else (list(deliveries), "2026-12-25")),
+    )
     monkeypatch.setattr(trends, "download_current", lambda *_: None)
     st.cache_data.clear()
     st.cache_resource.clear()
@@ -187,14 +500,30 @@ def test_page_shows_every_hospital_and_the_average_and_no_prespec(monkeypatch, t
     history = []
     for n in range(3):
         history += [_notice(notice_no=f"V{n}", posted=today, institution="충청북도충주의료원"), _award(f"V{n}", posted=today)]
-    app = _page(monkeypatch, tmp_path, history, [_notice(notice_no="P", kind="prespec", posted=today, deadline=today),
-                                                 _notice(notice_no="Z", posted=today, title="낙찰 전 공고")])
+    app = _page(
+        monkeypatch,
+        tmp_path,
+        history,
+        [_notice(notice_no="P", kind="prespec", posted=today, deadline=today), _notice(notice_no="Z", posted=today, title="낙찰 전 공고")],
+        deliveries=[_delivery(date=today)],
+    )
     feed = app.tabs[0]
-    board = next(m.value for m in feed.markdown if "pc-board" in m.value)
-    assert "4,500만원" in board and "충청북도충주의료원" in board and "예산의 몇" not in board
-    assert "사전규격" not in " ".join(str(x.value) for x in [*app.markdown, *app.caption])
-    items, listing = (d.value for d in feed.dataframe)
-    assert list(items["1대 평균(원)"]) == [45_000_000] and list(listing["1대당(원)"])[:3] == [45_000_000] * 3 and list(listing["구매 건"])[3] == "낙찰 전 공고"
+    all_text = " ".join(str(x.value) for x in [*app.markdown, *app.caption])
+    assert "pc-board" not in all_text
+    assert "사전규격" not in all_text
+    assert "다시 올린 공고는 한 건으로 셉니다" not in all_text
+    assert "낙찰 금액이 나온 구매를 먼저" not in all_text
+    assert "자료 기준 ·" not in all_text
+
+    tables = [d.value for d in feed.dataframe]
+    recent = next(t for t in tables if "모델" in t.columns)
+    listing = next(t for t in tables if "공고 종류" in t.columns)
+    items = next(t for t in tables if "1대 평균(원)" in t.columns)
+    assert list(recent["모델"]) == ["EVITA V800"]
+    assert list(listing.columns) == ["날짜", "병원", "품목", "공고 종류", "낙찰금액(원)"]
+    assert list(listing["공고 종류"]) == ["낙찰"] * 3 + ["입찰"]
+    assert list(items["1대 평균(원)"]) == [45_000_000]
+    assert {d.proto.placeholder for d in feed.dataframe} == {"-"}  # 빈 금액이 「None」으로 보이지 않게
 
 
 def test_page_still_works_when_the_nationwide_data_cannot_be_read(monkeypatch, tmp_path) -> None:
@@ -202,4 +531,20 @@ def test_page_still_works_when_the_nationwide_data_cannot_be_read(monkeypatch, t
     app = _page(monkeypatch, tmp_path, OSError("down"), [])  # 둘 다 비면 표 없이 안내만
     assert app.warning and not app.tabs[0].dataframe
     app = _page(monkeypatch, tmp_path, OSError("down"), [_notice(posted=today, institution="서울대학교병원")])
-    assert "전국 병원 자료(OSError)" in app.warning[0].value and len(app.tabs[0].dataframe[1].value) == 1
+    assert "전국 병원 자료(OSError)" in app.warning[0].value
+    listing = next(d.value for d in app.tabs[0].dataframe if "공고 종류" in d.value.columns)
+    assert len(listing) == 1
+
+
+def test_page_still_works_when_deliveries_fail_to_load(monkeypatch, tmp_path) -> None:
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+    app = _page(
+        monkeypatch,
+        tmp_path,
+        [_notice(posted=today, institution="서울대학교병원")],
+        [],
+        deliveries=OSError("r2 down"),
+    )
+    assert any("납품 자료(OSError)" in w.value for w in app.warning)
+    listing = next(d.value for d in app.tabs[0].dataframe if "공고 종류" in d.value.columns)
+    assert len(listing) == 1

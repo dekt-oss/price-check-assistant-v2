@@ -24,6 +24,8 @@ FIXTURE = Path(__file__).parent / "fixtures" / "equipment_classify_dev.tsv"
         ("2026년 의약품 3종 추가단가계약", "기타의개개의기관용의약품", SUPPLY),
         ("[재공고]2026년 컴퓨터 및 모니터 연간단가계약", "데스크톱컴퓨터", OTHER),
         ("서울대학교병원 [의학교육훈련비]SimMan ALS simpad 외 1건", "의학교육용마네킹", OTHER),
+        ("홍성의료원 주사기 구매", "주사기", SUPPLY),
+        ("주입펌프 구매", "정맥용주사기주입펌프", EQUIPMENT),
         ("2026년 건물화재보험 및 주차장 배상책임보험 가입", "", OTHER),
     ],
 )
