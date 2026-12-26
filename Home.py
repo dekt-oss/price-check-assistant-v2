@@ -13,6 +13,7 @@ import streamlit as st
 _C_DESIGN_MODULES = (
     "theme",
     "table_actions",
+    "model_links",
     "result_summary",
     "price_trend",
     "quote_review_steps",
@@ -31,7 +32,7 @@ _C_DESIGN_MODULES = (
     "quote_market_research",
 )
 _stale_theme = sys.modules.get("purchase_price.ui.theme")
-if _stale_theme is not None and not hasattr(_stale_theme, "THEME_SHEET_V1"):
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_SECTIONS_V1"):
     for _name in _C_DESIGN_MODULES:
         _stale = sys.modules.get(f"purchase_price.ui.{_name}")
         if _stale is not None:

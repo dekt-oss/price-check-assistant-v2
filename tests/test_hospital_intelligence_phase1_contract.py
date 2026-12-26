@@ -41,16 +41,11 @@ def test_root_url_still_opens_the_price_search() -> None:
     assert 'st.Page("pages/2_견적_검토.py", title="견적서 검토"' in source
 
 
-def test_home_management_card_states_the_loaded_fiscal_year_not_pending_wording() -> None:
-    from purchase_price.services import hospital_benchmark
-
+def test_home_no_longer_shows_the_management_card() -> None:
+    # 2026-12-26 소유자 결정: 2024 회계연도 자료는 홈에 둘 값이 아니다. 병원 경영 비교 화면은 메뉴에 남는다.
     source = (REPO_ROOT / "pages" / "0_홈.py").read_text(encoding="utf-8")
-    assert "아직 연계 전" not in source
-    # UX v1.1 I0-b: the card shows the newest 경영 브리핑 first line (회계연도 · 비교병원 수) from the same
-    # committed data the 병원 경영 비교 page reads.
-    assert "hospital_benchmark.load_benchmark_data()" in source
-    assert "공시 기준" in source
-    assert hospital_benchmark.load_benchmark_data().fiscal_years  # the sentence is true for the committed data
+    assert "hospital_benchmark" not in source and "병원 경영 비교" not in source
+    assert "pages/21_병원_경영_Benchmark.py" in (REPO_ROOT / "Home.py").read_text(encoding="utf-8")
 
 
 def test_home_uses_the_app_name_and_the_new_menu_names() -> None:
@@ -58,7 +53,7 @@ def test_home_uses_the_app_name_and_the_new_menu_names() -> None:
     assert "page_header_html(APP_NAME" in source
     for old in ("AI Hospital Intelligence", "구매가격 조사", "News Radar", "Benchmark 열기", "병원 경영 Benchmark"):
         assert old not in source
-    for name in ("가격 조사", "병원 뉴스", "신의료기술 고시", "병원 경영 비교"):
+    for name in ("가격 조사", "병원 뉴스", "신의료기술 고시"):
         assert f'"{name}"' in source
     # 시작 칸 → 최근 검토 → 참고 소식, 위에서 아래로
     assert "견적서로 여러 품목 한 번에" in source
@@ -66,7 +61,6 @@ def test_home_uses_the_app_name_and_the_new_menu_names() -> None:
     for target in (
         "pages/1_대시보드.py",
         "pages/20_병원_News_Radar.py",
-        "pages/21_병원_경영_Benchmark.py",
         "pages/23_의료기술_지도.py",
     ):
         assert f'"{target}"' in source
@@ -78,8 +72,7 @@ def test_home_has_no_move_card_group_and_links_the_reference_board_with_page_lin
     assert "_card_row" not in source and "height=142" not in source  # 이동 카드 묶음과 높이 고정 상자가 없다
     assert '[data-testid="stElementContainer"]:has(> [data-testid="stPageLink"])' not in source
     assert "position:absolute;" not in source  # 카드 전체를 덮는 링크 CSS 가 없다
-    assert "board_html(" in source and "pc-home-ref-2" in source
-    assert 'st.page_link(path, label=label, icon=icon, width="stretch")' in source
+    assert 'st.page_link(path, label=label, icon=icon, width="stretch", query_params=query_params or None)' in source
 
 
 def test_new_screens_use_plain_words() -> None:

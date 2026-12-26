@@ -47,7 +47,7 @@ def make_stale():
         stale.__file__ = real.__file__
         # 다른 표식은 남긴다: 화면마다 둔 표식 목록으로는 이 사본을 가려내지 못하고, Home.py 만 가려낸다
         for key, value in vars(real).items():
-            if key.isupper() and value is True and key != "THEME_SHEET_V1":
+            if key.isupper() and value is True and key != "THEME_SECTIONS_V1":
                 setattr(stale, key, True)
         sys.modules[real.__name__] = stale
 

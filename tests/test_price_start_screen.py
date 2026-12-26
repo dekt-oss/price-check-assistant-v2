@@ -1,4 +1,4 @@
-"""가격 조사 시작 화면(C안 PR 3a): 머리글 · 두 칸 · 순서 띠 · 최근 검토 표 · 운영 점검이 찾는 이름표."""
+"""가격 조사 시작 화면(C안 PR 3a): 머리글 · 두 칸 · 최근 검토 표 · 운영 점검이 찾는 이름표."""
 
 from __future__ import annotations
 
@@ -82,21 +82,17 @@ def _html(app: AppTest) -> str:
     return " ".join(str(m.value) for m in app.markdown)
 
 
-# ── 머리글 · 두 칸 · 순서 띠 ──
+# ── 머리글 · 두 칸 ──
 
 
-def test_start_screen_header_two_panes_and_flow_strip() -> None:
+def test_start_screen_header_two_panes_and_no_strip() -> None:
     app = _start()
     html = _html(app)
     assert '<div class="pc-title">가격 조사</div>' in html
     assert "나라장터 거래가와 견적을 비교합니다." in html
     assert "pc-eyebrow" not in html.split("pc-title")[0][-200:]  # 날짜 줄이 없다
     assert "제품 하나 조사" in html and "견적서로 여러 품목 한 번에" in html
-    flow = next(str(m.value) for m in app.markdown if "pc-flow" in str(m.value))
-    for name in ("넣기", "가격 판정", "근거 확인", "검토 의견"):
-        assert f"<b>{name}</b>" in flow
-    assert f"거래 가운데 값 ±{price_metrics.QUOTE_CHECK_THRESHOLD_PERCENT:g}% 기준" in flow
-    assert "pc-ok" not in flow and "pc-warn" not in flow
+    assert "pc-flow" not in html and "pc-spy" not in html  # 결과가 없는 시작 화면에는 순서·위치 띠가 없다
     assert "무엇을 조사할까요" not in html
     assert "다른 업무" not in html and "의료기기 허가·안전 확인" not in html
     # 운영 표식은 그대로

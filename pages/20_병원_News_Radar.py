@@ -275,6 +275,7 @@ st.markdown(
             unread=summary.unread,
             last_checked_text=last_checked_text,
             today=datetime.now(radar.SEOUL).date(),
+            keywords=_all_keywords,
         )
     ),
     unsafe_allow_html=True,
@@ -345,7 +346,7 @@ elif not stored_issues:
     st.info("최근 3일에 묶어서 보여 줄 주요 이슈가 없습니다. 다음 자동 확인 뒤 다시 확인해 주세요.")
 else:
     st.markdown(
-        news_board.NEWS_LIST_CSS + news_board.issues_table_html(stored_issues, stored_index.items),
+        news_board.NEWS_LIST_CSS + news_board.issues_table_html(stored_issues, stored_index.items, _all_keywords),
         unsafe_allow_html=True,
     )
     if len(recent_issues) > ISSUE_PREVIEW and not show_all_issues:

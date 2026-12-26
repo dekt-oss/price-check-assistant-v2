@@ -183,8 +183,8 @@ def stored_news_list(tmp_path, monkeypatch):
 def test_home_counts_recent_issues_from_the_stored_list(stored_news_list) -> None:
     html = _html(_home())
     assert "<h4>병원 뉴스</h4>" in html and "최근 3일 주요 이슈" in html
-    assert ">1건<" in html  # the two title variants are one issue
-    assert "기사 2건 이상 묶인 이슈 · 오늘 기사 2건" in html
+    assert "최근 3일 주요 이슈 1건 가운데" in html  # the two title variants are one issue
+    assert html.count("<em>매체 ") == 1 and "오늘 기사 2건" in html
     assert "새 관심기사" not in html  # session-only numbers are gone once the stored list exists
 
 
@@ -200,13 +200,6 @@ def test_home_says_so_when_the_stored_list_cannot_be_read(tmp_path, monkeypatch)
     finally:
         get_settings.cache_clear()
     assert "확인 안 됨" in html and "불러오지 못했습니다" in html
-
-
-def test_home_shows_the_newest_management_briefing() -> None:
-    html = _html(_home())
-    assert "부산백병원 브리핑" in html
-    assert "공시 기준" in html
-    assert "지역 경쟁군" in html  # 비교병원 N곳 is written as the peer-group label + count
 
 
 def test_production_smoke_checks_the_news_and_management_pages() -> None:

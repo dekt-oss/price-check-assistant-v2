@@ -1,6 +1,7 @@
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-26c: restart so the result screen loads the section bar and the trade plot.
 # Revision 2026-12-26b: restart so theme.py shows two-line names in the answer cells.
 # Revision 2026-12-26a: restart so the SUIT font and white table background in .streamlit/config.toml load.
 # Revision 2026-12-25a: restart so baseFontSize 15 in .streamlit/config.toml loads.

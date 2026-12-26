@@ -62,10 +62,10 @@ def test_no_procurement_issue_says_none_and_second_cell_counts_everything() -> N
 def test_rank_follows_source_count_in_displayed_order_with_ties_kept_and_three_rows() -> None:
     issues = [issue(1, "가", 2), issue(2, "나", 5), issue(3, "다", 5), issue(4, "라", 3), issue(5, "마", 9, ("procurement",))]
     second = cells(issues)[1]
-    labels = re.findall(r"<li><span>(.*?)</span>", second.body_html)
+    labels = re.findall(r"<li><span>(.*?)</span>", second.body_html)  # 막대는 짧게, 제목이 자리를 다 쓴다
     assert labels == ["나", "다", "라"]  # 같으면 저장된 순서, 세 줄까지
-    assert re.findall(r"width:([\d.]+)%", second.body_html) == ["100.0", "100.0", "60.0"]
-    assert re.findall(r"<b>(.*?)</b>", second.body_html) == ["5곳", "5곳", "3곳"]
+    assert re.findall(r"width:([\d.]+)%", second.body_html) == ["100", "100", "60"]
+    assert re.findall(r"<em>(.*?)</em>", second.body_html) == ["매체 5곳", "매체 5곳", "매체 3곳"]
 
 
 def test_without_issue_data_first_two_cells_show_dash_and_third_still_counts() -> None:
@@ -132,3 +132,24 @@ def test_big_text_is_ten_characters_or_fewer_in_every_branch() -> None:
     assert 'overflow:hidden;text-overflow:ellipsis' in cases[2][2].body_html
     assert "가" * 300 in cases[2][2].body_html  # 글 자체는 자르지 않는다
     assert page(cases[2]).count("pc-big") == 3
+
+
+# ── 제목 속 관심 키워드 굵게 ──
+
+
+def _keyword(*groups):
+    return radar.Keyword("k", "g", "분류", title_terms=tuple(tuple(g) for g in groups))
+
+
+def test_keywords_in_a_title_are_bold_without_changing_the_title() -> None:
+    title = "가나 병원, <로봇 수술> 1000례"
+    html = nb.title_html(title, [_keyword(("로봇수술",))])
+    assert "<b>로봇 수술</b>" in html and "&lt;" in html
+    assert re.sub(r"</?b>", "", html) == theme.esc(title)  # 글자는 원문 그대로
+    assert nb.title_html(title) == theme.esc(title)
+
+
+def test_common_words_and_titles_that_do_not_match_stay_plain() -> None:
+    both = _keyword(("병원",), ("입찰",))
+    assert nb.title_html("병원 장비 입찰", [both]) == "병원 장비 <b>입찰</b>"
+    assert "<b>" not in nb.title_html("병원 장비 소식", [both])

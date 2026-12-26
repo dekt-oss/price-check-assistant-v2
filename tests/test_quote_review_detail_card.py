@@ -325,7 +325,7 @@ def test_marker_exists_in_both_modules_and_both_pages_reload_the_layout_first() 
     text = (ROOT / "pages/2_견적_검토.py").read_text(encoding="utf-8")
     for module, marker in (
         ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
-        ("purchase_price.ui.result_board", "RESULT_BOARD_START_FLOW_V1"),
+        ("purchase_price.ui.result_board", "RESULT_BOARD_SECTIONS_V1"),
         ("purchase_price.ui.purchase_workspace", "LIVE_RAW_KEY_V2"),
     ):
         assert f'("{module}", "{marker}")' in text

@@ -1,14 +1,16 @@
-"""품목 검토 화면 위쪽(C안 PR 2a): 순서 띠 · 판정 줄 · 답 세 칸 · 확인할 점.
+"""품목 검토 화면 위쪽(C안 PR 2a): 위치 띠 · 판정 줄 · 답 구역 셋(거래가 · 납품업체 · 비슷한 모델).
 
 판정 규칙·계산은 services/price_metrics 가 이미 낸 값을 그대로 받아 보여 주기만 한다.
-여기서 새로 계산하는 것은 분포 그림의 구간 나누기(표시용)와 순위 막대 너비뿐이다.
+여기서 새로 계산하는 것은 그림 속 자리(표시용)뿐이다.
 새 모듈이라 배포 뒤에도 옛 모듈을 쥔 프로세스와 섞이지 않는다.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import math
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -25,53 +27,19 @@ from purchase_price.ui import theme
 RESULT_BOARD_V1 = True
 # C안 PR 2b: 근거 구역이 탭 네 개로 묶였다. 배포 전부터 떠 있던 프로세스의 옛 모듈을 다시 읽게 하는 표식.
 RESULT_BOARD_TABS_V1 = True
-# C안 PR 3a: 가격 조사 시작 화면의 순서 띠(start_flow_steps).
-RESULT_BOARD_START_FLOW_V1 = True
+# 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
+RESULT_BOARD_SECTIONS_V1 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
 HIST_MAX_PX = 48
-SUPPLIERS_SHOWN = 4
-MODELS_SHOWN = 2
+SUPPLIERS_SHOWN = 5
+MODELS_SHOWN = 5
+PLOT_MAX_TRADES = 300
 
 
 def _won(value: Decimal | None) -> str:
     return f"{value:,.0f}원" if value is not None else "미확인"
-
-
-# ── 순서 띠 ──
-
-
-FLOW_NAMES = ("넣기", "가격 판정", "근거 확인", "검토 의견")
-_EVIDENCE_NOTE = "거래·납품업체·다른 모델·허가"
-_OPINION_NOTE = "품의서용 글 복사"
-
-
-def flow_steps(*, product: str, quote_entered: bool, status: str, label: str) -> list[theme.FlowStep]:
-    """넣기 → 가격 판정 → 근거 확인 → 검토 의견. 색은 판정 상태 코드로만 정한다."""
-
-    if quote_entered:
-        verdict = label
-        tone = {STATUS_CHECK: "warn", STATUS_IN_RANGE: "ok"}.get(status, "")
-    else:
-        verdict, tone = "견적 단가를 넣으면 판정", ""
-    return [
-        theme.FlowStep(FLOW_NAMES[0], f"{product} · 견적 단가 {'있음' if quote_entered else '없음'}", "ok" if quote_entered else ""),
-        theme.FlowStep(FLOW_NAMES[1], verdict, tone),
-        theme.FlowStep(FLOW_NAMES[2], _EVIDENCE_NOTE),
-        theme.FlowStep(FLOW_NAMES[3], _OPINION_NOTE),
-    ]
-
-
-def start_flow_steps() -> list[theme.FlowStep]:
-    """가격 조사 시작 화면의 순서 띠: 같은 네 단계 이름, 아직 조사 전이라 색은 주지 않는다."""
-
-    return [
-        theme.FlowStep(FLOW_NAMES[0], "제품 이름 또는 견적서"),
-        theme.FlowStep(FLOW_NAMES[1], f"거래 가운데 값 ±{QUOTE_CHECK_THRESHOLD_PERCENT:g}% 기준"),
-        theme.FlowStep(FLOW_NAMES[2], _EVIDENCE_NOTE),
-        theme.FlowStep(FLOW_NAMES[3], _OPINION_NOTE),
-    ]
 
 
 # ── 판정 줄 ──
@@ -323,7 +291,145 @@ def distribution_html(dist: Distribution, *, quote: Decimal | None, verdict_ok: 
     return f'<div class="pc-hist" role="img" aria-label="거래가 분포">{band}{"".join(bars)}{mark}</div>{axis}{dropped}'
 
 
-# ── 답 세 칸 ──
+# ── 답 구역 ①: 거래가 (날짜별 점 그림) ──
+
+
+def _short_won(value: float) -> str:
+    if abs(value) >= 100_000_000:
+        return f"{value / 100_000_000:,.2f}".rstrip("0").rstrip(".") + "억"
+    if abs(value) >= 10_000:
+        return f"{value / 10_000:,.0f}만" if value % 10_000 == 0 else f"{value / 10_000:,.1f}만"
+    return f"{value:,.0f}"
+
+
+def _ticks(low: float, high: float, count: int = 4) -> list[float]:
+    """축 눈금: low~high 를 덮는 보기 좋은 간격(1 · 2 · 2.5 · 5 × 10ⁿ)."""
+
+    raw = (high - low) / count
+    size = 10.0 ** math.floor(math.log10(raw))
+    step = next(size * unit for unit in (1, 2, 2.5, 5, 10) if size * unit >= raw * 0.999)
+    first = math.floor(low / step)
+    return [index * step for index in range(first, math.ceil(high / step) + 1)]
+
+
+def trade_plot_html(
+    trades: Sequence[Any],
+    *,
+    median: Decimal | None,
+    quote: Decimal | None,
+    verdict_ok: bool,
+    url: Callable[[str], str | None],
+) -> str:
+    """가격 계산에 쓴 거래 한 건이 점 하나(가로 거래일, 세로 단가). 점을 누르면 나라장터 원문이 새 탭에 열린다.
+
+    판정 기준 띠와 가운데 값 선은 판정에 쓴 median 으로만 그린다. 날짜 있는 거래가 MIN_COMPARABLE_TRADES 건 미만이면 빈 글."""
+
+    dated = sorted(
+        ((trade.date_value, trade) for trade in trades if trade.date_value is not None and trade.unit_price),
+        key=lambda pair: pair[0],
+    )
+    if median is None or median <= 0 or len(dated) < MIN_COMPARABLE_TRADES:
+        return ""
+    drawn = dated[-PLOT_MAX_TRADES:]
+    prices = [float(trade.unit_price) for _, trade in drawn]
+    middle = float(median)
+    share = float(QUOTE_CHECK_THRESHOLD_PERCENT) / 100
+    band_low, band_high = middle * (1 - share), middle * (1 + share)
+    low, high = min(*prices, band_low), max(*prices, band_high)
+    asked = float(quote) if quote is not None and quote > 0 else None
+    # 견적이 거래 범위에서 아주 멀면(자릿수 오타 등) 축을 늘리지 않고 끝에 붙여 그림 밖이라고 적는다.
+    off = asked is not None and not low * 0.4 <= asked <= high * 1.8
+    if asked is not None and not off:
+        low, high = min(low, asked), max(high, asked)
+    ticks = _ticks(low, high)
+    floor, top = ticks[0], ticks[-1]
+
+    def y(value: float) -> float:
+        return min(max((value - floor) / (top - floor) * 100, 0.0), 100.0)
+
+    first, last = drawn[0][0], drawn[-1][0]
+    span = (last - first).days
+
+    def x(day: date) -> float:
+        return 3 + (day - first).days / span * 94 if span else 50.0
+
+    parts = [
+        f'<span class="pc-zone" style="bottom:{y(band_low):.1f}%;height:{y(band_high) - y(band_low):.1f}%"></span>',
+        *(f'<span class="pc-gy" style="bottom:{y(tick):.1f}%"><u>{_short_won(tick)}</u></span>' for tick in ticks),
+    ]
+    marks = [(date(year, 1, 1), f"{year}년") for year in range(first.year + 1, last.year + 1)]
+    if not marks:  # 한 해 안의 거래: 처음과 마지막 날짜만 적는다
+        marks = [(day, f"{day:%Y-%m}") for day in dict.fromkeys((first, last))]
+    parts += [f'<span class="pc-gx" style="left:{x(day):.1f}%"><u>{label}</u></span>' for day, label in marks]
+    parts.append(f'<span class="pc-mid" style="bottom:{y(middle):.1f}%"></span>')
+    tags = [(y(middle), "", "가운데 값", _short_won(middle))]
+    if asked is not None:
+        tone = " pc-ok" if verdict_ok else ""
+        at = y(asked)
+        parts.append(f'<span class="pc-quote{tone}" style="bottom:{at:.1f}%"></span>')
+        # 두 이름표가 겹치지 않게 견적 쪽을 밀어 둔다.
+        if abs(at - y(middle)) < 16:
+            at = y(middle) + (16 if asked >= middle else -16)
+        tags.append((at, f" pc-q{tone}", "내 견적" + (" (그림 밖)" if off else ""), _short_won(asked)))
+    parts += [
+        f'<span class="pc-tag{css}" style="bottom:{at:.1f}%">{name}<b>{value}</b></span>' for at, css, name, value in tags
+    ]
+    for day, trade in drawn:
+        left, bottom = x(day), y(float(trade.unit_price))
+        css = "pc-pt" + (" pc-left" if left > 55 else "") + (" pc-low" if bottom > 60 else "")
+        link = url(trade.record_id)
+        who = " · ".join(theme.esc(text) for text in (trade.institution, trade.supplier) if text)
+        tip = (
+            f'<span class="pc-tip"><b>{_won(trade.unit_price)}</b>{day:%Y-%m-%d}<br>{who}'
+            + ("<br>누르면 나라장터 원문" if link else "")
+            + "</span>"
+        )
+        label = theme.esc(f"{day:%Y-%m-%d} {_won(trade.unit_price)} {trade.institution}")
+        where = f'class="{css}" style="left:{left:.1f}%;bottom:{bottom:.1f}%" aria-label="{label}"'
+        parts.append(
+            f'<a {where} href="{theme.esc(link)}" target="_blank" rel="noopener">{tip}</a>'
+            if link
+            else f'<span {where} role="img" tabindex="0">{tip}</span>'
+        )
+    notes = [f"점 하나가 거래 한 건 · 옅은 띠는 판정 기준(가운데 값 ±{QUOTE_CHECK_THRESHOLD_PERCENT:g}%)"]
+    if len(dated) > len(drawn):
+        notes.append(f"최근 {len(drawn)}건만 그림")
+    if len(trades) > len(dated):
+        notes.append(f"거래일이 없는 {len(trades) - len(dated)}건은 그림에서 뺌")
+    return (
+        f'<div><div class="pc-plot" role="group" aria-label="거래일별 단가">{"".join(parts)}</div>'
+        f'<p class="pc-one">{" · ".join(notes)}</p></div>'
+    )
+
+
+def price_section_html(
+    summary: Any,
+    *,
+    unit_label: str,
+    count_note: str,
+    quote: Decimal | None,
+    verdict_ok: bool,
+    url: Callable[[str], str | None],
+) -> str:
+    head = f'<section id="rl-price"><h4>얼마에 거래됐나{f"<small>{theme.esc(count_note)}</small>" if count_note else ""}</h4>'
+    if summary.median is None:
+        # 값이 없으면 숫자 0 으로 채우지 않는다.
+        return f'{head}<p class="pc-big">미확인</p></section>'
+    facts = [("최저", _won(summary.low)), ("최고", _won(summary.high)), ("계산에 쓴 거래", f"{summary.priced_count}건")]
+    if summary.latest_date:
+        facts.append(("최근 거래", summary.latest_date))
+    rows = "".join(f"<div><dt>{name}</dt><dd>{theme.esc(value)}</dd></div>" for name, value in facts)
+    plot = trade_plot_html(summary.priced_trades, median=summary.median, quote=quote, verdict_ok=verdict_ok, url=url) or (
+        f'<p class="pc-one">거래일이 있는 거래가 {MIN_COMPARABLE_TRADES}건 이상일 때 그림을 그립니다.</p>'
+    )
+    return (
+        f'{head}<div class="pc-price">'
+        f'<div><p class="pc-big">{_won(summary.median)}</p><p class="pc-unit">{theme.esc(unit_label)}가운데 값</p>'
+        f'<dl class="pc-facts">{rows}</dl></div>{plot}</div></section>'
+    )
+
+
+# ── 답 구역 ②: 납품업체 ──
 
 
 def supplier_ranking(rows: Sequence[Mapping[str, object]]) -> list[tuple[str, int]]:
@@ -339,19 +445,51 @@ def supplier_ranking(rows: Sequence[Mapping[str, object]]) -> list[tuple[str, in
     return sorted(pairs, key=lambda pair: -pair[1])
 
 
-def supplier_cell(rows: Sequence[Mapping[str, object]], *, institutions: int | None = None) -> theme.BoardCell:
-    ranking = supplier_ranking(rows)
-    if not ranking:
-        return theme.BoardCell("누가 파는가", "자료 없음", note="나라장터 납품 이력 기준 · 같은 제품의 납품업체 자료가 없습니다.")
-    top_name, top_count = ranking[0]
-    peak = max(top_count, 1)
-    body = theme.rank_html(
-        [theme.RankRow(name, count / peak * 100, f"{count}건") for name, count in ranking[:SUPPLIERS_SHOWN]]
+def _link(text: str, href: str) -> str:
+    name = theme.esc(text)
+    return f'<a href="{theme.esc(href)}" target="_blank" rel="noopener">{name} ↗</a>' if href else name
+
+
+def suppliers_section_html(
+    rows: Sequence[Mapping[str, object]], *, priced_trades: Sequence[Any], url: Callable[[str], str]
+) -> str:
+    """rows = supplier_rows(track_b). 단가는 가격 계산에 쓴 거래(같은 단위)만으로 최저~최고를 적는다."""
+
+    from purchase_price.ui.result_summary import supplier_summary_rows
+
+    ranked = sorted(
+        (row for row in supplier_summary_rows(rows, limit=None) if row.get("납품업체")),
+        key=lambda row: -int(row["거래 건수"] or 0),
     )
-    note = f"나라장터 납품 이력 기준 · 모두 {len(ranking)}곳"
-    if institutions:
-        note += f"이 {institutions}개 기관에 납품"
-    return theme.BoardCell("누가 파는가", top_name, f"{top_count}건 · 가장 많이 납품", body, note)
+    if not ranked:
+        return (
+            '<section id="rl-who"><h4>누가 파는가</h4>'
+            '<p class="pc-one">나라장터 납품 이력에 같은 제품의 납품업체 자료가 없습니다.</p></section>'
+        )
+    prices: dict[str, list[Decimal]] = {}
+    for trade in priced_trades:
+        prices.setdefault(" ".join(trade.supplier.split()), []).append(trade.unit_price)
+    body, unpriced = "", ""
+    for row in ranked[:SUPPLIERS_SHOWN]:
+        name = str(row["납품업체"])
+        paid = prices.get(" ".join(name.split()), [])
+        price = "—" if not paid else _won(min(paid)) if min(paid) == max(paid) else f"{min(paid):,.0f}<br>~ {_won(max(paid))}"
+        if not paid:
+            unpriced = " · 단가 —는 가격 계산에 쓸 거래가 없는 업체(단위가 다르거나 계산 단가)"
+        latest = f"최근 납품 {row['최근 거래']}" if row["최근 거래"] else "납품일 미확인"
+        body += (
+            f"<tr><td>{_link(name, url(name))}<small>{theme.esc(latest)}</small></td>"
+            f"<td><b>{int(row['거래 건수'] or 0)}건</b></td><td>{price}</td></tr>"
+        )
+    more = f' · <a href="#rl-trades">전체 {len(ranked)}곳 보기</a>' if len(ranked) > SUPPLIERS_SHOWN else ""
+    return (
+        f'<section id="rl-who"><h4>누가 파는가<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
+        f"<table><tr><th>업체</th><th>납품</th><th>단가</th></tr>{body}</table>"
+        f'<p class="pc-one">업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다{unpriced}{more}</p></section>'
+    )
+
+
+# ── 답 구역 ③: 비슷한 모델 ──
 
 
 def _maker_key(name: str | None) -> str:
@@ -364,14 +502,15 @@ def _maker_key(name: str | None) -> str:
 
 
 def similar_models(
-    market: Any, *, searched_model: str, main_unit: str | None, maker: str = ""
-) -> list[tuple[str, Decimal]]:
-    """거래가 많은 다른 모델 중 가격이 있는 것 최대 2개 + 이 제품(라벨 "")을 싼 순서로.
+    market: Any, *, searched_model: str, main_unit: str | None, maker: str = "", price: Decimal | None = None
+) -> tuple[Any | None, list[Any]]:
+    """(시장 자료 속 이 제품, 가격이 있는 다른 모델 최대 MODELS_SHOWN 개 — 거래 많은 순).
 
-    이 제품 = 검색 모델과 이름이 같은 시장 자료 행 중 제조사(maker)로 하나로 가려지는 행.
-    같은 이름 행은 다른 모델로 세지 않는다."""
+    한 품목에 보급형·고가형이 섞여 있으면(가정용 AED 와 병원용 제세동기) 이 제품과 같은 쪽에서만 고른다.
+    검색한 이름이 시장 자료에 없으면(표기가 다르면) 이 제품의 가운데 값(price)이 가까운 쪽, 그것도 모르면 가리지 않는다.
+    이 제품 = 검색 모델과 이름이 같은 행 중 제조사(maker)로 하나로 가려지는 행. 같은 이름 행은 다른 모델로 세지 않는다."""
 
-    from purchase_price.services.category_market import top_models
+    from purchase_price.services.category_market import searched_model_key, top_models, upper_tier
     from purchase_price.ui.result_summary import unit_key
 
     def usable(model: Any) -> bool:
@@ -381,94 +520,84 @@ def similar_models(
 
     # 순위 제한 없이 전체(거래 많은 순)를 읽는다. 모델 수는 거래 수를 넘지 않는다.
     ranked = top_models(market, by="trades", limit=len(market.trades))
+    tier = upper_tier(market)
+    if tier is not None:
+        level = market.level.median
+        known = any(model.matches(searched_model) for model in ranked)
+        if tier.has_model(searched_model) or (
+            not known and price is not None and price * price > level * tier.level.median
+        ):
+            ranked = tier.models
+        elif known or price is not None:
+            upper = {searched_model_key(model.model_name) for model in tier.models}
+            ranked = [model for model in ranked if searched_model_key(model.model_name) not in upper]
     same = [model for model in ranked if model.matches(searched_model)]
     want = _maker_key(maker)
     if len(same) == 1:
         row_maker = _maker_key(same[0].manufacturer)
-        own_row = same[0] if not want or not row_maker or row_maker == want else None
+        own = same[0] if not want or not row_maker or row_maker == want else None
     else:
         picked = [model for model in same if want and _maker_key(model.manufacturer) == want]
-        own_row = picked[0] if len(picked) == 1 else None
-    others = [(model.label, model.median) for model in ranked if not model.matches(searched_model) and usable(model)]
-    others = others[:MODELS_SHOWN]
-    if own_row is None or not usable(own_row):
-        return sorted(others, key=lambda pair: pair[1])
-    return sorted([*others, ("", own_row.median)], key=lambda pair: pair[1])
+        own = picked[0] if len(picked) == 1 else None
+    others = [model for model in ranked if not model.matches(searched_model) and usable(model)]
+    return (own if own is not None and usable(own) else None), others[:MODELS_SHOWN]
 
 
-def models_cell(
+def models_section_html(
     market: Any,
     *,
     pending: bool,
     searched_model: str,
     main_unit: str | None,
     maker: str = "",
-) -> theme.BoardCell:
-    question = "비슷한 모델은"
+    price: Decimal | None = None,
+    url: Callable[[str], str],
+) -> str:
+    def empty(text: str) -> str:
+        return f'<section id="rl-models"><h4>비슷한 모델은</h4><p class="pc-one">{text}</p></section>'
+
     if market is None:
-        if pending:
-            return theme.BoardCell(question, "불러오는 중", note="같은 품목의 다른 모델을 정리하고 있습니다. 사양은 비교하지 않았습니다.")
-        return theme.BoardCell(question, "자료 없음", note="같은 품목 시장 자료가 없습니다. 사양은 비교하지 않았습니다.")
-    models = similar_models(market, searched_model=searched_model, main_unit=main_unit, maker=maker)
-    others = [pair for pair in models if pair[0]]
+        return empty("같은 품목의 다른 모델을 불러오는 중입니다." if pending else "같은 품목 시장 자료가 없습니다.")
+    own, others = similar_models(market, searched_model=searched_model, main_unit=main_unit, maker=maker, price=price)
     if not others:
-        return theme.BoardCell(question, "자료 없음", note="가격이 있는 다른 모델이 없습니다. 사양은 비교하지 않았습니다.")
-    # 이 제품 값은 같은 시장 표본에서 온 값일 때만 있다(위 가운데 값과 기간·집계가 다를 수 있다).
-    own = next((price for label, price in models if not label), None)
-    peak = max(price for _, price in models)
-    rows = []
-    for label, price in models:
-        mine = not label
+        return empty("같은 품목에 가격이 있는 다른 모델이 없습니다.")
+
+    def row(model: Any, *, mine: bool) -> str:
         delta = ""
-        if own is not None and not mine and own > 0:
-            delta = f"{(price - own) / own * 100:+,.1f}%".replace("-", "−")
-        rows.append(
-            theme.RankRow(
-                label or (searched_model or "이 제품"),
-                float(price / peak * 100),
-                _won(price),
-                delta or ("이 제품" if mine else ""),
-                delta_down=bool(delta) and own is not None and price < own,
-                highlight=mine,
-            )
+        if own is not None and not mine and own.median > 0:
+            gap = f"{(model.median - own.median) / own.median * 100:+,.0f}%".replace("-", "−")
+            delta = f"<small>이 제품보다 {gap}</small>"
+        name = theme.esc(model.model_name) if mine else _link(model.model_name, url(model.model_name))
+        under = "이 제품" if mine else model.manufacturer or "제조사 미기재"
+        return (
+            f"<tr{' class=pc-mine' if mine else ''}><td>{f'<b>{name}</b>' if mine else name}<small>{theme.esc(under)}</small></td>"
+            f"<td><b>{_won(model.median)}</b>{delta}</td><td>{model.trade_count:,}건</td></tr>"
         )
-    names = " · ".join(label for label, _ in others)
-    sub = ""
-    if own is not None:
-        cheaper = all(price < own for _, price in others)
-        pricier = all(price > own for _, price in others)
-        verdict = "보다 쌈" if cheaper else "보다 비쌈" if pricier else "와 가격이 엇갈림"
-        sub = f"{searched_model or '이 제품'}{verdict}"
-    count = len(getattr(market, "models", ()) or ())
-    note = (
-        f"같은 품목 분류{f' {count}개 모델' if count else ''} 가운데 거래가 많은 것 · 싼 순서 · "
-        "사양은 비교하지 않았습니다 · 같은 품목 시장 표본 기준 · 위 가운데 값과 기간·집계가 다를 수 있습니다"
+
+    body = (row(own, mine=True) if own is not None else "") + "".join(row(model, mine=False) for model in others)
+    return (
+        '<section id="rl-models"><h4>비슷한 모델은<small>같은 품목 · 거래 많은 순</small></h4>'
+        f"<table><tr><th>모델</th><th>가운데 값</th><th>거래</th></tr>{body}</table>"
+        '<p class="pc-one">모델을 누르면 가격 조사가 새 탭에서 열립니다 · 사양은 비교하지 않았습니다'
+        + (" · 이 제품 값은 같은 품목 표본 기준이라 위 가운데 값과 다를 수 있습니다" if own is not None else "")
+        + "</p></section>"
     )
-    return theme.BoardCell(question, names, sub, theme.rank_html(rows), note)
 
 
-def price_cell(
-    *,
-    median: Decimal | None,
-    unit_label: str,
-    count_note: str,
-    dist: Distribution | None,
-    quote: Decimal | None,
-    verdict_ok: bool,
-    low: Decimal | None,
-    high: Decimal | None,
-) -> theme.BoardCell:
-    if median is None:
-        # 값이 없으면 숫자 0 으로 채우지 않는다.
-        return theme.BoardCell("얼마에 거래됐나", "미확인", note=count_note)
-    body = distribution_html(dist, quote=quote, verdict_ok=verdict_ok) if dist is not None else ""
-    if dist is None and low is not None and high is not None and low != high:
-        body = f'<p class="pc-one">거래가 {theme.esc(_won(low))} ~ {theme.esc(_won(high))}</p>'
-    note = count_note
-    if dist is not None:
-        note += " · 옅은 띠가 판정 기준 · 막대 하나는 가격 구간 하나"
-    return theme.BoardCell("얼마에 거래됐나", _won(median), f"{unit_label}가운데 값", body, note)
+def answer_html(*sections: str) -> str:
+    return f'<div class="pc-ans" id="purchase-answer-board-v1">{"".join(sections)}</div>'
 
 
-def board(cells: Sequence[theme.BoardCell]) -> str:
-    return theme.board_html(cells)
+def spy_items(
+    *, quote_entered: bool, status: str, label: str, median: Decimal | None, suppliers: int, models: int, trades: int
+) -> list[theme.SpyItem]:
+    """위치 띠 다섯 칸. 이름 옆에 그 구역의 답을 적는다. 색은 판정 상태 코드로만 정한다."""
+
+    tone = {STATUS_CHECK: "warn", STATUS_IN_RANGE: "ok"}.get(status, "") if quote_entered else ""
+    return [
+        theme.SpyItem("purchase-judge-v1", "판정", label if quote_entered else "견적 넣기", tone),
+        theme.SpyItem("rl-price", "거래가", _won(median)),
+        theme.SpyItem("rl-who", "납품업체", f"{suppliers}곳"),
+        theme.SpyItem("rl-models", "비슷한 모델", f"{models}개" if models else ""),
+        theme.SpyItem("rl-trades", "거래 내역", f"{trades}건"),
+    ]

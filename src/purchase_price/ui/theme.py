@@ -16,10 +16,12 @@ import streamlit as st
 
 APP_NAME = "병원 구매정보 도우미"
 THEME_MARKER = "app-theme-v1"
-# Runtime marker (C안 PR 2a): board_html / rank_html / checks_html / flow_html exist.
+# Runtime marker (C안 PR 2a): board_html / rank_html / checks_html exist.
 THEME_RESULT_BOARD_V1 = True
 # 표식: sheet() (흰 종이 상자)가 있다. Home.py 가 옛 사본인지 이 값으로 가린다.
 THEME_SHEET_V1 = True
+# 표식: 화면 안 위치 띠(spy_html)와 넓은 답 구역(.pc-ans) CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
+THEME_SECTIONS_V1 = True
 
 PRIMARY = "#0b6b55"
 NAVY = "#1b1f1c"
@@ -61,7 +63,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 [class*="st-key-pc_sheet_"] {{background:var(--pc-surface); border-color:var(--pc-border); border-radius:10px; padding:22px 26px;}}
 [data-testid="stExpander"] details {{background:var(--pc-surface); border-color:var(--pc-border);}}
 /* Streamlit 이 본문 목록(li)에 주는 왼쪽 여백·글자 크기를 이 부품들에서는 없앤다. */
-.pc-flow li, .pc-rank li, .pc-checks li, .pc-list li, .pc-board li {{margin:0; padding:0; font-size:inherit;}}
+.pc-rank li, .pc-checks li, .pc-list li, .pc-board li {{margin:0; padding:0; font-size:inherit;}}
 .st-key-pc_sheet_medtech_filters [role="toolbar"] {{flex-wrap:wrap; mask-image:none;}}
 [data-testid="stAlertContainer"] {{border:1px solid var(--pc-border);}}
 [data-testid="stSidebar"] {{border-right:1px solid var(--pc-border);}}
@@ -123,40 +125,106 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-bignum {{font-size:26px; font-weight:800; color:var(--pc-navy); line-height:1.2;}}
 .pc-bignum-label {{font-size:12px; color:var(--pc-muted); margin-top:4px;}}
 @media (max-width: 900px) {{ .pc-metrics {{grid-template-columns:repeat(2,minmax(0,1fr));}} }}
-/* 순서 띠 · 답 세 칸 · 순위 막대 · 확인할 점 띠 (품목 검토 화면) */
-/* 채우지 않은 st.empty 자리(순서 띠 자리 등)가 빈 여백을 만들지 않게 한다. */
+/* 답 칸 · 순위 막대 · 확인할 점 띠 (품목 검토 화면) */
+/* 채우지 않은 st.empty 자리가 빈 여백을 만들지 않게 한다. */
 [data-testid="stElementContainer"]:has(> [data-testid="stEmpty"]) {{display:none;}}
-.pc-flow {{list-style:none; margin:0 0 12px 0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
-  counter-reset:pcs; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;}}
-.pc-flow li {{counter-increment:pcs; min-width:0; display:grid; grid-template-columns:26px minmax(0,1fr);
-  column-gap:10px; align-items:center; padding:9px 16px;}}
-.pc-flow li + li {{border-left:1px solid var(--pc-border);}}
-.pc-flow li::before {{content:counter(pcs); grid-row:span 2; width:26px; height:26px; border-radius:50%;
-  border:1px solid var(--pc-border-strong); color:var(--pc-text-2); font-size:13px; font-weight:700;
-  display:grid; place-items:center;}}
-.pc-flow b {{font-size:14px; line-height:20px; color:var(--pc-text);}}
-.pc-flow span {{color:var(--pc-text-2); font-size:13px; line-height:20px; word-break:keep-all;}}
-.pc-flow li.pc-ok::before {{background:var(--pc-success-bg); border-color:var(--pc-success-bg); color:var(--pc-success);}}
-.pc-flow li.pc-warn::before {{background:var(--pc-warning-bg); border-color:var(--pc-warning-border); color:var(--pc-warning);}}
-.pc-flow li.pc-warn span {{color:var(--pc-warning); font-weight:600;}}
 .pc-board {{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--pc-surface);
   border:1px solid var(--pc-border); border-radius:10px; margin:0 0 12px 0;}}
 .pc-board > div {{min-width:0; padding:22px 26px 20px;}}
 .pc-board > div + div {{border-left:1px solid var(--pc-border);}}
-.pc-board h4 {{margin:0; padding:0; font-size:14px; font-weight:600; letter-spacing:0; color:var(--pc-text-2);}}
+.pc-board h4 {{margin:0; padding:0; font-size:15px; font-weight:600; letter-spacing:0; color:var(--pc-text-2);}}
 .pc-board .pc-big {{display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin:4px 0 0 0; font-size:28px; font-weight:750; letter-spacing:-0.8px; line-height:1.35; color:var(--pc-navy); word-break:keep-all;}}
-.pc-board .pc-big small {{font-size:14px; font-weight:400; letter-spacing:0; color:var(--pc-text-2);}}
+.pc-board .pc-big small {{font-size:15px; font-weight:400; letter-spacing:0; color:var(--pc-text-2);}}
 .pc-board .pc-one {{margin:12px 0 0 0; font-size:14px; line-height:1.6; color:var(--pc-text-2);}}
-.pc-rank {{list-style:none; margin:12px 0 0 0; padding:0; display:grid; gap:4px; font-size:14px;}}
-.pc-rank li {{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto auto; gap:10px; align-items:center; min-height:26px;}}
+.pc-rank {{list-style:none; margin:12px 0 0 0; padding:0; display:grid; gap:6px; font-size:15px;}}
+/* 글이 먼저다: 막대는 좁은 칸에 두고 남는 자리를 이름에 준다 */
+.pc-rank li {{display:grid; grid-template-columns:minmax(0,1fr) 84px auto auto; gap:10px; align-items:center; min-height:26px;}}
 /* 이름은 두 줄까지: 한 줄로 자르면 앞이 같은 모델 이름끼리 구별되지 않는다 */
 .pc-rank span {{overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.4; word-break:keep-all; overflow-wrap:anywhere;}}
-.pc-rank i {{display:block; height:8px; border-radius:4px; background:var(--pc-border-strong);}}
+.pc-rank i {{display:block; height:6px; border-radius:4px; background:var(--pc-border-strong);}}
 .pc-rank b {{font-weight:600;}}
 .pc-rank em {{font-style:normal; font-size:13px; color:var(--pc-muted); text-align:right;}}
 .pc-rank em.pc-down {{color:var(--pc-primary); font-weight:600;}}
 .pc-rank li.pc-me span, .pc-rank li.pc-me b {{font-weight:800;}}
 .pc-rank li.pc-me i {{background:var(--pc-navy);}}
+/* 화면 안 위치 띠: 위에 붙어 다니며, 지금 보고 있는 구역의 칸이 켜진다(스크롤에 묶인 CSS 애니메이션, 자바스크립트 없음). */
+[data-testid="stApp"]:has(.pc-spy) {{timeline-scope:--pc-s0, --pc-s1, --pc-s2, --pc-s3, --pc-s4, --pc-s5;}}
+[data-testid="stApp"]:has(.pc-spy) [data-testid="stHeader"] {{background:var(--pc-bg);}}
+[data-testid="stLayoutWrapper"]:has(> .st-key-rl_nav) {{position:sticky; top:3.75rem; z-index:90;}}
+[data-testid="stLayoutWrapper"]:has(> .st-key-rl_nav):not(:has(.pc-spy)) {{display:none;}}
+.pc-spy {{display:flex; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;
+  box-shadow:0 6px 14px -10px rgba(27,31,28,.35); overflow:hidden;}}
+.pc-spy a {{flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; padding:10px 16px;
+  color:var(--pc-text-2) !important; text-decoration:none !important; font-size:14px; line-height:1.45; box-shadow:inset 0 -3px 0 transparent;}}
+.pc-spy a + a {{border-left:1px solid var(--pc-border);}}
+.pc-spy a:hover {{background:var(--pc-subtle);}}
+.pc-spy a:focus-visible {{outline:2px solid var(--pc-primary); outline-offset:-3px;}}
+.pc-spy b {{font-size:15px; font-weight:700; color:var(--pc-text); white-space:nowrap;}}
+.pc-spy a.pc-warn b {{color:var(--pc-warning);}} .pc-spy a.pc-ok b {{color:var(--pc-success);}}
+@keyframes pc-spy-on {{from, to {{background:var(--pc-primary-bg); box-shadow:inset 0 -3px 0 var(--pc-primary); color:var(--pc-text);}}}}
+@supports (animation-timeline: view()) and (timeline-scope: --a) {{
+  .pc-spy a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s0, --pc-s1;}}
+  .pc-spy a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
+  .pc-spy a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
+  .pc-spy a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
+  .pc-spy a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s5;}}
+  .pi-title, .st-key-rl_settings, #rl-price, #rl-who, #rl-models, .st-key-rl_result {{view-timeline-inset:26% 73%;}}
+  .pi-title {{view-timeline-name:--pc-s0;}} .st-key-rl_settings {{view-timeline-name:--pc-s1;}}
+  #rl-price {{view-timeline-name:--pc-s2;}} #rl-who {{view-timeline-name:--pc-s3;}}
+  #rl-models {{view-timeline-name:--pc-s4;}} .st-key-rl_result {{view-timeline-name:--pc-s5;}}
+}}
+#rl-price, #rl-who, #rl-models, #rl-trades {{scroll-margin-top:8.5rem;}} #purchase-judge-v1 {{scroll-margin-top:16rem;}}
+/* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
+.pc-ans {{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:0 0 14px;}}
+.pc-ans > section {{min-width:0; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px; padding:22px 26px;}}
+.pc-ans > #rl-price {{grid-column:1 / -1;}}
+.pc-ans h4 {{margin:0 0 14px; padding:0; font-size:18px; font-weight:750; letter-spacing:-0.4px; color:var(--pc-navy);}}
+.pc-ans h4 small {{margin-left:8px; font-size:14px; font-weight:400; letter-spacing:0; color:var(--pc-muted);}}
+.pc-ans .pc-one {{margin:14px 0 0; font-size:13.5px; line-height:1.6; color:var(--pc-muted);}}
+.pc-ans a {{color:var(--pc-primary); text-underline-offset:3px;}}
+.pc-price {{display:grid; grid-template-columns:230px minmax(0,1fr); gap:32px; align-items:center;}}
+.pc-price .pc-big {{margin:0; font-size:32px; font-weight:750; letter-spacing:-1px; line-height:1.25; color:var(--pc-navy); white-space:nowrap;}}
+.pc-price .pc-unit {{margin:2px 0 16px; font-size:15px; color:var(--pc-text-2);}}
+.pc-facts {{margin:0; border-top:1px solid var(--pc-border); font-size:15px;}}
+.pc-facts div {{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--pc-border);}}
+.pc-facts dt {{color:var(--pc-text-2); font-weight:400;}} .pc-facts dd {{margin:0; font-weight:650; color:var(--pc-text);}}
+.pc-plot {{position:relative; height:250px; margin:8px 92px 30px 58px; border-bottom:1px solid var(--pc-border-strong);}}
+.pc-plot > span, .pc-plot > em, .pc-plot > i {{position:absolute; font-style:normal;}}
+.pc-plot .pc-gy {{left:0; right:0; border-top:1px solid var(--pc-border);}}
+.pc-plot .pc-gy u {{position:absolute; right:calc(100% + 10px); top:-10px; font-size:13px; line-height:20px; color:var(--pc-muted); text-decoration:none; white-space:nowrap;}}
+.pc-plot .pc-gx {{top:0; bottom:0; border-left:1px dashed var(--pc-border);}}
+.pc-plot .pc-gx u {{position:absolute; top:calc(100% + 7px); left:0; transform:translateX(-50%); font-size:13px; line-height:20px; color:var(--pc-muted); text-decoration:none; white-space:nowrap;}}
+.pc-plot .pc-zone {{left:0; right:0; background:var(--pc-primary-bg);}}
+.pc-plot .pc-mid {{left:0; right:0; border-top:2px solid var(--pc-primary);}}
+.pc-plot .pc-quote {{left:0; right:0; border-top:2px dashed var(--pc-warning);}}
+.pc-plot .pc-quote.pc-ok {{border-color:var(--pc-success);}}
+.pc-plot .pc-tag {{left:calc(100% + 8px); transform:translateY(50%); font-size:13px; line-height:1.3; white-space:nowrap; color:var(--pc-primary);}}
+.pc-plot .pc-tag b {{display:block; font-weight:700;}}
+.pc-plot .pc-tag.pc-q {{color:var(--pc-warning);}} .pc-plot .pc-tag.pc-q.pc-ok {{color:var(--pc-success);}}
+/* 점은 12px, 누르는 자리는 24px */
+.pc-plot .pc-pt {{position:absolute; width:24px; height:24px; margin:0 0 -12px -12px; display:grid; place-items:center; z-index:2;}}
+.pc-plot .pc-pt::before {{content:""; width:12px; height:12px; border-radius:50%; background:#4a524c; box-shadow:0 0 0 2px var(--pc-surface); opacity:.85;}}
+.pc-plot .pc-pt:hover, .pc-plot .pc-pt:focus-visible {{z-index:5; outline:none;}}
+.pc-plot .pc-pt:hover::before, .pc-plot .pc-pt:focus-visible::before {{background:var(--pc-primary); opacity:1; box-shadow:0 0 0 2px var(--pc-surface), 0 0 0 5px var(--pc-primary-bg);}}
+.pc-plot .pc-tip {{display:none; position:absolute; bottom:26px; left:0; width:max-content; max-width:260px; padding:10px 13px; border-radius:8px;
+  background:var(--pc-navy); color:#fff; font-size:13px; line-height:1.55; text-align:left; pointer-events:none;}}
+.pc-plot .pc-tip b {{display:block; font-size:15px; color:#fff;}}
+.pc-plot .pc-pt.pc-left .pc-tip {{left:auto; right:0;}} .pc-plot .pc-pt.pc-low .pc-tip {{bottom:auto; top:26px;}}
+.pc-plot .pc-pt:hover .pc-tip, .pc-plot .pc-pt:focus-visible .pc-tip {{display:block;}}
+.pc-ans table {{width:100%; border-collapse:collapse; margin:0; font-size:15px;}}
+.pc-ans th, .pc-ans td {{border:0; border-bottom:1px solid var(--pc-border); padding:10px 0 10px 12px; text-align:right; vertical-align:middle; white-space:nowrap;}}
+.pc-ans th {{padding-top:0; font-size:13px; font-weight:500; color:var(--pc-muted);}}
+.pc-ans th:first-child, .pc-ans td:first-child {{padding-left:0; text-align:left; white-space:normal; word-break:keep-all; overflow-wrap:anywhere;}}
+.pc-ans tr:last-child td {{border-bottom:0;}}
+.pc-ans td a {{font-weight:650;}}
+.pc-ans td small {{display:block; font-size:13px; line-height:1.5; font-weight:400; color:var(--pc-muted);}}
+.pc-ans td b {{font-weight:700;}}
+.pc-ans tr.pc-mine td {{background:var(--pc-subtle);}} .pc-ans tr.pc-mine td:first-child {{padding-left:10px;}}
+@media (max-width: 1100px) {{
+  .pc-ans {{grid-template-columns:1fr;}}
+  .pc-price {{grid-template-columns:200px minmax(0,1fr); gap:20px;}} .pc-price .pc-big {{font-size:28px;}}
+}}
+@media (max-width: 800px) {{.pc-price {{grid-template-columns:1fr;}} .pc-spy span {{display:none;}} .pc-spy a {{padding:10px 8px;}}}}
 .pc-hist {{position:relative; display:flex; align-items:flex-end; gap:3px; height:66px; margin:22px 2px 0 2px;
   border-bottom:2px solid var(--pc-border-strong);}}
 .pc-hist i {{position:relative; flex:1 1 0; min-width:0; background:var(--pc-border-strong); border-radius:2px 2px 0 0;}}
@@ -188,12 +256,19 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-list li:last-child {{border-bottom:0;}}
 .pc-list b {{flex:none; font-weight:600; color:var(--pc-text);}}
 .pc-list span {{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--pc-text-2);}}
+.pc-issues {{list-style:none; margin:8px 0 0; padding:0;}}
+.pc-issues li {{display:grid; grid-template-columns:minmax(0,1fr) 44px 74px; gap:12px; align-items:center; margin:0; padding:11px 0; border-bottom:1px solid var(--pc-border);}}
+.pc-issues li:last-child {{border-bottom:0;}}
+.pc-issues span {{font-size:16px; line-height:1.5; color:var(--pc-text); word-break:keep-all; overflow-wrap:anywhere;}}
+.pc-issues a {{color:inherit; text-decoration:none;}} .pc-issues a:hover {{color:var(--pc-primary); text-decoration:underline; text-underline-offset:3px;}}
+.pc-issues b {{font-weight:750;}}
+.pc-issues i {{display:block; height:4px; border-radius:2px; background:var(--pc-border);}} .pc-issues i u {{display:block; height:4px; border-radius:2px; background:var(--pc-primary);}}
+.pc-issues em {{font-style:normal; font-size:13.5px; color:var(--pc-text-2); text-align:right; white-space:nowrap;}}
 .pc-basis {{margin:0 4px 8px; font-size:13px; line-height:1.7; color:var(--pc-muted);}}
 .pc-basis .rl-chiprow {{margin-top:6px;}}
 @media (max-width: 1100px) {{
   .pc-board {{grid-template-columns:1fr;}}
   .pc-board > div + div {{border-left:0; border-top:1px solid var(--pc-border);}}
-  .pc-flow {{grid-template-columns:repeat(2,minmax(0,1fr));}}
 }}
 </style>
 <span id="{THEME_MARKER}" style="display:none">{THEME_MARKER}</span>
@@ -274,27 +349,6 @@ def sidebar_group_html(label: str) -> str:
 
 
 @dataclass(frozen=True)
-class FlowStep:
-    name: str
-    note: str
-    tone: str = ""  # "ok" (정상) · "warn" (주의) · "" (색 없음)
-
-
-def flow_html(steps: Sequence[FlowStep]) -> str:
-    """순서 띠: 단계 이름과 지금 상태 한 줄. 화면에 붙박지 않는다."""
-
-    if not steps:
-        return ""
-    items = "".join(
-        f'<li class="pc-{step.tone}"><b>{esc(step.name)}</b><span>{esc(step.note)}</span></li>'
-        if step.tone in {TONE_OK, TONE_WARN}
-        else f"<li><b>{esc(step.name)}</b><span>{esc(step.note)}</span></li>"
-        for step in steps
-    )
-    return f'<ol class="pc-flow" aria-label="검토 순서">{items}</ol>'
-
-
-@dataclass(frozen=True)
 class BoardCell:
     question: str
     big: str
@@ -357,6 +411,25 @@ def rank_html(rows: Sequence[RankRow]) -> str:
             f'<i style="width:{_clamp_width(row.width):.1f}%"></i><b>{esc(row.value)}</b>{delta}</li>'
         )
     return f'<ul class="pc-rank">{"".join(items)}</ul>'
+
+
+@dataclass(frozen=True)
+class SpyItem:
+    anchor: str
+    name: str
+    value: str = ""
+    tone: str = ""  # "ok" · "warn" · ""
+
+
+def spy_html(items: Sequence[SpyItem]) -> str:
+    """화면 안 위치 띠: 구역 이름과 그 구역의 답 한 마디. 누르면 그 구역으로 간다. 켜지는 순서는 CSS 의 --pc-s1~s5 와 같다."""
+
+    links = "".join(
+        f'<a href="#{esc(item.anchor)}"{f" class=pc-{item.tone}" if item.tone in {TONE_OK, TONE_WARN} else ""}>'
+        f"<span>{esc(item.name)}</span>{f'<b>{esc(item.value)}</b>' if item.value else ''}</a>"
+        for item in items
+    )
+    return f'<nav class="pc-spy" aria-label="화면 안 이동">{links}</nav>'
 
 
 def checks_html(items: Sequence[tuple[str, str]]) -> str:

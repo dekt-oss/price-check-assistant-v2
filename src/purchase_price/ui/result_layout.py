@@ -915,7 +915,7 @@ def quote_hint_html(
         per = f" · {phrase} 기준" if phrase else ""
         return f'<span class="rl-quote-hint"><b>= {esc(_won(quote))}</b>{esc(per)}</span>'
     base = f"원 / {phrase} 기준" if phrase else "원"
-    return f'<span class="rl-setting-unit">{esc(base)} · 넣으면 결론과 막대에 위치가 표시됩니다</span>'
+    return f'<span class="rl-setting-unit">{esc(base)} · 넣으면 판정과 그림 속 위치가 나옵니다</span>'
 
 
 def record_fields_html(fields: Iterable[tuple[str, object]]) -> str:

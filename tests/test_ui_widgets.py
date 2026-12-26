@@ -116,11 +116,10 @@ def test_checks_html_escapes_and_is_empty_without_items() -> None:
     assert checks_html([]) == ""
 
 
-def test_flow_html_lists_the_steps_with_a_tone_and_is_empty_without_steps() -> None:
-    from purchase_price.ui.theme import FlowStep, flow_html
+def test_spy_html_links_each_section_with_a_tone() -> None:
+    from purchase_price.ui.theme import SpyItem, spy_html
 
-    html = flow_html([FlowStep("넣기", "<x>", "ok"), FlowStep("가격 판정", "확인 필요", "warn"), FlowStep("근거", "")])
-    assert "&lt;x&gt;" in html
-    assert html.count("<li") == 3
-    assert '<li class="pc-ok">' in html and '<li class="pc-warn">' in html
-    assert flow_html([]) == "" and "sticky" not in html
+    html = spy_html([SpyItem("a", "판정", "<x>", "warn"), SpyItem("b", "거래가", "1원"), SpyItem("c", "비슷한 모델")])
+    assert "&lt;x&gt;" in html and html.count("<a ") == 3
+    assert '<a href="#a" class=pc-warn>' in html and '<a href="#b">' in html
+    assert html.count("<b>") == 2  # 값이 없으면 빈 칸을 만들지 않는다

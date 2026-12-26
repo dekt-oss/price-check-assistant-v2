@@ -68,9 +68,7 @@ from purchase_price.ui.quote_review_layout import (
 from purchase_price.ui.quote_review_layout import LAYOUT_CSS as QUOTE_REVIEW_LAYOUT_CSS
 from purchase_price.ui.quote_review_layout import TABLE_COLUMNS as QUOTE_TABLE_COLUMNS
 from purchase_price.ui.quote_review_layout import (
-    VERDICT_CHECK,
     VERDICT_FILTER_ALL,
-    VERDICT_IN_RANGE,
     VERDICT_ORDER,
     VERDICT_TABLE_COLORS,
     QuoteItemComparison,
@@ -99,7 +97,7 @@ from purchase_price.ui.quote_review_steps import (
     needs_extraction,
 )
 from purchase_price.ui.quote_review_summary import render_purchase_review_summary
-from purchase_price.ui.theme import TONE_WARN, FlowStep, flow_html, notice_html, sheet
+from purchase_price.ui.theme import TONE_WARN, notice_html, sheet
 from purchase_price.ui.track_b_transactions import (
     model_price_group_rows,
     strict_comparison_candidates,
@@ -1331,20 +1329,6 @@ def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemC
     )
 
 
-def _flow_steps(comparisons: list[QuoteItemComparison]) -> list[FlowStep]:
-    """순서 띠: 가격 조사 결과 화면과 같은 네 단계. 색은 확인 필요 품목이 있는지로만 정한다."""
-
-    kinds = verdict_filter_options(comparisons)[1:]
-    tone = "warn" if VERDICT_CHECK in kinds else "ok" if kinds == [VERDICT_IN_RANGE] else ""
-    names = result_board.FLOW_NAMES
-    return [
-        FlowStep(names[0], f"견적서에서 품목 {len(comparisons)}개를 읽음", "ok"),
-        FlowStep(names[1], " · ".join(verdict_filter_label(comparisons, kind) for kind in kinds), tone),
-        FlowStep(names[2], "품목을 골라 거래와 조건 보기"),
-        FlowStep(names[3], "복사 · Excel로 저장"),
-    ]
-
-
 def render_quote_market_research(state: QuoteReviewState) -> None:
     """견적서 검토: upload, reading checks, conclusion + amount share, item table + selected item, then folded details.
 
@@ -1407,7 +1391,6 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         _ensure_safety_lookup(state)
 
     comparisons = _item_comparisons(state)
-    st.markdown(flow_html(_flow_steps(comparisons)), unsafe_allow_html=True)
     with sheet("qr_overview"):
         st.markdown(overview_html(comparisons, file_name=state.file_name or ""), unsafe_allow_html=True)
         st.markdown(

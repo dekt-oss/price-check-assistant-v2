@@ -138,7 +138,6 @@ from purchase_price.ui import recent_reviews as recent_reviews_ui
 from purchase_price.ui import result_board as result_board_ui
 from purchase_price.ui import result_layout as result_layout_ui
 from purchase_price.ui import result_summary as result_summary_ui
-from purchase_price.ui import review_memo as review_memo_ui
 from purchase_price.ui import same_item_cache
 from purchase_price.ui import same_item_compare as same_item_ui
 from purchase_price.ui import search_overviews as overview_ui
@@ -342,8 +341,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
     # C안 PR 2b: 근거 구역 탭 넷과 거래 내역 탭 맨 위 건수 한 줄(result_board.trade_count_line).
     ("purchase_price.ui.result_board", "RESULT_BOARD_TABS_V1"),
-    # C안 PR 3a: 시작 화면 순서 띠(result_board.start_flow_steps).
-    ("purchase_price.ui.result_board", "RESULT_BOARD_START_FLOW_V1"),
+    # 2026-12-26: 위치 띠와 답 구역 셋(theme 먼저, 그것을 쓰는 result_board 나중).
+    ("purchase_price.ui.theme", "THEME_SECTIONS_V1"),
+    ("purchase_price.ui.result_board", "RESULT_BOARD_SECTIONS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_TABS_V1"),
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
@@ -4287,8 +4287,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
     conditions_key = f"workspace_quote_conditions::{quote_key}"
     if price_key not in st.session_state:
         st.session_state[price_key] = default_quote
-    # 순서 띠 자리: 판정이 나온 뒤(아래)에 채운다. 판정 줄 위, 설정 막대 위에 놓인다.
-    flow_slot = st.empty()
+    # 위치 띠 자리: 답이 나온 뒤(아래)에 채운다. 스크롤하면 위에 붙어 지금 구역을 알려 준다(theme.py 의 .pc-spy).
+    spy_slot = st.container(key="rl_nav").empty()
     settings_box = st.container(key="rl_settings")
     with settings_box:
         (
@@ -4746,23 +4746,12 @@ def _render_search_result(state: dict[str, Any]) -> None:
     if use_board:
         comparison = price_result.comparison
         summary = price_result.summary
-        # 판정 줄·답 칸 ①·검토 의견은 판정에 쓰인 값(price_result.summary/comparison)만 쓴다.
+        # 판정 줄·답 구역 ①은 판정에 쓰인 값(price_result.summary/comparison)만 쓴다.
         verdict_made = (
             quote_entered
             and summary.median is not None
             and summary.priced_count >= price_metrics_service.MIN_COMPARABLE_TRADES
             and comparison.status in {price_metrics_service.STATUS_CHECK, price_metrics_service.STATUS_IN_RANGE}
-        )
-        flow_slot.markdown(
-            theme_ui.flow_html(
-                result_board_ui.flow_steps(
-                    product=search_text or str(heading),
-                    quote_entered=quote_entered,
-                    status=comparison.status,
-                    label=comparison.label,
-                )
-            ),
-            unsafe_allow_html=True,
         )
         board_unit_phrase = result_layout_ui.unit_phrase(unit_split.main_unit)
         board_per = f"{board_unit_phrase}당 " if board_unit_phrase else ""
@@ -4816,41 +4805,57 @@ def _render_search_result(state: dict[str, Any]) -> None:
             board_count_note += (
                 f" · 이 중 가격 계산에 쓴 거래 {summary.priced_count}건{result_layout_ui.excluded_note(summary)}"
             )
-        board_dist = result_board_ui.build_distribution(
-            summary.prices,
-            low=summary.low,
-            high=summary.high,
-            median=summary.median,
-            quote=workspace_quote,
-        )
         board_suppliers = supplier_rows(track_b)
         board_searched_model = str(getattr(query, "model_name", "") or "") or str(heading)
-        # 나라장터 거래의 제조사(시장 자료의 제조사와 같은 출처). 답 칸 ③·검토 의견이 같은 값을 쓴다.
+        # 나라장터 거래의 제조사(시장 자료의 제조사와 같은 출처). 답 구역 ③이 쓴다.
         board_maker = workspace_header_ui.most_common_text(direct_rows, "제조사") or ""
 
+        board_model = {
+            "searched_model": board_searched_model,
+            "main_unit": unit_split.main_unit,
+            "maker": board_maker,
+            "price": summary.median,
+        }
+
+        def board_others(market: category_market_service.CategoryMarket | None) -> int:
+            return len(result_board_ui.similar_models(market, **board_model)[1]) if market is not None else 0
+
         def draw_board(market: category_market_service.CategoryMarket | None, *, pending: bool) -> None:
+            spy_slot.markdown(
+                theme_ui.spy_html(
+                    result_board_ui.spy_items(
+                        quote_entered=quote_entered,
+                        status=comparison.status,
+                        label=comparison.label,
+                        median=summary.median,
+                        suppliers=len(board_suppliers),
+                        models=board_others(market),
+                        trades=strict_count,
+                    )
+                ),
+                unsafe_allow_html=True,
+            )
             board_slot.markdown(
-                result_board_ui.board(
-                    [
-                        result_board_ui.price_cell(
-                            median=summary.median,
-                            unit_label=board_per,
-                            count_note=board_count_note,
-                            dist=board_dist,
-                            quote=workspace_quote,
-                            verdict_ok=verdict_made and comparison.status == price_metrics_service.STATUS_IN_RANGE,
-                            low=summary.low,
-                            high=summary.high,
-                        ),
-                        result_board_ui.supplier_cell(board_suppliers),
-                        result_board_ui.models_cell(
-                            market,
-                            pending=pending,
-                            searched_model=board_searched_model,
-                            main_unit=unit_split.main_unit,
-                            maker=board_maker,
-                        ),
-                    ]
+                result_board_ui.answer_html(
+                    result_board_ui.price_section_html(
+                        summary,
+                        unit_label=board_per,
+                        count_note=board_count_note,
+                        quote=workspace_quote,
+                        verdict_ok=verdict_made and comparison.status == price_metrics_service.STATUS_IN_RANGE,
+                        url=delivery_record_service.g2b_url_for_source_record,
+                    ),
+                    result_board_ui.suppliers_section_html(
+                        board_suppliers,
+                        priced_trades=summary.priced_trades,
+                        url=lambda name: model_links_ui.model_search_url(name, exact_company=True),
+                    ),
+                    result_board_ui.models_section_html(
+                        market,
+                        pending=pending,
+                        **board_model,
+                        url=model_links_ui.model_search_url,
+                    ),
                 ),
                 unsafe_allow_html=True,
             )
@@ -4924,8 +4929,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
     if not any_direct:
         _render_model_suggestions(state)
-    else:
-        _render_peer_models(state)
+    elif not use_board or not board_others(category_market):
+        _render_peer_models(state)  # 답 구역 「비슷한 모델」에 고를 모델이 없을 때만 다른 제조사 모델 표를 둔다
     # 공공 입찰 기록 is part of the price information: one line in the conclusion card for every
     # search with a 품목, and the notices behind it here, above the long 같은 품목 lists. A 세부품명
     # guessed from spelling alone (fallback) gets none: they could be another 품목's.
@@ -5194,55 +5199,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 )
         else:
             _render_supplier_and_models(**supplier_and_models_args)
-
-    if use_board:
-        # ── 검토 의견 (품의서용 글) ──
-        st.markdown("#### 검토 의견")
-        st.caption(review_memo_ui.MEMO_NOTE)
-        memo_models = [
-            pair
-            for pair in result_board_ui.similar_models(
-                category_market,
-                searched_model=board_searched_model,
-                main_unit=unit_split.main_unit,
-                maker=board_maker,
-            )
-            if pair[0]
-        ] if category_market is not None else []
-        st.code(
-            review_memo_ui.build_review_memo(
-                product=identity_product or str(heading),
-                company=next(iter(identity_companies), "")
-                or workspace_header_ui.most_common_text(direct_rows, "제조사")
-                or "",
-                permit=" / ".join(dict.fromkeys(identity_permits)),
-                quote=workspace_quote,
-                unit=unit_split.main_unit or "",
-                trade_count=int(stats.direct_count or 0),
-                priced_count=price_result.summary.priced_count,
-                median=price_result.summary.median,
-                low=price_result.summary.low,
-                high=price_result.summary.high,
-                excluded=result_layout_ui.excluded_note(price_result.summary),
-                verdict=price_result.comparison.label if quote_entered else "",
-                undecided=undecided,
-                reference_median=stats.median_price if ref_line and not verdict_made else None,
-                suppliers=result_board_ui.supplier_ranking(board_suppliers),
-                other_models=[f"{label} {price:,.0f}원" for label, price in memo_models],
-                permit_status=(
-                    result_summary_ui.plain_status(identity_status_label) if identity_status_label else mfds_metric
-                ),
-                recall_status=f"{header_cards[3].value} ({header_cards[3].note})",
-                check_points=[point.text for point in points] + [result_layout_ui.GENERAL_CHECK],
-                data_basis=workspace_header_ui.data_basis_line(
-                    track_b_data_as_of=track_b_data_as_of,
-                    live_note=live_note,
-                    mfds_coverage_percent=mfds_coverage,
-                    mfds_complete=mfds_complete,
-                ),
-            ),
-            language=None,
-        )
 
     # ── 2단계 · 상세 자료 (한 묶음) ──
     # 탭이 있으면 안전정보·식약처 원자료는 허가·회수 확인 탭에 있어 접기에는 남은 내용만 둔다.
@@ -5729,9 +5685,9 @@ default_query = (
 
 uploaded = None
 if result_mode:
-    form_pane, upload_pane = st.columns([7.6, 1.4], gap="small")
+    form_pane, upload_pane = st.columns([7, 1.9], gap="small")
     with form_pane, st.form("home_unified_search_compact", border=False):
-        search_col, button_col, reset_col = st.columns([7.4, 1.3, 1.3], gap="small")
+        search_col, button_col, reset_col = st.columns([6.2, 1.2, 1.6], gap="small")
         search_text = search_col.text_input(
             "통합 검색",
             value=default_query,
@@ -5804,7 +5760,6 @@ else:
         if loaded_note:
             st.markdown(f'<div class="pc-muted">{loaded_note}</div>', unsafe_allow_html=True)
             st.page_link("pages/2_견적_검토.py", label="견적서 검토로 돌아가기", icon=":material/receipt_long:")
-    st.markdown(theme_ui.flow_html(result_board_ui.start_flow_steps()), unsafe_allow_html=True)
     _render_home_recent()
 
 if uploaded is not None:

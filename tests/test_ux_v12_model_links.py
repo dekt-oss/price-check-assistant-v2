@@ -49,6 +49,12 @@ def test_base_url_uses_the_local_origin_only_on_localhost() -> None:
     cloud = "https://paik-price.streamlit.app/~/+/?q=DFM100"
     assert links.app_base_url(env={}, context_url=cloud) == links.PRODUCTION_APP_URL
     assert links.app_base_url(env={}, context_url="") == links.PRODUCTION_APP_URL
+    assert links.app_base_url(env={}, context_url="https://evil.test/") == links.PRODUCTION_APP_URL
+
+
+def test_links_on_the_test_server_stay_on_the_test_server() -> None:
+    test_server = "https://paik-price-test.streamlit.app/news-radar?x=1"
+    assert links.app_base_url(env={}, context_url=test_server) == "https://paik-price-test.streamlit.app/"
 
 
 def test_no_url_ever_contains_the_inner_frame_path() -> None:

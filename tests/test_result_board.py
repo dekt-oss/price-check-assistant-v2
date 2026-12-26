@@ -1,16 +1,20 @@
+import dataclasses
 from decimal import Decimal
 from types import SimpleNamespace
 
 from purchase_price.services.category_market import (
     KIND_EQUIPMENT,
+    KIND_PRICE_GAP,
     CategoryMarket,
     CategoryTrade,
     ClassifiedTrade,
+    PriceLevel,
 )
 from purchase_price.services.price_metrics import (
     QUOTE_CHECK_THRESHOLD_PERCENT,
     STATUS_CHECK,
     STATUS_IN_RANGE,
+    PriceTrade,
 )
 from purchase_price.ui import result_board as rb
 
@@ -74,35 +78,6 @@ def test_judge_html_guides_without_a_quote_and_shows_lines_only_when_judged() ->
     assert "<b>H</b>" in not_judged and "판정 기준" not in not_judged
 
 
-def test_flow_steps_colour_follows_the_status_code() -> None:
-    def tones(**kw):
-        return [s.tone for s in rb.flow_steps(product="M40", label="확인 필요", **kw)]
-
-    assert tones(quote_entered=True, status=STATUS_CHECK)[1] == "warn"
-    assert tones(quote_entered=True, status=STATUS_IN_RANGE)[1] == "ok"
-    assert tones(quote_entered=True, status="insufficient")[1] == ""
-    steps = rb.flow_steps(product="M40", quote_entered=False, status=STATUS_CHECK, label="확인 필요")
-    assert steps[1].note == "견적 단가를 넣으면 판정" and steps[1].tone == ""
-    assert steps[0].note == "M40 · 견적 단가 없음"
-    assert [s.name for s in steps] == ["넣기", "가격 판정", "근거 확인", "검토 의견"]
-
-
-def test_supplier_cell_names_the_most_frequent_supplier_or_says_no_data() -> None:
-    rows = [
-        {"공급업체": "나", "직접거래건수": 3},
-        {"공급업체": "가", "직접거래건수": 17},
-        {"공급업체": "다", "직접거래건수": 1},
-        {"공급업체": "라", "직접거래건수": 1},
-        {"공급업체": "마", "직접거래건수": 1},
-    ]
-    cell = rb.supplier_cell(rows)
-    assert cell.big == "가" and "17건" in cell.big_note
-    assert cell.body_html.count("<li") == rb.SUPPLIERS_SHOWN
-    assert "나라장터 납품 이력 기준" in cell.note and "5곳" in cell.note
-    empty = rb.supplier_cell([])
-    assert empty.big == "자료 없음" and empty.body_html == ""
-
-
 def _trade(model, maker, price, n=0, unit="대"):
     return ClassifiedTrade(
         CategoryTrade(
@@ -123,38 +98,6 @@ def _real_market(*specs):
     return CategoryMarket(status="ok", product_name="환자감시장치", trades=trades)
 
 
-def test_models_cell_is_honest_when_the_market_is_missing() -> None:
-    pending = rb.models_cell(None, pending=True, searched_model="M40", main_unit="대")
-    assert pending.big == "불러오는 중" and "사양은 비교하지 않았습니다" in pending.note
-    none = rb.models_cell(None, pending=False, searched_model="M40", main_unit="대")
-    assert none.big == "자료 없음" and "사양은 비교하지 않았습니다" in none.note
-
-
-def test_models_cell_lists_two_cheaper_models_and_this_product_cheapest_first() -> None:
-    market = _real_market(
-        ("M40", "", 4400000, 9),
-        ("IP-3010", "", 2970000, 8),
-        ("VP-700", "", 3050000, 7),
-        ("셋째", "", 5000000, 6),
-        ("무가격", "", 1000000, 10, "개"),  # 거래가 가장 많지만 시장 기준 단위(대)의 가격이 없다
-    )
-    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
-    assert cell.big == "IP-3010 · VP-700"
-    assert "−32.5%" in cell.body_html and "−30.7%" in cell.body_html
-    assert cell.body_html.index("IP-3010") < cell.body_html.index("VP-700") < cell.body_html.index("M40")
-    assert "셋째" not in cell.body_html and "무가격" not in cell.body_html
-    assert [label for label, _ in rb.similar_models(market, searched_model="M40", main_unit="대")] == [
-        "IP-3010", "VP-700", ""
-    ]
-    assert "사양은 비교하지 않았습니다" in cell.note
-
-
-def test_price_cell_never_fills_a_missing_median_with_zero() -> None:
-    cell = rb.price_cell(median=None, unit_label="", count_note="같은 제품 거래 0건", dist=None, quote=None,
-                         verdict_ok=False, low=None, high=None)
-    assert cell.big == "미확인" and "0원" not in cell.big
-
-
 def test_distribution_needs_three_prices_and_draws_one_bar_when_all_equal() -> None:
     assert rb.build_distribution([D(100), D(200)], low=D(100), high=D(200), median=D(150), quote=None) is None
     flat = rb.build_distribution([D(100)] * 3, low=D(100), high=D(100), median=D(100), quote=D(150))
@@ -173,27 +116,186 @@ def test_verdict_headline_uses_comparison_values() -> None:
     assert same.endswith("가운데 값과 같습니다.")
 
 
-def test_models_cell_uses_the_market_value_for_this_product_and_drops_percent_without_it() -> None:
-    cell = rb.models_cell(
-        _real_market(("M40", "", 2000000, 3), ("Peer1", "", 1500000, 2)),
-        pending=False, searched_model="M40", main_unit="대",
+
+
+# ── 위치 띠 ──
+
+
+def test_spy_items_name_each_section_with_its_answer_and_colour_only_a_judged_quote() -> None:
+    kw = {"label": "확인 필요", "median": D(4400000), "suppliers": 2, "models": 0, "trades": 6}
+    items = rb.spy_items(quote_entered=True, status=STATUS_CHECK, **kw)
+    assert [(i.name, i.value) for i in items] == [
+        ("판정", "확인 필요"), ("거래가", "4,400,000원"), ("납품업체", "2곳"), ("비슷한 모델", ""), ("거래 내역", "6건"),
+    ]
+    assert items[0].tone == "warn"
+    assert rb.spy_items(quote_entered=True, status=STATUS_IN_RANGE, **kw)[0].tone == "ok"
+    assert rb.spy_items(quote_entered=True, status="insufficient", **kw)[0].tone == ""
+    no_quote = rb.spy_items(quote_entered=False, status=STATUS_CHECK, **kw)[0]
+    assert (no_quote.value, no_quote.tone) == ("견적 넣기", "")
+
+
+# ── 답 구역 ①: 점 그림 ──
+
+
+def _priced(*rows) -> list[PriceTrade]:
+    """rows: (단가, 거래일[, 업체])."""
+    return [
+        PriceTrade(record_id=f"r{i}", unit_price=D(price), trade_date=day, institution="<기관>", supplier=(rest or ["가"])[0])
+        for i, (price, day, *rest) in enumerate(rows)
+    ]
+
+
+TRADES = _priced((1000000, "2025-03-01"), (1100000, "2025-09-01"), (1200000, "2026-02-01"))
+
+
+def _plot(trades=TRADES, median=1100000, quote=None, url=lambda _id: None):
+    return rb.trade_plot_html(
+        trades, median=None if median is None else D(median), quote=None if quote is None else D(quote),
+        verdict_ok=False, url=url,
     )
-    assert "−25.0%" in cell.body_html and "기간·집계가 다를 수 있습니다" in cell.note
-    cell = rb.models_cell(
-        _real_market(("Peer1", "", 1500000, 2)), pending=False, searched_model="M40", main_unit="대"
+
+
+def test_plot_draws_one_point_per_trade_and_escapes_names() -> None:
+    html = _plot()
+    assert html.count('class="pc-pt') == 3
+    assert "&lt;기관&gt;" in html and "<기관>" not in html
+    assert "2026년" in html and "가운데 값 ±20%" in html and "내 견적" not in html
+
+
+def test_plot_points_open_the_source_only_when_there_is_one() -> None:
+    linked = _plot(url=lambda record: f"https://g2b.kr/?a={record}&b=1")
+    assert linked.count('target="_blank" rel="noopener"') == 3 and 'href="https://g2b.kr/?a=r0&amp;b=1"' in linked
+    assert "<a " not in _plot()
+
+
+def test_plot_needs_three_dated_trades_and_a_median() -> None:
+    assert _plot(TRADES[:2]) == "" and _plot(median=None) == ""
+    undated = _priced((1000000, ""), (1100000, "2025-09-01"), (1200000, "2026-02-01"))
+    assert _plot(undated) == ""
+    assert "거래일이 없는 1건은 그림에서 뺌" in _plot([*TRADES, undated[0]])
+
+
+def test_price_section_says_why_there_is_no_plot() -> None:
+    summary = SimpleNamespace(
+        median=D(1100000), low=D(1000000), high=D(1200000), priced_count=2, latest_date="", priced_trades=TRADES[:2]
     )
-    assert "−" not in cell.body_html and "Peer1" in cell.body_html and cell.big_note == ""
+    html = rb.price_section_html(summary, unit_label="", count_note="", quote=None, verdict_ok=False, url=lambda _id: None)
+    assert "거래일이 있는 거래가 3건 이상일 때 그림을 그립니다." in html and "pc-pt" not in html
+
+
+def test_plot_survives_equal_prices_on_one_day() -> None:
+    same = _priced(*[(1000000, "2026-02-01")] * 3)
+    html = _plot(same, median=1000000)
+    assert html.count('class="pc-pt') == 3 and html.count("left:50.0%") >= 3
+
+
+def test_plot_keeps_the_axis_when_the_quote_is_far_off() -> None:
+    near, far = _plot(quote=1300000), _plot(quote=110000000)
+    assert "내 견적" in near and "그림 밖" not in near
+    assert "내 견적 (그림 밖)" in far and "1억" in far
+    assert "2,000만" not in far  # 축은 거래 범위 그대로
+
+
+def test_price_section_never_fills_a_missing_median_with_zero() -> None:
+    summary = SimpleNamespace(median=None, low=None, high=None, priced_count=0, latest_date="", priced_trades=())
+    html = rb.price_section_html(
+        summary, unit_label="", count_note="같은 제품 거래 0건", quote=None, verdict_ok=False, url=lambda _id: None
+    )
+    assert "미확인" in html and "0원" not in html and "같은 제품 거래 0건" in html
+
+
+# ── 답 구역 ②: 납품업체 ──
+
+
+def _suppliers(rows, priced=()):
+    return rb.suppliers_section_html(rows, priced_trades=priced, url=lambda name: f"https://app/?q={name}&exact=1")
+
+
+def test_suppliers_are_linked_most_frequent_first_with_their_own_price_range() -> None:
+    rows = [{"공급업체": name, "직접거래건수": count} for name, count in
+            (("나", 3), ("가", 17), ("다", 1), ("라", 1), ("마", 1), ("바", 1))]
+    html = _suppliers(rows, _priced((1000000, "2025-03-01", "가"), (1200000, "2025-04-01", "가"), (900000, "2025-05-01", "나")))
+    assert html.index(">가 ↗") < html.index(">나 ↗")
+    assert html.count('target="_blank"') == rb.SUPPLIERS_SHOWN and 'href="https://app/?q=가&amp;exact=1"' in html
+    assert "1,000,000<br>~ 1,200,000원" in html and "<td>900,000원</td>" in html
+    assert "<td>—</td>" in html  # 가격 계산에 쓴 거래가 없는 업체
+    assert '<a href="#rl-trades">전체 6곳 보기</a>' in html
+
+
+def test_supplier_price_is_found_when_spaces_differ() -> None:
+    html = _suppliers([{"공급업체": "주식회사  가나", "직접거래건수": 1}], _priced((1000000, "2025-03-01", "주식회사 가나")))
+    assert "<td>1,000,000원</td>" in html and "단가 —" not in html
+
+
+def test_suppliers_section_says_so_without_data() -> None:
+    html = _suppliers([])
+    assert "납품업체 자료가 없습니다" in html and "<table" not in html
+
+
+# ── 답 구역 ③: 비슷한 모델 ──
+
+
+def _names(market, **kw):
+    own, others = rb.similar_models(market, **{"searched_model": "M40", "main_unit": "대", **kw})
+    return (own.median if own else None), [model.model_name for model in others]
+
+
+def _models(market, *, pending=False, **kw):
+    return rb.models_section_html(
+        market, pending=pending, **{"searched_model": "M40", "main_unit": "대", "url": lambda n: f"https://app/?q={n}", **kw}
+    )
+
+
+def test_models_section_is_honest_when_the_market_is_missing() -> None:
+    assert "불러오는 중" in _models(None, pending=True)
+    assert "시장 자료가 없습니다" in _models(None)
+    assert "가격이 있는 다른 모델이 없습니다" in _models(_real_market(("M40", "", 4400000, 9)))
+
+
+def test_models_are_linked_most_traded_first_against_this_product() -> None:
+    market = _real_market(
+        ("M40", "", 4000000, 9), ("IP-3010", "가사", 3000000, 8), ("VP-700", "", 5000000, 7),
+        ("무가격", "", 1000000, 10, "개"),  # 거래가 가장 많지만 시장 기준 단위(대)의 가격이 없다
+    )
+    html = _models(market)
+    assert html.index("M40") < html.index("IP-3010") < html.index("VP-700") and "무가격" not in html
+    assert 'href="https://app/?q=IP-3010" target="_blank"' in html and "?q=M40" not in html
+    assert "이 제품보다 −25%" in html and "이 제품보다 +25%" in html
+    assert "사양은 비교하지 않았습니다" in html and "제조사 미기재" in html
+
+
+def test_models_section_shows_no_percent_without_this_product() -> None:
+    html = _models(_real_market(("Peer1", "", 1500000, 2)))
+    assert "Peer1" in html and "이 제품보다" not in html
 
 
 def test_this_product_is_found_even_below_the_fiftieth_trade_rank() -> None:
     specs = [(f"X{i}", "", 1000000 + i, 2) for i in range(50)] + [("M40", "", 4000000, 1)]
-    models = rb.similar_models(_real_market(*specs), searched_model="M40", main_unit="대")
-    assert ("", D(4000000)) in models
+    own, others = _names(_real_market(*specs))
+    assert own == D(4000000) and len(others) == rb.MODELS_SHOWN
 
 
-def test_models_are_shown_cheapest_first_without_this_product() -> None:
-    market = _real_market(("A", "", 5000000, 3), ("B", "", 3000000, 2))
-    assert rb.similar_models(market, searched_model="M40", main_unit="대") == [("B", D(3000000)), ("A", D(5000000))]
+def test_models_stay_on_this_products_side_when_a_category_mixes_two_tiers(monkeypatch) -> None:
+    from purchase_price.services import category_market as cm
+
+    market = _real_market(("M40", "", 9000000, 2), ("고가", "", 8000000, 2), ("보급", "", 900000, 9))
+    ranked = cm.top_models(market, by="trades", limit=9)
+    tier = SimpleNamespace(
+        models=tuple(m for m in ranked if m.model_name != "보급"),
+        has_model=lambda name: name in {"M40", "고가"},
+    )
+    monkeypatch.setattr(cm, "upper_tier", lambda _market: tier)
+    assert _names(market)[1] == ["고가"]
+    assert _names(market, searched_model="보급")[1] == []
+
+
+def test_an_unknown_spelling_goes_to_the_tier_nearest_its_price() -> None:
+    base = _real_market(("보급A", "", 1500000, 9), ("보급B", "", 1600000, 5))
+    high = tuple(ClassifiedTrade(_trade("고가", "", 15000000, n).trade, KIND_PRICE_GAP) for n in range(4))
+    level = PriceLevel("대", 14, D(1500000), D(1500000), D(1600000))
+    market = dataclasses.replace(base, trades=base.trades + high, level=level)
+    assert _names(market, searched_model="다른표기", price=D(14000000))[1] == ["고가"]
+    assert _names(market, searched_model="다른표기", price=D(1400000))[1] == ["보급A", "보급B"]
 
 
 _MAKERS = (("M40", "OtherMaker", 5000000, 4), ("M40", "OwnMaker", 2000000, 1), ("Peer", "", 3000000, 2))
@@ -201,25 +303,17 @@ _MAKERS = (("M40", "OtherMaker", 5000000, 4), ("M40", "OwnMaker", 2000000, 1), (
 
 def test_same_name_rows_are_told_apart_by_the_screen_maker() -> None:
     market = _real_market(*_MAKERS)
-    got = rb.similar_models(market, searched_model="M40", main_unit="대", maker="(주)OwnMaker")
-    assert got == [("", D(2000000)), ("Peer", D(3000000))]
-    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대", maker="OwnMaker")
-    assert "+50.0%" in cell.body_html and "보다 비쌈" in cell.big_note
-
-
-def test_unknown_or_unmatched_maker_marks_no_product_and_no_percent() -> None:
-    market = _real_market(*_MAKERS)
+    assert _names(market, maker="(주)OwnMaker") == (D(2000000), ["Peer"])
+    assert "이 제품보다 +50%" in _models(market, maker="OwnMaker")
     for maker in ("", "미확인", "ThirdMaker"):
-        assert rb.similar_models(market, searched_model="M40", main_unit="대", maker=maker) == [("Peer", D(3000000))]
-    cell = rb.models_cell(market, pending=False, searched_model="M40", main_unit="대")
-    assert "%</b>" not in cell.body_html and "이 제품" not in cell.body_html and cell.big_note == ""
+        assert _names(market, maker=maker) == (None, ["Peer"])
 
 
 def test_a_single_same_name_row_of_another_maker_is_not_this_product() -> None:
     market = _real_market(("M40", "OtherMaker", 5000000, 4), ("Peer", "", 3000000, 2))
-    assert rb.similar_models(market, searched_model="M40", main_unit="대", maker="OwnMaker") == [("Peer", D(3000000))]
+    assert _names(market, maker="OwnMaker") == (None, ["Peer"])
     # 제조사를 모르면 하나뿐인 같은 이름 행이 이 제품이다.
-    assert ("", D(5000000)) in rb.similar_models(market, searched_model="M40", main_unit="대", maker="")
+    assert _names(market) == (D(5000000), ["Peer"])
 
 
 # ── 거래 내역 탭 맨 위 건수 한 줄 (C안 PR 2b) ──

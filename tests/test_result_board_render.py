@@ -84,16 +84,17 @@ def _html(app) -> str:
     return " ".join(str(m.value) for m in app.markdown)
 
 
-def test_result_top_has_flow_judge_board_and_memo_with_a_quote() -> None:
+def test_result_top_has_section_bar_judge_and_answers_with_a_quote() -> None:
     app = _render("6500000")
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    for needle in ("pc-flow", "purchase-judge-v1", "purchase-answer-board-v1", "얼마에 거래됐나", "누가 파는가", "비슷한 모델은"):
+    for needle in ("pc-spy", "purchase-judge-v1", "purchase-answer-board-v1", "얼마에 거래됐나", "누가 파는가", "비슷한 모델은"):
         assert needle in html, needle
     assert "내 견적가 6,500,000원은" in html
     assert "판정 기준 3,520,000~5,280,000원 (가운데 값 ±20%)" in html
     assert "purchase-workspace-runtime-v43" in html
-    assert any("[가격 검토 의견]" in str(c.value) for c in app.code)
+    assert "검토 의견" not in html and not any("[가격 검토 의견]" in str(c.value) for c in app.code)  # 2026-12-26 소유자 결정
+    assert html.count('class="pc-pt') == 6 and "?q=" in html  # 거래 한 건이 점 하나, 업체는 링크
     assert "입찰·계약 참고자료" in html or any("입찰·계약 참고자료" in str(m.value) for m in app.markdown)
 
 
@@ -106,7 +107,7 @@ def test_result_top_without_a_quote_gives_the_guide_sentence() -> None:
 
 
 def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> None:
-    """원문 단가 100/110/120만 + 계산 단가 180~210만: 판정 줄·답 칸 ①·검토 의견 어디에도 계산 단가가 가운데 값으로 나오지 않는다."""
+    """원문 단가 100/110/120만 + 계산 단가 180~210만: 판정 줄·답 구역 어디에도 계산 단가가 가운데 값으로 나오지 않는다."""
 
     app = _render(
         "1100000",
@@ -115,22 +116,20 @@ def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> No
     )
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    memo = next(str(c.value) for c in app.code if "[가격 검토 의견]" in str(c.value))
     assert "가운데 값과 같습니다" in html
     assert "판정 기준 880,000~1,320,000원 (가운데 값 ±20%)" in html
     assert "실제 거래 1,000,000~1,200,000원" in html
     assert "가격 계산에 쓴 거래 3건" in html
-    assert "1,800,000" not in memo and "가운데 값 1,100,000원" in memo and "3건" in memo
-    judge = next(str(m.value) for m in app.markdown if "purchase-judge-v1" in str(m.value))
+    judge = next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
     board = next(str(m.value) for m in app.markdown if "purchase-answer-board-v1" in str(m.value))
-    assert "1,800,000" not in judge and "1,100,000원" in board
+    assert "1,800,000" not in judge + board and "1,100,000원" in board
 
 
 def test_judge_line_names_amount_percent_and_keeps_basis_and_general_check() -> None:
     app = _render("6500000")
     html = _html(app)
     assert "가운데 값보다 <em" in html and "원(" in html and "높습니다" in html
-    judge = next(str(m.value) for m in app.markdown if "purchase-judge-v1" in str(m.value))
+    judge = next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
     assert "같은 제품" not in judge  # 거래 기준 문장은 답 세 칸 아래로 내렸다
     assert "같은 제품" in _basis(app) and "건 기준" in _basis(app)
     strip = next(str(m.value) for m in app.markdown if "purchase-check-strip-v1" in str(m.value))
@@ -140,7 +139,7 @@ def test_judge_line_names_amount_percent_and_keeps_basis_and_general_check() -> 
 def test_distribution_is_not_drawn_with_fewer_than_three_priced_trades() -> None:
     app = _render("1100000", source=["1000000", "1200000"], calculated=["1500000"])
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert "pc-hist" not in _html(app)
+    assert "pc-pt" not in _html(app)
 
 
 def _basis(app) -> str:
@@ -148,11 +147,7 @@ def _basis(app) -> str:
 
 
 def _judge(app) -> str:
-    return next(str(m.value) for m in app.markdown if "purchase-judge-v1" in str(m.value))
-
-
-def _memo(app) -> str:
-    return next(str(c.value) for c in app.code if "[가격 검토 의견]" in str(c.value))
+    return next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
 
 
 def test_undecided_quote_does_not_use_stats_difference_and_shows_reference_line() -> None:
@@ -160,23 +155,19 @@ def test_undecided_quote_does_not_use_stats_difference_and_shows_reference_line(
 
     app = _render("1100000", source=["1000000", "1200000"], calculated=["1800000", "1900000", "2000000", "2100000"])
     assert not app.exception, [str(e.value) for e in app.exception]
-    judge, memo = _judge(app), _memo(app)
+    judge = _judge(app)
     assert "내 견적가 1,100,000원은 판정하지 않았습니다." in judge
     for bad in ("40.5%", "750,000", "1,850,000원보다"):
-        assert bad not in judge and bad not in memo
+        assert bad not in judge
     assert "1,850,000" not in judge
     assert _basis(app).count("1,850,000") == 1 and "판정에는 쓰지 않음" in _basis(app)
-    assert "판정: 판정하지 않음 — " in memo and "참고: 계산 단가까지 넣은 가운데 값 1,850,000원 (판정에는 쓰지 않음)" in memo
-    assert "같은 제품 나라장터 거래: 6건 (가격 계산에 쓴 거래 2건)" in memo
 
 
-def test_only_calculated_prices_say_so_in_judge_memo_and_board() -> None:
+def test_only_calculated_prices_say_so_in_judge_and_answers() -> None:
     app = _render("1100000", source=[], calculated=["1800000", "1900000", "2000000"])
     assert not app.exception, [str(e.value) for e in app.exception]
-    judge, memo = _judge(app), _memo(app)
+    judge = _judge(app)
     assert "모두 총액÷수량으로 계산한 단가라 가격 계산에 쓸 거래가 없습니다" in judge
-    assert "같은 제품 나라장터 거래: 3건" in memo and "가격 계산에 쓸 거래 없음" in memo
-    assert "거래: 없음" not in memo
     assert "같은 제품 거래 3건 · 가격 계산에 쓸 거래 없음" in _html(app)
 
 

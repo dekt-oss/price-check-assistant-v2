@@ -1,4 +1,4 @@
-"""홈 화면 "오늘"(C안 PR 3b): 머리글+날짜 · 가격 조사 시작 칸 · 최근 검토 표 · 참고 소식 세 칸 · 맨 아래 한 줄."""
+"""홈 화면 "오늘"(C안 PR 3b): 머리글+날짜 · 가격 조사 시작 칸 · 최근 검토 표 · 참고 소식(뉴스 · 고시) · 맨 아래 한 줄."""
 
 from __future__ import annotations
 
@@ -11,13 +11,15 @@ from types import SimpleNamespace
 import pytest
 import streamlit
 
-from purchase_price.services import hospital_benchmark, medtech
+from purchase_price.services import medtech
 from purchase_price.ui import medtech_map, quote_input, recent_reviews
 
 AppTest = importlib.import_module("streamlit.testing.v1").AppTest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HOME = ROOT / "pages" / "0_홈.py"
 PRICE_PAGE = "pages/1_대시보드.py"
+NEWS_PAGE = "pages/20_병원_News_Radar.py"
+MEDTECH_PAGE = "pages/23_의료기술_지도.py"
 RECENT_KEY = "home_recent_searches"
 HANDOFF_KEY = "purchase_workspace_handoff_v1"
 
@@ -52,11 +54,13 @@ def switched(monkeypatch) -> list[tuple[str, dict | None]]:
 
 
 @pytest.fixture
-def links(monkeypatch) -> list[str]:
-    """st.page_link 가 받은 화면 경로."""
+def links(monkeypatch) -> list[tuple[str, str, dict | None]]:
+    """st.page_link 가 받은 (화면 경로, 글, 주소 값)."""
 
-    seen: list[str] = []
-    monkeypatch.setattr(streamlit, "page_link", lambda page, **kwargs: seen.append(str(page)))
+    seen: list[tuple[str, str, dict | None]] = []
+    monkeypatch.setattr(
+        streamlit, "page_link", lambda page, *, label, query_params=None, **kw: seen.append((str(page), label, query_params))
+    )
     return seen
 
 
@@ -278,70 +282,61 @@ def test_picking_a_row_reopens_that_search_with_its_quote_and_period(switched) -
     assert app.session_state["today_recent_table::version"] == 1  # 같은 행이 되풀이해 열리지 않게 표 key 판을 올린다
 
 
-# ── 참고 소식 세 칸 ──
+# ── 참고 소식: 뉴스 · 고시 ──
 
 
-def test_reference_board_has_three_cells_and_no_pre_notice() -> None:
-    app = _run()
-    html = _html(app)
-    assert html.count('id="purchase-answer-board-v1"') == 1
-    for title in ("병원 뉴스", "신의료기술 고시", "병원 경영 비교"):
-        assert f"<h4>{title}</h4>" in html
-    assert "사전규격" not in html
-    assert '<div class="pc-home-ref-2">' not in html
+def test_reference_has_news_and_notices_only() -> None:
+    html = _html(_run())
+    assert re.findall(r"<h4>(.*?)</h4>", html) == ["병원 뉴스", "신의료기술 고시"]
+    assert "사전규격" not in html and "공시 기준" not in html
     assert "아직 자동 수집 자료가 없습니다. 다음 자동 확인 뒤 표시됩니다." in html  # 저장 목록이 아직 없을 때
 
 
-def test_reference_board_with_the_medtech_menu_off_has_two_cells(monkeypatch) -> None:
-    monkeypatch.setenv("PRICE_CHECK_MEDTECH_MAP", "0")
-    html = _html(_run())
-    assert "<h4>신의료기술 고시</h4>" not in html
-    assert "<h4>병원 뉴스</h4>" in html and "<h4>병원 경영 비교</h4>" in html
-    assert '<div class="pc-home-ref-2">' in html
-
-
-def test_reference_links_go_to_the_three_screens(links) -> None:
-    _run()
-    assert links == ["pages/20_병원_News_Radar.py", "pages/23_의료기술_지도.py", "pages/21_병원_경영_Benchmark.py"]
-
-
-def test_reference_links_skip_the_medtech_screen_when_it_is_off(monkeypatch, links) -> None:
-    monkeypatch.setenv("PRICE_CHECK_MEDTECH_MAP", "0")
-    _run()
-    assert links == ["pages/20_병원_News_Radar.py", "pages/21_병원_경영_Benchmark.py"]
-
-
-def _fake_notices(monkeypatch, ends: list[date] | Exception) -> None:
-    def ending_soon(cards, today, *, days=90):
-        assert days == 90
-        if isinstance(ends, Exception):
-            raise ends
-        return tuple(SimpleNamespace(item=SimpleNamespace(end=end, title="기술 이름")) for end in ends)
+def _fake_notices(monkeypatch, rows: list[tuple[str, date, str]] | Exception) -> None:
+    def recently_started(cards, today, *, limit):
+        if isinstance(rows, Exception):
+            raise rows
+        return tuple(
+            SimpleNamespace(item=SimpleNamespace(tech_id=i, start=start, title=title), curation=None)
+            for i, start, title in rows[:limit]
+        )
 
     monkeypatch.setattr(medtech, "load_catalog", lambda *args, **kwargs: ())
-    monkeypatch.setattr(medtech, "ending_soon", ending_soon)
+    monkeypatch.setattr(medtech, "recently_started", recently_started)
 
 
-def test_medtech_cell_counts_notices_ending_within_ninety_days(monkeypatch) -> None:
-    _fake_notices(monkeypatch, [date(2027, 1, 15), date(2027, 2, 1), date(2027, 2, 2)])
+def test_each_notice_line_opens_its_own_detail_newest_first(monkeypatch, links) -> None:
+    _fake_notices(monkeypatch, [("t2", date(2026, 12, 1), "새 기술"), ("t1", date(2026, 11, 1), "앞 기술")])
+    _run()
+    assert [(page, label, params) for page, label, params in links] == [
+        (NEWS_PAGE, "병원 뉴스 모두 보기", None),
+        (MEDTECH_PAGE, ":gray[2026.12.01]  새 기술", {"tech": "t2"}),
+        (MEDTECH_PAGE, ":gray[2026.11.01]  앞 기술", {"tech": "t1"}),
+        (MEDTECH_PAGE, "신의료기술 고시 모두 보기", None),
+    ]
+
+
+def test_committed_notices_are_listed_newest_first(links) -> None:
+    _run()
+    starts = re.findall(r":gray\[([\d.]+)\]", " ".join(label for _, label, _ in links))
+    assert len(starts) == 5 and starts == sorted(starts, reverse=True)
+
+
+def test_reference_skips_the_medtech_screen_when_it_is_off(monkeypatch, links) -> None:
+    monkeypatch.setenv("PRICE_CHECK_MEDTECH_MAP", "0")
     html = _html(_run())
-    assert '<p class="pc-big">3건<small>곧 끝나는 기술</small></p>' in html
-    assert "90일 안에 고시 기간이 끝나는 순서" in html
-    assert html.index("2027.01.15") < html.index("2027.02.01") < html.index("2027.02.02")
+    assert "<h4>신의료기술 고시</h4>" not in html and "<h4>병원 뉴스</h4>" in html
+    assert [page for page, _, _ in links] == [NEWS_PAGE]
 
 
-def test_medtech_cell_says_none_when_nothing_ends_soon(monkeypatch) -> None:
+def test_notices_say_none_when_nothing_is_active(monkeypatch) -> None:
     _fake_notices(monkeypatch, [])
-    html = _html(_run())
-    assert "곧 끝나는 기술 없음" in html
-    assert "곧 끝나는 기술 0건" not in html
+    assert "지금 고시 기간 중인 기술이 없습니다." in _html(_run())
 
 
-def test_medtech_cell_says_not_checked_when_the_data_cannot_be_read(monkeypatch) -> None:
+def test_notices_say_unreadable_when_the_data_cannot_be_read(monkeypatch) -> None:
     _fake_notices(monkeypatch, RuntimeError("broken"))
-    html = _html(_run())
-    assert "확인 안 됨" in html
-    assert "곧 끝나는 기술 0건" not in html and "곧 끝나는 기술 없음" not in html
+    assert "고시 자료를 읽지 못했습니다." in _html(_run())
 
 
 def test_news_cell_says_not_checked_when_the_stored_list_cannot_be_read(tmp_path, monkeypatch) -> None:
@@ -361,20 +356,6 @@ def test_news_cell_falls_back_to_this_sessions_check_without_a_stored_list(monke
     monkeypatch.setattr(nri, "resolve_store", lambda settings: None)
     html = _html(_run())
     assert "<h4>병원 뉴스</h4>" in html and "새 관심기사" in html
-
-
-def test_management_cell_reads_the_committed_disclosure() -> None:
-    html = _html(_run())
-    assert "공시 기준" in html and "지역 경쟁군" in html
-
-
-def test_management_cell_says_so_when_the_disclosure_is_missing(monkeypatch) -> None:
-    def broken():
-        raise FileNotFoundError("missing")
-
-    monkeypatch.setattr(hospital_benchmark, "load_benchmark_data", broken)
-    html = _html(_run())
-    assert "자료 없음" in html and "회계공시 자료가 아직 올라와 있지 않습니다." in html
 
 
 # ── 없앤 것 · 맨 아래 한 줄 ──
@@ -411,7 +392,7 @@ def test_news_cell_says_not_checked_when_the_keyword_list_cannot_be_read(tmp_pat
     app = _run()  # 예외 없이 그려져야 한다
     html = _html(app)
     assert "확인 안 됨" in html and "자동 수집 자료를 불러오지 못했습니다." in html
-    assert "<h4>신의료기술 고시</h4>" in html and "<h4>병원 경영 비교</h4>" in html
+    assert "<h4>신의료기술 고시</h4>" in html
     assert any("최근 검토는 이 브라우저 창에만 남습니다." in text for text in _captions(app) + [html])
 
 
@@ -422,7 +403,6 @@ def test_home_survives_every_source_failing(monkeypatch) -> None:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(nri, "resolve_store", boom)
-    monkeypatch.setattr(hospital_benchmark, "load_benchmark_data", boom)
     monkeypatch.setattr(medtech, "load_catalog", boom)
     html = _html(_run("garbage"))
-    assert "확인 안 됨" in html and "자료 없음" in html
+    assert "새 관심기사" in html and "고시 자료를 읽지 못했습니다." in html
