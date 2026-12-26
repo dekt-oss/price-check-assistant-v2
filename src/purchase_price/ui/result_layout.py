@@ -881,11 +881,19 @@ def nothing_found(
     )
 
 
-def not_found_html(query: str, *, basis: str = "") -> str:
-    """Empty state: what was searched, where we looked, and what to try next."""
+def not_found_html(query: str, *, basis: str = "", has_suggestions: bool = False) -> str:
+    """Empty state: what was searched, where we looked, and what to try next.
+
+    With models to offer (drawn right above), one short line instead of the "nothing found" card."""
 
     shown = " ".join(str(query or "").split()) or "검색어"
     basis_html = f'<div class="rl-basis">{esc(basis)}</div>' if basis else ""
+    if has_suggestions:
+        return (
+            '<div class="rl-basis rl-keep" id="purchase-not-found-v1">'
+            f"이름이 정확히 ‘{esc(shown)}’인 제품은 없습니다. 찾는 모델이 위에 없으면 모델명을 더 길게 넣거나 "
+            f"업체명·품목명으로 찾아보세요.</div>{basis_html}"
+        )
     return (
         '<div class="pc-card rl-empty rl-keep" id="purchase-not-found-v1">'
         '<div class="rl-eyebrow rl-muted">검색 결과 없음</div>'
@@ -1079,6 +1087,7 @@ RESULT_LAYOUT_SUGGESTIONS_V1 = True
 
 RESULT_LAYOUT_PEERS_V1 = True
 RESULT_LAYOUT_BARE_MODEL_V1 = True
+RESULT_LAYOUT_PARTIAL_V1 = True
 SUGGESTION_BASIS = (
     "철자가 비슷하거나 앞에 이름이 더 붙은 나라장터 거래 모델입니다. 다른 모델일 수 있어 가격 계산과 견적 판정에는 쓰지 않습니다. "
     "모델명을 누르면 새 탭에서 그 모델의 가격 조회가 열립니다."
@@ -1111,6 +1120,8 @@ def model_suggestions_html(
         maker = esc(item.main_maker) if item.main_maker else "제조사 미기재"
         if item.makers > 1:
             maker += f" 외 {item.makers - 1}곳"
+        if item.product_class:
+            maker += f" · {esc(item.product_class)}"
         rows.append(
             f"<tr><td>{name_html}</td><td>{maker}</td>"
             f'<td class="rl-num">나라장터 거래 약 {item.trades:,}건</td></tr>'

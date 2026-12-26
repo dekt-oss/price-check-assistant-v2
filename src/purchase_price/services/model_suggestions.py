@@ -26,7 +26,10 @@ from purchase_price.services.track_b_model_stats import ModelStat, read_model_st
 MODEL_PEERS_V1 = True
 # Runtime marker: pages/1_대시보드.py reloads a retained copy that misses "HeartGuardian HR-503" for "HR-503".
 BARE_MODEL_SUGGESTIONS_V1 = True
+# Runtime marker: a retained copy misses "Efficia DFM100" for "dfm".
+PARTIAL_MODEL_SUGGESTIONS_V1 = True
 SWITCH_ENV = "PRICE_CHECK_MODEL_SUGGESTIONS"
+MEDICAL_SEGMENT = "42"  # 물품분류 앞 두 자리: 의료기기
 MIN_SIMILARITY = 0.75
 CANDIDATES = 60
 CODE_SHARE = 0.6
@@ -80,6 +83,19 @@ def _has_edge_words(model_name: str, key: str) -> bool:
     return any(key in {normalize_text(" ".join(words[:cut])), normalize_text(" ".join(words[cut:]))} for cut in range(1, len(words)))
 
 
+def _starts_a_code(model_name: str, key: str) -> bool:
+    """"dfm" starts the code of "Efficia DFM100"; a plain word ("trimmer") or a bare number starts none."""
+
+    if not any(char.isalpha() for char in key):
+        return False
+    words = model_name.split()
+    for cut in range(len(words)):
+        rest = normalize_text(" ".join(words[cut:]))
+        if rest.startswith(key) and any(char.isdigit() for char in rest[len(key) :]):
+            return True
+    return False
+
+
 class Suggester:
     def __init__(self, stats: Sequence[ModelStat]) -> None:
         self._stats = list(stats)
@@ -124,28 +140,43 @@ class Suggester:
         grams = _trigrams(key)
         if not grams:
             return []
+        # Every model holding the whole query holds all its trigrams, so the rarest one lists them all.
+        rarest = min((self._posting.get(gram, ()) for gram in grams), key=len)
+        # Typed only the start of a medical model code: those models come first.
+        started = {
+            i
+            for i in rarest
+            if self._stats[i].model_key != key
+            and str(self._stats[i].detail_code or "").startswith(MEDICAL_SEGMENT)
+            and _starts_a_code(self._stats[i].model_name, key)
+        }
         named: set[int] = set()
         if _is_model_code(key):
-            # Every such model holds all the query's trigrams, so the rarest one lists them all.
-            rarest = min((self._posting.get(gram, ()) for gram in grams), key=len)
             named = {i for i in rarest if self._stats[i].model_key != key and _has_edge_words(self._stats[i].model_name, key)}
         shared: Counter[int] = Counter()
         for gram in grams:
             shared.update(self._posting.get(gram, ()))
-        scored: list[tuple[bool, float, ModelStat]] = []
-        for index in named.union(index for index, _count in shared.most_common(CANDIDATES)):
+        scored: list[tuple[int, float, ModelStat]] = []
+        for index in (named | started).union(index for index, _count in shared.most_common(CANDIDATES)):
             stat = self._stats[index]
             if stat.model_key == key:
                 continue  # the searched model itself: the exact lookup already has it
             ratio = difflib.SequenceMatcher(None, key, stat.model_key).ratio()
             if index in named:
                 ratio = PREFIX_SIMILARITY
+            elif index in started:
+                ratio = max(ratio, PREFIX_SIMILARITY)
             elif len(key) >= PREFIX_MIN and stat.model_key.startswith(key):
                 # The start of a longer model name ("pnb70" -> "pnb704"): typed short, not a typo.
                 ratio = max(ratio, PREFIX_SIMILARITY)
             if ratio >= MIN_SIMILARITY:
-                scored.append((index in named, ratio, stat))
-        scored.sort(key=lambda item: (not item[0], -round(item[1], 2), -item[2].trades, item[2].model_key))
+                scored.append((0 if index in named else 1 if index in started else 2, ratio, stat))
+        # A started code is a choice, not a spelling: its models go by trades alone.
+        scored.sort(key=lambda item: (item[0], 0 if item[0] == 1 else -round(item[1], 2), -item[2].trades, item[2].model_key))
+        shown = scored[:limit]
+        if started:  # "ipad" is a defibrillator and a tablet: keep room for the two closest other goods
+            others = [item for item in scored if item[0] == 2]
+            shown = [item for item in scored if item[0] < 2][:limit] + others[:2]
         return [
             Suggestion(
                 model_name=stat.model_name,
@@ -157,7 +188,7 @@ class Suggester:
                 product_class=stat.product_class,
                 similarity=round(ratio, 3),
             )
-            for _named, ratio, stat in scored[:limit]
+            for _tier, ratio, stat in shown
         ]
 
 
@@ -195,7 +226,8 @@ def alternatives(query_text: str, *, has_direct: bool, suggester: Suggester | No
         return result
     suggestions = suggester.suggest(query_text)
     result["suggestions"] = [asdict(item) for item in suggestions]
-    guess = guess_detail_code(suggestions)
+    # Three letters are the start of many products: offer the models, guess no 세부품명 market.
+    guess = guess_detail_code(suggestions) if len(normalize_text(query_text)) >= PREFIX_MIN else None
     if guess is not None:
         result.update(fallback_reason=guess.reason, fallback_code=guess.detail_code, fallback_class=guess.product_class)
     return result

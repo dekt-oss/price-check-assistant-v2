@@ -336,6 +336,9 @@ _UI_RUNTIME_MARKERS = (
     # 2026-12-23: "HR-503" also suggests "HeartGuardian HR-503", and the card's basis line says so.
     ("purchase_price.services.model_suggestions", "BARE_MODEL_SUGGESTIONS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_BARE_MODEL_V1"),
+    # 2026-12-26: "dfm" 처럼 모델명 앞부분만 넣어도 "Efficia DFM100" 을 먼저 보여 준다.
+    ("purchase_price.services.model_suggestions", "PARTIAL_MODEL_SUGGESTIONS_V1"),
+    ("purchase_price.ui.result_layout", "RESULT_LAYOUT_PARTIAL_V1"),
     # 2026-12-22 심평원 신고 사례: the permit row's short text, and the quote review that uses it.
     # C안 PR 2a: 순서 띠·답 칸·순위 막대·확인할 점 띠 부품(theme) — 새 모듈 result_board 가 호출 시점에 읽는다.
     ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
@@ -2085,7 +2088,7 @@ def _render_category_overview(state: dict[str, Any]) -> None:
     st.markdown(notice_html(result_layout_ui.esc(tips), tone="info", icon="i"), unsafe_allow_html=True)
 
 
-def _render_model_suggestions(state: dict[str, Any]) -> None:
+def _render_model_suggestions(state: dict[str, Any], *, title: str = "혹시 이 모델인가요?") -> bool:
     rows = [
         model_suggestions_service.Suggestion(**row)
         for row in (state.get("model_alternatives") or {}).get("suggestions") or ()
@@ -2093,19 +2096,21 @@ def _render_model_suggestions(state: dict[str, Any]) -> None:
     ]
     if rows:
         st.markdown(
-            result_layout_ui.model_suggestions_html(rows, url=model_links_ui.model_search_url),
+            result_layout_ui.model_suggestions_html(rows, url=model_links_ui.model_search_url, title=title),
             unsafe_allow_html=True,
         )
+    return bool(rows)
 
 
 def _render_not_found(state: dict[str, Any], *, basis: str = "") -> None:
     """Nothing matched in 나라장터 or 식약처: say so plainly and offer examples, no product cards."""
 
+    searched = str(state.get("search_text") or state.get("heading") or "")
+    suggested = _render_model_suggestions(state, title=f"‘{searched}’ 와 비슷한 모델입니다. 찾는 모델을 누르세요.")
     st.markdown(
-        result_layout_ui.not_found_html(str(state.get("search_text") or state.get("heading") or ""), basis=basis),
+        result_layout_ui.not_found_html(searched, basis=basis, has_suggestions=suggested),
         unsafe_allow_html=True,
     )
-    _render_model_suggestions(state)
     suggestions = state.get("suggestions") or {}
     items = [row for row in suggestions.get("items") or () if isinstance(row, Mapping) and row.get("name")]
     classes = [row for row in suggestions.get("classes") or () if isinstance(row, Mapping) and row.get("name")]
