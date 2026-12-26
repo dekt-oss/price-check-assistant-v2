@@ -288,12 +288,27 @@ def test_summary_shows_price_level_rules_and_exclusions() -> None:
 
 def test_no_trade_conclusion_points_at_the_category_market() -> None:
     market = _market()
-    assert ui.no_trade_headline(market, "Flow-c") == (
-        "Flow-c의 나라장터 거래는 없습니다 · 같은 품목(가스 마취기) 장비 구매 3건으로 시세를 보여 드립니다"
-    )
-    assert "같은 제품의 가격이 아니니" in ui.no_trade_basis(market)
+    assert ui.no_trade_headline(market, "Flow-c") == "Flow-c는 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "DFM100") == "DFM100은 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "HR-503") == "HR-503은 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "모델") == "모델은 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "마취기") == "마취기는 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_basis(market) == "아래는 같은 품목 가스 마취기 3건의 시세입니다. 이 모델의 가격이 아닙니다."
+    details = ui.basis_details_html(market)
+    assert "<details" in details and "<summary>계산 기준</summary>" in details
+    assert "가스마취기(4227250101) 거래 4건 중 부품·수리·동물용 1건을 뺀 수" in details
     # Without a headline the block starts with the price cards (the conclusion already says it).
     assert "category-market-head-v1" not in ui.summary_html(market, show_headline=False)
+
+
+def test_topic_particle_matches_korean_digits_and_letters() -> None:
+    assert ui.topic_particle("모델") == "은"
+    assert ui.topic_particle("장비") == "는"
+    assert ui.topic_particle("DFM100") == "은"
+    assert ui.topic_particle("CS2") == "는"
+    assert ui.topic_particle("A16-DS") == "는"
+    assert ui.topic_particle("Model-M") == "은"
+    assert ui.topic_particle("") == "은"
 
 
 def test_market_follows_the_chosen_trade_period() -> None:
@@ -316,9 +331,8 @@ def test_market_follows_the_chosen_trade_period() -> None:
     assert ui.basis_text(recent).startswith("거래 기간 최근 3년(2023-10-10 이후)")
     assert "최근 3년" in ui.headline_html(recent)
     assert "장비 구매 · 최근 3년" in ui.metric_cards_html(recent)
-    assert ui.no_trade_headline(recent, "Flow-c") == (
-        "Flow-c의 나라장터 거래는 없습니다 · 같은 품목(가스 마취기) 최근 3년 장비 구매 2건으로 시세를 보여 드립니다"
-    )
+    assert ui.no_trade_headline(recent, "Flow-c") == "Flow-c는 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_basis(recent) == "아래는 같은 품목 가스 마취기 2건의 시세입니다. 이 모델의 가격이 아닙니다."
 
     everything = cm.within_period(market, None, label="전체")
     assert len(everything.equipment) == 4 and ui.period_text(everything) == "전체"
@@ -326,7 +340,7 @@ def test_market_follows_the_chosen_trade_period() -> None:
     empty = cm.within_period(market, date(2026, 6, 1), label="최근 3년")
     assert not empty.equipment and empty.outside_period == 4
     assert "거래 기간을 넓히면 4건이 있습니다" in ui.headline_text(empty)
-    assert "거래 기간을 넓히면 4건" in ui.no_trade_headline(empty, "Flow-c")
+    assert "거래 기간을 넓히면 4건" in ui.no_trade_basis(empty)
 
 
 def test_status_strip_keeps_a_word_next_to_every_dot() -> None:

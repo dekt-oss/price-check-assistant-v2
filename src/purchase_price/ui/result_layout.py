@@ -52,6 +52,8 @@ RESULT_LAYOUT_COMPARISON_V1 = True
 # ±20%) and the bar (highest trade) read differently, or when a low quote needs a unit check.
 RESULT_LAYOUT_QUOTE_RULE_V1 = True
 RESULT_LAYOUT_REFRESH_FAILED_V1 = True
+# Runtime marker (2026-12): compact warning lines, no GENERAL_CHECK, hidden 0-trade status, one-line award note.
+RESULT_LAYOUT_COMPACT_TEXT_V1 = True
 
 RESULT_CSS = """
 <style>
@@ -61,7 +63,7 @@ RESULT_CSS = """
   clip:rect(0,0,0,0); white-space:nowrap; border:0;}
 /* Width-aware blocks: the main column is ~1040px at 1440 but ~620px at 1024 (sidebar open). */
 .rl-cq {container-type:inline-size;}
-.rl-lead {display:grid; grid-template-columns:minmax(0,1fr) 265px; gap:13px; margin:0 0 13px 0;}
+.rl-lead {display:grid; grid-template-columns:1fr; gap:10px; margin:0 0 13px 0;}
 .rl-lead > .pc-card {padding:22px 24px;}
 /* Top-aligned with the panel title: rail right under the basis line, the basis chips at the
    card bottom, so a taller panel leaves no blank band above or below the conclusion. */
@@ -142,16 +144,20 @@ RESULT_CSS = """
 .rl-point .rl-point-label {font-size:11.5px; color:#667069;}
 .rl-point .rl-point-value {font-size:18px; font-weight:800; color:var(--pc-navy); margin-top:4px;}
 .rl-point.rl-quote-point {background:#fdeeec; border-color:#f3c7c1;}
-.rl-panel {background:#f7f7f4 !important; padding:20px !important;}
-.rl-panel h3 {font-size:15px; font-weight:800; color:var(--pc-navy); margin:0 0 10px 0; padding:0; letter-spacing:-0.3px;}
-.rl-panel ul {list-style:none; padding:0; margin:12px 0 0 0;}
-.rl-panel li {position:relative; font-size:11.5px; line-height:1.6; color:#4a524c; padding:0 0 0 14px; margin:0 0 7px 0;
-  word-break:keep-all;}
-.rl-panel li::before {content:''; position:absolute; left:0; top:7px; width:6px; height:6px; border-radius:50%;
-  background:#cfcfc7;}
-.rl-panel li.rl-warn::before {background:#9a5b00;} .rl-panel li.rl-danger::before {background:#b42318;}
-.rl-panel li.rl-info::before {background:#4a524c;} .rl-panel li.rl-ok::before {background:#16734b;}
-.rl-panel li.rl-general {color:#667069; font-size:11.5px;}
+.rl-panel-lines {display:grid; gap:4px; margin:2px 0 0 2px; font-size:14px; line-height:1.55; color:var(--pc-text);}
+.rl-warn-line {display:flex; gap:7px; align-items:baseline; word-break:keep-all;}
+.rl-warn-mark {font-weight:800; color:var(--pc-warning); flex:none;}
+.rl-warn-line.rl-danger .rl-warn-mark {color:var(--pc-danger);}
+.rl-award-line {font-size:13px; color:var(--pc-muted); margin-top:8px; line-height:1.5; word-break:keep-all;}
+.rl-reading-note {font-size:13px; color:var(--pc-muted); margin:6px 0 4px 0; line-height:1.55; word-break:keep-all;}
+.rl-basis-fold {margin-top:8px;}
+.rl-basis-fold > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
+.rl-basis-fold[open] > summary {margin-bottom:4px;}
+.rl-basis-fold .pc-basis {margin:4px 0 0 0;}
+.cm-basis-fold {margin-top:8px;}
+.cm-basis-fold > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
+.cm-basis-fold[open] > summary {margin-bottom:4px;}
+.cm-basis-fold .cm-basis {font-size:12.5px; color:var(--pc-muted); line-height:1.6; word-break:keep-all;}
 .rl-chiprow {display:flex; flex-wrap:wrap; gap:7px; margin:0 0 6px 0;}
 .rl-chiprow .pc-chip {font-size:11.5px;}
 .rl-chiprow .pc-chip.rl-warn {background:#fff6dd; color:#9a5b00;}
@@ -429,25 +435,52 @@ def other_unit_suffix(other_unit_count: int, other_units: Sequence[str] = ()) ->
     return f" · 단위 다른 {other_unit_count:,}건" + (f"({units})" if units else "") + " 포함"
 
 
-GENERAL_CHECK = "VAT·설치·옵션 조건이 같은지는 원문에서 확인하세요."
-
-
 def check_panel_html(points: Sequence[CheckPoint]) -> str:
+    """Only warn/danger items as compact 14px lines without a card, title or pill."""
+
     warn = [p for p in points if p.tone in {TONE_WARN, TONE_DANGER}]
-    if warn:
-        pill = pill_html(f"확인할 점 {len(warn)}가지", TONE_WARN)
-    elif points:
-        pill = pill_html("참고할 점 있음", TONE_INFO)
-    else:
-        pill = pill_html("눈에 띄는 점 없음", TONE_OK)
-    items = [f'<li class="rl-{esc(p.tone)}">{esc(p.text)}</li>' for p in points]
-    if not points:
-        items.append('<li class="rl-ok">거래 자료에서 따로 확인할 점을 찾지 못했습니다.</li>')
-    items.append(f'<li class="rl-general">{esc(GENERAL_CHECK)}</li>')
-    return (
-        '<div class="pc-card rl-panel" id="purchase-check-points-v1">'
-        f"<h3>최종 판단 전에 확인하세요</h3>{pill}<ul>{''.join(items)}</ul></div>"
+    if not warn:
+        return ""
+    items = "".join(
+        f'<div class="rl-warn-line rl-{esc(p.tone)}">'
+        f'<span class="rl-warn-mark" aria-hidden="true">!</span>'
+        f"<span>{esc(p.text)}</span></div>"
+        for p in warn
     )
+    return f'<div class="rl-panel-lines rl-keep" id="purchase-check-points-v1">{items}</div>'
+
+
+def award_reference_html(counts: Mapping[str, int | None]) -> str:
+    """One-line 공공 입찰 summary inside the result: 공고 총액, and that a 단가계약 records its 단가 there (price.md 8절)."""
+
+    notices = int(counts.get("notices") or 0)
+    awards = int(counts.get("awards") or 0)
+    low = counts.get("low")
+    high = counts.get("high")
+    if awards > 0 and low is not None and high is not None:
+        amount = f"{low:,}원" if low == high else f"{low:,}~{high:,}원"
+        text = f"공공 입찰 낙찰 {awards:,}건 · 공고 총액 {amount}(단가계약은 단가)"
+    elif awards > 0:
+        text = f"공공 입찰 낙찰 {awards:,}건 (공고 {notices:,}건 · 1만 원 이상 공고 총액 없음)"
+    elif notices > 0:
+        text = f"공공 입찰 공고 {notices:,}건 · 낙찰 0건"
+    else:
+        return ""
+    return f'<div class="rl-award-line rl-keep" id="purchase-award-reference-v1">{esc(text)}</div>'
+
+
+def reading_notes_html(notes: Sequence[str]) -> str:
+    """Small grey lines for notes that change how numbers are read (e.g. unit change by period)."""
+
+    return "".join(f'<div class="rl-reading-note rl-keep">{esc(note)}</div>' for note in notes if note)
+
+
+def basis_fold_html(body_html: str, *, summary: str = "계산 기준") -> str:
+    """Fold verbose basis/metadata under <details><summary>...</summary>...</details>."""
+
+    if not body_html:
+        return ""
+    return f'<details class="rl-basis-fold rl-keep"><summary>{esc(summary)}</summary>{body_html}</details>'
 
 
 # ── Conclusion card ──
@@ -515,6 +548,9 @@ def comparison_status_html(result: Any, *, quote_entered: bool, quote: Decimal |
 
     comparison = result.comparison
     summary = result.summary
+    # 0건일 때는 제목이 이미 거래 없음을 말하므로 '비교 근거 부족'·'근거 수준 제한적' 줄을 중복 표시하지 않는다.
+    if summary.priced_count == 0 and comparison.status != STATUS_IDENTITY_NEEDED:
+        return ""
     parts: list[str] = []
     if (
         quote_entered
@@ -1035,7 +1071,11 @@ def basis_chip(
     return Chip("자료 기준", text, tone)
 
 
-def chip_row_html(chips: Iterable[Chip | None]) -> str:
+def chip_row_html(
+    chips: Iterable[Chip | None],
+    *,
+    element_id: str | None = "purchase-result-chips-v1",
+) -> str:
     items = [
         f'<span class="pc-chip rl-{esc(chip.tone)}">{esc(chip.label)} · <b>{esc(chip.text)}</b></span>'
         for chip in chips
@@ -1043,7 +1083,8 @@ def chip_row_html(chips: Iterable[Chip | None]) -> str:
     ]
     if not items:
         return ""
-    return '<div class="rl-chiprow rl-keep" id="purchase-result-chips-v1">' + "".join(items) + "</div>"
+    id_attr = f' id="{esc(element_id)}"' if element_id else ""
+    return f'<div class="rl-chiprow rl-keep"{id_attr}>' + "".join(items) + "</div>"
 
 
 # ── Trade dialog ──

@@ -132,8 +132,10 @@ def test_judge_line_names_amount_percent_and_keeps_basis_and_general_check() -> 
     judge = next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
     assert "같은 제품" not in judge  # 거래 기준 문장은 답 세 칸 아래로 내렸다
     assert "같은 제품" in _basis(app) and "건 기준" in _basis(app)
-    strip = next(str(m.value) for m in app.markdown if "purchase-check-strip-v1" in str(m.value))
-    assert "VAT·설치·옵션 조건이 같은지는 원문에서 확인하세요." in strip
+    # 일반 안내는 위쪽 띠에서 빠지고 접힌 상세 자료와 견적 조건 줄에 남는다.
+    captions = _texts(app.caption)
+    assert "VAT·설치·옵션 조건이 같은지는 따로 확인해야 하며" in captions
+    assert "나라장터 거래가 같은 조건이었는지는 따로 확인해야 합니다" in captions
 
 
 def test_distribution_is_not_drawn_with_fewer_than_three_priced_trades() -> None:
@@ -228,10 +230,11 @@ def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
     trades, suppliers, models, safety = (_tab_texts(t) for t in app.tabs)
     assert trades.startswith("전체 6건 모두 가격 계산에 썼습니다")
     # 지금 안쪽 탭 세 개의 내용이 한 탭에 세로로: 거래 표 → 기간별 → 연도별 → 단위·조건별
-    positions = [trades.index(m) for m in ("같은 제품 거래 6건입니다", "##### 기간별", "##### 연도별", "##### 단위·조건별")]
+    positions = [trades.index(m) for m in ("행을 누르면 조달청 공개 원문이 열립니다", "##### 기간별", "##### 연도별", "##### 단위·조건별")]
     assert positions == sorted(positions)
-    assert "'거래 전체'" not in trades and "위 거래 표가 그 연도 거래만 보여줍니다" in trades
-    assert "업체 행을 고르면 '거래 내역' 탭이 그 업체 거래만 보여줍니다" in suppliers
+    assert "'거래 전체'" not in trades and "연도를 누르면 위 표가 그 연도 거래만 보여줍니다" in trades
+    assert "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다" in suppliers
+    assert "납품 실적은 공식 총판 여부와 무관합니다" in suppliers
     assert "같은 품목의 다른 모델 자료가 없습니다" in models
     assert "##### 안전정보 확인 내역" in safety and "##### 식약처 원자료" in safety
 

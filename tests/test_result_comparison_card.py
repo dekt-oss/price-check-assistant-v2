@@ -52,6 +52,11 @@ def test_short_evidence_shows_the_pill_even_without_a_quote() -> None:
     assert "제한적" in html
 
 
+def test_zero_trades_hides_status_pill_and_evidence_line() -> None:
+    assert rl.comparison_status_html(result_for("zero_trades"), quote_entered=False) == ""
+    assert rl.comparison_status_html(result_for("zero_trades", quote="1000000"), quote_entered=True) == ""
+
+
 def test_in_range_pill_keeps_the_condition_caveat() -> None:
     html = rl.comparison_status_html(result_for("many_single_unit", quote="12000000"), quote_entered=True)
     assert "거래 범위 안 (조건 미확인)" in html

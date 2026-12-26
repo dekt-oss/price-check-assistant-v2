@@ -364,6 +364,10 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.recent_reviews", "RECENT_REVIEWS_V1"),
     # 2026-12-24 공공 입찰 기록: download_current takes the award-history snapshot's names.
     ("purchase_price.services.equipment_radar", "AWARD_HISTORY_V1"),
+    # 2026-12: 결과 화면 글 줄이기(theme → result_layout → category_market 순).
+    ("purchase_price.ui.theme", "THEME_COMPACT_CHECKS_V1"),
+    ("purchase_price.ui.result_layout", "RESULT_LAYOUT_COMPACT_TEXT_V1"),
+    ("purchase_price.ui.category_market", "CATEGORY_MARKET_COMPACT_TEXT_V1"),
 )
 
 
@@ -1307,7 +1311,7 @@ def _fallback_notice_html(state: dict[str, Any]) -> str:
     alternatives = state.get("model_alternatives") or {}
     return notice_html(
         result_layout_ui.esc(
-            f"이 모델의 나라장터 거래가 없어, {alternatives.get('fallback_reason') or ''}라서 이 세부품명의 시세를 "
+            f"모델명이 적힌 나라장터 거래가 없어, {alternatives.get('fallback_reason') or ''}라서 이 세부품명의 시세를 "
             "참고로 보여 줍니다. 같은 제품 가격이 아니므로 견적 판정은 하지 않습니다."
         ),
         tone="info",
@@ -3440,18 +3444,19 @@ def _render_price_sections(
                         type="tertiary",
                     ):
                         _open_trade_dialog(row)
-        st.caption(
-            f"같은 제품 거래 {strict_count}건입니다"
-            + (f"(입력 오류 의심 {len(entry_error_rows)}건 제외)" if entry_error_rows else "")
-            + (
-                f". 그중 {len(unit_split.other)}건은 단위가 달라({'·'.join(unit_split.other_units)}) "
-                f"{unit_split.main_unit} 단위 가격 계산에 넣지 않았습니다. "
-                if unit_split.mixed
-                else ". "
+        if in_tab and count_line:
+            st.caption("행을 누르면 조달청 공개 원문이 열립니다.")
+        else:
+            st.caption(
+                f"같은 제품 거래 {strict_count}건"
+                + (f"(입력 오류 의심 {len(entry_error_rows)}건 제외)" if entry_error_rows else "")
+                + (
+                    f" · 다른 단위 {len(unit_split.other)}건({'·'.join(unit_split.other_units)}) 별도 표시"
+                    if unit_split.mixed
+                    else ""
+                )
+                + " · 행을 누르면 조달청 공개 원문이 열립니다."
             )
-            + "행을 누르면 그 거래의 조달청 공개 원문"
-            "(사업명·계약 방법·납품 기한 등)이 큰 창으로 열리고, '열기'를 누르면 나라장터에서 찾습니다."
-        )
         # A supplier (누가 파는가) or year (연도별) pick narrows this table; '전체 보기' clears it.
         trade_filter = table_actions_ui.get_filter(quote_key)
         shown_rows = (
@@ -3515,8 +3520,8 @@ def _render_price_sections(
                 column_config=number_columns_ui.number_column_config(year_rows),
             )
         st.caption(
-            "가격은 위 결론과 같은 단위만 묶었습니다. 다른 단위 거래는 건수만 따로 셉니다. "
-            "연도 행을 고르면 위 거래 표가 그 연도 거래만 보여줍니다."
+            "연도를 누르면 위 표가 그 연도 거래만 보여줍니다."
+            + (" 기준 단위만 가격에 넣었습니다." if unit_split.mixed else "")
         )
         st.markdown("##### 단위·조건별")
         all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
@@ -3529,10 +3534,9 @@ def _render_price_sections(
                 column_config=number_columns_ui.number_column_config(shown_groups),
             )
         st.caption(
-            "단위(대·set 등)와 거래조건이 같은 거래끼리 묶었습니다. 가격은 모두 1단위 가격이며, "
-            "거래 총액 합계 ÷ 총수량과는 다를 수 있습니다."
+            "1단위 가격 기준(총액 합계 ÷ 총수량과 다를 수 있음)."
             + (
-                f" {len(all_groups)}가지 중 거래가 많은 {result_summary_ui.SUMMARY_ROW_LIMIT}가지만 보여줍니다."
+                f" {len(all_groups)}가지 중 거래가 많은 {result_summary_ui.SUMMARY_ROW_LIMIT}가지만 표시합니다."
                 if len(all_groups) > result_summary_ui.SUMMARY_ROW_LIMIT
                 else ""
             )
@@ -3600,8 +3604,7 @@ def _render_suppliers_body(
         _render_supplier_table(supplier_table, quote_key=quote_key)
         hidden_suppliers = len(procurement_suppliers) - result_summary_ui.SUMMARY_ROW_LIMIT
         st.caption(
-            "같은 제품을 나라장터에 납품한 업체입니다. 납품 실적이 있다고 공식 총판이라는 뜻은 아닙니다. "
-            "업체 행을 고르면 '거래 내역' 탭이 그 업체 거래만 보여줍니다."
+            "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
             + (f" 나머지 {hidden_suppliers}곳은 Excel에 있습니다." if hidden_suppliers > 0 else "")
         )
     elif track_b_unavailable:
@@ -4669,6 +4672,18 @@ def _render_search_result(state: dict[str, Any]) -> None:
     unit_change_note = result_layout_ui.unit_change_note(unit_split, all_period_unit, period_choice.label)
     if unit_change_note:
         points.append(result_layout_ui.CheckPoint(result_layout_ui.TONE_INFO, unit_change_note))
+    # 숫자를 읽는 법이 달라지지만 칩·basis 에 없는 안내는 작은 회색 한 줄로 남긴다.
+    reading_notes = [
+        note
+        for note in (
+            unit_change_note,
+            "거래가 많아 최근 거래만 계산에 넣었습니다. 더 오래된 거래는 Excel에 있습니다."
+            if partial_result
+            else "",
+        )
+        if note
+    ]
+    reading_notes_markup = result_layout_ui.reading_notes_html(reading_notes)
     lead = result_layout_ui.lead_view(
         stats,
         conclusion,
@@ -4678,26 +4693,23 @@ def _render_search_result(state: dict[str, Any]) -> None:
         unavailable=track_b_unavailable,
         excluded_text=result_layout_ui.excluded_note(price_result.summary),
     )
+    market_details_html = ""
     if market_main and category_market is not None:
-        # No same-model trade: the conclusion points straight at the category market below it.
+        # No same-model trade: one-line headline, one-line subtext, basis folded in <details>.
+        searched_name = str(getattr(query, "model_name", "") or "") or heading
         lead = dataclasses.replace(
             lead,
             headline_html=result_layout_ui.esc(
-                (
-                    "이 모델의 나라장터 거래가 없습니다. 철자가 비슷한 모델들이 속한 세부품명 "
-                    f"‘{category_market.product_name}’의 시세를 아래에 참고로 보여 드립니다."
-                )
-                if fallback_used
-                else category_market_ui.no_trade_headline(
-                    category_market, str(getattr(query, "model_name", "") or "") or heading
-                )
+                category_market_ui.no_trade_headline(category_market, searched_name)
             ),
             basis=(
-                "참고 시세는 철자가 비슷한 모델들이 속한 나라장터 세부품명의 거래입니다. 같은 제품이 아니라 견적은 판정하지 않습니다."
+                f"아래는 철자가 비슷한 모델이 속한 {category_market_ui.product_label(category_market)} "
+                f"{len(category_market.equipment):,}건의 시세입니다. 이 모델의 가격이 아닙니다."
                 if fallback_used
                 else category_market_ui.no_trade_basis(category_market)
             ),
         )
+        market_details_html = category_market_ui.basis_details_html(category_market)
     if conclusion.band is not None:
         price_html = result_layout_ui.price_rail_html(
             low=conclusion.band.low,
@@ -4712,33 +4724,48 @@ def _render_search_result(state: dict[str, Any]) -> None:
             stats, quote=workspace_quote, unit=unit_split.main_unit
         )
     # 칩 한 줄 (기간 · 단위 · 이상 거래 · 자료 기준) sits at the bottom of the conclusion card.
-    chip_row = result_layout_ui.chip_row_html(
-        [
+    basis_chip_item = result_layout_ui.basis_chip(
+        track_b_data_as_of=track_b_data_as_of,
+        index_updated_at=track_b_index_updated_at,
+        index_refresh_failed=track_b_refresh_failed,
+        live_checked_until=live_checked_until,
+        live_failed=live_failed,
+        mfds_coverage_percent=mfds_coverage,
+        mfds_complete=mfds_complete,
+        stale=price_result.data_as_of_stale,
+    )
+    if market_main:
+        # 기간·수집분은 '계산 기준' <details> 안에 접었으므로 경고 칩만 남긴다.
+        chips_list = [
+            result_layout_ui.entry_error_chip(entry_error_count),
+            basis_chip_item
+            if basis_chip_item is not None and basis_chip_item.tone == result_layout_ui.TONE_WARN
+            else None,
+        ]
+    else:
+        chips_list = [
             result_layout_ui.period_chip(period_choice),
             result_layout_ui.unit_chip(unit_split),
             result_layout_ui.entry_error_chip(entry_error_count),
-            result_layout_ui.outlier_chip(len(outliers), has_median=median_price is not None and stats.direct_count >= 3),
-            result_layout_ui.basis_chip(
-                track_b_data_as_of=track_b_data_as_of,
-                index_updated_at=track_b_index_updated_at,
-                index_refresh_failed=track_b_refresh_failed,
-                live_checked_until=live_checked_until,
-                live_failed=live_failed,
-                mfds_coverage_percent=mfds_coverage,
-                mfds_complete=mfds_complete,
-                stale=price_result.data_as_of_stale,
-            ),
+            result_layout_ui.outlier_chip(
+                len(outliers), has_median=median_price is not None and stats.direct_count >= 3
+            )
+            if outliers
+            else None,
+            basis_chip_item,
         ]
-    )
-    after_price_html = ""
+    chip_row = result_layout_ui.chip_row_html(chips_list)
+    after_price_html = market_details_html
     if not track_b_unavailable:
-        after_price_html = result_layout_ui.recent_sources_html(comparison_rows, unit=unit_split.main_unit)
+        after_price_html += result_layout_ui.recent_sources_html(comparison_rows, unit=unit_split.main_unit)
         if price_result.show_category_in_conclusion and not market_main and category_market is not None:
             after_price_html += result_layout_ui.category_reference_html(
                 category_market, priced_count=price_result.summary.priced_count
             )
     # 같은 제품 거래가 1건 이상이면 판정 줄 · 답 세 칸 · 확인할 점 띠(C안), 아니면 지금의 결론 카드.
     use_board = int(stats.direct_count or 0) >= 1 and not track_b_unavailable and not market_main
+    if not use_board and reading_notes_markup:
+        after_price_html += reading_notes_markup
     board_slot = None
     quote_entered = workspace_quote is not None and workspace_quote > 0
     status_html = (
@@ -4867,19 +4894,40 @@ def _render_search_result(state: dict[str, Any]) -> None:
 
         board_slot = st.empty()
         draw_board(category_market, pending=bool(state.get("same_item_pending")))
-        # 옛 결론 카드가 늘 보여 주던 일반 안내(VAT·설치·옵션)를 맨 뒤에 늘 붙인다.
-        st.markdown(
-            theme_ui.checks_html(
-                [(point.tone, point.text) for point in points]
-                + [(result_layout_ui.TONE_INFO, result_layout_ui.GENERAL_CHECK)]
-            ),
-            unsafe_allow_html=True,
+        # 경고(warn/danger)만 작은 줄로 표시한다. 안내 항목과 일반 문구(VAT 등)는 빼서 글을 줄인다.
+        warn_checks = [
+            (point.tone, point.text)
+            for point in points
+            if point.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+        ]
+        if warn_checks:
+            st.markdown(theme_ui.checks_html(warn_checks), unsafe_allow_html=True)
+        # 숫자를 읽는 법이 달라지는 경고 칩·참고 값은 바로 보이고, 되풀이되는 기준·기간·수집분은 접어 둔다.
+        warn_chips_html = result_layout_ui.chip_row_html(
+            [
+                c
+                for c in chips_list
+                if c is not None and c.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+            ]
         )
-        # 판정 줄에는 판정에 쓴 값만 둔다: 거래 기준 문장·계산 단가까지 넣은 참고 값·기간 칩은 여기.
-        st.markdown(
-            result_board_ui.basis_html(basis=judge_basis, ref_line=ref_line, chips_html=chip_row),
-            unsafe_allow_html=True,
+        quiet_chips_html = result_layout_ui.chip_row_html(
+            [
+                c
+                for c in chips_list
+                if c is not None and c.tone not in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+            ],
+            element_id=None if warn_chips_html else "purchase-result-chips-v1",
         )
+        folded_inner = (
+            f'<div class="rl-basis">{result_layout_ui.esc(judge_basis)}</div>' if judge_basis else ""
+        ) + quiet_chips_html
+        folded_basis = result_layout_ui.basis_fold_html(folded_inner)
+        basis_markup = result_board_ui.basis_html(
+            ref_line=ref_line,
+            chips_html=reading_notes_markup + warn_chips_html + folded_basis,
+        )
+        if basis_markup:
+            st.markdown(basis_markup, unsafe_allow_html=True)
     lead_slot = st.empty()
 
     def draw_lead(award_html: str = "") -> None:
@@ -4942,7 +4990,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
     award = _award_history(None if fallback_used else category_market)
     if award:
         try:
-            draw_lead(award_history_ui.reference_html(award[0], since=award[1]))
+            draw_lead(result_layout_ui.award_reference_html(award_history_ui.summary(award[0])))
             award_history_ui.render(award[0], since=award[1], data_as_of=award[2], expanded=not any_direct)
         except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
             logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
