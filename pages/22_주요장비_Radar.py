@@ -202,7 +202,8 @@ def _render_feed() -> None:
         st.caption(view.AVERAGE_CAPTION)
     hospitals = len({r["institution"] for r in shown})
     st.markdown(f"**병원 구매 목록 · {len(shown):,}건 · 병원 {hospitals:,}곳**")
-    table = view.table_rows(shown)
+    st.caption("낙찰 금액이 나온 구매를 먼저, 그다음 최신순으로 보여 줍니다. 칸 이름을 누르면 다시 정렬됩니다.")
+    table = view.table_rows(sorted(shown, key=lambda row: not row["award_amount"]))
     links = {
         "공고": st.column_config.LinkColumn("공고", display_text="열기"),
         "규격서": st.column_config.LinkColumn("규격서", display_text="열기"),

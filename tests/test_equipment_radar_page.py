@@ -187,13 +187,14 @@ def test_page_shows_every_hospital_and_the_average_and_no_prespec(monkeypatch, t
     history = []
     for n in range(3):
         history += [_notice(notice_no=f"V{n}", posted=today, institution="충청북도충주의료원"), _award(f"V{n}", posted=today)]
-    app = _page(monkeypatch, tmp_path, history, [_notice(notice_no="P", kind="prespec", posted=today, deadline=today)])
+    app = _page(monkeypatch, tmp_path, history, [_notice(notice_no="P", kind="prespec", posted=today, deadline=today),
+                                                 _notice(notice_no="Z", posted=today, title="낙찰 전 공고")])
     feed = app.tabs[0]
     board = next(m.value for m in feed.markdown if "pc-board" in m.value)
     assert "4,500만원" in board and "충청북도충주의료원" in board and "예산의 몇" not in board
     assert "사전규격" not in " ".join(str(x.value) for x in [*app.markdown, *app.caption])
     items, listing = (d.value for d in feed.dataframe)
-    assert list(items["1대 평균(원)"]) == [45_000_000] and list(listing["1대당(원)"]) == [45_000_000] * 3
+    assert list(items["1대 평균(원)"]) == [45_000_000] and list(listing["1대당(원)"])[:3] == [45_000_000] * 3 and list(listing["구매 건"])[3] == "낙찰 전 공고"
 
 
 def test_page_still_works_when_the_nationwide_data_cannot_be_read(monkeypatch, tmp_path) -> None:
