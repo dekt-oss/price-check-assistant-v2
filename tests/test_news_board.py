@@ -147,6 +147,7 @@ def test_keywords_in_a_title_are_bold_without_changing_the_title() -> None:
     assert "<b>로봇 수술</b>" in html and "&lt;" in html
     assert re.sub(r"</?b>", "", html) == theme.esc(title)  # 글자는 원문 그대로
     assert nb.title_html(title) == theme.esc(title)
+    assert nb.title_html("가나병원 소식", [_keyword(("가나",))]) == "<b>가나병원</b> 소식"  # 이름 중간에서 끊지 않는다
 
 
 def test_common_words_and_titles_that_do_not_match_stay_plain() -> None:

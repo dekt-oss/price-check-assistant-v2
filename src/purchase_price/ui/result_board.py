@@ -447,7 +447,7 @@ def supplier_ranking(rows: Sequence[Mapping[str, object]]) -> list[tuple[str, in
 
 def _link(text: str, href: str) -> str:
     name = theme.esc(text)
-    return f'<a href="{theme.esc(href)}" target="_blank" rel="noopener">{name} ↗</a>' if href else name
+    return f'<a href="{theme.esc(href)}" target="_blank" rel="noopener">{name}&nbsp;↗</a>' if href else name
 
 
 def suppliers_section_html(

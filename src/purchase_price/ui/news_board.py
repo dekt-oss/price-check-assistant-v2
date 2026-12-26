@@ -40,9 +40,9 @@ def title_html(title: str, keywords: Iterable[radar.Keyword] = ()) -> str:
     }
     if not words:
         return esc(title)
-    # 제목 일치 검사처럼 띄어쓰기를 가리지 않는다. 긴 낱말부터 찾는다.
+    # 제목 일치 검사처럼 띄어쓰기를 가리지 않는다. 긴 낱말부터 찾고, 병원 이름은 "병원"까지 굵게 한다.
     pattern = "|".join(r"\s*".join(map(re.escape, word.replace(" ", ""))) for word in sorted(words, key=len, reverse=True))
-    pieces = re.split(f"({pattern})", title, flags=re.IGNORECASE)
+    pieces = re.split(f"((?:{pattern})(?:병원)?)", title, flags=re.IGNORECASE)
     return "".join(f"<b>{esc(piece)}</b>" if index % 2 else esc(piece) for index, piece in enumerate(pieces))
 
 

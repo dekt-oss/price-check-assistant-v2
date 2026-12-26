@@ -215,7 +215,7 @@ def test_suppliers_are_linked_most_frequent_first_with_their_own_price_range() -
     rows = [{"공급업체": name, "직접거래건수": count} for name, count in
             (("나", 3), ("가", 17), ("다", 1), ("라", 1), ("마", 1), ("바", 1))]
     html = _suppliers(rows, _priced((1000000, "2025-03-01", "가"), (1200000, "2025-04-01", "가"), (900000, "2025-05-01", "나")))
-    assert html.index(">가 ↗") < html.index(">나 ↗")
+    assert html.index(">가&nbsp;↗") < html.index(">나&nbsp;↗")
     assert html.count('target="_blank"') == rb.SUPPLIERS_SHOWN and 'href="https://app/?q=가&amp;exact=1"' in html
     assert "1,000,000<br>~ 1,200,000원" in html and "<td>900,000원</td>" in html
     assert "<td>—</td>" in html  # 가격 계산에 쓴 거래가 없는 업체
