@@ -302,3 +302,60 @@ def test_search_time_budget_keeps_a_fast_answer() -> None:
 
     result = lookup_mfds_recall_within(model_name="DFM100", budget_seconds=5, client=FastClient())
     assert result.status == "success_0"
+
+
+def _lookup(payload, **query):
+    return lookup_mfds_recall(client=MfdsRecallClient("k", client=FakePortal([payload])), **query)
+
+
+def test_rows_wrapped_in_item_are_read() -> None:
+    result = _lookup(_payload([{"item": {"RECALL_ITEM_SEQ": "1", "TYPE_NAME": "DFM100"}}]), model_name="DFM100")
+    assert result.status == "success"
+
+
+def test_unreadable_rows_are_a_failure_with_field_names_only_not_zero() -> None:
+    row = {f"field{i}": f"value{i}" for i in range(25)}
+    for query in ({"model_name": "DFM100"}, {"product_name": "심장충격기"}):
+        result = _lookup(_payload([row]), **query)
+        assert result.status == "failure"
+        assert result.error_type == "MfdsRecallUnreadableError"
+        assert "field0, field1" in result.error_message and "field19" in result.error_message
+        assert "field20" not in result.error_message and "value" not in result.error_message
+
+
+def test_rows_without_the_searched_name_field_are_not_zero() -> None:
+    row = {"RECALL_ITEM_SEQ": "1", "REPORT_SUBMIT_DATE": "20261201"}
+    assert _lookup(_payload([row]), model_name="DFM100").status == "failure"
+    assert _lookup(_payload([row]), product_name="심장충격기").status == "failure"
+
+
+def test_a_row_without_a_readable_name_blocks_zero_but_never_hides_a_match() -> None:
+    for field, query in (("TYPE_NAME", "model_name"), ("ITEM_NAME", "product_name")):
+        unread = {"unknown": "value"}
+        result = _lookup(_payload([{field: "OTHER"}, unread]), **{query: "TARGET"})
+        assert result.status == "failure" and result.error_type == "MfdsRecallUnreadableError"
+        assert "받은 항목: unknown" in result.error_message
+        assert _lookup(_payload([{field: "TARGET"}, unread]), **{query: "TARGET"}).status == "success"
+        assert _lookup(_payload([{field: "OTHER"}]), **{query: "TARGET"}).status == "success_0"
+
+
+def test_page_cap_without_a_match_is_a_failure_not_zero() -> None:
+    for field, query in (("TYPE_NAME", "model_name"), ("ITEM_NAME", "product_name")):
+        for last_name, status in (("OTHER", "failure"), ("TARGET", "success")):
+            pages = [_payload([{field: "OTHER"}] * 100) for _ in range(2)]
+            pages.append(_payload([{field: "OTHER"}] * 99 + [{field: last_name}]))
+            for page in pages:
+                page["response"]["body"]["totalCount"] = 1234
+            portal = FakePortal(pages)
+            result = lookup_mfds_recall(client=MfdsRecallClient("k", client=portal), **{query: "TARGET"})
+            assert result.status == status and len(portal.calls) == 3
+            if status == "failure":
+                assert "전체 1,234건 중 300건만 확인해" in result.error_message
+
+
+def test_missing_rows_are_zero_only_when_the_service_says_zero() -> None:
+    assert _lookup(_payload([]), model_name="DFM100").status == "success_0"
+    counted = _payload([])
+    counted["response"]["body"]["totalCount"] = 3
+    assert _lookup(counted, model_name="DFM100").status == "failure"
+    assert _lookup({"unexpected": {}}, model_name="DFM100").status == "failure"

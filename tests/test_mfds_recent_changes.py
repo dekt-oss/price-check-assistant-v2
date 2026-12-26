@@ -491,6 +491,60 @@ def test_list_recent_recalls_handles_errors_authorization_empty_and_missing_key(
     assert empty.records == ()
 
 
+def test_recent_recall_list_with_unknown_fields_fails_after_one_call_and_shows_the_field_names() -> None:
+    row = {f"unknownFieldName{i:02d}": "secret-value" for i in range(25)}
+    portal = FakeRecallPortal({1: _recall_payload([row], total_count=15215)})
+    result = list_recent_recalls(client=portal)
+    assert result.status == "failure" and result.records == () and len(portal.calls) == 1
+    assert result.error_type == "MfdsRecallUnreadableError"
+    screen = dev.recall_feed_error_html(result.status, result.error_message or "")
+    assert "unknownFieldName00" in screen and "unknownFieldName19" in screen
+    assert "unknownFieldName20" not in screen and "secret-value" not in screen
+
+
+def test_recent_recall_list_is_partial_when_any_row_could_not_be_read() -> None:
+    good, bad = {"TYPE_NAME": "M1"}, {"unknown": "value"}
+    one_page = FakeRecallPortal({1: _recall_payload([good, bad], total_count=2)})
+    later_page = FakeRecallPortal(
+        {1: _recall_payload([good], total_count=2), 2: _recall_payload([bad], total_count=2, page_no=2)}
+    )
+    for portal, rows in ((one_page, 2), (later_page, 1)):
+        result = list_recent_recalls(client=portal, num_of_rows=rows)
+        assert result.status == "partial"
+        assert [r.model_name for r in result.records] == ["M1"]
+
+
+def test_slow_last_page_does_not_use_up_the_time_for_the_front_pages() -> None:
+    class SlowLastPage(FakeRecallPortal):
+        def get_json(self, base_url: str, endpoint: str, **params):
+            if params["pageNo"] > 1:
+                time.sleep(1.5 if params["pageNo"] == 5 else 0.1)
+            return super().get_json(base_url, endpoint, **params)
+
+    portal = SlowLastPage(
+        {n: _recall_payload([{"TYPE_NAME": str(n)}], total_count=5, page_no=n) for n in range(1, 6)}
+    )
+    result = list_recent_recalls(client=portal, num_of_rows=1, max_pages=2, budget_seconds=0.8)
+    assert result.status == "partial"
+    assert sorted(r.model_name for r in result.records) == ["1", "2"]
+
+
+@pytest.mark.parametrize(("newest_last", "expected"), [(True, ["5", "4"]), (False, ["1", "2"])])
+def test_capped_recall_list_reads_from_the_newer_end(newest_last: bool, expected: list[str]) -> None:
+    def _day(page: int) -> str:
+        return f"202612{page if newest_last else 6 - page:02d}"
+
+    portal = FakeRecallPortal(
+        {
+            n: _recall_payload([{"TYPE_NAME": str(n), "REPORT_SUBMIT_DATE": _day(n)}], total_count=5, page_no=n)
+            for n in range(1, 6)
+        }
+    )
+    result = list_recent_recalls(client=portal, num_of_rows=1, max_pages=2)
+    assert result.status == "partial"
+    assert [r.model_name for r in result.records] == expected
+
+
 # ---------------------------------------------------------------- UI 헬퍼 & 안전 규칙
 
 

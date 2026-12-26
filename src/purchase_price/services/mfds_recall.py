@@ -14,7 +14,7 @@ from purchase_price.clients.data_go_kr import (
 )
 from purchase_price.config import Settings
 from purchase_price.services.matching import exact_model_match, normalize_text
-from purchase_price.services.mfds_device_intelligence import unwrap_mfds_page
+from purchase_price.services.mfds_device_intelligence import MfdsPage, unwrap_mfds_page
 
 MFDS_RECALL_BASE_URL = (
     "https://apis.data.go.kr/1471000/MdlpRtrvlSleStpgeInfoService04"
@@ -128,6 +128,62 @@ def parse_product_recall_record(record: Mapping[str, Any]) -> MfdsRecallRecord:
     )
 
 
+# Runtime marker: an answer whose rows cannot be read is a failure, never 0건.
+MFDS_RECALL_UNREADABLE_V3 = True
+_MAX_FIELD_NAMES = 20
+
+
+class MfdsRecallUnreadableError(PublicDataClientError):
+    """The service answered, but no row had a field this adapter knows."""
+
+
+def _unreadable_error(page: MfdsPage, row: Mapping[str, Any] | None = None) -> MfdsRecallUnreadableError:
+    if row is None and page.items:
+        row = page.items[0]
+    if row is not None:  # field names only: values never reach the screen or logs
+        names = ", ".join(str(name)[:40] for name in list(row)[:_MAX_FIELD_NAMES])
+        detail = f"받은 항목: {names or '없음'}"
+    else:
+        detail = f"전체 건수: {'미기재' if page.total_count is None else page.total_count}, 받은 줄 0개"
+    return MfdsRecallUnreadableError(f"식약처 회수 응답의 항목을 읽지 못했습니다. {detail}")
+
+
+def _is_real_zero(page: MfdsPage) -> bool:
+    return not page.items and page.total_count == 0
+
+
+def _matches_or_error(
+    first_page: MfdsPage | None,
+    rows: list[Mapping[str, Any]],
+    name_field: str,
+    matches: tuple[MfdsRecallRecord, ...],
+) -> tuple[MfdsRecallRecord, ...]:
+    """A found recall is always returned; "none" only when all rows were read and named."""
+
+    if matches or first_page is None or _is_real_zero(first_page):
+        return matches
+    unread = next((row for row in rows if not _text(row.get(name_field))), None)
+    if unread is not None or not rows:
+        raise _unreadable_error(first_page, unread)
+    if first_page.total_count is not None and first_page.total_count > len(rows):
+        raise PublicDataClientError(
+            f"전체 {first_page.total_count:,}건 중 {len(rows):,}건만 확인해 해당 여부를 알 수 없습니다."
+        )
+    return ()
+
+
+def _has_content(record: MfdsRecallRecord) -> bool:
+    """True when the list has something to show: date, product, model or company."""
+
+    return bool(
+        record.report_submit_date
+        or record.product_name
+        or record.classification_name
+        or record.model_name
+        or record.manufacturer_name
+    )
+
+
 def is_mfds_recall_authorization_error(exc: Exception) -> bool:
     text = str(exc).upper()
     return any(
@@ -177,7 +233,8 @@ class MfdsRecallClient:
         if not query:
             raise ValueError("model_name is required for MFDS recall model lookup")
 
-        records: list[MfdsRecallRecord] = []
+        rows: list[Mapping[str, Any]] = []
+        first_page: MfdsPage | None = None
         for page_no in range(1, max_pages + 1):
             payload = self.client.get_json(
                 self.base_url,
@@ -187,7 +244,8 @@ class MfdsRecallClient:
                 numOfRows=num_of_rows,
             )
             page = unwrap_mfds_page(payload)
-            records.extend(parse_model_recall_record(item) for item in page.items)
+            first_page = first_page or page
+            rows.extend(page.items)
             if not page.items:
                 break
             if page.total_count is not None and page_no * num_of_rows >= page.total_count:
@@ -195,11 +253,12 @@ class MfdsRecallClient:
             if len(page.items) < num_of_rows:
                 break
 
-        return tuple(
+        matches = tuple(
             record
-            for record in records
+            for record in map(parse_model_recall_record, rows)
             if exact_model_match(query, record.model_name)
         )
+        return _matches_or_error(first_page, rows, "TYPE_NAME", matches)
 
     def search_product(
         self,
@@ -213,7 +272,8 @@ class MfdsRecallClient:
             raise ValueError("product_name is required for MFDS recall product lookup")
 
         query_key = normalize_text(query)
-        records: list[MfdsRecallRecord] = []
+        rows: list[Mapping[str, Any]] = []
+        first_page: MfdsPage | None = None
         for page_no in range(1, max_pages + 1):
             payload = self.client.get_json(
                 self.base_url,
@@ -223,7 +283,8 @@ class MfdsRecallClient:
                 numOfRows=num_of_rows,
             )
             page = unwrap_mfds_page(payload)
-            records.extend(parse_product_recall_record(item) for item in page.items)
+            first_page = first_page or page
+            rows.extend(page.items)
             if not page.items:
                 break
             if page.total_count is not None and page_no * num_of_rows >= page.total_count:
@@ -231,11 +292,12 @@ class MfdsRecallClient:
             if len(page.items) < num_of_rows:
                 break
 
-        return tuple(
+        matches = tuple(
             record
-            for record in records
+            for record in map(parse_product_recall_record, rows)
             if normalize_text(record.product_name) == query_key
         )
+        return _matches_or_error(first_page, rows, "ITEM_NAME", matches)
 
 
 def lookup_mfds_recall(
@@ -430,6 +492,10 @@ def _recall_date_sort_key(record: MfdsRecallRecord) -> tuple[str, str, str]:
     return (date_key, str(record.recall_item_seq or ""), str(record.model_name or ""))
 
 
+def _newest_date(records: list[MfdsRecallRecord]) -> str:
+    return max((_recall_date_sort_key(record)[0] for record in records), default="")
+
+
 def _resolve_recent_recall_client(
     *,
     settings: Settings | None,
@@ -557,13 +623,22 @@ def list_recent_recalls(
             1: [parse_model_recall_record(item) for item in first_page.items]
         }
 
-        if total_count == 0 or (total_count is None and not first_page.items):
+        if _is_real_zero(first_page):
             return MfdsRecentRecallsResult(
                 status="success_0",
                 records=(),
-                total_count=0 if total_count is None else total_count,
+                total_count=0,
                 fetched_pages=1,
                 expected_pages=0,
+                checked_at=_checked_at(),
+            )
+
+        if not any(_has_content(record) for record in pages_records[1]):
+            unreadable = _unreadable_error(first_page)
+            return MfdsRecentRecallsResult(
+                status="failure",
+                error_type=type(unreadable).__name__,
+                error_message=str(unreadable),
                 checked_at=_checked_at(),
             )
 
@@ -576,6 +651,19 @@ def list_recent_recalls(
             truncated_by_cap = expected_pages > page_cap
             last_page = min(expected_pages, page_cap)
             remaining_pages = list(range(2, last_page + 1))
+            if truncated_by_cap:
+                # The sort order is undocumented: read the capped pages from the newer end.
+                try:
+                    tail = pool.submit(_fetch_page, expected_pages).result(
+                        # a quarter of the time left, so a slow last page cannot starve the rest
+                        timeout=max(0.01, (deadline - monotonic()) / 4)
+                    )
+                    tail_records = [parse_model_recall_record(item) for item in tail.items]
+                except Exception:  # noqa: BLE001 - order unknown; keep reading from the front
+                    tail_records = []
+                if _newest_date(tail_records) > _newest_date(pages_records[1]):
+                    pages_records = {expected_pages: tail_records}
+                    remaining_pages = list(range(expected_pages - 1, expected_pages - page_cap, -1))
         elif len(first_page.items) >= page_size:
             remaining_pages = list(range(2, page_cap + 1))
 
@@ -641,14 +729,16 @@ def list_recent_recalls(
         for page_no in sorted(pages_records)
         for record in pages_records[page_no]
     ]
-    all_records.sort(key=_recall_date_sort_key, reverse=True)
-
+    readable = [record for record in all_records if _has_content(record)]
     incomplete = (
         timed_out
+        or len(readable) < len(all_records)
         or failed_pages > 0
         or truncated_by_cap
         or (total_count is not None and len(all_records) < total_count)
     )
+    all_records = readable
+    all_records.sort(key=_recall_date_sort_key, reverse=True)
     if incomplete:
         error_type = TIMEOUT_ERROR_TYPE if timed_out else (type(last_error).__name__ if last_error else None)
         error_message = (

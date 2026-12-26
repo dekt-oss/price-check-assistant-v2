@@ -249,3 +249,9 @@ def test_exact_model_identity_marks_multiple_permits_as_ambiguous() -> None:
     assert resolution.confirmed is True
     assert resolution.ambiguous is True
     assert len(resolution.exact_matches) == 2
+
+
+def test_unwrap_page_opens_rows_wrapped_once_more_in_item() -> None:
+    rows = [{"item": {"A": "1"}}, {"item": "text"}, {"item": {"A": "2"}, "B": "3"}, {"A": "4"}]
+    page = unwrap_mfds_page({"body": {"totalCount": 4, "items": rows}})
+    assert page.items == ({"A": "1"}, *rows[1:])

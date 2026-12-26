@@ -49,6 +49,7 @@ SEARCH_FIXES_V1 = True
 # sits in the header ("거래 총액(원)"), "a ~ b" ranges are two columns and status words have
 # their own text column, so a header click sorts by value.
 NUMERIC_TABLES_V1 = True
+STATUS_TO_CHECK_V1 = True  # 「상태 확인 필요」(취소일 없는 코드 6)
 # Overview and same-item tables count the collected index only (no live days, all periods).
 COLLECTED_TRADES_LABEL = "같은 제품 거래(수집분)"
 
@@ -99,6 +100,7 @@ _STATUS_WORDS = {
     "국내 정상(품목)": "판매 가능(허가 기준)",
     "취소·취하": "취소됨",
     "취소·취하(품목)": "취소됨(허가 기준)",
+    "상태 확인 필요(품목)": "상태 확인 필요(허가 기준)",
     "수출용": "수출 전용",
     "수출용(품목)": "수출 전용(허가 기준)",
     "상태 미확인": "확인 안 됨",

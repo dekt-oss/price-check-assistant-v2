@@ -34,6 +34,7 @@ from purchase_price.services.medical_lookup_handoff import (
     MedicalLookupHandoff,
     apply_handoff,
 )
+from purchase_price.services.mfds_item_status_index import STATUS_TO_CHECK, cancellation_unconfirmed
 from purchase_price.services.mfds_recent_changes import (
     MfdsChangeItem,
     WeeklyBucket,
@@ -91,6 +92,8 @@ DEVICE_PAGE_RECENT_CHANGES_V1 = True
 DEVICE_PAGE_RECENT_CHANGES_V2 = True
 # 2026-12-26: 조회칸 채우기가 앞 제품 값을 비우고, 회수 목록에 「다시 불러오기」가 있다.
 DEVICE_PAGE_FILL_RESET_V1 = True
+# 2026-12-26: 취소일 없는 코드 6 은 「효력 없음」이 아니라 「상태 확인 필요」.
+DEVICE_PAGE_STATUS_TO_CHECK_V1 = True
 
 RECENT_TAB_CANCELLED = "취소·취하"
 RECENT_TAB_NEW = "새 허가"
@@ -239,6 +242,8 @@ def safe_error_text(error: object) -> str:
     text = _URL_PATTERN.sub("", text)
     text = _KEY_PATTERN.sub("", text)
     text = " ".join(text.split())
+    if "받은 항목:" in text:  # 못 읽은 회수 응답: 항목 이름 목록이 곧 원인이라 줄이지 않는다
+        return text
     if len(text) > _MAX_ERROR_CHARS:
         text = text[: _MAX_ERROR_CHARS - 1] + "…"
     return text
@@ -507,11 +512,31 @@ class MarketResult:
 
 
 def sale_status_text(record: Any) -> str:
+    if cancellation_unconfirmed(
+        getattr(record, "cancellation_status", None), getattr(record, "cancellation_date", None)
+    ):
+        return STATUS_TO_CHECK
     if str(getattr(record, "cancellation_status", "") or "").strip():
         return "효력 없음"
     if getattr(record, "export_only", None) is True:
         return "수출 전용"
     return "유효"
+
+
+def no_active_permit_html(records: Sequence[Any]) -> str:
+    """Shown when no registration found is known to be in force."""
+
+    if any(sale_status_text(item) == STATUS_TO_CHECK for item in records):
+        return idle_html(
+            "효력이 확인된 국내용 등록이 없습니다.",
+            "「상태 확인 필요」인 등록은 취소인지 정상인지 자료만으로 알 수 없으니 식약처 사이트에서 확인하세요.",
+            TONE_WARN,
+        )
+    return idle_html(
+        "효력 있는 국내용 등록이 없습니다.",
+        "찾은 등록은 모두 취소됐거나 수출 전용입니다. 다른 품목명으로 다시 찾아 보세요.",
+        TONE_WARN,
+    )
 
 
 def permit_rows(records: Sequence[Any], query_model: str = "") -> list[dict[str, str]]:
@@ -646,7 +671,8 @@ def _permit_answer(result: MarketResult) -> BoardCell:
         if any(getattr(item, "active_for_domestic_candidate", False) for item in matches):
             big = "허가 유효"
         else:
-            big = sale_status_text(matches[0])
+            words = [sale_status_text(item) for item in matches]
+            big = STATUS_TO_CHECK if STATUS_TO_CHECK in words else words[0]
         return BoardCell(question, big, note=f"{found} · {active} · 모델명이 같은 등록 {len(matches)}건")
     permits = index_exact_permits(result)
     if permits:

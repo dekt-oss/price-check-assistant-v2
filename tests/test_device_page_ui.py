@@ -26,6 +26,7 @@ def _model(
     permit: str,
     *,
     cancelled: str | None = None,
+    cancelled_on: date | None = None,
     export_only: bool | None = None,
     permit_date: date | None = date(2020, 1, 1),
 ) -> MedicalDeviceModelRecord:
@@ -38,7 +39,7 @@ def _model(
         product_name="저출력심장충격기",
         permit_date=permit_date,
         cancellation_status=cancelled,
-        cancellation_date=None,
+        cancellation_date=cancelled_on,
         trade_name=None,
         model_name=model,
         export_only=export_only,
@@ -173,6 +174,36 @@ def test_permit_rows_put_the_same_model_first_then_valid_then_newest() -> None:
 
 def _cells(result):
     return {cell.question: cell for cell in dev.permit_board_cells(result)}
+
+
+def test_code_6_without_a_date_is_to_check_and_a_dated_cancellation_is_not_in_force() -> None:
+    unconfirmed = _model("A16-DS", "p1", cancelled="6")
+    cancelled = _model("A16-DS", "p1", cancelled="2", cancelled_on=date(2026, 12, 1))
+    params = dev.MarketParams(product_name="심장충격기", model_name="A16-DS")
+    for records, word in (
+        ((unconfirmed,), "상태 확인 필요"),
+        ((cancelled,), "효력 없음"),
+        ((cancelled, unconfirmed), "상태 확인 필요"),
+    ):
+        assert word in [row["상태"] for row in dev.permit_rows(records)]
+        exact = resolve_exact_model_identity(records, "A16-DS")
+        result = dev.MarketResult(params=params, records=records, exact=exact)
+        assert _cells(result)["허가가 살아 있나"].big == word
+        notice = dev.no_active_permit_html(records)
+        assert ("모두 취소됐거나" in notice) == (word == "효력 없음")
+        assert ("상태 확인 필요" in notice) == (word == "상태 확인 필요")
+
+
+def test_device_page_reloads_the_status_to_check_modules_before_itself() -> None:
+    source = PAGE.read_text(encoding="utf-8")
+    markers = (
+        '("purchase_price.services.mfds_item_status_index", "STATUS_TO_CHECK")',
+        '("purchase_price.ui.product_identity", "STATUS_TO_CHECK_V1")',
+        '("purchase_price.ui.device_page", "DEVICE_PAGE_STATUS_TO_CHECK_V1")',
+    )
+    positions = [source.index(marker) for marker in markers]
+    assert positions == sorted(positions)
+    assert positions[1] < source.index('("purchase_price.ui.device_page", ')
 
 
 def test_board_keeps_four_answers_in_every_state() -> None:

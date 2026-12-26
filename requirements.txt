@@ -1,6 +1,7 @@
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-26g: restart so recall checks never read an unreadable response as 0 and status 6 is not called cancelled.
 # Revision 2026-12-26f: restart so the clickable charts, the per-bed comparison tab and the recent permit changes load.
 # Revision 2026-12-26e: restart so partial model search and the hospital purchase screen load.
 # Revision 2026-12-26d: restart so bold hospital names and the link arrow fix load.

@@ -80,6 +80,7 @@ CATEGORY_MARKET_TIERS_V1 = True
 CATEGORY_MARKET_PRODUCT_NAME_V1 = True
 # Runtime marker (2026-12): one-line no-trade headline/subtext, topic_particle, folded 계산 기준.
 CATEGORY_MARKET_COMPACT_TEXT_V1 = True
+STATUS_TO_CHECK_V1 = True  # 「상태 확인 필요」(취소일 없는 코드 6)
 SECTION_TITLE = "같은 품목 시장"
 MODELS_TAB = "같은 품목의 다른 모델"
 BUYERS_TAB = "도입 기관"
@@ -691,6 +692,7 @@ def _status_word(status: str) -> str:
         "국내 정상(품목)": "판매 가능(허가 기준)",
         "취소·취하": "취소됨",
         "취소·취하(품목)": "취소됨(허가 기준)",
+        "상태 확인 필요(품목)": "상태 확인 필요(허가 기준)",
         "수출용": "수출 전용",
         "수출용(품목)": "수출 전용(허가 기준)",
     }

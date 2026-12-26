@@ -17,13 +17,17 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.track_b_live_gap_fill", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_quote_with_live", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.price_entry_check", "ENTRY_CHECK_V1"),
+    ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
+    ("purchase_price.services.mfds_item_status_index", "STATUS_TO_CHECK"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_LIST_RECENT_V1"),
+    ("purchase_price.services.mfds_recall", "MFDS_RECALL_UNREADABLE_V3"),
     ("purchase_price.services.mfds_recent_changes", "MFDS_RECENT_CHANGES_V1"),
     ("purchase_price.services.mfds_recent_changes", "MFDS_RECENT_CHANGES_EQUIPMENT_V3"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
     ("purchase_price.ui.track_b_transactions", "QUANTITY_COMMAS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_SEARCH_FIXES_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
+    ("purchase_price.ui.product_identity", "STATUS_TO_CHECK_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_UDI_INPUT_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_IDENTITY_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_ENTRY_ERRORS_V1"),
@@ -33,6 +37,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.device_page", "DEVICE_PAGE_RECENT_CHANGES_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_RECENT_CHANGES_V2"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_FILL_RESET_V1"),
+    ("purchase_price.ui.device_page", "DEVICE_PAGE_STATUS_TO_CHECK_V1"),
 )
 for _name, _marker in _UI_RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -481,7 +486,7 @@ def _render_recent_changes_section() -> None:
             _open_detail(dev.dialog_title(visible[row].product_name), _change_detail, visible[row])
 
 
-RECALL_HELD_KEY = "device_recent_recalls_held_v1"
+RECALL_HELD_KEY = "device_recent_recalls_held_v2"
 
 
 def _recall_reload_buttons() -> None:
@@ -500,7 +505,7 @@ def _render_recent_recalls(*, show_all: bool) -> None:
     recall_res = st.session_state.get(RECALL_HELD_KEY)
     if recall_res is None:
         try:
-            recall_res = _load_recent_recalls_cached("mfds-recent-recalls-v2")
+            recall_res = _load_recent_recalls_cached("mfds-recent-recalls-v3")
         except _RecentRecallsError as exc:
             recall_res = st.session_state[RECALL_HELD_KEY] = exc.result
 
@@ -679,14 +684,7 @@ def _render_market(result: dev.MarketResult) -> None:
         _table(dev.permit_rows(result.records, params.model_name))
         st.markdown(dev.identity_notice_html(params.model_name, result.exact, dev.index_exact_permits(result)), unsafe_allow_html=True)
         if not result.active_count:
-            st.markdown(
-                dev.idle_html(
-                    "효력 있는 국내용 등록이 없습니다.",
-                    "찾은 등록은 모두 취소됐거나 수출 전용입니다. 다른 품목명으로 다시 찾아 보세요.",
-                    dev.TONE_WARN,
-                ),
-                unsafe_allow_html=True,
-            )
+            st.markdown(dev.no_active_permit_html(result.records), unsafe_allow_html=True)
     st.markdown(
         hira_report_view.confirmed_permits_html(result.identity, model_name=params.model_name),
         unsafe_allow_html=True,
@@ -719,7 +717,7 @@ def _render_market(result: dev.MarketResult) -> None:
     if gate.enabled:
         st.markdown(
             dev.idle_html(
-                "효력 있는 국내용 등록이 없어 대신 쓸 장비를 찾아볼 수 있습니다.",
+                "효력이 확인된 국내용 등록이 없어 대신 쓸 장비를 찾아볼 수 있습니다.",
                 "아래 웹 검색 결과는 후보일 뿐 같은 제품이 아닙니다.",
             ),
             unsafe_allow_html=True,

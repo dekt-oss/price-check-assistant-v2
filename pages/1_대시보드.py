@@ -298,7 +298,10 @@ _UI_RUNTIME_MARKERS = (
     # UX v1.1 P2b: alias registries cached per file (grading read the CSVs once per row).
     ("purchase_price.services.product_matching", "ALIAS_REGISTRY_CACHE_V1"),
     ("purchase_price.services.search_routing", "MODEL_CODE_SKIP_V1"),
+    # 회수 조회가 이름으로 가져다 쓰는 응답 해석기를 먼저 다시 읽는다.
+    ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_BUDGET_V1"),
+    ("purchase_price.services.mfds_recall", "MFDS_RECALL_UNREADABLE_V3"),
     # UX v1.1 P4: the chosen trade period is kept in the URL (?period=3y|5y|all).
     ("purchase_price.ui.result_summary", "PERIOD_URL_V1"),
     # UX v1.2 Q1: table cells are numbers (number_columns is a new module), and the result card
@@ -368,6 +371,12 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.theme", "THEME_COMPACT_CHECKS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_COMPACT_TEXT_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_COMPACT_TEXT_V1"),
+    # 2026-12-26: 취소일 없는 코드 6 은 「상태 확인 필요」(판정하는 서비스 먼저, 그것을 쓰는 화면 모듈 나중).
+    ("purchase_price.services.mfds_item_status_index", "STATUS_TO_CHECK"),
+    ("purchase_price.ui.same_item_compare", "STATUS_TO_CHECK"),
+    ("purchase_price.ui.result_summary", "STATUS_TO_CHECK_V1"),
+    ("purchase_price.ui.category_market", "STATUS_TO_CHECK_V1"),
+    ("purchase_price.ui.product_identity", "STATUS_TO_CHECK_V1"),
 )
 
 

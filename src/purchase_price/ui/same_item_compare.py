@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Any
 
 from purchase_price.services.matching import normalize_text
+from purchase_price.services.mfds_item_status_index import STATUS_TO_CHECK, cancellation_unconfirmed
 from purchase_price.ui.number_columns import number
 
 STATUS_ACTIVE = "국내 정상"
@@ -54,6 +55,10 @@ def live_status_index(records: Iterable[Any] | None) -> dict[tuple[str, str], st
         key = _key(permit, model)
         if getattr(record, "active_for_domestic_candidate", False):
             status = STATUS_ACTIVE
+        elif cancellation_unconfirmed(
+            getattr(record, "cancellation_status", None), getattr(record, "cancellation_date", None)
+        ):
+            status = STATUS_TO_CHECK
         elif getattr(record, "cancellation_status", None):
             status = STATUS_CANCELLED
         else:

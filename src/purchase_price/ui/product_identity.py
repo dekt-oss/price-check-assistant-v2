@@ -31,6 +31,7 @@ PRODUCT_IDENTITY_V1 = True
 PRODUCT_IDENTITY_V2 = True
 # Runtime marker (2026-11): official names as rows, each a search link (OfficialRow).
 OFFICIAL_NAME_ROWS_V1 = True
+STATUS_TO_CHECK_V1 = True  # 「상태 확인 필요」(취소일 없는 코드 6)
 
 NOT_CHECKED = "확인 전"
 NONE = "—"
@@ -186,6 +187,8 @@ def permit_status(*, permit: str, status_label: str = "", found: bool = False) -
 
     label = _text(status_label)
     if label:
+        if "확인 필요" in label:
+            return "상태 확인 필요", TONE_WARN
         if "취소" in label:
             return "취소됨", "danger"
         if "수출" in label:
