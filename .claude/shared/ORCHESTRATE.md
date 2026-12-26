@@ -41,9 +41,10 @@
 
 ## ② · ⑤ Codex 리뷰 (큰 작업만)
 Codex 는 **읽기 전용**, ChatGPT 구독 한도를 쓴다(API 종량제 아님).
-- 사전 확인: `codex --version` 이 0.167 미만이면 `npm i -g @openai/codex@latest`(옛 판은 gpt-6.1-sol 을 "ChatGPT 계정 미지원"으로 거절).
-  명령을 못 찾으면 `$env:PATH = "$env:APPDATA\npm;$env:PATH"`. `codex login status` 가 `Logged in using ChatGPT` 가 아니면 **멈추고 묻는다**.
-- 모델은 `-m gpt-6.1-sol`. `~/.codex/config.toml` 은 고치지 않는다.
+- 사전 확인: `codex --version` 이 0.180 미만이면 `npm i -g @openai/codex@latest`(gpt-6.2-sol 은 0.180 에서 확인, 옛 판은 새 모델을 "ChatGPT 계정 미지원"으로 거절).
+  명령을 못 찾으면 `$env:PATH = "$env:APPDATA\npm;$env:PATH"`. `codex login status` 가 `Logged in using ChatGPT` 일 때만 부른다.
+  API 키 로그인이면 요금이 나가므로 부르지 말고 **멈추고 묻는다**. 로그인이 안 돼 있으면 아래 "Codex 를 못 쓸 때" 표대로 건너뛴다.
+- 모델은 `-m gpt-6.2-sol`. `~/.codex/config.toml` 은 고치지 않는다.
 - `codex review --base` 는 지시문을 못 받으므로 `codex exec -s read-only` 를 쓴다. stdin 은 비운다(`"" |`).
 - **범위를 좁힌다**: 바뀐 파일·직접 호출처·점검표만 보게 한다(넓게 훑으면 4~5분, 좁히면 1~2분 — 2026-11-12 실측 278초→72초).
 - 코드 리뷰는 **커밋된 것만** 본다 → 먼저 커밋. 기준은 **`origin/main`**: 리뷰 직전 `git fetch origin` 하고
@@ -53,13 +54,13 @@ Codex 는 **읽기 전용**, ChatGPT 구독 한도를 쓴다(API 종량제 아�
 계획 리뷰:
 ```powershell
 New-Item -ItemType Directory -Force outputs/reviews | Out-Null
-$log = "" | codex exec -m gpt-6.1-sol -s read-only -o outputs/reviews/<이름>-plan-codex.md "docs/plans/<파일>.md 계획서만 리뷰하라. 필요하면 계획서가 언급한 파일만 열고 저장소를 넓게 훑지 마라. 빠진 영향 범위·되돌리기 어려운 단계·검증 방법의 빈틈·더 단순한 대안을 한국어로 짧게 지적하라. 파일을 고치지 마라. 마지막 줄은 '판정: 진행' 또는 '판정: 계획 수정 필요'." 2>&1 | Out-String
+$log = "" | codex exec -m gpt-6.2-sol -s read-only -o outputs/reviews/<이름>-plan-codex.md "docs/plans/<파일>.md 계획서만 리뷰하라. 필요하면 계획서가 언급한 파일만 열고 저장소를 넓게 훑지 마라. 빠진 영향 범위·되돌리기 어려운 단계·검증 방법의 빈틈·더 단순한 대안을 한국어로 짧게 지적하라. 파일을 고치지 마라. 마지막 줄은 '판정: 진행' 또는 '판정: 계획 수정 필요'." 2>&1 | Out-String
 ```
 
 코드 리뷰:
 ```powershell
 git fetch origin; New-Item -ItemType Directory -Force outputs/reviews | Out-Null
-$log = "" | codex exec -m gpt-6.1-sol -s read-only -o outputs/reviews/<이름>-code-codex.md "git diff origin/main...HEAD 로 이 브랜치 변경만 리뷰하라. 바뀐 파일과 그 직접 호출처, .claude/review-checklist.md 만 읽고 저장소를 넓게 훑지 마라. 계획서가 있으면 docs/plans/<파일>.md 와 대조하라. 버그·데이터 손실·보안·빠진 호출처·테스트 공백만 file:line 근거와 함께 한국어로 짧게 적어라. 점검표 항목 중 해당 없는 것은 적지 마라. 파일을 고치지 마라. 마지막 줄은 '판정: 통과' 또는 '판정: 수정 필요 (N건)'." 2>&1 | Out-String
+$log = "" | codex exec -m gpt-6.2-sol -s read-only -o outputs/reviews/<이름>-code-codex.md "git diff origin/main...HEAD 로 이 브랜치 변경만 리뷰하라. 바뀐 파일과 그 직접 호출처, .claude/review-checklist.md 만 읽고 저장소를 넓게 훑지 마라. 계획서가 있으면 docs/plans/<파일>.md 와 대조하라. 버그·데이터 손실·보안·빠진 호출처·테스트 공백만 file:line 근거와 함께 한국어로 짧게 적어라. 점검표 항목 중 해당 없는 것은 적지 마라. 파일을 고치지 마라. 마지막 줄은 '판정: 통과' 또는 '판정: 수정 필요 (N건)'." 2>&1 | Out-String
 ```
 - 반론이나 같은 세션의 후속 리뷰도 추가 호출이다. 자동으로 재개하지 않고, 추가 검사가 필요한 경우에만 위 호출 예산과 소유자 동의 규칙을 적용한다.
 

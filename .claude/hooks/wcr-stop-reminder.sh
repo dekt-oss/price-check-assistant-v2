@@ -5,8 +5,18 @@
 set -uo pipefail
 
 input="$(cat)"
-session_id="$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)"
-stop_hook_active="$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null)"
+# jq 가 없으면(Windows Git Bash) 파이썬으로 읽는다. 둘 다 없으면 이유를 남기고 끝낸다.
+read_input() {
+  printf '%s' "$input" | jq -r '"\(.stop_hook_active // false) \(.session_id // "")"' 2>/dev/null && return
+  local py
+  for py in python3 python; do
+    printf '%s' "$input" | "$py" -c 'import json,sys
+d=json.load(getattr(sys.stdin,"buffer",sys.stdin))
+sys.stdout.write("%s %s" % ("true" if d.get("stop_hook_active") else "false", d.get("session_id") or ""))' 2>/dev/null && return
+  done
+  echo "wcr 훅: jq·python 으로 입력을 읽지 못해 완료 보고 알림을 건너뜀" >&2
+}
+IFS=' ' read -r stop_hook_active session_id <<<"$(read_input)"
 
 [ -n "$session_id" ] || exit 0
 marker="${TMPDIR:-/tmp}/claude-wcr-pending-${session_id}"
