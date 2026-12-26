@@ -65,6 +65,11 @@ RESULT_CSS = """
 .rl-cq {container-type:inline-size;}
 .rl-lead {display:grid; grid-template-columns:1fr; gap:10px; margin:0 0 13px 0;}
 .rl-lead > .pc-card {padding:22px 24px;}
+.rl-lead > .pc-card.rl-slim {padding:16px 24px;}
+.rl-slim .rl-headline {margin-bottom:6px;}
+.rl-slim .rl-status {margin-bottom:6px;}
+.rl-slim .rl-foot {padding-top:8px;}
+.rl-slim .rl-foot .rl-chiprow {margin:0; padding-top:8px;}
 /* Top-aligned with the panel title: rail right under the basis line, the basis chips at the
    card bottom, so a taller panel leaves no blank band above or below the conclusion. */
 .rl-lead > .pc-card:first-child {display:flex; flex-direction:column; justify-content:flex-start;}
@@ -825,8 +830,10 @@ def lead_row_html(
     basis = f'<div class="rl-basis">{esc(lead.basis)}</div>' if lead.basis else ""
     return (
         '<div class="rl-cq rl-keep"><div class="rl-lead rl-keep">'
-        '<div class="pc-card" id="purchase-conclusion-v1">'
-        f'<div class="rl-eyebrow{eyebrow_class}">{esc(lead.eyebrow)}</div>{status_html}'
+        # 머리글이 없는 상자(같은 모델 거래 0건)는 낮게 그린다.
+        f'<div class="pc-card{"" if lead.eyebrow else " rl-slim"}" id="purchase-conclusion-v1">'
+        + (f'<div class="rl-eyebrow{eyebrow_class}">{esc(lead.eyebrow)}</div>' if lead.eyebrow else "")
+        + f"{status_html}"
         f'<div class="rl-headline">{lead.headline_html}</div>{basis}'
         + (f'<div class="rl-price">{price_html}</div>' if price_html else "")
         + after_price_html

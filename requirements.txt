@@ -1,6 +1,7 @@
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-27a: restart for the lower summary boxes, narrower model tables and small news status boxes.
 # Revision 2026-12-26h: restart so recall report dates read as days.
 # Revision 2026-12-26i: restart for the text-only sidebar menu and hidden Cloud toolbar.
 # Revision 2026-12-26j: restart for the tidier list screens (shared title, filter box, sheets).

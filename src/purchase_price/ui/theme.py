@@ -174,8 +174,10 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 /* 이름은 두 줄까지: 한 줄로 자르면 앞이 같은 모델 이름끼리 구별되지 않는다 */
 .pc-rank span {{overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.4; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-rank i {{display:block; height:6px; border-radius:4px; background:var(--pc-border-strong);}}
-/* 경영 비교만: 항목 이름이 짧아 한 줄로 둔다. 업체명이 들어가는 다른 답 칸은 두 줄로 접힌다. */
-.st-key-bench_board .pc-rank li {{grid-template-columns:minmax(max-content,1fr) 84px auto auto;}}
+/* 답 칸이 넷이면 칸이 좁다: 막대를 빼고 업체 이름에 자리를 준다. */
+.pc-board:has(> div:nth-child(4)) .pc-rank li {{grid-template-columns:minmax(0,1fr) auto auto;}}
+.pc-board:has(> div:nth-child(4)) .pc-rank i {{display:none;}}
+.pc-board:has(> div:nth-child(4)) .pc-rank b {{min-width:0;}}
 .pc-rank b {{font-weight:600; min-width:76px; text-align:right;}}
 .pc-rank em {{font-style:normal; font-size:13px; color:var(--pc-muted); text-align:right;}}
 .pc-rank em.pc-down {{color:var(--pc-primary); font-weight:600;}}

@@ -4709,6 +4709,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
         searched_name = str(getattr(query, "model_name", "") or "") or heading
         lead = dataclasses.replace(
             lead,
+            eyebrow="",  # 제목이 같은 말을 한다
             headline_html=result_layout_ui.esc(
                 category_market_ui.no_trade_headline(category_market, searched_name)
             ),

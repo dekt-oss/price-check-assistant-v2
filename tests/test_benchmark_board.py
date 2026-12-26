@@ -48,22 +48,15 @@ def test_three_cells_with_values_notes_and_gaps() -> None:
     assert first.note == "비교군 평균은 1년 전보다 +4.0% · 2024년 공시"
     assert (second.big, second.big_note) == ("-3.9%", "비교군 평균 -3.4%")
     assert second.note == "비교군 평균과의 차이 -0.5%p · 비교 병원 5곳"
-    assert (third.big, third.big_note) == ("30.5%", "재료비율 · 비교군 평균보다 +2.8%p")
-    assert "의료수익에 대한 비율이라 합이 100%가 아님" in third.note and "오른쪽은 비교군 평균과의 차이" in third.note
+    assert (third.big, third.big_note) == ("30.5%", "재료비율 · 비교군 평균 27.7%")
+    assert third.note == "인건비율 48.0% · 관리운영비율 12.0% · 합이 100%가 아님"
+    assert third.body_html == ""  # 막대 목록은 아래 핵심 지표 표와 같은 값이라 두지 않는다
 
 
 def test_zero_gap_is_plus_zero() -> None:
-    cells = charts.answer_board_cells([*rows()[:3], row("material_ratio", "30.0", "30.04"), rows()[4]], D(1), 2024)
-    assert cells[2].big_note == "재료비율 · 비교군 평균보다 +0.0%p"
-    assert "+0.0%p" in cells[2].body_html and "-0.0" not in cells[2].body_html
-
-
-def test_rank_rows_appear_in_order_with_material_highlighted() -> None:
-    html = board()
-    names = re.findall(r"<li[^>]*><span>([^<]+)</span>", html)
-    assert names == ["재료비율", "인건비율", "관리운영비율"]
-    assert html.count("pc-me") == 1 and re.search(r'<li class="pc-me"><span>재료비율', html)
-    assert re.findall(r"<em[^>]*>([^<]*)</em>", html) == ["+2.8%p", "+3.0%p", "+0.0%p"]
+    cells = charts.answer_board_cells([row("medical_margin", "3.0", "3.04")], D(1), 2024)
+    assert "차이 +0.0%p" in cells[1].note
+    assert cells[2].note.startswith("인건비율 자료 없음 · 관리운영비율 자료 없음")
 
 
 def test_missing_values_say_no_data_and_invent_no_gap() -> None:
@@ -76,8 +69,7 @@ def test_missing_values_say_no_data_and_invent_no_gap() -> None:
     assert cells[0].big_note == ""  # 의료수익이 없으면 옆 작은 글도 비운다
     assert "자료 없음" not in cells[0].note and cells[0].note.endswith("2024년 공시")
     assert "차이" not in cells[1].note and cells[2].big_note == "재료비율"
-    html = theme.board_html(cells)
-    assert re.findall(r"<em[^>]*>([^<]*)</em>", html) == ["", "", ""]
+    assert cells[2].note == "인건비율 48.0% · 관리운영비율 자료 없음 · 합이 100%가 아님"
 
 
 def test_no_reference_values_hide_peer_averages_and_gaps_but_peers_exist() -> None:
@@ -109,7 +101,7 @@ def test_no_rows_at_all_does_not_crash() -> None:
 def test_no_peers_hospitals_show_values_only_and_say_so() -> None:
     cells = charts.answer_board_cells(rows(avgs=False), D("343210000000"), 2024)
     assert cells[1].big_note == "비교군 평균 없음" and cells[1].note == "비교 병원이 없어 평균과 비교하지 않습니다"
-    assert cells[2].big_note == "재료비율" and "비교 병원이 없어 평균과 비교하지 않습니다" in cells[2].note
+    assert cells[2].big_note == "재료비율 · 비교군 평균 없음" and "비교 병원이 없어 평균과 비교하지 않습니다" in cells[2].note
     assert "%p" not in theme.board_html(cells)
     assert "비교군 평균은" not in cells[0].note
 
@@ -124,7 +116,7 @@ def test_big_text_fits_ten_characters_even_over_one_trillion_won() -> None:
 def test_no_judgment_words_and_data_text_is_escaped() -> None:
     html = board()
     assert hm.briefing_banned_term(html) is None and rs.has_banned_term(html) is None
-    evil = [hm.ComparisonRow("material_ratio", "<b>재료</b>", "%", D("30"), D("20"), 3, None)]
+    evil = [hm.ComparisonRow("labor_ratio", "<b>재료</b>", "%", D("30"), D("20"), 3, None)]
     out = board(evil)
     assert "<b>재료</b>" not in out and "&lt;b&gt;재료&lt;/b&gt;" in out
 

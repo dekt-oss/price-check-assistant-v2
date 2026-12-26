@@ -452,7 +452,7 @@ with theme.sheet("news_list"):
             st.write("아직 확인된 기사가 없습니다. 뉴스 검색 연결 뒤 새 기사 확인을 누르거나 다음 자동 확인을 기다려 주세요.")
 
     for entry in visible_entries:
-        body_col, status_col = st.columns([6, 1.2], vertical_alignment="center")
+        body_col, status_col = st.columns([6, 1.2])
         body_col.markdown(
             news_board.article_row_html(entry, rank_by_id.get(entry.article_id)), unsafe_allow_html=True
         )

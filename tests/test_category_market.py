@@ -565,3 +565,15 @@ def test_same_item_cache_never_keeps_or_serves_an_empty_market() -> None:
     # Also a market built before services.category_market was reloaded (another class object).
     assert "if cached is not None and isinstance(cached[1], category_market_service.CategoryMarket):" in source
     assert "if market is not None:  # shortcut" in source
+
+
+def test_model_table_hides_permit_status_only_when_every_model_is_sellable(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ui.st, "dataframe", lambda rows, **kwargs: seen.append(kwargs["column_order"]))
+    ok = {"모델": "A", "가운데 값(원)": 1, "허가 상태": "판매 가능(허가 기준)", "참고": ""}
+
+    ui._model_table([ok], key="a")
+    ui._model_table([ok, {**ok, "허가 상태": "취소됨(허가 기준)", "참고": "동물용"}], key="b")
+
+    assert "허가 상태" not in seen[0] and "참고" not in seen[0]
+    assert seen[1][-2:] == ["참고", "허가 상태"]

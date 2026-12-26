@@ -933,8 +933,19 @@ def _model_table(rows: Sequence[Mapping[str, object]], *, key: str) -> None:
     }
     if any("가운데 값(원)" in row for row in rows):
         columns["가운데 값(원)"] = st.column_config.NumberColumn("가운데 값(원)", format=NUMBER_FORMAT, width=110)
+    priced = "가운데 값(원)" in columns
+    shown = [LINK_COLUMN, "모델", "제조·수입업체"]
+    shown += (
+        ["같은 제품 거래", *PRICE_COLUMNS] if priced else ["거래 자료 상태", "최근 거래"]
+    )
+    # 경고·상태는 알릴 것이 있을 때는 숨기지 않는다. 나머지 열은 표의 눈 모양 메뉴로 다시 켠다.
+    if any(row.get("참고") for row in rows):
+        shown.append("참고")
+    if any(not str(row.get("허가 상태", "")).startswith("판매 가능") for row in rows):
+        shown.append("허가 상태")
     st.dataframe(
         list(rows),
+        column_order=[name for name in shown if any(name in row for row in rows)],
         row_height=36,
         placeholder="—",
         use_container_width=True,

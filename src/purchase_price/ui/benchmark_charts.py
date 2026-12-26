@@ -16,7 +16,7 @@ import altair as alt
 import pandas as pd
 
 from purchase_price.services import hospital_metrics as metrics
-from purchase_price.ui.theme import PRIMARY, BoardCell, RankRow, rank_html
+from purchase_price.ui.theme import PRIMARY, BoardCell
 
 TARGET_COLOR = PRIMARY  # theme accent; gray series below stay distinct
 AVERAGE_COLOR = "#52514e"  # secondary ink, dashed: identity by line style, not hue
@@ -172,7 +172,6 @@ def wide_table(frame: pd.DataFrame, value_format: str = "{:,.0f}", *, unit: str 
 
 
 NO_PEERS_NOTE = "비교 병원이 없어 평균과 비교하지 않습니다"
-_COST_KEYS = ("material_ratio", "labor_ratio", "admin_ratio")  # 재료비율을 맨 앞(강조)에
 
 
 def _signed(value: Decimal, suffix: str) -> str:
@@ -237,26 +236,18 @@ def answer_board_cells(
         ),
     )
 
-    material_gap = _gap(material)
-    rank = []
-    for key in _COST_KEYS:
-        row = by_key.get(key)
-        value = row.value if row is not None else None
-        rank.append(
-            RankRow(
-                label=row.label if row is not None else key,
-                width=float(value) if value is not None else 0.0,
-                value=metrics.format_metric(value, "%"),
-                delta=_gap(row) or "",
-                highlight=key == "material_ratio",
-            )
-        )
-    spent_note = "의료수익에 대한 비율이라 합이 100%가 아님 · 오른쪽은 비교군 평균과의 차이"
+    material_value = material.value if material is not None else None
+    material_avg = material.peer_average if material is not None and material_value is not None else None
+    others = [
+        f"{row.label if row is not None else name} {metrics.format_metric(row.value if row is not None else None, '%')}"
+        for name, row in (("인건비율", by_key.get("labor_ratio")), ("관리운영비율", by_key.get("admin_ratio")))
+    ]
     spent = BoardCell(
         "어디에 썼나 · 의료수익 대비 비용",
-        metrics.format_metric(material.value if material is not None else None, "%"),
-        f"재료비율 · 비교군 평균보다 {material_gap}" if material_gap else "재료비율",
-        body_html=rank_html(rank),
-        note=f"{spent_note} · {NO_PEERS_NOTE}" if no_peers else spent_note,
+        metrics.format_metric(material_value, "%"),
+        f"재료비율 · 비교군 평균 {metrics.format_metric(material_avg, '%')}"
+        if material_avg is not None
+        else ("재료비율 · 비교군 평균 없음" if material_value is not None else "재료비율"),
+        note=" · ".join([*others, "합이 100%가 아님", *([NO_PEERS_NOTE] if no_peers else [])]),
     )
     return [earned, kept, spent]

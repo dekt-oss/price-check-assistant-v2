@@ -319,17 +319,16 @@ else:
 
 if fiscal_year is not None:
     _target_year = data.get(target.hospital_id, fiscal_year)
-    with st.container(key="bench_board"):
-        st.markdown(
-            theme.board_html(
-                charts.answer_board_cells(
-                    rows,
-                    _target_year.accounts.get("medical_revenue") if _target_year else None,
-                    fiscal_year,
-                )
-            ),
-            unsafe_allow_html=True,
-        )
+    st.markdown(
+        theme.board_html(
+            charts.answer_board_cells(
+                rows,
+                _target_year.accounts.get("medical_revenue") if _target_year else None,
+                fiscal_year,
+            )
+        ),
+        unsafe_allow_html=True,
+    )
 
 # 비교를 미룬 이유는 접힌 브리핑이 아니라 표 위에서 바로 보여야 한다.
 briefing_held = bool(screen_report and (screen_report.briefing.status or "").startswith("비교 보류"))

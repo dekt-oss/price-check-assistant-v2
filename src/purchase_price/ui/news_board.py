@@ -142,6 +142,14 @@ NEWS_LIST_CSS = """
 .nb-art.nb-read a {font-weight:400;}
 .nb-art a.nb-small {font-size:13px; font-weight:400; color:var(--pc-muted);}
 .st-key-pc_sheet_news_list {gap:6px;}
+/* Streamlit 의 markdown 음수 여백이 아래 padding 을 먹어 글이 구분선에 붙는다. */
+.st-key-pc_sheet_news_list [data-testid="stMarkdownContainer"]:has(> .nb-art) {margin-bottom:0;}
+/* 상태 선택: 작게, 오른쪽 끝, 제목 첫 줄과 가운데 맞춤. */
+.st-key-pc_sheet_news_list [data-testid="stSelectbox"] {width:120px; margin:-4px 0 0 auto;}
+.st-key-pc_sheet_news_list [data-testid="stElementContainer"]:has(> [data-testid="stSelectbox"]) {width:100%;}
+.st-key-pc_sheet_news_list [data-testid="stSelectbox"] [role="group"],
+.st-key-pc_sheet_news_list [data-testid="stSelectbox"] [data-baseweb="select"] > div {height:32px; min-height:32px;}
+.st-key-pc_sheet_news_list [data-testid="stSelectbox"] :is(input, [role="group"], [data-baseweb="select"]) {font-size:13px;}
 .st-key-pc_sheet_news_list > [data-testid="stLayoutWrapper"] + [data-testid="stLayoutWrapper"] {border-top:1px solid var(--pc-border); padding-top:8px;}
 @media (max-width: 1100px) {.nb-row {grid-template-columns:minmax(0,1fr) 110px 56px;} .nb-row > :nth-child(2), .nb-row > :nth-child(5) {display:none;}}
 </style>
