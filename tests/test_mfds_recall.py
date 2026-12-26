@@ -359,3 +359,17 @@ def test_missing_rows_are_zero_only_when_the_service_says_zero() -> None:
     counted["response"]["body"]["totalCount"] = 3
     assert _lookup(counted, model_name="DFM100").status == "failure"
     assert _lookup({"unexpected": {}}, model_name="DFM100").status == "failure"
+
+
+def test_live_shaped_answer_is_found_with_a_readable_date() -> None:
+    """2026-12-26 시험 서버: 줄이 item 으로 한 번 더 싸이고 보고일이 14자리라 회수가 0건으로 보였다."""
+
+    class Live:
+        def get_json(self, *_args, **_kwargs):
+            row = {"TYPE_NAME": "MAGNETOM Vida", "REPORT_SUBMIT_DATE": "20261224121949"}
+            return {"body": {"items": [{"item": row}], "totalCount": 1}}
+
+    result = lookup_mfds_recall(model_name="MAGNETOM Vida", client=MfdsRecallClient("k", client=Live()))
+
+    assert result.status == "success"
+    assert result.records[0].report_submit_date == "2026-12-24"

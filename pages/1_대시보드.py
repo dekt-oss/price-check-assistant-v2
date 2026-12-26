@@ -301,7 +301,7 @@ _UI_RUNTIME_MARKERS = (
     # 회수 조회가 이름으로 가져다 쓰는 응답 해석기를 먼저 다시 읽는다.
     ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_BUDGET_V1"),
-    ("purchase_price.services.mfds_recall", "MFDS_RECALL_UNREADABLE_V3"),
+    ("purchase_price.services.mfds_recall", "MFDS_RECALL_REPORT_DATE_V4"),
     # UX v1.1 P4: the chosen trade period is kept in the URL (?period=3y|5y|all).
     ("purchase_price.ui.result_summary", "PERIOD_URL_V1"),
     # UX v1.2 Q1: table cells are numbers (number_columns is a new module), and the result card
@@ -705,8 +705,8 @@ def _build_safety_state_compat(
         return SimpleNamespace(
             evidence_status=SafetyEvidenceStatus.AMBER,
             message=(
-                "식약처 회수·판매중지 공식 API에서 모델/품목 관련 안전정보가 확인되었습니다. "
-                "Service04 응답만으로 exact 품목번호 적용범위를 확정하지 않고 원문 확인이 필요합니다."
+                "이 모델이나 품목의 회수·판매중지 정보가 있습니다. "
+                "살 제품이 해당하는지는 식약처 원문에서 확인하세요."
             ),
             checked_at=checked_at,
             search_keys=search_keys,

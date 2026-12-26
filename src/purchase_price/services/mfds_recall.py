@@ -74,6 +74,15 @@ def _text(value: Any) -> str | None:
     return text or None
 
 
+def _report_date(value: Any) -> str | None:
+    """The live service sends 20261224121949: keep the day as 2026-12-24."""
+
+    text = _text(value)
+    if text and len(text) in (8, 14) and text.isdigit():
+        return f"{text[:4]}-{text[4:6]}-{text[6:8]}"
+    return text
+
+
 def _safe_setting(settings: object, name: str, default: Any = None) -> Any:
     """Read a settings attribute across Streamlit/Pydantic hot-reload class versions.
 
@@ -99,7 +108,7 @@ def parse_model_recall_record(record: Mapping[str, Any]) -> MfdsRecallRecord:
         manufacturer_name=_text(record.get("MANUF_NAME")),
         report_state_code=_text(record.get("REPORT_STATE_CODE")),
         report_state_name=_text(record.get("REPORT_STATE_NAME")),
-        report_submit_date=_text(record.get("REPORT_SUBMIT_DATE")),
+        report_submit_date=_report_date(record.get("REPORT_SUBMIT_DATE")),
         report_kind_code=_text(record.get("REPORT_KIND_CODE")),
         report_kind_name=_text(record.get("REPORT_KIND_NAME")),
         reason=_text(record.get("RTRVL_RESN_CN")),
@@ -119,7 +128,7 @@ def parse_product_recall_record(record: Mapping[str, Any]) -> MfdsRecallRecord:
         manufacturer_name=None,
         report_state_code=_text(record.get("REPORT_STATE_CODE")),
         report_state_name=_text(record.get("REPORT_STATE_NAME")),
-        report_submit_date=_text(record.get("REPORT_SUBMIT_DATE")),
+        report_submit_date=_report_date(record.get("REPORT_SUBMIT_DATE")),
         report_kind_code=_text(record.get("REPORT_KIND_CODE")),
         report_kind_name=_text(record.get("REPORT_KIND_NAME")),
         reason=_text(record.get("RTRVL_RESN_CN")),
@@ -129,7 +138,7 @@ def parse_product_recall_record(record: Mapping[str, Any]) -> MfdsRecallRecord:
 
 
 # Runtime marker: an answer whose rows cannot be read is a failure, never 0건.
-MFDS_RECALL_UNREADABLE_V3 = True
+MFDS_RECALL_REPORT_DATE_V4 = True
 _MAX_FIELD_NAMES = 20
 
 
