@@ -105,6 +105,7 @@ _render_runtime_readiness_notice()
 # The sidebar lists only what the purchasing team uses. Every other page stays registered so
 # links (st.page_link / st.switch_page) and the production smoke URLs keep working.
 price_page = st.Page("pages/1_대시보드.py", title="가격 조사", icon="🔎", default=True)
+model_trace_page = st.Page("pages/24_모델_추적.py", title="모델 추적", icon="🧾", url_path="model-trace")
 # The integrated home lives at /home so the root URL keeps opening the price search that the
 # production smokes and purchasing-team bookmarks expect.
 home_page = st.Page("pages/0_홈.py", title="홈", icon="🏠", url_path="home")
@@ -144,6 +145,7 @@ if _admin_mode():
 page = st.navigation(
     [
         price_page,
+        model_trace_page,
         home_page,
         news_page,
         benchmark_page,
@@ -169,6 +171,7 @@ with st.sidebar:
     st.page_link(home_page, label="홈", icon="🏠")
     st.markdown(sidebar_group_html("구매 업무"), unsafe_allow_html=True)
     st.page_link(price_page, label="가격 조사", icon="🔎")
+    st.page_link(model_trace_page, label="모델 추적", icon="🧾")
     # 견적서 검토는 가격 조사의 결과 화면(견적서를 올리면 넘어감)이라 메뉴에 따로 두지 않는다(2026-12-21 소유자 결정).
     # 의료기기 허가·안전은 「의료장비 최신동향」 안의 탭(두 화면 맨 위 버튼). 그 메뉴가 꺼지면 따로 보인다.
     if radar_enabled():
