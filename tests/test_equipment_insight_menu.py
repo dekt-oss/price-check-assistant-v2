@@ -23,7 +23,7 @@ def test_sidebar_shows_one_insight_entry_and_the_device_page_only_when_the_radar
     assert sidebar.index("if radar_enabled():") < insight < sidebar.index("else:") < fallback
     assert sidebar.count("_menu_link(medical_page") == 1  # 켜져 있을 때 허가·안전 메뉴가 따로 보이지 않는다
     # 허가·안전 조회 탭을 열었을 때는 부모 메뉴 「의료장비 최신동향」을 지금 위치로 칠한다
-    assert '_menu_link(radar_page, "의료장비 최신동향", ":material/monitor_heart:", medical_page)' in sidebar
+    assert '_menu_link(radar_page, "의료장비 최신동향", medical_page)' in sidebar
     theme = (ROOT / "src/purchase_price/ui/theme.py").read_text(encoding="utf-8")
     assert "'_current' if current else ''" in home and '_current"]' in theme
 

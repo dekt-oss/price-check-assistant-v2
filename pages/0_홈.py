@@ -150,11 +150,11 @@ def _load_medtech_recent(stamp: tuple[int | None, ...], today_iso: str) -> tuple
         return None
 
 
-def _page_link(path: str, label: str, icon: str | None = None, **query_params: str) -> None:
+def _page_link(path: str, label: str, **query_params: str) -> None:
     """Link to a sibling page; when this file runs on its own (startup smoke) just say so."""
 
     try:
-        st.page_link(path, label=label, icon=icon, width="stretch", query_params=query_params or None)
+        st.page_link(path, label=label, width="stretch", query_params=query_params or None)
     except StreamlitPageNotFoundError:
         st.caption(f"{label} (홈 화면에서 열 수 있습니다)")
 
@@ -292,11 +292,11 @@ def _render_reference(today: date) -> None:
         columns = st.columns([1.25, 1] if with_medtech else 1, gap="small")
         with columns[0], theme.sheet("home_news"):
             st.markdown(_news_html(), unsafe_allow_html=True)
-            _page_link(NEWS_PAGE, "병원 뉴스 모두 보기", ":material/newspaper:")
+            _page_link(NEWS_PAGE, "병원 뉴스 모두 보기")
         if with_medtech:
             with columns[1], theme.sheet("home_medtech"):
                 _render_medtech(today)
-                _page_link(MEDTECH_PAGE, "신의료기술 고시 모두 보기", ":material/science:")
+                _page_link(MEDTECH_PAGE, "신의료기술 고시 모두 보기")
 
 
 st.markdown(HOME_CSS, unsafe_allow_html=True)

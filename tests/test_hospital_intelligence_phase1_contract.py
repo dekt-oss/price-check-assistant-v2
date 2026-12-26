@@ -30,14 +30,16 @@ NEW_PAGES = (
 
 def test_root_url_still_opens_the_price_search() -> None:
     source = HOME.read_text(encoding="utf-8")
-    assert 'st.Page("pages/1_대시보드.py", title="가격 조사", icon=":material/search:", default=True)' in source
+    assert 'st.Page("pages/1_대시보드.py", title="가격 조사", default=True)' in source
     assert 'url_path="home"' in source
     assert 'url_path="news-radar"' in source
     assert 'url_path="hospital-benchmark"' in source
     for label in ("홈", "가격 조사", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
-        assert re.search(rf'_menu_link\(\w+, "{label}", ":material/', source), label
+        assert re.search(rf'_menu_link\(\w+, "{label}"', source), label
     # 2026-12-21: 견적서 검토 is 가격 조사's result screen, registered but not a menu entry
-    assert '"견적서 검토", ":material/' not in source
+    assert "_menu_link(quote_detail_page" not in source
+    # 2026-12-26 소유자 결정: 메뉴에는 그림을 넣지 않는다(브라우저 탭 그림 하나만 남는다)
+    assert source.count(":material/") == 1
     assert 'st.Page("pages/2_견적_검토.py", title="견적서 검토"' in source
 
 
@@ -72,7 +74,7 @@ def test_home_has_no_move_card_group_and_links_the_reference_board_with_page_lin
     assert "_card_row" not in source and "height=142" not in source  # 이동 카드 묶음과 높이 고정 상자가 없다
     assert '[data-testid="stElementContainer"]:has(> [data-testid="stPageLink"])' not in source
     assert "position:absolute;" not in source  # 카드 전체를 덮는 링크 CSS 가 없다
-    assert 'st.page_link(path, label=label, icon=icon, width="stretch", query_params=query_params or None)' in source
+    assert 'st.page_link(path, label=label, width="stretch", query_params=query_params or None)' in source
 
 
 def test_new_screens_use_plain_words() -> None:

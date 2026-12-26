@@ -69,21 +69,19 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .st-key-pc_sheet_medtech_filters [role="toolbar"] {{flex-wrap:wrap; mask-image:none;}}
 [data-testid="stAlertContainer"] {{border:1px solid var(--pc-border);}}
 [data-testid="stSidebar"] {{border-right:1px solid var(--pc-border);}}
-.pc-brand {{display:flex; align-items:center; gap:10px; font-weight:750; font-size:16px;
-  color:var(--pc-navy); margin:0 0 0 8px; padding-bottom:26px; letter-spacing:-0.3px;}}
-.pc-brandmark {{width:24px; height:24px; border-radius:6px; flex:none; color:#fff; font-size:13px;
-  display:grid; place-items:center; background:var(--pc-primary);}}
-.pc-navgroup {{color:#667069; font-size:13px; font-weight:600; margin:0 0 0 10px; padding:14px 0 18px;}}
-[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{gap:4px;}}
-[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {{min-height:38px; padding:0 10px; border-radius:8px; gap:10px;}}
-[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-text-2); font-weight:500;}}
-[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {{color:var(--pc-text-2); font-size:19px;}}
-[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {{background:#e9e9e4;}}
-/* 지금 화면: 흰 바탕 + 굵은 글자 + 초록 아이콘 */
-[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] {{background:var(--pc-surface); box-shadow:inset 0 0 0 1px var(--pc-border);}}
-[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-text); font-weight:700;}}
-[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {{color:var(--pc-primary);}}
-.pc-sidefoot {{color:#667069; font-size:12.5px; line-height:1.6; margin:26px 6px 0; padding-top:14px; border-top:1px solid var(--pc-border);}}
+/* 메뉴는 업무 시스템처럼: 그림 없이 글자만, 묶음 사이는 가는 선, 지금 화면은 왼쪽 초록 막대. */
+[data-testid="stSidebar"] {{background:var(--pc-surface);}}
+.pc-brand {{font-weight:750; font-size:16px; color:var(--pc-navy); margin:0; padding:0 12px 28px; letter-spacing:-0.3px;}}
+.pc-navgroup {{color:var(--pc-muted); font-size:12.5px; font-weight:600; margin:10px 0 0; padding:14px 12px 22px; border-top:1px solid var(--pc-border);}}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{gap:0;}}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {{min-height:36px; padding:0 12px 0 9px; border-radius:0; border-left:3px solid transparent;}}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-text-2); font-size:14.5px; font-weight:500;}}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {{background:var(--pc-subtle);}}
+[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] {{background:var(--pc-primary-bg); border-left-color:var(--pc-primary);}}
+[data-testid="stSidebar"] [class*="_current"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-primary); font-weight:700;}}
+/* Streamlit Cloud 가 붙이는 공유·별표·수정·GitHub 버튼. 업무 화면에 필요 없어 보이지 않게만 한다(저장소 공개 여부와는 무관). */
+[data-testid="stToolbarActions"] {{display:none;}}
+.pc-sidefoot {{color:#667069; font-size:12.5px; line-height:1.6; margin:10px 0 0; padding:14px 12px 0; border-top:1px solid var(--pc-border);}}
 .pc-card {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
   box-shadow:0 2px 11px rgba(27,31,28,.035); padding:16px 18px;}}
 .pc-eyebrow {{color:var(--pc-teal); font-weight:800; font-size:12px; margin-bottom:8px;}}
@@ -340,7 +338,7 @@ def page_header_html(title: str, subtitle: str = "", eyebrow: str = "") -> str:
 
 
 def sidebar_brand_html() -> str:
-    return f'<div class="pc-brand"><span class="pc-brandmark">✚</span>{esc(APP_NAME)}</div>'
+    return f'<div class="pc-brand">{esc(APP_NAME)}</div>'
 
 
 def sidebar_group_html(label: str) -> str:
