@@ -508,15 +508,16 @@ def test_times_are_shown_in_korean_time() -> None:
 
 
 def test_connection_chips_say_which_service_is_not_connected_yet() -> None:
+    # Hidden when every service is ready.
     ready = dev.connection_chips_html(mfds_ready=True, g2b_ready=True)
-    assert "연결 전" not in ready and ready.count("사용 가능") == 5
+    assert ready == ""
     chips = dev.connection_chips_html(
         mfds_ready=True, g2b_ready=True, service_states={dev.SERVICE_UDI: dev.STATE_PENDING}
     )
     assert "UDI-DI <b>연결 전</b>" in chips
-    assert "식약처 허가정보 <b>사용 가능</b>" in chips
+    assert chips.count('class="pc-chip"') == 1 and "사용 가능" not in chips
     off = dev.connection_chips_html(mfds_ready=False, g2b_ready=True)
-    assert "식약처 허가정보 <b>사용 불가</b>" in off and "나라장터 자료 <b>사용 가능</b>" in off
+    assert "식약처 허가정보 <b>사용 불가</b>" in off and "나라장터 자료" not in off
 
 
 def test_not_approved_errors_have_no_service_key_wording() -> None:
@@ -727,3 +728,26 @@ def test_device_page_reloads_the_trade_period_marker() -> None:
     assert '("purchase_price.ui.device_page", "DEVICE_PAGE_TRADE_PERIOD_V1")' in source
     assert source.index("RESULT_LAYOUT_SEARCH_FIXES_V1") < source.index("DEVICE_PAGE_TRADE_PERIOD_V1")
     assert dev.DEVICE_PAGE_TRADE_PERIOD_V1 is True
+
+
+def test_device_page_reloads_recent_changes_markers_in_dependency_order() -> None:
+    source = PAGE.read_text(encoding="utf-8")
+    recall_m = source.index('("purchase_price.services.mfds_recall", "MFDS_RECALL_LIST_RECENT_V1")')
+    changes_m = source.index('("purchase_price.services.mfds_recent_changes", "MFDS_RECENT_CHANGES_V1")')
+    links_m = source.index('("purchase_price.ui.model_links", "MODEL_LINKS_V1")')
+    page_m = source.index('("purchase_price.ui.device_page", "DEVICE_PAGE_RECENT_CHANGES_V1")')
+    assert recall_m < changes_m < links_m < page_m
+    assert changes_m < source.index("MFDS_RECENT_CHANGES_EQUIPMENT_V3") < links_m
+    assert page_m < source.index("DEVICE_PAGE_RECENT_CHANGES_V2") < source.index("DEVICE_PAGE_FILL_RESET_V1")
+    assert dev.DEVICE_PAGE_RECENT_CHANGES_V1 is True
+
+
+def test_device_page_places_recent_changes_first_and_removes_clutter_notices() -> None:
+    source = PAGE.read_text(encoding="utf-8")
+    assert "segmented_control" in source
+    assert "st.dialog" in source
+    assert "popover(dev.DATA_NOTES_POPOVER_LABEL)" in source
+    assert "아직 조회하지 않았습니다" not in source
+    assert "내용을 확인한 뒤 각 탭의" not in source
+    assert dev.handoff_caption_text("신의료기술 고시") == "신의료기술 화면에서 가져온 제품입니다."
+    assert dev.handoff_caption_text("식약처 제품정보") == "가격 조사 화면에서 가져온 제품입니다."

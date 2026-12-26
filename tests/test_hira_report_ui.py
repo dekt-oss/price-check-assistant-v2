@@ -227,7 +227,9 @@ def test_page_tab_searches_and_keeps_the_result_on_rerun() -> None:
     _search(app, "환자감시")
     assert "심전도감시기" in _text(app) and not app.dataframe
     _search(app, " ")
-    assert "이름을 넣어 주세요" in _text(app) and "0건" not in _text(app)
+    # 「자료 설명」 풀이 글에 「0건은 …」이라는 문장이 있어 이 탭의 글만 본다.
+    tab_text = _text(app.tabs[dev.TAB_NAMES.index(dev.TAB_HIRA_REPORT)])
+    assert "이름을 넣어 주세요" in tab_text and "0건" not in tab_text
 
 
 def test_page_opens_with_broken_data(broken_data) -> None:
