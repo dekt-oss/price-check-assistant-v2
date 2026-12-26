@@ -288,7 +288,6 @@ def test_titled_rows_show_one_title_line_and_fold_the_official_names() -> None:
     assert '<div class="pi-title">M40 &lt;b&gt; 환자감시장치</div>' in closed  # 품명번호는 제목에서 뺀다
     assert "<span>가업체</span>" in closed and "M40 거래가격" in closed
     assert '<details class="pi-fold"><summary>' in closed and "(4218190401)" in closed.split("<details", 1)[1]
-    assert '<details class="pi-fold" open>' in pi.titled_rows_html(rows, opened=True)
 
 
 def test_titled_rows_keep_an_unchecked_permit_and_the_alias_note_outside_the_fold() -> None:

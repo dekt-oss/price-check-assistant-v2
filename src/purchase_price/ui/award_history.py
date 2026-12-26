@@ -102,12 +102,12 @@ def summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, int | None]:
 def heading(rows: Sequence[Mapping[str, Any]], *, since: str) -> str:
     counts = summary(rows)
     period = f"{since} 이후" if since else "받은 기간 전체"
-    return f"이 품목의 공공 입찰 기록 — 공고 {counts['notices']:,}건 · 낙찰 {counts['awards']:,}건 ({period})"
+    return f"이 품목의 공공 입찰 기록 — 공고 {counts['notices']:,}건 · 낙찰 {counts['awards']:,}건 ({period}) · 공고 총액이며 제품 단가 아님"
 
 
-def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str, expanded: bool) -> None:
+def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str) -> None:
     counts = summary(rows)
-    with st.expander(heading(rows, since=since), expanded=expanded):
+    with st.expander(heading(rows, since=since)):
         st.caption(NOTE)
         if counts["low"] is not None:
             st.markdown(
@@ -119,7 +119,13 @@ def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str, ex
             "규격서": st.column_config.LinkColumn("규격서", display_text="열기"),
             "원문": st.column_config.LinkColumn("원문", display_text="나라장터"),
         }
-        st.dataframe(table, hide_index=True, column_config=number_column_config(table, links))
+        st.dataframe(
+            table,
+            hide_index=True,
+            row_height=36,
+            placeholder="—",
+            column_config=number_column_config(table, links),
+        )
     # Hidden marker: what the box showed (read by browser checks).
     st.markdown(
         f'<span id="award-history-v1" data-notices="{counts["notices"]}" data-awards="{counts["awards"]}" '

@@ -44,9 +44,9 @@ def test_procurement_issue_leads_first_cell_and_is_left_out_of_second() -> None:
     assert (first.big, first.big_note) == ("1건", "최근 3일 구매·관리 이슈")
     assert "구매 이슈 &lt;b&gt;" in first.body_html and "<b>구매 이슈 <b>" not in first.body_html
     assert 'href="https://n.kr/a?x=1&amp;y=2"' in first.body_html and 'rel="noopener noreferrer"' in first.body_html
-    assert "매체 2곳 · 기사 3건 · 최근 12-25 12:00" in first.body_html
+    assert "매체 2곳" not in first.body_html  # 큰 숫자와 한 줄(기사 링크 1개)만
     assert (second.big, second.big_note) == ("2건", "최근 3일 · 구매·관리 이슈는 뺌")
-    assert "구매 이슈" not in second.body_html
+    assert second.body_html == ""  # 같은 목록이 바로 아래 「최근 3일 주요 이슈」 표에 있다
     assert 1 + 2 == len(issues)  # 두 묶음의 합 = 최근 이슈 수
 
 
@@ -59,13 +59,11 @@ def test_no_procurement_issue_says_none_and_second_cell_counts_everything() -> N
     assert empty_second.body_html == ""
 
 
-def test_rank_follows_source_count_in_displayed_order_with_ties_kept_and_three_rows() -> None:
-    issues = [issue(1, "가", 2), issue(2, "나", 5), issue(3, "다", 5), issue(4, "라", 3), issue(5, "마", 9, ("procurement",))]
-    second = cells(issues)[1]
-    labels = re.findall(r"<li><span>(.*?)</span>", second.body_html)  # 막대는 짧게, 제목이 자리를 다 쓴다
-    assert labels == ["나", "다", "라"]  # 같으면 저장된 순서, 세 줄까지
-    assert re.findall(r"width:([\d.]+)%", second.body_html) == ["100", "100", "60"]
-    assert re.findall(r"<em>(.*?)</em>", second.body_html) == ["매체 5곳", "매체 5곳", "매체 3곳"]
+def test_issue_list_keeps_order_and_scales_bars_to_the_widest() -> None:  # 홈 화면이 쓴다
+    html = nb.issue_list_html([issue(2, "나", 5), issue(3, "다", 5), issue(4, "라", 3)], {}, ())
+    assert re.findall(r"<li><span>(.*?)</span>", html) == ["나", "다", "라"]
+    assert re.findall(r"width:([\d.]+)%", html) == ["100", "100", "60"]
+    assert re.findall(r"<em>(.*?)</em>", html) == ["매체 5곳", "매체 5곳", "매체 3곳"]
 
 
 def test_without_issue_data_first_two_cells_show_dash_and_third_still_counts() -> None:
@@ -75,50 +73,30 @@ def test_without_issue_data_first_two_cells_show_dash_and_third_still_counts() -
     assert third.big == "1건"
 
 
-def test_today_cell_counts_and_lists_newest_first_up_to_three_skipping_ignored_and_other_days() -> None:
+def test_today_cell_counts_only_today_and_skips_ignored_without_a_list() -> None:
     entries = [
         entry(1, "가장 오래", 5), entry(2, "최신", 1), entry(3, "중간", 2), entry(4, "넷째", 3),
         entry(5, "관심없음", 1, status=radar.STATUS_IGNORED), entry(6, "어제", 20),
     ]
     third = cells([], entries=entries, unread=7)[2]
     assert (third.big, third.big_note) == ("4건", "읽지 않은 새 기사 7건")
-    assert re.findall(r"\d\d:\d\d ·</span><span[^>]*><a [^>]*>(.*?)</a>", third.body_html) == ["최신", "중간", "넷째"]
+    assert third.body_html == ""  # 기사 링크 목록은 아래 「최신 기사」에 있다
     assert "마지막 확인 12-25 11:30" in third.note and "제목에 관심 키워드가 있는 기사만 셉니다" in third.note
-    assert "관심없음" not in third.body_html and "어제" not in third.body_html
 
 
-def test_today_cell_with_no_articles_keeps_the_note_and_has_no_list() -> None:
+def test_today_cell_with_no_articles_keeps_the_note() -> None:
     third = cells([])[2]
-    assert third.big == "0건" and third.big_note and third.body_html == ""
+    assert third.big == "0건" and third.big_note
     assert "마지막 확인 12-25 11:30" in third.note
 
 
-def test_titles_are_escaped_and_only_http_links_become_anchors() -> None:
-    entries = [
-        entry(1, "<script>x</script>", 1, url="javascript:alert(1)"),
-        entry(2, "정상", 2, url='https://a.kr/"onmouseover="x'),
-    ]
-    html = cells([], entries=entries)[2].body_html
-    assert "<script>" not in html and "&lt;script&gt;x&lt;/script&gt;" in html
-    assert "javascript:" not in html
-    assert 'href="https://a.kr/&quot;onmouseover=&quot;x"' in html
-    assert html.count("<a ") == 1 and html.count('target="_blank"') == 1
-    first = cells([issue(1, "구매", 1, ("procurement",))], {"a1": entry(9, "대표", 1, url="ftp://x")})[0]
-    assert "<a " not in first.body_html and "구매" in first.body_html  # 주소가 http 가 아니면 글만
+def test_first_cell_title_is_escaped_and_only_http_links_become_anchors() -> None:
+    first = cells([issue(1, "<script>x</script>", 1, ("procurement",))], {"a1": entry(9, "대표", 1, url="javascript:alert(1)")})[0]
+    assert "<a " not in first.body_html and "&lt;script&gt;x&lt;/script&gt;" in first.body_html
+    quoted = cells([issue(1, "구매", 1, ("procurement",))], {"a1": entry(9, "대표", 1, url='https://a.kr/"onmouseover="x')})[0]
+    assert 'href="https://a.kr/&quot;onmouseover=&quot;x"' in quoted.body_html
     missing = cells([issue(1, "구매", 1, ("procurement",))])[0]
-    assert "<a " not in missing.body_html
-
-
-def test_today_row_ellipsizes_only_the_title_and_never_ends_with_a_dangling_dot() -> None:
-    blank = entry(1, "가" * 300, 1)
-    blank = radar.NewsEntry(**{**blank.__dict__, "source_domain": ""}) if hasattr(blank, "__dict__") else blank
-    html = cells([], entries=[blank, entry(2, "짧은 제목", 2)])[2].body_html
-    first, second = html.split("</li>")[:2]
-    assert "출처 확인 안 됨" in first and "s2.kr" in second
-    assert not re.search(r"·\s*</span></li>$", first + "</li>")
-    spans = re.findall(r"<span style=\"([^\"]*)\">", first)
-    assert [("text-overflow:ellipsis" in x) for x in spans] == [False, True, False]
-    assert "출처 확인 안 됨" not in re.search(r"<span style=\"[^\"]*ellipsis[^\"]*\">.*?</span>", first).group(0)
+    assert "<a " not in missing.body_html and "구매" in missing.body_html  # 주소가 없으면 글만
 
 
 def test_big_text_is_ten_characters_or_fewer_in_every_branch() -> None:
@@ -129,8 +107,8 @@ def test_big_text_is_ten_characters_or_fewer_in_every_branch() -> None:
     ]
     for cs in cases:
         assert len(cs) == 3 and all(len(c.big) <= 10 for c in cs)
-    assert 'overflow:hidden;text-overflow:ellipsis' in cases[2][2].body_html
-    assert "가" * 300 in cases[2][2].body_html  # 글 자체는 자르지 않는다
+    assert 'overflow:hidden;text-overflow:ellipsis' in cases[2][0].body_html
+    assert "아주 긴 제목" * 20 in cases[2][0].body_html  # 글 자체는 자르지 않는다
     assert page(cases[2]).count("pc-big") == 3
 
 

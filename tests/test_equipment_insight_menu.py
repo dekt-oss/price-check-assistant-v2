@@ -12,7 +12,7 @@ def test_both_insight_tabs_point_at_existing_pages_and_both_pages_show_them():
     assert [label for _, label in view.INSIGHT_TABS] == ["공고·도입 동향", "허가·안전 조회"]
     for path, _ in view.INSIGHT_TABS:
         source = (ROOT / path).read_text(encoding="utf-8")
-        assert (ROOT / path).exists() and "INSIGHT_TABS" in source and "page_link" in source
+        assert (ROOT / path).exists() and "INSIGHT_TABS" in source and "switch_links(" in source
 
 
 def test_sidebar_shows_one_insight_entry_and_the_device_page_only_when_the_radar_is_off():

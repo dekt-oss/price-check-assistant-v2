@@ -24,7 +24,7 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 # 재시작 없는 배포: 답 칸 부품(BoardCell·RankRow)이 없던 옛 ui.theme 이 남아 있으면 먼저 다시 읽는다.
 _stale_theme = sys.modules.get("purchase_price.ui.theme")
-if _stale_theme is not None and not hasattr(_stale_theme, "THEME_RESULT_BOARD_V1"):
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_FILTER_BAR_V1"):
     try:
         importlib.invalidate_caches()
         importlib.reload(_stale_theme)
@@ -240,8 +240,9 @@ nri.seed_state(
 subscriber_store = _subscriber_store()
 _handle_subscription_links(subscriber_store)
 
-st.title("병원 뉴스")
-st.caption("관심 키워드로 병원과 정책 뉴스를 빠르게 확인합니다. 기사 제목·시간·링크는 원문 그대로 보여 줍니다.")
+# 「새 기사 확인」과 확인 시각은 제목 오른쪽이라, 칸을 먼저 잡고 키워드를 읽은 뒤 채운다.
+title_col, action_col = st.columns([2.4, 3], vertical_alignment="top")
+title_col.markdown(theme.page_header_html("병원 뉴스"), unsafe_allow_html=True)
 
 # Counts cover articles whose title matches a keyword; other search results are not counted.
 _all_keywords = [k for g in groups for k in g.keywords]
@@ -266,6 +267,15 @@ recent_issues = (
     if issues_available
     else []
 )
+with action_col, st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
+    if credentials is None:
+        st.caption(f"현재 {len(keywords)}개 키워드 · 뉴스 검색 연결 후 직접 확인할 수 있습니다.", width="content")
+        st.button("새 기사 확인", type="primary", disabled=True)
+        run_scan = False
+    else:
+        st.caption(f"현재 {len(keywords)}개 키워드 확인 · 마지막 직접 확인 {_time_text(state.last_scan_at)}", width="content")
+        run_scan = st.button("새 기사 확인", disabled=not keywords)
+
 st.markdown(
     theme.board_html(
         news_board.board_cells(
@@ -282,90 +292,74 @@ st.markdown(
 )
 
 if credentials is None:
-    action_col, note_col = st.columns([1, 2])
-    with action_col:
-        st.button("새 기사 확인", type="primary", disabled=True, width="stretch")
-    with note_col:
-        st.caption(f"현재 {len(keywords)}개 키워드 · 뉴스 검색 연결 후 직접 확인할 수 있습니다.")
     st.info(
         "뉴스 검색 연결 설정이 없습니다. NAVER API HUB에서 뉴스 검색 API를 켠 Application의 "
         "NAVER_CLIENT_ID 와 NAVER_CLIENT_SECRET 을 운영 설정에 넣으면 바로 새 기사 확인을 "
         "시작할 수 있습니다. 키워드 관리는 지금도 가능합니다."
     )
-else:
-    action_col, note_col = st.columns([1, 5], vertical_alignment="center")
-    with action_col:
-        run_scan = st.button(
-            "새 기사 확인", disabled=not keywords, width="stretch"
-        )
-    with note_col:
-        st.caption(f"현재 {len(keywords)}개 키워드 확인 · 마지막 직접 확인 {_time_text(state.last_scan_at)}")
-    if run_scan:
-        client_id, client_secret = credentials
-        settings = get_settings()
-        with st.spinner("키워드별로 새 기사를 확인하는 중입니다."):
-            try:
-                with NaverNewsClient(
-                    client_id,
-                    client_secret,
-                    api_style=settings.naver_api_style,
-                    base_url=settings.naver_news_base_url,
-                    timeout_seconds=settings.naver_request_timeout_seconds,
-                ) as client:
-                    new_count = radar.scan_keywords(
-                        state,
-                        keywords,
-                        lambda text, display: client.search(text, display=display),
-                    )
-            except NaverNewsClientError as exc:
-                st.error(f"뉴스 검색에 실패했습니다: {exc}")
+elif run_scan:
+    client_id, client_secret = credentials
+    settings = get_settings()
+    with st.spinner("키워드별로 새 기사를 확인하는 중입니다."):
+        try:
+            with NaverNewsClient(
+                client_id,
+                client_secret,
+                api_style=settings.naver_api_style,
+                base_url=settings.naver_news_base_url,
+                timeout_seconds=settings.naver_request_timeout_seconds,
+            ) as client:
+                new_count = radar.scan_keywords(
+                    state,
+                    keywords,
+                    lambda text, display: client.search(text, display=display),
+                )
+        except NaverNewsClientError as exc:
+            st.error(f"뉴스 검색에 실패했습니다: {exc}")
+        else:
+            latest_logs = [log for log in state.logs if log.scanned_at == state.last_scan_at]
+            if latest_logs and all(not log.ok for log in latest_logs):
+                st.warning("뉴스를 확인하지 못했습니다. 기존에 모은 기사는 그대로 표시합니다. 잠시 뒤 다시 확인해 주세요.")
             else:
-                latest_logs = [log for log in state.logs if log.scanned_at == state.last_scan_at]
-                if latest_logs and all(not log.ok for log in latest_logs):
-                    st.warning("뉴스를 확인하지 못했습니다. 기존에 모은 기사는 그대로 표시합니다. 잠시 뒤 다시 확인해 주세요.")
-                else:
-                    st.success(f"새 기사 {new_count}건을 찾았습니다.")
-                st.rerun()
-
-if subscriber_store is None:
-    st.caption("문자·이메일 알림 준비 중 · 관심 키워드별 새 기사 알림 기능을 준비하고 있습니다.")
-else:
-    st.caption("문자 알림 준비 중 · 이메일 알림은 화면 아래에서 신청할 수 있습니다.")
-
-st.subheader("최근 3일 주요 이슈")
-ISSUE_PREVIEW = 5
-show_all_issues = st.session_state.get("news_radar_show_all_issues", False)
-stored_issues = recent_issues if show_all_issues else recent_issues[:ISSUE_PREVIEW]
-if not keywords:
-    st.info("활성화된 관심 키워드가 없습니다. 관심 키워드 설정에서 한 개 이상 켜 주세요.")
-elif index_failed:
-    st.warning("주요 이슈를 불러오지 못했습니다. 잠시 뒤 다시 열거나 새 기사 확인 버튼을 눌러 주세요.")
-elif stored_index is None:
-    st.info("아직 자동 수집 자료가 없습니다. 뉴스 검색을 연결하면 다음 자동 확인 뒤 주요 이슈가 표시됩니다.")
-elif not stored_issues:
-    st.info("최근 3일에 묶어서 보여 줄 주요 이슈가 없습니다. 다음 자동 확인 뒤 다시 확인해 주세요.")
-else:
-    st.markdown(
-        news_board.NEWS_LIST_CSS + news_board.issues_table_html(stored_issues, stored_index.items, _all_keywords),
-        unsafe_allow_html=True,
-    )
-    if len(recent_issues) > ISSUE_PREVIEW and not show_all_issues:
-        if st.button(f"나머지 이슈 {len(recent_issues) - ISSUE_PREVIEW}건 보기"):
-            st.session_state["news_radar_show_all_issues"] = True
+                st.success(f"새 기사 {new_count}건을 찾았습니다.")
             st.rerun()
 
-st.caption(
-    f"관심 키워드 {len(keywords)}개"
-    + (f" · 활성 그룹: {', '.join(active_groups)}" if active_groups else " · 활성 그룹 없음")
-)
-with st.expander("관심 키워드 설정", expanded=False):
-    st.caption("그룹을 켜거나 끄면 이 화면에서 확인할 뉴스 범위가 바로 바뀝니다.")
-    for group in groups:
-        toggle_col, list_col = st.columns([1, 3])
-        with toggle_col:
-            st.toggle(group.name, value=group.enabled, key=GROUP_TOGGLE_PREFIX + group.key)
-        with list_col:
-            st.write(" · ".join(keyword.text for keyword in group.keywords))
+if subscriber_store is not None:
+    st.caption("문자 알림 준비 중 · 이메일 알림은 화면 아래에서 신청할 수 있습니다.")
+
+# 자동 수집 실패·멈춤 경고는 접기 밖에서 보인다.
+if store is not None:
+    if index_failed:
+        st.warning("자동으로 모아 둔 기사를 불러오지 못했습니다. 잠시 뒤 다시 열거나 새 기사 확인 버튼을 눌러 주세요.")
+    elif last_run is not None and datetime.now(UTC) - last_run.finished_at > STALE_AFTER:
+        st.warning(f"자동 확인이 {int(STALE_AFTER.total_seconds() // 3600)}시간 넘게 멈춰 있습니다. 새 기사 확인 버튼으로 직접 확인할 수 있습니다.")
+    if not index_failed and last_run is not None and last_run.failed_keywords:
+        st.warning("자동 확인에서 확인 못 한 키워드: " + ", ".join(last_run.failed_keywords))
+
+with theme.sheet("news_issues"):
+    st.markdown(
+        news_board.NEWS_LIST_CSS + theme.section_title_html("최근 3일 주요 이슈"), unsafe_allow_html=True
+    )
+    ISSUE_PREVIEW = 5
+    show_all_issues = st.session_state.get("news_radar_show_all_issues", False)
+    stored_issues = recent_issues if show_all_issues else recent_issues[:ISSUE_PREVIEW]
+    if not keywords:
+        st.info("활성화된 관심 키워드가 없습니다. 관심 키워드 설정에서 한 개 이상 켜 주세요.")
+    elif index_failed:
+        st.warning("주요 이슈를 불러오지 못했습니다. 잠시 뒤 다시 열거나 새 기사 확인 버튼을 눌러 주세요.")
+    elif stored_index is None:
+        st.info("아직 자동 수집 자료가 없습니다. 뉴스 검색을 연결하면 다음 자동 확인 뒤 주요 이슈가 표시됩니다.")
+    elif not stored_issues:
+        st.info("최근 3일에 묶어서 보여 줄 주요 이슈가 없습니다. 다음 자동 확인 뒤 다시 확인해 주세요.")
+    else:
+        st.markdown(
+            news_board.issues_table_html(stored_issues, stored_index.items, _all_keywords),
+            unsafe_allow_html=True,
+        )
+        if len(recent_issues) > ISSUE_PREVIEW and not show_all_issues:
+            if st.button(f"나머지 이슈 {len(recent_issues) - ISSUE_PREVIEW}건 보기"):
+                st.session_state["news_radar_show_all_issues"] = True
+                st.rerun()
 
 failed_logs = [log for log in state.logs if not log.ok and log.scanned_at == state.last_scan_at]
 if failed_logs:
@@ -374,25 +368,32 @@ if failed_logs:
         + ", ".join(log.keyword for log in failed_logs)
     )
 
-st.subheader("최신 기사")
-with st.expander("상세 필터", expanded=False):
+keyword_col, filter_box = st.columns(2)
+with keyword_col.expander("관심 키워드 설정", expanded=False):
+    st.caption(
+        f"관심 키워드 {len(keywords)}개"
+        + (f" · 활성 그룹: {', '.join(active_groups)}" if active_groups else " · 활성 그룹 없음")
+    )
+    st.caption("그룹을 켜거나 끄면 이 화면에서 확인할 뉴스 범위가 바로 바뀝니다.")
+    for group in groups:
+        toggle_col, list_col = st.columns([1, 3])
+        with toggle_col:
+            st.toggle(group.name, value=group.enabled, key=GROUP_TOGGLE_PREFIX + group.key)
+        with list_col:
+            st.write(" · ".join(keyword.text for keyword in group.keywords))
+
+with filter_box.expander("상세 필터", expanded=False):
     if store is not None:
-        if index_failed:
-            st.warning("자동으로 모아 둔 기사를 불러오지 못했습니다. 잠시 뒤 다시 열거나 새 기사 확인 버튼을 눌러 주세요.")
-        elif last_run is None:
+        if not index_failed and last_run is None:
             st.caption("자동 수집 상태: 아직 자동으로 모은 기사가 없습니다. 첫 자동 확인이 끝나면 여기에 쌓입니다.")
-        else:
+        elif not index_failed:
             same_day = radar.to_seoul(last_run.finished_at).date() == radar.to_seoul(datetime.now(UTC)).date()
             last_text = radar.seoul_time_text(last_run.finished_at, "%H:%M" if same_day else "%m-%d %H:%M")
             status_text = (
                 f"자동 수집 상태: 마지막 자동 확인 {last_text} · 키워드 {last_run.keyword_count}개 중 "
                 f"{last_run.ok_count}개 확인 · 새 기사 {last_run.new_count}건 · 06~22시 2시간마다 자동 확인(밤 12시~아침 6시 쉼)"
             )
-            if last_run.failed_keywords:
-                status_text += " · 확인 못 한 키워드: " + ", ".join(last_run.failed_keywords)
             st.caption(status_text)
-            if datetime.now(UTC) - last_run.finished_at > STALE_AFTER:
-                st.warning(f"자동 확인이 {int(STALE_AFTER.total_seconds() // 3600)}시간 넘게 멈춰 있습니다. 새 기사 확인 버튼으로 직접 확인할 수 있습니다.")
         if st.session_state.get(STATUS_SESSION_ONLY_KEY):
             st.caption("읽음·중요 표시는 이 화면을 연 동안만 유지됩니다 (저장 권한이 없는 연결).")
         else:
@@ -427,45 +428,46 @@ if keyword_filter:
     ranked = [r for r in ranked if wanted & set(r.matched_keywords or r.entry.keywords)]
 if sort_mode == "중요도순":
     ranked = radar.by_priority(ranked)
-st.caption(
-    SORT_EXPLANATIONS.get(sort_mode, "")
-    + (f" 제목에 키워드가 없는 검색 결과 {hidden_body_only}건은 숨겼습니다." if not show_body_only and hidden_body_only else "")
-)
 entries = [r.entry for r in ranked]
 rank_by_id = {r.entry.article_id: r for r in ranked}
-
-if not entries:
-    if state.entries:
-        st.write("선택한 조건에 맞는 기사가 없습니다. 키워드 필터를 확인해 주세요.")
-    else:
-        st.write("아직 확인된 기사가 없습니다. 뉴스 검색 연결 뒤 새 기사 확인을 누르거나 다음 자동 확인을 기다려 주세요.")
 
 # Hundreds of cards make the page sluggish; show the first batch and let the reader extend it.
 page_size = st.session_state.setdefault("news_radar_page_size", PAGE_SIZE)
 visible_entries = entries[:page_size]
-if len(entries) > len(visible_entries):
-    st.caption(f"{len(visible_entries)}건을 보여 줍니다 (전체 {len(entries)}건).")
 
-if visible_entries:
-    st.markdown(news_board.NEWS_LIST_CSS, unsafe_allow_html=True)  # 주요 이슈가 없는 날에도 기사 목록은 꾸며진다
-    with theme.sheet("news_list"):
-        for entry in visible_entries:
-            body_col, status_col = st.columns([6, 1.2], vertical_alignment="center")
-            body_col.markdown(
-                news_board.article_row_html(entry, rank_by_id.get(entry.article_id)), unsafe_allow_html=True
-            )
-            widget_key = STATUS_WIDGET_PREFIX + entry.article_id
-            if widget_key not in st.session_state:
-                st.session_state[widget_key] = entry.status
-            status_col.selectbox(
-                "상태",
-                STATUS_OPTIONS,
-                key=widget_key,
-                format_func=lambda value: radar.STATUS_LABELS[value],
-                on_change=_apply_status,
-                args=(entry.article_id,),
-                label_visibility="collapsed",
-            )
+caption = SORT_EXPLANATIONS.get(sort_mode, "") + (
+    f" 제목에 키워드가 없는 검색 결과 {hidden_body_only}건은 숨겼습니다." if not show_body_only and hidden_body_only else ""
+)
+if len(entries) > len(visible_entries):
+    caption += f" {len(visible_entries)}건을 보여 줍니다 (전체 {len(entries)}건)."
+with theme.sheet("news_list"):
+    st.markdown(
+        news_board.NEWS_LIST_CSS + theme.section_title_html("최신 기사"), unsafe_allow_html=True
+    )
+    st.caption(caption)
+    if not entries:
+        if state.entries:
+            st.write("선택한 조건에 맞는 기사가 없습니다. 키워드 필터를 확인해 주세요.")
+        else:
+            st.write("아직 확인된 기사가 없습니다. 뉴스 검색 연결 뒤 새 기사 확인을 누르거나 다음 자동 확인을 기다려 주세요.")
+
+    for entry in visible_entries:
+        body_col, status_col = st.columns([6, 1.2], vertical_alignment="center")
+        body_col.markdown(
+            news_board.article_row_html(entry, rank_by_id.get(entry.article_id)), unsafe_allow_html=True
+        )
+        widget_key = STATUS_WIDGET_PREFIX + entry.article_id
+        if widget_key not in st.session_state:
+            st.session_state[widget_key] = entry.status
+        status_col.selectbox(
+            "상태",
+            STATUS_OPTIONS,
+            key=widget_key,
+            format_func=lambda value: radar.STATUS_LABELS[value],
+            on_change=_apply_status,
+            args=(entry.article_id,),
+            label_visibility="collapsed",
+        )
 
 if len(entries) > len(visible_entries):
     if st.button(f"기사 {PAGE_SIZE}건 더 보기"):
@@ -474,7 +476,7 @@ if len(entries) > len(visible_entries):
 
 if subscriber_store is not None:
     st.divider()
-    st.subheader("이메일 알림")
+    st.markdown(theme.section_title_html("이메일 알림"), unsafe_allow_html=True)
     st.caption(
         "우리병원 기사가 제목에 나오면 빠르게 알려 드리고, 매일 아침에는 병원 전체 동향을 모아 보냅니다."
     )

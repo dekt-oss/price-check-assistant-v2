@@ -50,6 +50,7 @@ from purchase_price.ui import (
 from purchase_price.ui.theme import (
     MUTED,
     PRIMARY,
+    SUBTLE,
     SURFACE,
     TEXT,
     TONE_DANGER,
@@ -178,11 +179,7 @@ def won_text(value: object) -> str:
 DEVICE_CSS = """
 <style>
 [data-testid="stForm"] {background:var(--pc-surface); border:1px solid var(--pc-border);
-  border-radius:13px; padding:18px 20px 14px; box-shadow:0 2px 11px rgba(27,31,28,.035);}
-[data-testid="stTabs"] [data-baseweb="tab-list"] {gap:6px; border-bottom:1px solid var(--pc-border);}
-[data-testid="stTabs"] button[data-baseweb="tab"] {padding:10px 14px; height:auto;}
-[data-testid="stTabs"] button[data-baseweb="tab"] p {font-size:13px; font-weight:700;}
-[data-testid="stTabs"] [data-baseweb="tab-highlight"] {height:3px;}
+  border-radius:8px; padding:18px 20px 14px;}
 .pc-dev-lead {font-size:13px; color:var(--pc-muted); margin:6px 0 14px 0; line-height:1.6;}
 .pc-dev-section {margin:22px 0 4px 0;}
 .pc-dev-section .pc-section-title {margin:0 0 4px 0;}
@@ -1276,6 +1273,7 @@ def build_recent_weekly_chart(
     top = max([int(b.count) for b in buckets] + [1])
     low, high = -0.2 * top, 1.2 * top  # 0 아래는 날짜, 막대 위는 건수 자리
     base = alt.Chart(frame).encode(x=alt.X("주:O", sort=[b.label for b in buckets], axis=None))
+    unread = base.transform_filter("datum['표시'] === '확인 전'")
     y = alt.Y("품목 수:Q", axis=None, scale=alt.Scale(domain=[low, high], nice=False))
     picked = alt.datum["week_start"] == selected_week
     bars = base.mark_bar(size=14, cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
@@ -1283,7 +1281,12 @@ def build_recent_weekly_chart(
         color=alt.condition(picked, alt.value(PRIMARY), alt.value(MUTED)) if selected_week else alt.value(PRIMARY),
         opacity=alt.condition(picked, alt.value(1.0), alt.value(0.35)) if selected_week else alt.value(1.0),
     )
-    counts = base.mark_text(fontSize=13, dy=-10, color=TEXT).encode(y=y, text="표시:N")
+    counts = base.transform_filter("datum['표시'] !== '확인 전'").mark_text(fontSize=13, dy=-10, color=TEXT).encode(y=y, text="표시:N")
+    # 0건과 헷갈리지 않게, 자료가 아직 없는 주는 막대가 아니라 점선 빈 칸이다.
+    unread_box = unread.mark_bar(width=alt.RelativeBandSize(0.8), fill=SUBTLE, stroke=MUTED, strokeDash=[4, 3], strokeOpacity=0.6).encode(
+        y=alt.YDatum(0, axis=None), y2=alt.Y2Datum(top)
+    )
+    unread_text = unread.mark_text(fontSize=13, color=MUTED).encode(y=alt.YDatum(top / 2, axis=None), text="표시:N")
     dates = base.mark_text(fontSize=13, color=MUTED).encode(y=alt.YDatum(low / 2), text="주:N")
     hit = (
         base.mark_bar(width=alt.RelativeBandSize(1), color=SURFACE, opacity=0.001, cursor="pointer")
@@ -1295,7 +1298,7 @@ def build_recent_weekly_chart(
         .add_params(alt.selection_point(name="week_pick", fields=["week_start"], on="click"))
     )
     return (
-        alt.layer(bars, counts, dates, hit)
+        alt.layer(bars, unread_box, unread_text, counts, dates, hit)
         .properties(height=160)
         .configure_view(stroke=None)
         .configure_scale(bandPaddingInner=0, bandPaddingOuter=0)

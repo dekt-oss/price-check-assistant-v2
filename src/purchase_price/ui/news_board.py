@@ -14,12 +14,7 @@ from purchase_price.ui.theme import BoardCell, esc
 
 PROCUREMENT_KEY = "procurement"  # data/news_keywords.json 의 「구매·관리」 분류
 NO_ISSUE_DATA_NOTE = "주요 이슈 자료가 아직 없습니다"
-RANK_LIMIT = 3
-TODAY_LIMIT = 3
 _LINE = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-_LI = "list-style:none;display:flex;gap:.35em"
-_TITLE = f"flex:1 1 auto;min-width:0;{_LINE}"
-_FIXED = "flex:none;white-space:nowrap"
 NO_SOURCE = "출처 확인 안 됨"  # 기사 카드와 같은 글
 
 
@@ -81,7 +76,7 @@ def board_cells(
     today: date,
     keywords: Iterable[radar.Keyword] = (),
 ) -> list[BoardCell]:
-    """issues: 최근 이슈 전체(자르기 전). 이슈 자료가 없으면 None."""
+    """issues: 최근 이슈 전체(자르기 전). 이슈 자료가 없으면 None. 칸마다 큰 숫자와 한 줄만: 목록은 아래 표·기사에 있다."""
     return [*_issue_cells(issues, items, tuple(keywords)), _today_cell(entries, unread, last_checked_text, today)]
 
 
@@ -99,51 +94,35 @@ def _issue_cells(issues, items, keywords) -> list[BoardCell]:
         rep = items.get(top.representative_article_id)
         first = BoardCell(
             "구매팀이 먼저 볼 것", f"{len(procurement)}건", "최근 3일 구매·관리 이슈",
-            body_html=(
-                f'<p style="margin:.25rem 0;{_LINE}">{_link(top.title, getattr(rep, "url", None), keywords)}</p>'
-                f'<p class="pc-one">매체 {top.source_count}곳 · 기사 {top.article_count}건 · '
-                f"최근 {esc(radar.seoul_time_text(top.latest_published_at))}</p>"
-            ),
+            body_html=f'<p style="margin:.25rem 0;{_LINE}">{_link(top.title, getattr(rep, "url", None), keywords)}</p>',
         )
     else:
         first = BoardCell(
             "구매팀이 먼저 볼 것", "없음", note="최근 3일에 구매·관리 키워드로 묶인 이슈가 없습니다"
         )
 
-    ranked = sorted(others, key=lambda i: -i.source_count)[:RANK_LIMIT]
     second = BoardCell(
         "그 밖에 많이 보도된 이슈", f"{len(others)}건",
         "최근 3일 · 구매·관리 이슈는 뺌" if procurement else "최근 3일",
-        body_html=issue_list_html(ranked, items, keywords) if ranked else "",
     )
     return [first, second]
 
 
 def _today_cell(entries, unread: int, last_checked_text: str, today: date) -> BoardCell:
-    todays = sorted(
-        (
-            e for e in entries
-            if e.status != radar.STATUS_IGNORED and radar.to_seoul(_when(e)).date() == today
-        ),
-        key=lambda e: radar.to_seoul(_when(e)),
-        reverse=True,
-    )
-    lines = "".join(
-        f'<li style="{_LI}"><span style="{_FIXED}">{esc(radar.seoul_time_text(_when(e), "%H:%M"))} ·</span>'
-        f'<span style="{_TITLE}">{_link(e.title, e.url)}</span>'
-        f'<span style="{_FIXED}">· {esc(e.source_domain or NO_SOURCE)}</span></li>'
-        for e in todays[:TODAY_LIMIT]
+    count = sum(
+        1 for e in entries if e.status != radar.STATUS_IGNORED and radar.to_seoul(_when(e)).date() == today
     )
     return BoardCell(
-        "오늘 나온 기사", f"{len(todays)}건", f"읽지 않은 새 기사 {unread}건",
-        body_html=f'<ul style="margin:.25rem 0;padding:0">{lines}</ul>' if lines else "",
+        "오늘 나온 기사", f"{count}건", f"읽지 않은 새 기사 {unread}건",
         note=f"마지막 확인 {last_checked_text} · 제목에 관심 키워드가 있는 기사만 셉니다",
     )
 
 
 NEWS_LIST_CSS = """
 <style>
-.nb-sheet {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px; padding:8px 26px 14px; margin:0 0 12px;}
+.nb-sheet {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:8px 26px 14px; margin:0 0 12px;}
+/* 화면의 흰 상자 안에서는 표가 상자를 겹쳐 그리지 않는다. */
+.st-key-pc_sheet_news_issues .nb-sheet {border:0; padding:0; margin:0;}
 .nb-row {display:grid; grid-template-columns:minmax(0,1fr) 150px 112px 56px 96px; gap:16px; align-items:start;
   padding:11px 0; border-bottom:1px solid var(--pc-border); font-size:14px; line-height:1.55; color:var(--pc-text-2);}
 .nb-row:last-child {border-bottom:0;}
@@ -159,7 +138,7 @@ NEWS_LIST_CSS = """
 .nb-row ul {margin:6px 0 0; padding:0; list-style:none; max-height:320px; overflow:auto;}
 .nb-row li {margin:0; padding:3px 0; font-size:13.5px;}
 .nb-row li a {font-size:13.5px; font-weight:400;}
-.nb-art {font-size:13px; line-height:1.6; color:var(--pc-muted);}
+.nb-art {font-size:13px; line-height:1.6; color:var(--pc-muted); padding-bottom:8px;}
 .nb-art.nb-read a {font-weight:400;}
 .nb-art a.nb-small {font-size:13px; font-weight:400; color:var(--pc-muted);}
 .st-key-pc_sheet_news_list {gap:6px;}
@@ -184,11 +163,13 @@ def issues_table_html(
             for key in issue.article_ids
             if key in items
         )
+        names = issue.group_names
+        shown = f"{names[0]} 외 {len(names) - 1}" if len(names) > 1 else (names[0] if names else "분류 확인 안 됨")
         rows.append(
             f'<div class="nb-row"><div>{_link(issue.title, getattr(representative, "url", None), keywords)}'
             f"<details><summary>관련 기사 {issue.article_count}건 · 첫 보도 "
             f"{esc(radar.seoul_time_text(issue.first_published_at))}</summary><ul>{related}</ul></details></div>"
-            f'<div>{esc(" · ".join(issue.group_names) or "분류 확인 안 됨")}</div>'
+            f'<div title="{esc(" · ".join(names))}">{esc(shown)}</div>'
             f'<div class="nb-bar"><i style="width:{issue.source_count / widest * 56:.0f}px"></i>{issue.source_count}곳</div>'
             f'<div class="nb-num">{issue.article_count}건</div>'
             f'<div class="nb-num">{esc(radar.seoul_time_text(issue.latest_published_at))}</div></div>'

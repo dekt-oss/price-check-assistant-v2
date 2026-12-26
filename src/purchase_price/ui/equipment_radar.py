@@ -13,7 +13,7 @@ from purchase_price.services.equipment_trends import UNKNOWN_MODEL
 from purchase_price.ui import model_links, theme
 
 HOLDINGS_V1 = True
-PURCHASE_FEED_V3 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
+PURCHASE_FEED_V4 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
 
 CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
 TOP_ITEMS_LIMIT = 8
@@ -194,10 +194,19 @@ def top_items_frame(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEM
 
     records = []
     for item in [item for item in items if item.get("notices")][:limit]:
-        count, average = f"{item['notices']:,}건", item.get("average")
-        label = f"{count} · 평균 {short_won(average)}" if average else count
-        records.append({"품목": item["name"], "건수": int(item["notices"]), "표시": label})
-    return pd.DataFrame(records, columns=["품목", "건수", "표시"])
+        average = item.get("average")
+        records.append(
+            {
+                "품목": item["name"],
+                "건수": int(item["notices"]),
+                "공고": f"{item['notices']:,}건",
+                "평균": short_won(average) if average else "—",
+            }
+        )
+    return pd.DataFrame(records, columns=["품목", "건수", "공고", "평균"])
+
+
+_TOP_HEAD, _TOP_ROW = 26, 32
 
 
 def top_items_chart(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEMS_LIMIT) -> Any | None:
@@ -207,46 +216,49 @@ def top_items_chart(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEM
     if frame.empty:
         return None
     import altair as alt
+    import pandas as pd
 
-    # 축 글자는 눌러지지 않아 이름을 그림 안에 그린다. 왼쪽 190px 은 이름, 오른쪽 150px 은 끝 수치 자리다.
+    bottom = _TOP_HEAD + len(frame) * _TOP_ROW
+    # 왼쪽 190px 은 이름, 오른쪽 230px 은 「공고」「1대 평균 낙찰가」 두 숫자 칸이다. 값이 옆에 있어 눈금은 없다.
     x = alt.X(
         "건수:Q",
         title=None,
+        axis=None,
         scale=alt.Scale(
-            domain=[0, int(frame["건수"].max())], nice=False, range=[190, alt.ExprRef("width - 150")]
-        ),
-        axis=alt.Axis(
-            labelFontSize=13,
-            labelColor=theme.MUTED,
-            gridColor=theme.BORDER,
-            gridOpacity=0.65,
-            domain=False,
-            ticks=False,
-            tickCount=5,
-            tickMinStep=1,
-            format=",d",
+            domain=[0, int(frame["건수"].max())], nice=False, range=[190, alt.ExprRef("width - 230")]
         ),
     )
-    base = alt.Chart(frame).encode(y=alt.Y("품목:N", sort=list(frame["품목"]), title=None, axis=None))
+    count_at, average_at = alt.ExprRef("width - 140"), alt.ExprRef("width - 4")
+    y = alt.Y("품목:N", sort=list(frame["품목"]), title=None, axis=None, scale=alt.Scale(range=[_TOP_HEAD, bottom]))
+    base = alt.Chart(frame).encode(y=y)
     bars = base.mark_bar(size=14, cornerRadiusEnd=3, color=theme.PRIMARY).encode(x=x)
     names = base.mark_text(align="left", fontSize=13, limit=184, color=theme.TEXT).encode(
         x=alt.value(0), text="품목:N"
     )
-    labels = base.mark_text(align="left", dx=8, fontSize=13, color=theme.TEXT).encode(x=x, text="표시:N")
+    counts = base.mark_text(align="right", fontSize=13, color=theme.TEXT).encode(x=alt.value(count_at), text="공고:N")
+    averages = base.mark_text(align="right", fontSize=13, color=theme.TEXT).encode(
+        x=alt.value(average_at), text="평균:N"
+    )
+    heads = [
+        alt.Chart(pd.DataFrame([{"t": title}]))
+        .mark_text(align="right", fontSize=13, fontWeight=600, color=theme.MUTED)
+        .encode(x=alt.value(at), y=alt.value(10), text="t:N")
+        for title, at in (("공고", count_at), ("1대 평균 낙찰가", average_at))
+    ]
     hit = (
-        base.mark_bar(size=32, opacity=0, cursor="pointer")
+        base.mark_bar(size=_TOP_ROW, opacity=0, cursor="pointer")
         .encode(
             x=alt.value(0),
             x2=alt.value("width"),
-            tooltip=[alt.Tooltip("품목:N"), alt.Tooltip("표시:N", title="구매 현황")],
+            tooltip=[
+                alt.Tooltip("품목:N"),
+                alt.Tooltip("공고:N"),
+                alt.Tooltip("평균:N", title="1대 평균 낙찰가"),
+            ],
         )
         .add_params(alt.selection_point(name="item_pick", fields=["품목"], toggle=False))
     )
-    return (
-        alt.layer(bars, names, labels, hit)
-        .properties(height=len(frame) * 32 + 52)
-        .configure_view(stroke=None)
-    )
+    return alt.layer(bars, names, counts, averages, *heads, hit).properties(height=bottom + 4).configure_view(stroke=None)
 
 
 def recent_delivery_rows(

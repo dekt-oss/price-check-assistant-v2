@@ -551,7 +551,10 @@ def test_capped_recall_list_reads_from_the_newer_end(newest_last: bool, expected
 def test_weekly_chart_highlights_one_week_and_the_hit_area_covers_the_date_label() -> None:
     buckets = weekly_buckets([TODAY.isoformat()], today=TODAY)
     spec = dev.build_recent_weekly_chart(buckets, selected_week=buckets[-1].week_start).to_dict()
-    bars, counts, dates, hit = spec["layer"]
+    bars, unread_box, unread_text, counts, dates, hit = spec["layer"]
+    # 「확인 전」 주는 막대가 아닌 점선 빈 칸이고, 숫자 글자 층에서는 빠져 0건과 섞이지 않는다
+    assert unread_box["mark"]["strokeDash"] == [4, 3] and "확인 전" in unread_box["transform"][0]["filter"]
+    assert "!==" in counts["transform"][0]["filter"] and unread_text["encoding"]["text"]["field"] == "표시"
 
     assert bars["mark"]["size"] == 14
     assert counts["mark"]["fontSize"] >= 13 and dates["mark"]["fontSize"] >= 13

@@ -782,3 +782,14 @@ def test_device_page_places_recent_changes_first_and_removes_clutter_notices() -
     assert "내용을 확인한 뒤 각 탭의" not in source
     assert dev.handoff_caption_text("신의료기술 고시") == "신의료기술 화면에서 가져온 제품입니다."
     assert dev.handoff_caption_text("식약처 제품정보") == "가격 조사 화면에서 가져온 제품입니다."
+
+
+def test_detail_conditions_open_when_they_hold_a_value() -> None:
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.run()
+    assert not next(e for e in app.expander if e.label == "상세 조건").proto.expanded
+    app.session_state["medical_specification"] = "200J"
+    app.run()
+    assert next(e for e in app.expander if e.label == "상세 조건").proto.expanded

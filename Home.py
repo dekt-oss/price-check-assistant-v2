@@ -20,8 +20,10 @@ _C_DESIGN_MODULES = (
     "workspace_header",
     "benchmark_charts",
     "equipment_radar",
+    "bed_compare_view",
     "medtech_notices_view",
     "product_identity",
+    "award_history",
     "category_market",
     "quote_review_layout",
     "result_layout",
@@ -32,7 +34,7 @@ _C_DESIGN_MODULES = (
     "quote_market_research",
 )
 _stale_theme = sys.modules.get("purchase_price.ui.theme")
-if _stale_theme is not None and not hasattr(_stale_theme, "THEME_SECTIONS_V1"):
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_FILTER_BAR_V1"):
     for _name in _C_DESIGN_MODULES:
         _stale = sys.modules.get(f"purchase_price.ui.{_name}")
         if _stale is not None:

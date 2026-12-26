@@ -13,6 +13,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import streamlit as st
+from streamlit.errors import StreamlitPageNotFoundError
 
 APP_NAME = "병원 구매정보 도우미"
 THEME_MARKER = "app-theme-v1"
@@ -24,6 +25,8 @@ THEME_SHEET_V1 = True
 THEME_SECTIONS_V1 = True
 # 표식: 확인할 점 띠(.pc-checks)를 배경 상자 없는 작은 경고 줄로 바꿨다.
 THEME_COMPACT_CHECKS_V1 = True
+# 표식: filter_bar()·switch_links()·section_title_html() 이 있다. Home.py 는 이 값으로 옛 사본을 가린다.
+THEME_FILTER_BAR_V1 = True
 
 PRIMARY = "#0b6b55"
 NAVY = "#1b1f1c"
@@ -62,11 +65,36 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 /* 회색 책상 위 흰 종이. 테두리 상자는 Streamlit 화면 구조에 구별할 이름이 없어, sheet() 가 붙인 key 로 칠한다. */
 [data-testid="stApp"] {{background:var(--pc-bg); word-break:keep-all; font-variant-numeric:tabular-nums;}}
 [data-testid="stHeader"] {{background:transparent;}}
-[class*="st-key-pc_sheet_"] {{background:var(--pc-surface); border-color:var(--pc-border); border-radius:10px; padding:22px 26px;}}
-[data-testid="stExpander"] details {{background:var(--pc-surface); border-color:var(--pc-border);}}
+[class*="st-key-pc_sheet_"] {{background:var(--pc-surface); border-color:var(--pc-border); border-radius:8px; padding:20px 22px;}}
+[data-testid="stExpander"] details {{background:var(--pc-surface); border-color:var(--pc-border); border-radius:8px;}}
+/* 조회 조건 상자: 라벨 13px, 입력·선택·버튼 높이 40px. */
+[class*="st-key-pc_filter_"] {{background:var(--pc-surface); border-color:var(--pc-border); border-radius:8px; padding:14px 18px;}}
+[class*="st-key-pc_filter_"] [data-testid="stWidgetLabel"] p {{font-size:13px;}}
+[class*="st-key-pc_filter_"] [data-testid="stTextInputRootElement"] {{height:40px;}}
+[class*="st-key-pc_filter_"] [data-baseweb="select"] > div {{min-height:40px;}}
+[class*="st-key-pc_filter_"] [data-testid="stSelectbox"] [role="group"] {{height:40px;}}
+[class*="st-key-pc_filter_"] [data-testid="stButtonGroup"] button,
+[class*="st-key-pc_filter_"] [data-testid="stPopover"] button,
+[class*="st-key-pc_filter_"] [data-testid="stButton"] button,
+[class*="st-key-pc_filter_"] [data-testid="stDownloadButton"] button {{min-height:40px;}}
+[class*="st-key-pc_filter_"] [data-testid="stCheckbox"] {{min-height:40px; display:flex; align-items:center;}}
+/* 탭: 44px, 15px, 고른 탭은 굵게 + 초록 밑줄, 아래 전체 선. */
+[data-testid="stTabs"] [role="tablist"] {{border-bottom:1px solid var(--pc-border); gap:8px;}}
+[data-testid="stTabs"] [role="tab"] {{height:44px; padding:0 14px;}}
+[data-testid="stTabs"] [role="tab"] p {{font-size:15px;}}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{font-weight:700;}}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"] {{height:2px; background:var(--pc-primary);}}
+/* 두 화면 전환: 붙어 있는 두 칸 버튼 */
+.st-key-pc_switch {{gap:0;}}
+.st-key-pc_switch [data-testid="stPageLink-NavLink"] {{margin:0; padding:7px 18px; border:1px solid var(--pc-border); background:var(--pc-surface); border-radius:0;}}
+.st-key-pc_switch_0 [data-testid="stPageLink-NavLink"], .st-key-pc_switch_0_on [data-testid="stPageLink-NavLink"] {{border-radius:6px 0 0 6px;}}
+.st-key-pc_switch_1 [data-testid="stPageLink-NavLink"], .st-key-pc_switch_1_on [data-testid="stPageLink-NavLink"] {{border-radius:0 6px 6px 0; margin-left:-1px;}}
+.st-key-pc_switch [class*="_on"] [data-testid="stPageLink-NavLink"] {{background:var(--pc-primary-bg); border-color:var(--pc-primary); position:relative;}}
+.st-key-pc_switch [data-testid="stPageLink-NavLink"] p {{font-size:14px; color:var(--pc-text-2);}}
+.st-key-pc_switch [class*="_on"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-primary); font-weight:700;}}
 /* Streamlit 이 본문 목록(li)에 주는 왼쪽 여백·글자 크기를 이 부품들에서는 없앤다. */
 .pc-rank li, .pc-checks li, .pc-list li, .pc-board li {{margin:0; padding:0; font-size:inherit;}}
-.st-key-pc_sheet_medtech_filters [role="toolbar"] {{flex-wrap:wrap; mask-image:none;}}
+.st-key-pc_filter_medtech [role="toolbar"] {{flex-wrap:wrap; mask-image:none;}}
 [data-testid="stAlertContainer"] {{border:1px solid var(--pc-border);}}
 [data-testid="stSidebar"] {{border-right:1px solid var(--pc-border);}}
 /* 메뉴는 업무 시스템처럼: 그림 없이 글자만, 묶음 사이는 가는 선, 지금 화면은 왼쪽 초록 막대. */
@@ -82,13 +110,15 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 /* Streamlit Cloud 가 붙이는 공유·별표·수정·GitHub 버튼. 업무 화면에 필요 없어 보이지 않게만 한다(저장소 공개 여부와는 무관). */
 [data-testid="stToolbarActions"] {{display:none;}}
 .pc-sidefoot {{color:#667069; font-size:12.5px; line-height:1.6; margin:10px 0 0; padding:14px 12px 0; border-top:1px solid var(--pc-border);}}
-.pc-card {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
-  box-shadow:0 2px 11px rgba(27,31,28,.035); padding:16px 18px;}}
+.pc-card {{background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:16px 18px;}}
 .pc-eyebrow {{color:var(--pc-teal); font-weight:800; font-size:12px; margin-bottom:8px;}}
 .pc-eyebrow.pc-muted {{color:var(--pc-muted);}}
 .pc-title {{font-size:28px; line-height:1.35; font-weight:750; letter-spacing:-0.8px; color:var(--pc-navy); margin:0 0 6px 0;}}
 .pc-subtitle {{font-size:15px; color:var(--pc-text-2); margin:0 0 10px 0;}}
+/* 제목 묶음 아래에 바로 상자·버튼이 와도 붙지 않게, 모든 메뉴가 같은 간격 */
+.pc-title:last-child, .pc-subtitle:last-child {{margin-bottom:12px;}}
 .pc-section-title {{font-size:17px; font-weight:700; color:var(--pc-navy); margin:0 0 12px 0;}}
+.pc-section-title small {{margin-left:8px; font-size:13px; font-weight:400; color:var(--pc-muted);}}
 .pc-metrics {{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0 0 14px 0;}}
 .pc-metric {{position:relative; min-height:99px; padding:16px 18px;}}
 .pc-metric .pc-label {{font-size:12px; color:#667069;}}
@@ -128,8 +158,10 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 /* 답 칸 · 순위 막대 · 확인할 점 띠 (품목 검토 화면) */
 /* 채우지 않은 st.empty 자리가 빈 여백을 만들지 않게 한다. */
 [data-testid="stElementContainer"]:has(> [data-testid="stEmpty"]) {{display:none;}}
+/* 가격 조사의 숨은 실행 표식도 마찬가지(제목 높이를 다른 메뉴와 맞춘다). */
+[data-testid="stElementContainer"]:has(#unified-search-runtime-v3) {{display:none;}}
 .pc-board {{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--pc-surface);
-  border:1px solid var(--pc-border); border-radius:10px; margin:0 0 12px 0;}}
+  border:1px solid var(--pc-border); border-radius:8px; margin:0 0 16px 0;}}
 .pc-board > div {{min-width:0; padding:22px 26px 20px;}}
 .pc-board > div + div {{border-left:1px solid var(--pc-border);}}
 .pc-board h4 {{margin:0; padding:0; font-size:15px; font-weight:600; letter-spacing:0; color:var(--pc-text-2);}}
@@ -142,6 +174,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 /* 이름은 두 줄까지: 한 줄로 자르면 앞이 같은 모델 이름끼리 구별되지 않는다 */
 .pc-rank span {{overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.4; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-rank i {{display:block; height:6px; border-radius:4px; background:var(--pc-border-strong);}}
+/* 경영 비교만: 항목 이름이 짧아 한 줄로 둔다. 업체명이 들어가는 다른 답 칸은 두 줄로 접힌다. */
+.st-key-bench_board .pc-rank li {{grid-template-columns:minmax(max-content,1fr) 84px auto auto;}}
 .pc-rank b {{font-weight:600; min-width:76px; text-align:right;}}
 .pc-rank em {{font-style:normal; font-size:13px; color:var(--pc-muted); text-align:right;}}
 .pc-rank em.pc-down {{color:var(--pc-primary); font-weight:600;}}
@@ -175,8 +209,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 }}
 #rl-price, #rl-who, #rl-models, #rl-trades {{scroll-margin-top:8.5rem;}} #purchase-judge-v1 {{scroll-margin-top:16rem;}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
-.pc-ans {{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:0 0 14px;}}
-.pc-ans > section {{min-width:0; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px; padding:22px 26px;}}
+.pc-ans {{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:0 0 16px;}}
+.pc-ans > section {{min-width:0; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:20px 22px;}}
 .pc-ans > #rl-price {{grid-column:1 / -1;}}
 .pc-ans h4 {{margin:0 0 14px; padding:0; font-size:18px; font-weight:750; letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-ans h4 small {{margin-left:8px; font-size:14px; font-weight:400; letter-spacing:0; color:var(--pc-muted);}}
@@ -279,6 +313,29 @@ def sheet(key: str, **kwargs):
     """흰 종이 한 장(테두리 상자). ``key`` 는 한 화면에서 겹치지 않아야 한다."""
 
     return st.container(border=True, key=f"pc_sheet_{key}", **kwargs)
+
+
+def filter_bar(key: str, **kwargs):
+    """조회 조건을 담는 흰 상자. ``key`` 는 한 화면에서 겹치지 않아야 한다."""
+
+    return st.container(border=True, key=f"pc_filter_{key}", **kwargs)
+
+
+def switch_links(tabs: Sequence[tuple[str, str]], current: str) -> None:
+    """붙어 있는 화면 전환 버튼. ``tabs`` 는 (화면 경로, 글자), ``current`` 는 지금 화면 경로."""
+
+    with st.container(key="pc_switch", horizontal=True, gap=None):
+        for index, (path, label) in enumerate(tabs):
+            with st.container(key=f"pc_switch_{index}{'_on' if path == current else ''}", width="content"):
+                try:
+                    st.page_link(path, label=label)
+                except StreamlitPageNotFoundError:  # 이 화면만 따로 실행될 때(시작 시험): 글자로만
+                    st.caption(label)
+
+
+def section_title_html(title: str, hint: str = "") -> str:
+    small = f"<small>{esc(hint)}</small>" if hint else ""
+    return f'<div class="pc-section-title">{esc(title)}{small}</div>'
 
 
 def apply_app_theme() -> None:

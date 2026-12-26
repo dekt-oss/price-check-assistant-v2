@@ -368,7 +368,7 @@ def test_first_screen_is_the_notice_table_with_no_map_wording_or_area_filters(fi
     app = fixture_app()
     assert not app.exception
     text = _text(app)
-    assert nv.TITLE in text and nv.EYEBROW in text and nv.SUBTITLE not in text
+    assert nv.TITLE in text and nv.SUBTITLE not in text
     assert nv.TIMELINE_TITLE in text and "실시 중" in text and "시작 예정" in text and "90일 안에 끝남" in text
     assert "pc-board" not in text
     assert "제2026-1호" in text and "https://example.test/notice" in text and "자료 기준일 2026.12.17" in text
@@ -1405,7 +1405,7 @@ def test_list_screen_has_the_timeline_above_search_and_help_at_bottom_while_deta
 # ---------------------------------------------------------------- 기간 그림 · st.dataframe · 상세 요약 (VIEW_VERSION 12)
 
 
-def test_timeline_picks_12_newest_including_upcoming_and_draws_only_the_start_when_end_is_missing():
+def test_timeline_picks_8_newest_including_upcoming_and_draws_only_the_start_when_end_is_missing():
     base = _card()
     cards = [
         _at(base, date(2027, 2, 1), date(2029, 1, 31), "시작 예정 기술", "up-1"),
@@ -1420,12 +1420,12 @@ def test_timeline_picks_12_newest_including_upcoming_and_draws_only_the_start_wh
 
     assert nv.timeline_counts(cards, TODAY) == (13, 1, 0)
     picked = nv.timeline_items(cards, TODAY)
-    assert len(picked) == 12
+    assert len(picked) == 8
     assert picked[0].item.tech_id == "up-1"
     assert "end-1" not in [c.item.tech_id for c in picked]
 
     frame, domain_start, domain_end = nv.timeline_frame(cards, {}, TODAY)
-    assert len(frame) == 12
+    assert len(frame) == 8
     assert frame.iloc[0]["상태"] == "예정"
     no_end_row = frame[frame["tech_id"] == "open-end"].iloc[0]
     assert no_end_row["종료일"] is None
@@ -1488,7 +1488,7 @@ def test_table_frame_formats_columns_statuses_and_blanks_missing_values_while_cs
     assert list(df["시작"]) == ["2026.06.01", "2027.01.01", "2024.01.01"]
     assert list(df["종료"]) == ["2028.05.31", "", "2026.01.01"]
     assert list(df["업체"]) == ["㈜가", "", ""]
-    assert list(df["제품"]) == ["제품A 외 2개", "", ""]
+    assert "제품" not in df.columns  # 화면 표에서만 뺐고 CSV(아래)에는 남는다
     assert list(df["도입 병원"]) == ["서울병원", "", ""]
     # 엑셀(CSV)은 기존 5칸과 문구를 그대로 유지한다
     parsed = list(csv.reader(io.StringIO(nv.csv_bytes(rows).decode("utf-8-sig"))))

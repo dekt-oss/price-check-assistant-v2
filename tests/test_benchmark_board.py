@@ -148,13 +148,13 @@ def _board_html(app: AppTest) -> str:
     return next(str(m.value) for m in app.markdown if "pc-board" in str(m.value))
 
 
-def test_page_shows_board_above_briefing_with_same_numbers_as_table() -> None:
+def test_page_shows_board_above_folded_briefing_with_same_numbers_as_table() -> None:
     app = _run()
     html = _board_html(app)
     assert all(q in html for q in ("얼마나 벌었나", "얼마나 남겼나", "어디에 썼나"))
     order = [
         "board" if el.type == "markdown" and "pc-board" in str(el.value)
-        else "brief" if el.type == "subheader" and el.value == "경영 브리핑" else None
+        else "brief" if getattr(el, "label", None) == "경영 브리핑" else None
         for el in _flatten(app.main)
     ]
     assert "board" in order and "brief" in order and order.index("board") < order.index("brief")

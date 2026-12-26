@@ -14,7 +14,6 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import streamlit as st
-from streamlit.errors import StreamlitPageNotFoundError
 
 # 재시작 없는 배포: Home.py 가 옛 ui.equipment_radar 를 먼저 읽어 두므로, 표식이 없는 옛 모듈은 의존 순서대로 다시 읽는다.
 _RUNTIME_MARKERS = (
@@ -25,10 +24,10 @@ _RUNTIME_MARKERS = (
     ("purchase_price.services.purchase_deliveries", "PERIOD_UNIT"),
     ("purchase_price.services.purchase_deliveries", "UNNAMED_DELIVERIES_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V3"),
+    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V4"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V3"),
     ("purchase_price.services.bed_comparison", "BED_COMPARISON_V1"),
-    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V2"),
+    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V3"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -49,7 +48,7 @@ from purchase_price.services import (
     track_b_r2_quote_index,
 )
 from purchase_price.ui import award_history as award_history_view
-from purchase_price.ui import bed_compare_view, model_links
+from purchase_price.ui import bed_compare_view, model_links, theme
 from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import equipment_radar as view
 from purchase_price.ui.number_columns import number_column_config
@@ -94,17 +93,13 @@ def _load_deliveries() -> tuple[list[dict], str, str | None]:
         return [], "", f"납품 자료({type(exc).__name__})"
 
 
-st.title(view.INSIGHT_TITLE)
+st.markdown(theme.page_header_html(view.INSIGHT_TITLE), unsafe_allow_html=True)
 
 if not view.enabled():
     st.info(f"{view.INSIGHT_TITLE}가 꺼져 있습니다.")
     st.stop()
 
-for _column, (_path, _label) in zip(st.columns([1.6, 1.6, 4.4]), view.INSIGHT_TABS):
-    try:
-        _column.page_link(_path, label=_label)
-    except StreamlitPageNotFoundError:  # 이 화면만 따로 실행될 때(시작 시험): 글자로만
-        _column.caption(_label)
+theme.switch_links(view.INSIGHT_TABS, "pages/22_주요장비_Radar.py")
 
 
 @st.cache_data(ttl=3600, show_spinner="도입 추세 자료를 불러오는 중…")
@@ -170,7 +165,7 @@ def _show_same_equipment_records(detail: dict, detail_code: str, index_path: Pat
             st.dataframe(
                 table,
                 hide_index=True,
-                placeholder="-",
+                placeholder="—",
                 width="stretch",
                 row_height=36,
                 height=_list_height(table),
@@ -189,7 +184,7 @@ def _show_same_equipment_records(detail: dict, detail_code: str, index_path: Pat
         st.dataframe(
             table,
             hide_index=True,
-            placeholder="-",
+            placeholder="—",
             width="stretch",
             row_height=36,
             height=_list_height(table),
@@ -244,7 +239,7 @@ def _open_model_dialog(
                     for item in kinds
                 ]
                 if kind_rows:
-                    st.dataframe(kind_rows, hide_index=True, placeholder="-", column_config=number_column_config(kind_rows))
+                    st.dataframe(kind_rows, hide_index=True, placeholder="—", row_height=36, column_config=number_column_config(kind_rows))
                 else:
                     st.write("최신 연도 보유 기관이 없습니다.")
 
@@ -254,7 +249,8 @@ def _open_model_dialog(
                 st.dataframe(
                     peer_table,
                     hide_index=True,
-                    placeholder="-",
+                    placeholder="—",
+                    row_height=36,
                     column_config=number_column_config(
                         peer_table,
                         {
@@ -313,7 +309,7 @@ def _open_holding_dialog(detail: dict) -> None:
         st.dataframe(
             table,
             hide_index=True,
-            placeholder="-",
+            placeholder="—",
             width="stretch",
             row_height=36,
             column_config=_feed_columns(table, {"병원": 220, "병상": 78, "보유(대)": 78, "100병상당": 112}),
@@ -333,11 +329,12 @@ def _render_trends(path: Path) -> None:
     if chosen_major not in major_names:
         chosen_major = codes[default_major]
     minor_names = trends.minors(path, chosen_major)
-    c_major, c_kind = st.columns(2)
+    bar = theme.filter_bar("radar_trend")
     if len(minor_names) > 1:
-        c_minor, c_sort = st.columns(2)
+        c_major, c_kind, c_minor, c_sort = bar.columns([2.3, 2.7, 1.8, 2], vertical_alignment="bottom")
     else:
-        c_minor, c_sort = None, st.container()
+        c_major, c_kind, c_sort = bar.columns([2.3, 3.4, 2], vertical_alignment="bottom")
+        c_minor = None
     major = c_major.selectbox(
         "장비", codes, format_func=lambda code: compare.searchable_name(major_names[code]), index=default_major, key="trends_major"
     )
@@ -357,98 +354,99 @@ def _render_trends(path: Path) -> None:
     )
     sort_by = "growth" if sort_label == "많이 늘어난 순" else "total"
 
-    meta = trends.meta(path)
-    years = [int(y) for y in meta.get("years", "").split(",") if y]
-    if not kinds:
-        st.write("병원 종류를 하나 이상 고르세요.")
+    with theme.sheet("radar_trend"):
+        meta = trends.meta(path)
+        years = [int(y) for y in meta.get("years", "").split(",") if y]
+        if not kinds:
+            st.write("병원 종류를 하나 이상 고르세요.")
+            with st.popover("자료 설명"):
+                st.write(view.trend_caption(meta))
+            return
+
+        rows = trends.rows_for(path, major)
+        minor_filter = None if minor == "전체" else minor
+        dumbbell, all_years = trends.trend_models(
+            rows, major_code=major, kinds=kinds, minor=minor_filter, years=years, sort_by=sort_by, limit=12
+        )
+        trade_counts, equipment_codes, index_path = _trade_stats(path)
+
+        if dumbbell and all_years:
+            first_year, last_year = all_years[0], all_years[-1]
+            basis_text = "같은 기관 기준" if dumbbell[0]["basis"] == "cohort" else "전체 신고 대수"
+            if first_year != last_year:
+                st.caption(f"○ {first_year}년 → ● {last_year}년 · {basis_text} · 줄을 누르면 자세히 봅니다")
+            else:
+                st.caption(f"● {last_year}년 · {basis_text} · 줄을 누르면 자세히 봅니다")
+            event = st.altair_chart(
+                compare.trend_dumbbell_chart(dumbbell, first_year=first_year, last_year=last_year),
+                on_select="rerun",
+                selection_mode="pick",
+                width="stretch",
+                key=f"trends_dumbbell::{major}::{sort_by}::{st.session_state.get('trends_round', 0)}",
+            )
+            picked_model = compare.selected_value(event, "pick", "model")
+            open_model = compare.next_dialog_target(st.session_state, "trends_last_pick", picked_model)
+            if open_model and not _dialog_opened[0]:
+                _dialog_opened[0] = True
+                # 창은 고른 종별과 상관없이 전국을 센다.
+                detail = trends.model_detail(
+                    rows, major_code=major, model=open_model, kinds={row["kind"] for row in rows}, years=all_years
+                )
+                trades = trends.lookup_model_trades(open_model, trade_counts)
+                traded_peers = (
+                    trends.traded_models_for_major(
+                        rows, major_code=major, trade_counts=trade_counts, exclude_model=open_model
+                    )
+                    if trades == 0
+                    else []
+                )
+                _open_model_dialog(
+                    detail,
+                    major_name=major_names[major],
+                    trades=trades,
+                    traded_peers=traded_peers,
+                    detail_code=equipment_codes.get(major_names[major], {}).get("detail_code"),
+                    index_path=index_path,
+                )
+        else:
+            st.write("이 조건에 맞는 모델이 없습니다.")
+
+        full_table = trends.model_table(
+            rows, major_code=major, kinds=kinds, minor=minor_filter, limit=None, years=years
+        )
+        enriched = compare.trend_table_with_trades(full_table, trade_counts)
+        with st.expander("전체 모델 보기"):
+            if enriched:
+                st.dataframe(
+                    enriched,
+                    hide_index=True,
+                    placeholder="—",
+                    width="stretch",
+                    row_height=36,
+                    column_config=_feed_columns(
+                        enriched,
+                        {
+                            "모델": 170,
+                            **{name: 62 for name in enriched[0] if name.endswith("년")},
+                            compare.TRADE_COLUMN: 104,
+                            model_links.LINK_COLUMN: 80,
+                        },
+                        {
+                            **{
+                                name: st.column_config.NumberColumn("증감(같은 기관)", help=name, format="localized", width=108)
+                                for name in enriched[0]
+                                if name.startswith("증감")
+                            },
+                            model_links.LINK_COLUMN: st.column_config.LinkColumn(
+                                model_links.LINK_COLUMN, display_text="가격 보기"
+                            ),
+                        },
+                    ),
+                )
+            else:
+                st.write("표시할 모델이 없습니다.")
         with st.popover("자료 설명"):
             st.write(view.trend_caption(meta))
-        return
-
-    rows = trends.rows_for(path, major)
-    minor_filter = None if minor == "전체" else minor
-    dumbbell, all_years = trends.trend_models(
-        rows, major_code=major, kinds=kinds, minor=minor_filter, years=years, sort_by=sort_by, limit=12
-    )
-    trade_counts, equipment_codes, index_path = _trade_stats(path)
-
-    if dumbbell and all_years:
-        first_year, last_year = all_years[0], all_years[-1]
-        basis_text = "같은 기관 기준" if dumbbell[0]["basis"] == "cohort" else "전체 신고 대수"
-        if first_year != last_year:
-            st.caption(f"○ {first_year}년 → ● {last_year}년 · {basis_text} · 줄을 누르면 자세히 봅니다")
-        else:
-            st.caption(f"● {last_year}년 · {basis_text} · 줄을 누르면 자세히 봅니다")
-        event = st.altair_chart(
-            compare.trend_dumbbell_chart(dumbbell, first_year=first_year, last_year=last_year),
-            on_select="rerun",
-            selection_mode="pick",
-            width="stretch",
-            key=f"trends_dumbbell::{major}::{sort_by}::{st.session_state.get('trends_round', 0)}",
-        )
-        picked_model = compare.selected_value(event, "pick", "model")
-        open_model = compare.next_dialog_target(st.session_state, "trends_last_pick", picked_model)
-        if open_model and not _dialog_opened[0]:
-            _dialog_opened[0] = True
-            # 창은 고른 종별과 상관없이 전국을 센다.
-            detail = trends.model_detail(
-                rows, major_code=major, model=open_model, kinds={row["kind"] for row in rows}, years=all_years
-            )
-            trades = trends.lookup_model_trades(open_model, trade_counts)
-            traded_peers = (
-                trends.traded_models_for_major(
-                    rows, major_code=major, trade_counts=trade_counts, exclude_model=open_model
-                )
-                if trades == 0
-                else []
-            )
-            _open_model_dialog(
-                detail,
-                major_name=major_names[major],
-                trades=trades,
-                traded_peers=traded_peers,
-                detail_code=equipment_codes.get(major_names[major], {}).get("detail_code"),
-                index_path=index_path,
-            )
-    else:
-        st.write("이 조건에 맞는 모델이 없습니다.")
-
-    full_table = trends.model_table(
-        rows, major_code=major, kinds=kinds, minor=minor_filter, limit=None, years=years
-    )
-    enriched = compare.trend_table_with_trades(full_table, trade_counts)
-    with st.expander("전체 모델 보기"):
-        if enriched:
-            st.dataframe(
-                enriched,
-                hide_index=True,
-                placeholder="-",
-                width="stretch",
-                row_height=36,
-                column_config=_feed_columns(
-                    enriched,
-                    {
-                        "모델": 170,
-                        **{name: 62 for name in enriched[0] if name.endswith("년")},
-                        compare.TRADE_COLUMN: 104,
-                        model_links.LINK_COLUMN: 80,
-                    },
-                    {
-                        **{
-                            name: st.column_config.NumberColumn("증감(같은 기관)", help=name, format="localized", width=108)
-                            for name in enriched[0]
-                            if name.startswith("증감")
-                        },
-                        model_links.LINK_COLUMN: st.column_config.LinkColumn(
-                            model_links.LINK_COLUMN, display_text="가격 보기"
-                        ),
-                    },
-                ),
-            )
-        else:
-            st.write("표시할 모델이 없습니다.")
-    with st.popover("자료 설명"):
-        st.write(view.trend_caption(meta))
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -466,7 +464,9 @@ def _render_holdings(path: Path) -> None:
     if not institutions:  # holdings 표가 없는 옛 스냅샷
         st.info("병원별 보유 자료가 아직 없습니다. 새 도입 추세 자료를 올리면 보입니다.")
         return
-    pick = st.selectbox(
+    bar = theme.filter_bar("radar_holdings")
+    c_pick, c_unit, c_sido = bar.columns([3.2, 1.6, 1.1], vertical_alignment="bottom")
+    pick = c_pick.selectbox(
         "병원",
         institutions,
         index=None,
@@ -475,7 +475,6 @@ def _render_holdings(path: Path) -> None:
         key="holdings_inst",
     )
     beds_known = pick is None or bool(pick["beds"])  # 병상을 모르면 대수로 연다
-    c_unit, c_sido = st.columns([3, 1.2], vertical_alignment="bottom")
     default_unit = "100병상당" if beds_known else "대수"
     unit_label = (
         c_unit.segmented_control(
@@ -488,6 +487,11 @@ def _render_holdings(path: Path) -> None:
     if pick is None:
         st.write("병원을 고르면 같은 종별 병원과 보유 장비를 비교합니다.")
         return
+    with theme.sheet("radar_holdings"):
+        _render_holding_result(path, pick, unit, same_sido)
+
+
+def _render_holding_result(path: Path, pick: dict, unit: str, same_sido: bool) -> None:
 
     rows = _holding_rows(str(path), pick["kind"])
     sort_label = st.session_state.get("holdings_sort") or "차이 큰 순"
@@ -509,7 +513,7 @@ def _render_holdings(path: Path) -> None:
             own_table = compare.few_peers_table(
                 comp.few_peer_items, my_inst=pick["inst"], peer_names=(), unit=unit
             )
-            st.dataframe(own_table, hide_index=True, placeholder="-")
+            st.dataframe(own_table, hide_index=True, placeholder="—", row_height=36)
     elif comp.my_beds_missing:
         st.write("우리 병원의 병상 수가 확인되지 않아 100병상당 비교를 계산할 수 없습니다. 「대수」로 바꿔 보세요.")
     elif comp.chart_items:
@@ -551,7 +555,8 @@ def _render_holdings(path: Path) -> None:
             few_event = st.dataframe(
                 few_table,
                 hide_index=True,
-                placeholder="-",
+                placeholder="—",
+                row_height=36,
                 on_select="rerun",
                 selection_mode="single-row",
                 key=f"holdings_few_table::{round_key}",
@@ -570,7 +575,8 @@ def _render_holdings(path: Path) -> None:
                 few_event = st.dataframe(
                     few_summary,
                     hide_index=True,
-                    placeholder="-",
+                    placeholder="—",
+                    row_height=36,
                     on_select="rerun",
                     selection_mode="single-row",
                     key=f"holdings_few_summary::{round_key}",
@@ -590,7 +596,8 @@ def _render_holdings(path: Path) -> None:
         missing_event = st.dataframe(
             missing_table,
             hide_index=True,
-            placeholder="-",
+            placeholder="—",
+            row_height=36,
             on_select="rerun",
             selection_mode="single-row",
             key=f"holdings_missing::{round_key}",
@@ -694,7 +701,8 @@ def _open_item_dialog(
                 st.dataframe(
                     model_tbl,
                     hide_index=True,
-                    placeholder="-",
+                    placeholder="—",
+                    row_height=36,
                     width="stretch",
                     column_config=_feed_columns(
                         model_tbl,
@@ -714,7 +722,8 @@ def _open_item_dialog(
             st.dataframe(
                 deliv_tbl,
                 hide_index=True,
-                placeholder="-",
+                placeholder="—",
+                row_height=36,
                 width="stretch",
                 column_config=number_column_config(deliv_tbl),
             )
@@ -728,7 +737,8 @@ def _open_item_dialog(
             st.dataframe(
                 notice_tbl,
                 hide_index=True,
-                placeholder="-",
+                placeholder="—",
+                row_height=36,
                 width="stretch",
                 column_config=number_column_config(notice_tbl, notice_links),
             )
@@ -754,7 +764,7 @@ def _render_feed() -> None:
 
     today = datetime.now(ZoneInfo("Asia/Seoul")).date()
     periods = view.period_options(rows)
-    col_period, col_search, col_awarded, col_more = st.columns(
+    col_period, col_search, col_awarded, col_more = theme.filter_bar("radar_feed").columns(
         [1.15, 2.8, 1.05, 0.9], vertical_alignment="bottom"
     )
     period = col_period.selectbox(
@@ -803,64 +813,67 @@ def _render_feed() -> None:
 
     items = purchase_notices.by_item(shown)
     feed_round = st.session_state.get("radar_feed_round", 0)
-    st.markdown("**많이 산 품목** · 구매 공고 건수와 1대 평균 낙찰가")
     chart_event = None
     chart = view.top_items_chart(items)
-    if chart is not None:
-        chart_event = st.altair_chart(
-            chart,
-            on_select="rerun",
-            key=f"radar_top_items_chart::{feed_round}",
-            width="stretch",
-        )
-    else:
-        st.info("이 조건의 구매 공고가 없습니다.")
+    with theme.sheet("radar_top"):
+        st.markdown(theme.section_title_html("많이 산 품목", "구매 공고 건수와 1대 평균 낙찰가"), unsafe_allow_html=True)
+        if chart is not None:
+            chart_event = st.altair_chart(
+                chart,
+                on_select="rerun",
+                key=f"radar_top_items_chart::{feed_round}",
+                width="stretch",
+            )
+        else:
+            st.info("이 조건의 구매 공고가 없습니다.")
 
     recent_slice = shown_deliveries[: view.RECENT_DELIVERIES_LIMIT]
     recent_event = None
-    st.markdown("**최근 산 병원**")
-    if delivery_error:
-        st.warning(f"납품 자료를 불러오지 못했습니다 ({delivery_error}).")
-    elif recent_slice:
-        recent_table = view.recent_delivery_rows(recent_slice)
-        recent_event = st.dataframe(
-            recent_table,
-            hide_index=True,
-            placeholder="-",
-            selection_mode="single-row",
-            on_select="rerun",
-            key=f"radar_recent_deliveries::{feed_round}",
-            width="stretch",
-            row_height=36,
-            column_config=_feed_columns(
-                recent_table, {"날짜": 90, "병원": 112, "품목": 104, "모델": 154, "1대 가격(원)": 122}
-            ),
-        )
-    else:
-        st.write(view.NO_DELIVERY_TEXT)
+    with theme.sheet("radar_recent"):
+        st.markdown(theme.section_title_html("최근 산 병원"), unsafe_allow_html=True)
+        if delivery_error:
+            st.warning(f"납품 자료를 불러오지 못했습니다 ({delivery_error}).")
+        elif recent_slice:
+            recent_table = view.recent_delivery_rows(recent_slice)
+            recent_event = st.dataframe(
+                recent_table,
+                hide_index=True,
+                placeholder="—",
+                selection_mode="single-row",
+                on_select="rerun",
+                key=f"radar_recent_deliveries::{feed_round}",
+                width="stretch",
+                row_height=36,
+                column_config=_feed_columns(
+                    recent_table, {"날짜": 90, "병원": 112, "품목": 104, "모델": 154, "1대 가격(원)": 122}
+                ),
+            )
+        else:
+            st.write(view.NO_DELIVERY_TEXT)
 
     hospitals = len({r["institution"] for r in shown})
-    st.markdown(f"**병원 구매 목록 · {len(shown):,}건 · 병원 {hospitals:,}곳**")
     sorted_shown = sorted(shown, key=lambda row: not row["award_amount"])
     listing_event = None
-    if sorted_shown:
-        table = view.table_rows(sorted_shown)
-        listing_event = st.dataframe(
-            table,
-            hide_index=True,
-            placeholder="-",
-            selection_mode="single-row",
-            on_select="rerun",
-            key=f"radar_purchase_listing::{feed_round}",
-            width="stretch",
-            row_height=36,
-            height=36 * (min(len(table), 15) + 1) + 2,
-            column_config=_feed_columns(
-                table, {"날짜": 90, "병원": 126, "품목": 122, "공고 종류": 82, "낙찰금액(원)": 128}
-            ),
-        )
-    else:
-        st.info("이 조건의 구매 공고가 없습니다.")
+    # 접혀 있어도 안의 표는 그려지므로 줄을 누르면 상세 창이 그대로 열린다.
+    with st.expander(f"병원 구매 목록 · {len(shown):,}건 · 병원 {hospitals:,}곳"):
+        if sorted_shown:
+            table = view.table_rows(sorted_shown)
+            listing_event = st.dataframe(
+                table,
+                hide_index=True,
+                placeholder="—",
+                selection_mode="single-row",
+                on_select="rerun",
+                key=f"radar_purchase_listing::{feed_round}",
+                width="stretch",
+                row_height=36,
+                height=36 * (min(len(table), 15) + 1) + 2,
+                column_config=_feed_columns(
+                    table, {"날짜": 90, "병원": 126, "품목": 122, "공고 종류": 82, "낙찰금액(원)": 128}
+                ),
+            )
+        else:
+            st.info("이 조건의 구매 공고가 없습니다.")
 
     if items:
         with st.expander(f"품목별 평균 구매가 ({len(items):,}개 품목)", expanded=False):
@@ -868,8 +881,9 @@ def _render_feed() -> None:
             st.dataframe(
                 avg_table,
                 hide_index=True,
-                placeholder="-",
+                placeholder="—",
                 width="stretch",
+                row_height=36,
                 column_config=number_column_config(avg_table),
             )
 

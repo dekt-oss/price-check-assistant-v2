@@ -117,16 +117,16 @@ CSS = """
 .cm-recent-row .cm-date {color:#667069; flex:none; width:78px; font-variant-numeric:tabular-nums;}
 .cm-recent-row .cm-who {flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .cm-recent-row .cm-price {flex:none; font-weight:700; color:var(--pc-navy); font-variant-numeric:tabular-nums;}
-.cm-excluded {background:#fff6dd !important; border-color:#f0dda6 !important;}
+/* 흰 상자에 왼쪽 경고색 선: 통째 노란 바탕은 안전 경고보다 튄다. */
+.cm-excluded {border-left:3px solid var(--pc-warning) !important;}
 .cm-excluded ul {list-style:none; margin:0; padding:0;}
-.cm-excluded li {position:relative; font-size:12.5px; color:#9a5b00; line-height:1.55; padding:0 0 0 14px; margin:0 0 7px 0;
+.cm-excluded li {position:relative; font-size:12.5px; color:var(--pc-text); line-height:1.55; padding:0 0 0 14px; margin:0 0 7px 0;
   word-break:keep-all;}
 .cm-excluded li::before {content:''; position:absolute; left:0; top:7px; width:6px; height:6px; border-radius:50%;
   background:#9a5b00;}
-.cm-excluded li b {color:#9a5b00;}
-.cm-excluded li span {color:#9a5b00; font-size:11.5px;}
-.cm-rule {font-size:11.5px; color:#9a5b00; line-height:1.6; margin:10px 0 0 0; padding-top:10px;
-  border-top:1px solid #f0dda6; word-break:keep-all;}
+.cm-excluded li span {font-size:11.5px;}
+.cm-rule {font-size:11.5px; color:var(--pc-text); line-height:1.6; margin:10px 0 0 0; padding-top:10px;
+  border-top:1px solid var(--pc-border); word-break:keep-all;}
 .cm-strip {display:flex; flex-wrap:wrap; gap:10px 28px; padding:12px 18px !important; margin:0 0 14px 0;}
 .cm-strip-item {display:flex; align-items:center; gap:8px; min-width:0; flex:1 1 320px;}
 .cm-strip-label {font-size:12px; font-weight:700; color:#667069; white-space:nowrap;}
@@ -935,6 +935,8 @@ def _model_table(rows: Sequence[Mapping[str, object]], *, key: str) -> None:
         columns["가운데 값(원)"] = st.column_config.NumberColumn("가운데 값(원)", format=NUMBER_FORMAT, width=110)
     st.dataframe(
         list(rows),
+        row_height=36,
+        placeholder="—",
         use_container_width=True,
         hide_index=True,
         key=key,
@@ -1005,6 +1007,8 @@ def _render_buyers(
 
     st.dataframe(
         rows,
+        row_height=36,
+        placeholder="—",
         use_container_width=True,
         hide_index=True,
         on_select=table_actions.pick_callback(base, picked),
@@ -1045,6 +1049,8 @@ def _render_suppliers(
 
         st.dataframe(
             suppliers,
+            row_height=36,
+            placeholder="—",
             use_container_width=True,
             hide_index=True,
             on_select=table_actions.pick_callback(base, picked),
@@ -1067,6 +1073,8 @@ def _render_suppliers(
         return
     st.dataframe(
         companies,
+        row_height=36,
+        placeholder="—",
         use_container_width=True,
         hide_index=True,
         height=_table_height(len(companies), 360),

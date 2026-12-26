@@ -227,16 +227,23 @@ def test_top_items_chart_shows_eight_rows_and_the_whole_row_can_be_clicked() -> 
     ]
     frame = view.top_items_frame(items)
     assert len(frame) == 8
-    assert list(frame["표시"])[:2] == ["20건 · 평균 1.6억원", "19건"]
+    assert list(frame["공고"])[:2] == ["20건", "19건"]
+    assert list(frame["평균"])[:2] == ["1.6억원", "—"]
 
     spec = view.top_items_chart(items).to_dict()
-    bars, names, _labels, hit = spec["layer"]
+    bars, names, counts, averages, count_head, average_head, hit = spec["layer"]
+    # 막대 끝 글자 대신 오른쪽 맞춤 두 숫자 열(열 제목 포함)이고 아래 눈금은 없다
+    assert [counts["encoding"]["text"]["field"], averages["encoding"]["text"]["field"]] == ["공고", "평균"]
+    assert counts["mark"]["align"] == averages["mark"]["align"] == "right"
+    titles = [spec["datasets"][head["data"]["name"]][0]["t"] for head in (count_head, average_head)]
+    assert titles == ["공고", "1대 평균 낙찰가"] and bars["encoding"]["x"]["axis"] is None
     assert bars["mark"]["size"] == 14 and names["mark"]["fontSize"] >= 13
     assert names["encoding"]["text"]["field"] == "품목"
     # 투명 막대가 맨 위에서 이름(왼쪽 0)부터 오른쪽 끝까지 덮는다
     assert hit["mark"]["opacity"] == 0
     assert hit["encoding"]["x"] == {"value": 0} and hit["encoding"]["x2"] == {"value": "width"}
-    assert {tuple(layer["encoding"]["y"]["sort"]) for layer in spec["layer"]} == {tuple(frame["품목"])}
+    ys = [layer["encoding"]["y"] for layer in spec["layer"] if "sort" in layer["encoding"]["y"]]
+    assert {tuple(y["sort"]) for y in ys} == {tuple(frame["품목"])}
     (pick,) = spec["params"]
     assert pick["name"] == "item_pick" and pick["views"] == [hit["name"]]
     assert view.top_items_chart([]) is None
@@ -523,7 +530,9 @@ def test_page_shows_every_hospital_and_the_average_and_no_prespec(monkeypatch, t
     assert list(listing.columns) == ["날짜", "병원", "품목", "공고 종류", "낙찰금액(원)"]
     assert list(listing["공고 종류"]) == ["낙찰"] * 3 + ["입찰"]
     assert list(items["1대 평균(원)"]) == [45_000_000]
-    assert {d.proto.placeholder for d in feed.dataframe} == {"-"}  # 빈 금액이 「None」으로 보이지 않게
+    folded = next(e for e in app.expander if e.label.startswith("병원 구매 목록"))
+    assert not folded.proto.expanded and "공고 종류" in folded.dataframe[0].value.columns
+    assert {d.proto.placeholder for d in feed.dataframe} == {"—"}  # 빈 금액이 「None」으로 보이지 않게
 
 
 def test_page_still_works_when_the_nationwide_data_cannot_be_read(monkeypatch, tmp_path) -> None:

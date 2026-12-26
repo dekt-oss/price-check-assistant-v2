@@ -618,9 +618,9 @@ def official_rows_html(
 
 
 def titled_rows_html(
-    rows: Sequence[OfficialRow], *, marker_heading: str = "", note: str = "", opened: bool = False
+    rows: Sequence[OfficialRow], *, marker_heading: str = "", note: str = ""
 ) -> str:
-    """화면 제목: 모델명·품목명 한 줄, 업체·허가번호(없으면 확인 전)·등급·신고 사례 한 줄. 공식 이름 표는 그 아래 접어 둔다(``opened`` 면 편다)."""
+    """화면 제목: 모델명·품목명 한 줄, 업체·허가번호(없으면 확인 전)·등급·신고 사례 한 줄. 공식 이름 표는 그 아래 접어 둔다."""
 
     by_key = {row.key: row for row in rows}
 
@@ -643,7 +643,7 @@ def titled_rows_html(
     foot = f'<div class="pi-rows-note">{esc(note)}</div>' if note else ""
     return (
         CSS + ROWS_CSS + heading + f'<div class="pi-title">{esc(name)}</div>{sub}{foot}'
-        f'<details class="pi-fold"{" open" if opened else ""}><summary>제품 정보 · 이름별 시세</summary>'
+        f'<details class="pi-fold"><summary>제품 정보 · 이름별 시세</summary>'
         + official_rows_html(rows, note="이름을 누르면 그 이름으로 새 탭에서 검색합니다.", include_css=False)
         + "</details>"
     )

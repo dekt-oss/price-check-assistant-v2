@@ -20,7 +20,7 @@ from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import theme
 from purchase_price.ui.number_columns import number_column_config
 
-BED_COMPARE_VIEW_V2 = True
+BED_COMPARE_VIEW_V3 = True
 
 BY_HOSPITAL = "병원 기준"
 BY_EQUIPMENT = "장비 기준"
@@ -193,23 +193,24 @@ def average_rows(stats: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 
 def average_chart(rows: Sequence[Mapping[str, Any]]) -> alt.LayerChart:
-    """묶음별 100병상당 대수 가로 막대(0부터). 우리 병원만 초록."""
+    """묶음별 100병상당 대수 가로 막대(0부터). 우리 병원 줄이 있으면 그 줄만, 없으면 「전국」 기준 줄만 빼고 초록."""
 
     frame = pd.DataFrame(rows)
     frame["value"] = frame["value"].astype(float)
     top = max((r["value"] or 0 for r in rows), default=0) or 1
+    has_mine = bool(frame["mine"].any())
+    frame["green"] = frame["mine"] if has_mine else frame["group"] != beds.ALL
     parts = _chart_parts(frame, "group", "label", top, ("100병상당", "병원 수"))
     base, text, x_scale = parts["base"], parts["text"], parts["x_scale"]
     layers = [
         *parts["back"],
-        _ticks([(0, "0")], x_scale),
         base.transform_filter("isValid(datum.value)")
         .mark_bar(size=14)
         .encode(
             x=alt.X("value:Q", scale=x_scale, title=None, axis=None),
             x2="_start:Q",
             color=alt.Color(
-                "mine:N",
+                "green:N",
                 scale=alt.Scale(domain=[True, False], range=[theme.PRIMARY, compare.MEDIAN_COLOR]),
                 legend=None,
             ),
@@ -297,7 +298,7 @@ def _table(rows: list[dict[str, Any]], widths: Mapping[str, int], **kwargs: Any)
             column = st.column_config.NumberColumn(name, format="%.2f")
         config[name] = {**column, "width": widths.get(name, 92)}
     return st.dataframe(
-        rows, hide_index=True, placeholder="-", row_height=36,
+        rows, hide_index=True, placeholder="—", row_height=36,
         height=36 * (min(len(rows), DEFAULT_ROWS) + 1) + 2, column_config=config, **kwargs,
     )
 
@@ -341,12 +342,12 @@ def _open_detail(
     _show()
 
 
-def _render_equipment(index: beds.BedIndex, year: str) -> None:
+def _render_equipment(index: beds.BedIndex, year: str, c_major: Any, c_view: Any) -> None:
     codes = sorted(index.majors, key=lambda code: (-sum(index.devices[code].values()), index.majors[code]))
     st.session_state.setdefault("bed_major", DEFAULT_MAJOR if DEFAULT_MAJOR in codes else codes[0])
-    c_major, c_view = st.columns([3.2, 2], vertical_alignment="bottom")
     code = c_major.selectbox("장비 선택", codes, format_func=lambda c: compare.searchable_name(index.majors[c]), key="bed_major")
     view = c_view.segmented_control("나누기", [BY_KIND, BY_SIDO], default=BY_KIND, key="bed_split") or BY_KIND
+    sheet = theme.sheet("bed_equipment")
     stats = beds.equipment_comparison(index, code)
     kinds = (beds.ALL, *trends.HOLDING_KINDS)
     if view == BY_KIND:
@@ -356,18 +357,19 @@ def _render_equipment(index: beds.BedIndex, year: str) -> None:
             (s for s in stats if s["group"] not in kinds),
             key=lambda s: (s["average"] is None, -(s["average"] or 0), s["group"]),
         )
-    st.markdown(f"**{index.majors[code]} 100병상당 대수** · 장비 {year}년 · 막대를 누르면 병원별 값")
-    picked = _pick_from_chart(average_chart(average_rows(stats)), "group", "equipment", code, view)
+    with sheet:
+        st.markdown(theme.section_title_html(f"{index.majors[code]} 100병상당 대수", f"장비 {year}년 · 막대를 누르면 병원별 값"), unsafe_allow_html=True)
+        picked = _pick_from_chart(average_chart(average_rows(stats)), "group", "equipment", code, view)
     if picked:
         _open_detail(index, code, picked, group_label(picked), year)
 
 
-def _render_hospital(index: beds.BedIndex, year: str) -> None:
+def _render_hospital(index: beds.BedIndex, year: str, c_pick: Any, c_other: Any) -> None:
     def name(inst_id: str) -> str:
         h = index.hospitals[inst_id]
         return f"{h['inst']} ({h['kind']} · {h['sido']} {h['sigungu']})"
 
-    inst_id = st.selectbox(
+    inst_id = c_pick.selectbox(
         "병원",
         sorted(index.hospitals, key=lambda i: index.hospitals[i]["inst"]),
         index=None,
@@ -378,6 +380,11 @@ def _render_hospital(index: beds.BedIndex, year: str) -> None:
     if inst_id is None:
         st.write("병원을 고르면 장비마다 다른 병원 평균과 비교합니다.")
         return
+    with theme.sheet("bed_hospital"):
+        _render_hospital_result(index, year, inst_id)
+
+
+def _render_hospital_result(index: beds.BedIndex, year: str, inst_id: str) -> None:
     hospital = beds.hospital_comparison(index, inst_id)
     size = f"{hospital['beds']:,}병상" if hospital["beds"] else "병상 수 미확인"
     st.markdown(f"**{hospital['inst']}** · {group_label(hospital['kind'])} · {size} · 장비 {year}년")
@@ -447,12 +454,14 @@ def render(path: Path) -> None:
             st.session_state[key] = st.session_state[key]
     meta = trends.meta(path)
     year = meta.get("holdings_year", "")
+    bar = theme.filter_bar("radar_bed")
+    c_mode, c_pick, c_other = bar.columns([1.6, 3.4, 2], vertical_alignment="bottom")
     mode = (
-        st.segmented_control(
+        c_mode.segmented_control(
             "비교 방식", [BY_HOSPITAL, BY_EQUIPMENT], default=BY_EQUIPMENT, key="bed_mode", label_visibility="collapsed"
         )
         or BY_EQUIPMENT
     )
-    (_render_hospital if mode == BY_HOSPITAL else _render_equipment)(index, year)
+    (_render_hospital if mode == BY_HOSPITAL else _render_equipment)(index, year, c_pick, c_other)
     with st.expander("집계 기준"):
         st.markdown(basis_text(index, meta))

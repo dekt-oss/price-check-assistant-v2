@@ -42,7 +42,6 @@ from purchase_price.ui.theme import (
 )
 
 TITLE = "최신 신의료기술 고시"
-EYEBROW = "구매 업무"
 SUBTITLE = (
     "보건복지부 고시로 새로 쓸 수 있게 된 의료기술과 업체·제품을 최신순으로 보여 줍니다. "
     "이 장비·검사가 고시된 기술인가, 어느 회사 제품인가를 확인할 때 쓰세요."
@@ -57,15 +56,15 @@ NO_COMPANY = "—"
 NO_PRODUCT_DETAIL = "제품 정보 미기재"
 SEE_ORIGINAL = "고시 원문에서 확인"
 COLUMN_TITLES = ("시작일", "기술", "업체", "제품", "도입 병원")
-TABLE_COLUMNS = ("기술", "상태", "시작", "종료", "업체", "제품", "도입 병원")
+TABLE_COLUMNS = ("기술", "상태", "시작", "종료", "업체", "도입 병원")  # 제품은 상세와 CSV 에서 본다
 TABLE_STATUS_LABELS: dict[PeriodStatus, str] = {
     "active": "실시 중",
     "upcoming": "예정",
     "ended": "끝남",
 }
 TIMELINE_TITLE = "기술별 적용 기간 · 최근 시작순"
-TIMELINE_LIMIT = 12
-TIMELINE_NAME_WIDTH = 164
+TIMELINE_LIMIT = 8
+TIMELINE_NAME_WIDTH = 280
 TIMELINE_PARAM = "pick_tech"
 FILTER_EXPANDER = "조건 바꾸기"
 HELP_AND_SOURCE_TITLE = "제도 설명과 출처"
@@ -458,7 +457,7 @@ def _count_unit(product: str) -> str:
 
 
 def table_frame(rows: Sequence[TableRow]) -> pd.DataFrame:
-    """st.dataframe 에 넣는 7칸 표. CSV(csv_bytes)는 기존 TableRow 칸을 그대로 쓴다."""
+    """st.dataframe 에 넣는 6칸 표. CSV(csv_bytes)는 기존 TableRow 칸을 그대로 쓴다."""
     data = [
         {
             "기술": row.name,
@@ -466,7 +465,6 @@ def table_frame(rows: Sequence[TableRow]) -> pd.DataFrame:
             "시작": date_dots(row.start),
             "종료": date_dots(row.end) if row.end else "",
             "업체": _display_cell(row.company),
-            "제품": _count_unit(_display_cell(row.product)),
             "도입 병원": _display_cell(row.hospitals),
         }
         for row in rows
@@ -1119,4 +1117,4 @@ def csv_bytes(rows: Sequence[TableRow]) -> bytes:
 
 # 이 모듈을 바꿀 때마다 1 올린다(페이지의 숫자도 같이). 재시작 없이 배포된 앱의 페이지가 옛 사본을 보고 다시 읽는다.
 # 맨 끝에 둔다: 다시 읽는 도중에는 아직 옛 값이라 다른 세션도 끝까지 다시 읽힌 뒤에만 새 값으로 본다.
-VIEW_VERSION = 13
+VIEW_VERSION = 14

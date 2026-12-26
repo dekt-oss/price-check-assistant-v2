@@ -71,14 +71,14 @@ def render_detail(path, row):
         '순위': number(b.get('rank')), '업체': b.get('company'), '투찰금액(원)': number(b.get('amount')),
         '투찰률(%)': number(b.get('rate')), '비고': b.get('remark'), '분할': b.get('lot'),
     } for b in bidders]
-    st.dataframe(table, hide_index=True, column_config=number_column_config(table))
+    st.dataframe(table, hide_index=True, row_height=36, placeholder='—', column_config=number_column_config(table))
     if notice and notice.get('winner') and bidders[0].get('company') != notice['winner']:
         st.caption('투찰 1순위와 낙찰업체가 다릅니다. 이유는 이 자료에 없으니 공고 원문을 확인하세요.')
 
 
 def render_trades(path, rows, *, key):
     table = table_rows(rows)
-    event = st.dataframe(table, hide_index=True, column_config=number_column_config(table),
+    event = st.dataframe(table, hide_index=True, row_height=36, placeholder='—', column_config=number_column_config(table),
                          on_select='rerun', selection_mode='single-row', key=key)
     selected = event.selection.rows
     if rows:

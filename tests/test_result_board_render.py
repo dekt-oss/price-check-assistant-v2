@@ -285,6 +285,37 @@ def test_without_same_product_trades_the_page_has_no_tabs_and_keeps_its_heading(
     assert "상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준" in [e.label for e in app.expander]
 
 
+def test_no_trade_box_comes_before_the_quote_field_even_without_a_market() -> None:
+    state = _state("6500000", source=[])
+    state["track_b"] = dataclasses.replace(
+        state["track_b"],
+        reference_candidates=(
+            TrackBReferenceCandidate(
+                source_record_id="ref1",
+                product_title="환자감시장치",
+                price=Decimal("3000000"),
+                reference_reason="비슷한 품목",
+                raw_object_key="",
+                transaction_date="2026-03-10",
+            ),
+        ),
+    )
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = state
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+
+    def walk(node):
+        yield node
+        for child in getattr(node, "children", {}).values():
+            yield from walk(child)
+
+    nodes = list(walk(app.main))
+    box = next(i for i, n in enumerate(nodes) if 'class="rl-' in str(getattr(n, "value", "")) and "거래" in str(n.value))
+    quote = next(i for i, n in enumerate(nodes) if str(getattr(n, "key", "")).startswith("workspace_quote_price::"))
+    assert box < quote
+
+
 def test_a_supplier_pick_goes_to_the_first_tab_and_a_year_pick_stays() -> None:
     source = PAGE.read_text(encoding="utf-8")
     assert "table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_labels[0])" in source

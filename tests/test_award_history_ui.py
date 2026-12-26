@@ -28,8 +28,8 @@ ROWS = [
 def test_summary_counts_and_range_use_only_awards_of_ten_thousand_won_or_more() -> None:
     assert view.summary(ROWS) == {"notices": 4, "awards": 3, "low": 60_000_000, "high": 140_000_000}
     assert view.summary(ROWS[2:3]) == {"notices": 1, "awards": 0, "low": None, "high": None}
-    assert view.heading(ROWS, since="2023-12-24") == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후)"
-    assert view.heading(ROWS[:1], since="").endswith("(받은 기간 전체)")
+    assert view.heading(ROWS, since="2023-12-24") == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후) · 공고 총액이며 제품 단가 아님"
+    assert "(받은 기간 전체)" in view.heading(ROWS[:1], since="")
 
 
 def test_table_shows_totals_as_numbers_and_says_what_each_row_is() -> None:
@@ -50,13 +50,13 @@ def test_switch_turns_the_box_off(monkeypatch) -> None:
 def _box(rows) -> None:  # runs as its own script: only what it imports and is handed exists (CI has no `tests` package)
     from purchase_price.ui import award_history
 
-    award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23", expanded=True)
+    award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23")
 
 
 def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
     app = AppTest.from_function(_box, args=(ROWS,)).run(timeout=60)
     assert not app.exception
-    assert app.expander[0].label == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후)"
+    assert app.expander[0].label == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후) · 공고 총액이며 제품 단가 아님"
     assert "견적 판정에 쓰지 않음" in app.caption[0].value
     assert "60,000,000원 ~ 140,000,000원" in app.markdown[0].value
     assert len(app.dataframe[0].value) == 4

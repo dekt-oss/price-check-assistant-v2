@@ -4306,6 +4306,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
         st.session_state[price_key] = default_quote
     # 위치 띠 자리: 답이 나온 뒤(아래)에 채운다. 스크롤하면 위에 붙어 지금 구역을 알려 준다(theme.py 의 .pc-spy).
     spy_slot = st.container(key="rl_nav").empty()
+    # 거래가 없으면 그 사실을 견적 단가 칸보다 먼저 보인다: 자리를 여기서 잡고 아래에서 채운다.
+    no_trade_slot = st.empty()
     settings_box = st.container(key="rl_settings")
     with settings_box:
         (
@@ -4545,8 +4547,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
         head_slot.markdown(
             product_identity_ui.titled_rows_html(
-                # 거래가 없으면 이름별 시세가 답이라 펴 둔다.
-                rows, marker_heading=f"{search_text or heading} 거래가격", note=rows_note, opened=not any_direct
+                rows, marker_heading=f"{search_text or heading} 거래가격", note=rows_note
             ),
             unsafe_allow_html=True,
         )
@@ -4937,7 +4938,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
         if basis_markup:
             st.markdown(basis_markup, unsafe_allow_html=True)
-    lead_slot = st.empty()
+    # 직접 거래가 0건이면 시세 카드가 없어도 결론 상자가 견적 칸보다 먼저다(조회 실패는 0건이 아니다).
+    lead_slot = no_trade_slot if not any_direct and not track_b_unavailable else st.empty()
 
     def draw_lead(award_html: str = "") -> None:
         if use_board:
@@ -4989,20 +4991,25 @@ def _render_search_result(state: dict[str, Any]) -> None:
             f"'판매 가능·취소 확인'의 식약처 모델 목록({len(mfds.records):,}개)은 이 표(식약처 제품정보)와 "
             "다른 식약처 자료라 개수가 다를 수 있습니다."
         )
-    if not any_direct:
-        _render_model_suggestions(state)
-    elif not use_board or not board_others(category_market):
-        _render_peer_models(state)  # 답 구역 「비슷한 모델」에 고를 모델이 없을 때만 다른 제조사 모델 표를 둔다
-    # 공공 입찰 기록 is part of the price information: one line in the conclusion card for every
-    # search with a 품목, and the notices behind it here, above the long 같은 품목 lists. A 세부품명
-    # guessed from spelling alone (fallback) gets none: they could be another 품목's.
-    award = _award_history(None if fallback_used else category_market)
-    if award:
-        try:
-            draw_lead(result_layout_ui.award_reference_html(award_history_ui.summary(award[0])))
-            award_history_ui.render(award[0], since=award[1], data_as_of=award[2], expanded=not any_direct)
-        except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
-            logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
+    def suggestions_and_awards() -> None:
+        if not any_direct:
+            _render_model_suggestions(state)
+        elif not use_board or not board_others(category_market):
+            _render_peer_models(state)  # 답 구역 「비슷한 모델」에 고를 모델이 없을 때만 다른 제조사 모델 표를 둔다
+        # 공공 입찰 기록 is part of the price information: one line in the conclusion card for every
+        # search with a 품목, and the notices behind it here, above the long 같은 품목 lists. A 세부품명
+        # guessed from spelling alone (fallback) gets none: they could be another 품목's.
+        award = _award_history(None if fallback_used else category_market)
+        if award:
+            try:
+                draw_lead(result_layout_ui.award_reference_html(award_history_ui.summary(award[0])))
+                award_history_ui.render(award[0], since=award[1], data_as_of=award[2])
+            except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
+                logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
+
+    # 거래가 없으면 같은 품목 시세 카드를 먼저, 비슷한 모델·공공 입찰 기록을 그 뒤에 둔다.
+    if not market_main:
+        suggestions_and_awards()
     if market_main and category_market is not None and fallback_used:
         st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
     if market_main and category_market is not None:
@@ -5019,6 +5026,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
             model_count_note=mfds_live_count_note,
         )
         st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
+        suggestions_and_awards()
     elif use_board:
         # 거래가·납품업체 카드는 답 칸이 대신한다: 식약처 허가와 안전·회수만 한 줄로 남긴다.
         st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
@@ -5524,7 +5532,18 @@ def _render_mfds_raw_details(indexed_identity: object, mfds: object) -> None:
 hydrate_streamlit_runtime_secrets()
 _refresh_ui_modules()
 st.set_page_config(page_title="가격 조사", page_icon=":material/search:", layout="wide")
+# 모양 규칙은 숨은 표식과 한 덩어리로 넣는다: 따로 두면 빈 칸만큼 제목이 다른 메뉴보다 내려간다.
+HOME_SEARCH_CSS = """
+<style>
+[data-testid="stForm"] {border: 0; padding: 0;}
+.st-key-home_search_box [data-testid="stTextInputRootElement"] {height:50px;}
+.st-key-home_search_box input {font-size:15px;}
+.st-key-home_search_box button {height:50px; font-size:15px; font-weight:700;}
+[data-testid="stFileUploader"] {margin-top: 0.2rem;}
+</style>
+"""
 st.markdown(
+    HOME_SEARCH_CSS +
     '<span id="unified-search-runtime-v3" style="display:none">unified-search-runtime-v3</span>'
     '<span id="unified-search-runtime-v4" style="display:none">unified-search-runtime-v4</span>'
     '<span id="purchase-workspace-runtime-v1" style="display:none">purchase-workspace-runtime-v1</span>'
@@ -5571,20 +5590,6 @@ st.markdown(
     '<span id="purchase-home-v2" style="display:none">purchase-home-v2</span>',
     unsafe_allow_html=True,
 )
-
-st.markdown(
-    """
-<style>
-[data-testid="stForm"] {border: 0; padding: 0;}
-.st-key-home_search_box [data-testid="stTextInputRootElement"] {height:50px;}
-.st-key-home_search_box input {font-size:15px;}
-.st-key-home_search_box button {height:50px; font-size:15px; font-weight:700;}
-[data-testid="stFileUploader"] {margin-top: 0.2rem;}
-</style>
-""",
-    unsafe_allow_html=True,
-)
-
 
 def _remember_search(query: str) -> None:
     recent_reviews_ui.remember(st.session_state, query, datetime.now(ZoneInfo("Asia/Seoul")))

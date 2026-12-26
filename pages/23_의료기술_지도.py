@@ -21,7 +21,7 @@ from purchase_price.ui import theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 from purchase_price.ui.theme import page_header_html
 
-if getattr(nv, "VIEW_VERSION", 0) < 13:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
+if getattr(nv, "VIEW_VERSION", 0) < 14:  # 재시작 없이 배포되면 옛 모듈이 남는다: 새로 읽는다
     importlib.invalidate_caches()
     nv = importlib.reload(nv)
 if not hasattr(view, "MEDTECH_MAP_DETAIL_V2"):
@@ -166,14 +166,16 @@ def _render_list(
                 _open(picked_tech)
                 st.rerun()
 
-    query = st.text_input(
+    bar = theme.filter_bar("medtech")
+    query_col, sort_col, reset_col, download_col = bar.columns([3, 2, 1, 1], vertical_alignment="bottom")
+    query = query_col.text_input(
         "검색어", key=_QUERY_KEY, placeholder=nv.SEARCH_PLACEHOLDER, label_visibility="collapsed"
     ).strip()
 
     groups = nv.filter_groups(cards, today)
     defaults = nv.default_selection(groups)
     selection: dict[str, list[str]] = {}
-    with st.expander(nv.FILTER_EXPANDER):
+    with bar.expander(nv.FILTER_EXPANDER):
         plain = [group for group in groups if group.key != "area"]
         columns = dict(zip([group.key for group in plain], st.columns([1.15, 1.75, 1.15]), strict=True))
         for group in groups:
@@ -191,7 +193,6 @@ def _render_list(
                 or []
             )
 
-    sort_col, reset_col, download_col = st.columns([2.2, 1.0, 1.0], vertical_alignment="bottom")
     sort = sort_col.selectbox(
         nv.SORT_LABEL, list(nv.SORT_LABELS), format_func=nv.SORT_LABELS.__getitem__, key=_SORT_KEY
     )
@@ -201,11 +202,12 @@ def _render_list(
     download_col.download_button(
         nv.DOWNLOAD_LABEL, data=nv.csv_bytes(rows), file_name=nv.DOWNLOAD_FILE_NAME, mime="text/csv"
     )
-    st.caption(nv.count_text(len(rows), len(cards), query))
-    if rows:
-        _render_table(rows, pick_ver)
-    else:
-        _markdown(nv.empty_html())
+    with theme.sheet("medtech_table"):
+        st.caption(nv.count_text(len(rows), len(cards), query))
+        if rows:
+            _render_table(rows, pick_ver)
+        else:
+            _markdown(nv.empty_html())
     if query:
         _markdown(view.price_search_link_html(query))
 
@@ -222,16 +224,16 @@ def _render_table(rows: list[nv.TableRow], pick_ver: int) -> None:
         width="stretch",
         height=36 * (min(len(rows), 12) + 1) + 2,  # 열두 줄까지, 나머지는 표 안에서 내려 본다
         row_height=36,
+        placeholder="—",
         on_select="rerun",
         selection_mode="single-row",
         key=f"medtech_table::{pick_ver}",
         column_config={
-            "기술": st.column_config.TextColumn(width=170),
+            "기술": st.column_config.TextColumn(width=280),
             "상태": st.column_config.TextColumn(width=62),
             "시작": st.column_config.TextColumn(width=92),
             "종료": st.column_config.TextColumn(width=92),
             "업체": st.column_config.TextColumn(width=130),
-            "제품": st.column_config.TextColumn(width=130),
         },
     )
     picked_idx = nv.selected_table_row(event)
@@ -240,7 +242,7 @@ def _render_table(rows: list[nv.TableRow], pick_ver: int) -> None:
         st.rerun()
 
 
-_markdown(page_header_html(nv.TITLE, "", nv.EYEBROW))
+_markdown(page_header_html(nv.TITLE))
 
 try:
     _data_dir = medtech.DEFAULT_DATA_DIR

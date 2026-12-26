@@ -49,7 +49,7 @@ SEARCH_PLACEHOLDER = "모델명 · 품목명 · 업체명 · 허가번호"
 
 HOME_CSS = """
 <style>
-.pc-home-head {display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 16px;}
+.pc-home-head {display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 16px; margin-bottom:6px;}
 .pc-home-date {font-size:15px; color:var(--pc-muted); margin:0 0 6px 0;}
 .pc-home-h {font-size:17px; font-weight:700; color:var(--pc-navy); margin:0 0 8px 0;}
 .pc-home-sub {font-size:14px; color:var(--pc-text-2); line-height:1.6; margin:0; word-break:keep-all;}
@@ -299,10 +299,10 @@ def _render_reference(today: date) -> None:
                 _page_link(MEDTECH_PAGE, "신의료기술 고시 모두 보기")
 
 
-st.markdown(HOME_CSS, unsafe_allow_html=True)
 _today = medtech_map.today_kst()
+# 모양 규칙을 제목과 한 덩어리로 넣는다: 따로 두면 빈 칸만큼 제목이 다른 메뉴보다 내려간다.
 st.markdown(
-    f'<div class="pc-home-head">{page_header_html(APP_NAME)}<div class="pc-home-date">{esc(today_text(_today))}</div></div>',
+    f'{HOME_CSS}<div class="pc-home-head">{page_header_html(APP_NAME)}<div class="pc-home-date">{esc(today_text(_today))}</div></div>',
     unsafe_allow_html=True,
 )
 _render_start_box()

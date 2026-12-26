@@ -5,7 +5,6 @@ from datetime import date
 
 import pandas as pd
 import streamlit as st
-from streamlit.errors import StreamlitPageNotFoundError
 
 # A Streamlit process that started before a deploy keeps the old copies of imported modules (the page
 # file updates, its imports do not). Reload the ones this page uses, in dependency order, so the 거래가격
@@ -133,24 +132,22 @@ from purchase_price.ui.theme import (
     notice_html,
     page_header_html,
     sheet,
+    switch_links,
 )
 
 if not hasattr(equipment_radar_view, "INSIGHT_TABS"):  # 재시작 없는 배포: 옛 모듈을 다시 읽는다
     equipment_radar_view = importlib.reload(equipment_radar_view)
 
 st.set_page_config(page_title=dev.PAGE_TITLE, page_icon=":material/verified_user:", layout="wide")
-st.markdown(dev.DEVICE_CSS, unsafe_allow_html=True)
-if equipment_radar_view.enabled():  # 「의료장비 최신동향」 아래 화면: 같은 탭 버튼을 위에 둔다
-    for _column, (_path, _label) in zip(st.columns([1.3, 1.3, 5]), equipment_radar_view.INSIGHT_TABS):
-        try:
-            _column.page_link(_path, label=_label)
-        except StreamlitPageNotFoundError:  # 이 화면만 따로 실행될 때(시작 시험): 글자로만
-            _column.caption(_label)
-
-_head_col, _info_col = st.columns([6, 1.3], vertical_alignment="center")
+_head_col, _info_col = st.columns([6, 1.3], vertical_alignment="top")
 _head_col.markdown(page_header_html(dev.PAGE_TITLE), unsafe_allow_html=True)
-with _info_col.popover(dev.DATA_NOTES_POPOVER_LABEL):
-    st.markdown(dev.data_notes_markdown())
+with _info_col.container(horizontal=True, horizontal_alignment="right"):
+    with st.popover(dev.DATA_NOTES_POPOVER_LABEL):
+        st.markdown(dev.data_notes_markdown())
+if equipment_radar_view.enabled():  # 「의료장비 최신동향」 아래 화면: 두 화면이 제목 바로 아래 같은 전환 버튼을 쓴다
+    switch_links(equipment_radar_view.INSIGHT_TABS, "pages/4_의료기기_조회.py")
+# 모양 규칙은 제목 아래에 둔다: 위에 두면 빈 칸 하나만큼 제목이 다른 메뉴보다 내려간다.
+st.markdown(dev.DEVICE_CSS, unsafe_allow_html=True)
 
 settings = get_settings()
 mfds_key = (mfds_service_key_candidates(settings) or ("",))[0]
@@ -213,7 +210,9 @@ def _retry_button(slot: str, suffix: str = "") -> None:
 
 
 def _table(rows: list[dict[str, object]] | list[dict[str, str]], **kwargs: object) -> None:
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True, **kwargs)
+    st.dataframe(
+        pd.DataFrame(rows), use_container_width=True, hide_index=True, row_height=36, placeholder="—", **kwargs
+    )
 
 
 def _lookup_recall(model_name: str, product_name: str) -> object:
@@ -393,6 +392,7 @@ def _recent_table(rows: list[dict[str, str]], *, scope: str) -> int | None:
         use_container_width=True,
         hide_index=True,
         row_height=36,
+        placeholder="—",
         height=36 * (min(len(rows), 10) + 1) + 2,
         column_config={
             name: st.column_config.TextColumn(width=width)
@@ -797,18 +797,24 @@ def _render_lookup_tabs(*, handoff_note: str) -> None:
             st.markdown(dev.missing_key_notice_html("식약처 허가정보"), unsafe_allow_html=True)
 
         with st.form("medical-market-search"):
-            c1, c2 = st.columns(2)
+            c1, c2, c3 = st.columns([2, 2, 1], vertical_alignment="bottom")
             product_name = c1.text_input(
                 "품목명 (식약처에 등록된 이름)", placeholder="예: 심장충격기", key=WIDGET_PRODUCT
             )
             model_name = c2.text_input("모델명 (선택)", placeholder="예: Efficia DFM100", key=WIDGET_MODEL)
-            d1, d2, d3 = st.columns(3)
-            manufacturer = d1.text_input("제조·수입업체 (선택)", key=WIDGET_MANUFACTURER)
-            specification = d2.text_input("규격 (선택)")
-            intended_use = d3.text_input("용도 (선택)")
-            search_submitted = st.form_submit_button(
+            search_submitted = c3.form_submit_button(
                 dev.SEARCH_BUTTON, type="primary", disabled=not bool(mfds_key)
             )
+            # 값이 들어 있으면 접어서 숨기지 않는다.
+            _detail_open = any(
+                str(st.session_state.get(key, "")).strip()
+                for key in (WIDGET_MANUFACTURER, "medical_specification", "medical_intended_use")
+            )
+            with st.expander("상세 조건", expanded=_detail_open):
+                d1, d2, d3 = st.columns(3)
+                manufacturer = d1.text_input("제조·수입업체 (선택)", key=WIDGET_MANUFACTURER)
+                specification = d2.text_input("규격 (선택)", key="medical_specification")
+                intended_use = d3.text_input("용도 (선택)", key="medical_intended_use")
         if handoff_note:
             st.caption(handoff_note)
 

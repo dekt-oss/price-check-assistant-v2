@@ -81,7 +81,10 @@ def test_page_shows_stored_articles_and_collection_status_in_korean_time(stored_
     captions = _captions(app)
     status = next(text for text in captions if text.startswith("자동 수집 상태"))
     assert radar.seoul_time_text(FINISHED, "%H:%M") in status
-    assert "키워드 2개 중 1개 확인" in status and "확인 못 한 키워드: 병원 AI 도입" in status
+    assert "키워드 2개 중 1개 확인" in status
+    # 실패한 키워드는 접기 밖 경고로만 한 번 적는다.
+    assert "확인 못 한 키워드" not in status
+    assert [w.value for w in app.warning if "확인 못 한 키워드: 병원 AI 도입" in w.value]
     assert "읽음·중요 표시의 저장 연결 상태는 표시를 처음 바꿀 때 확인됩니다." in captions
     assert len(app.selectbox) == 3
     assert any(f"<b>NEW</b> · {radar.seoul_time_text(FINISHED)} · a.kr" in str(item.value) for item in app.markdown)
@@ -92,7 +95,7 @@ def test_page_shows_stored_articles_and_collection_status_in_korean_time(stored_
 def test_page_presents_a_simple_primary_news_workflow(stored_list) -> None:
     app = _run()
 
-    assert app.title[0].value == "병원 뉴스"
+    assert any('<div class="pc-title">병원 뉴스</div>' in str(m.value) for m in app.markdown)
     assert len(app.metric) == 0
     board = _board_html(app)
     assert all(label in board for label in ("구매팀이 먼저 볼 것", "그 밖에 많이 보도된 이슈", "오늘 나온 기사"))
@@ -102,15 +105,15 @@ def test_page_presents_a_simple_primary_news_workflow(stored_list) -> None:
         else "scan" if el.type == "button" and el.label == "새 기사 확인" else None
         for el in _flatten(app.main)
     ]
-    assert "board" in order and "scan" in order and order.index("board") < order.index("scan")
+    assert "board" in order and "scan" in order and order.index("scan") < order.index("board")  # 제목 오른쪽
     assert app.button[0].label == "새 기사 확인"
-    assert app.subheader[0].value == "최근 3일 주요 이슈"
+    assert any(">최근 3일 주요 이슈</div>" in str(m.value) for m in app.markdown)
     assert any(f"<summary>관련 기사 3건 · 첫 보도 {radar.seoul_time_text(FINISHED)}</summary>" in str(item.value) for item in app.markdown)
     assert [expander.label for expander in app.expander if expander.label in {"관심 키워드 설정", "상세 필터"}] == [
         "관심 키워드 설정",
         "상세 필터",
     ]
-    assert any("문자·이메일 알림 준비 중" in text for text in _captions(app))
+    assert not any("문자·이메일 알림 준비 중" in text for text in _captions(app))  # 알림 기능이 꺼진 화면에는 안내를 두지 않는다
 
 
 def test_page_explains_how_to_get_issues_when_old_index_has_none(stored_list) -> None:
