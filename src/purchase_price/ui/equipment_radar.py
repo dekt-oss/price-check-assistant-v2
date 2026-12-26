@@ -2,27 +2,27 @@
 
 from __future__ import annotations
 
-import json
 import os
-from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
-from statistics import median
 from typing import Any
 
+from purchase_price.services import purchase_notices
 from purchase_price.services.equipment_trends import UNKNOWN_MODEL
 from purchase_price.ui import model_links, theme
 
-PERIOD_QUARTERS_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
-AWARD_BUDGET_V1 = True
 HOLDINGS_V1 = True
-FEED_BOARD_V1 = True
+PURCHASE_BOARD_V1 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
 
-KIND_LABELS = {"prespec": "사전규격", "bid": "입찰공고", "award": "낙찰"}
 CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
 CAPTION = (
-    "나라장터에 공고된 대학병원 구매만 보입니다. 금액은 배정예산·추정가격·낙찰총액이며 같은 제품의 단가가 아닙니다. "
-    "가격 판정에 쓰지 않습니다. 장비 구분은 규칙으로 붙인 표시이므로 '소모품·시약'·'기타'도 켜서 확인해 주세요."
+    "다른 병원들이 어떤 의료기기를 얼마에 샀는지 나라장터 구매 공고로 보여 줍니다. "
+    "자체 조달시스템으로 개찰한 공고(대학병원 대부분)는 낙찰 금액과 업체가 비어 있습니다."
+)
+AVERAGE_CAPTION = (
+    "평균은 낙찰총액을 수량으로 나눈 1대 값의 평균입니다. 여러 장비를 묶은 공고, 단가계약·임대·지원사업, "
+    "수량이 「식」이거나 제목과 다른 공고는 뺐습니다. 모델과 사양이 섞여 있어 참고용이며, 가격 조사와 견적 판정에는 쓰지 않습니다. "
+    f"1대 값을 아는 낙찰이 {purchase_notices.MIN_PRICED}건보다 적으면 평균을 내지 않습니다."
 )
 
 
@@ -42,17 +42,17 @@ def filter_rows(
     rows: Iterable[Mapping[str, Any]],
     *,
     categories: Iterable[str],
-    kinds: Iterable[str],
     institutions: Iterable[str] = (),
+    awarded_only: bool = False,
     since: date | None = None,
     until: date | None = None,
     text: str = "",
 ) -> list[Mapping[str, Any]]:
-    categories, kinds, institutions = set(categories), set(kinds), set(institutions)
-    needle = text.strip().casefold()
+    categories, institutions = set(categories), set(institutions)
+    needle = "".join(text.split()).casefold()
     out = []
     for row in rows:
-        if row["category"] not in categories or row["kind"] not in kinds:
+        if row["category"] not in categories or (awarded_only and not row["awarded"]):
             continue
         if institutions and row["institution"] not in institutions:
             continue
@@ -60,7 +60,7 @@ def filter_rows(
             posted = _posted(row)
             if posted is None or (since and posted < since) or (until and posted > until):
                 continue
-        if needle and needle not in f"{row['title']} {row['detail_name']}".casefold():
+        if needle and needle not in "".join(f"{row['title']} {row['detail_name']} {row['institution']}".split()).casefold():
             continue
         out.append(row)
     return out
@@ -110,40 +110,37 @@ def default_period(options: list[tuple], today: date) -> tuple:
     return ("year", today.year) if ("year", today.year) in years else (years[0] if years else PERIOD_ALL)
 
 
-def _amount(row: Mapping[str, Any]) -> str:
-    for column, label in (("award_amount", "낙찰총액"), ("budget", "배정예산"), ("estimate", "추정가격")):
-        if row.get(column):
-            return f"{label} {int(row[column]):,}원"
-    return "금액 미기재"
-
-
 def table_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    out = []
-    for row in rows:
-        urls = json.loads(row.get("spec_urls") or "[]")
-        out.append(
-            {
-                "공고일": row["posted"] or "미확인",
-                "단계": KIND_LABELS.get(row["kind"], row["kind"]),
-                "기관": row["institution"],
-                "공고명": row["title"],
-                "세부품명": row["detail_name"] or "",
-                "금액": _amount(row),
-                "낙찰업체": row.get("winner") or "",
-                "마감": row.get("deadline") or "",
-                "규격서": urls[0] if urls else None,
-                "구분": CATEGORY_LABELS.get(row["category"], row["category"]),
-            }
-        )
-    return out
+    return [
+        {
+            "공고일": row["posted"] or "미확인",
+            "병원": row["institution"],
+            "품목": row["detail_name"],
+            "수량": " ".join(str(part) for part in (row["quantity"], row["unit"]) if part),
+            "예산(원)": row["budget"],
+            "낙찰총액(원)": row["award_amount"],
+            "1대당(원)": row["unit_award"],
+            "낙찰업체": row["winner"] or "",
+            "구매 건": row["title"],
+            "공고": row["url"],
+            "규격서": row["spec_url"],
+        }
+        for row in rows
+    ]
 
 
-def closing_soon(rows: Iterable[Mapping[str, Any]], *, today: date, days: int = 7) -> list[Mapping[str, Any]]:
-    """사전규격 whose 의견 등록 마감 is within `days` from today, soonest first."""
-
-    last = (today + timedelta(days=days)).isoformat()
-    soon = [r for r in rows if r["kind"] == "prespec" and r.get("deadline") and today.isoformat() <= r["deadline"] <= last]
-    return sorted(soon, key=lambda r: r["deadline"])
+def item_table(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "품목": item["name"],
+            "구매 건수": item["notices"],
+            "1대 평균(원)": item["average"],
+            "최저(원)": item["low"],
+            "최고(원)": item["high"],
+            "평균에 쓴 낙찰": item["priced"],
+        }
+        for item in items
+    ]
 
 
 def with_price_links(table: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -168,92 +165,64 @@ def trend_caption(meta: Mapping[str, str]) -> str:
     )
 
 
-FEW_AWARDS = 5  # 이보다 적은 세부품명은 「참고용」
-AWARD_BUDGET_CAPTION = (
-    "낙찰액을 같은 공고번호 입찰공고의 배정예산으로 나눈 값이며, 나라장터 낙찰률(예정가격 대비)과 다릅니다. "
-    "배정예산이 없거나 입찰공고가 목록에 없는 낙찰(예산 2천만 원 미만 공고 등)은 빠집니다. "
-    "품목을 나눠 낙찰한 공고는 비율이 낮게 나올 수 있어 가운데 값만 보여 줍니다. "
-    f"{FEW_AWARDS}건 미만인 세부품명은 참고용입니다."
-)
+RANK_ROWS = 5
 
 
-def with_bid_detail_names(awards: Iterable[Mapping[str, Any]], rows: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
-    """낙찰 자료에는 세부품명이 비어 있는 일이 많아, 같은 공고번호 입찰공고의 세부품명으로 채운다."""
-
-    names = {r["notice_no"]: r["detail_name"] for r in rows if r["kind"] == "bid" and r.get("detail_name")}
-    return [a if a.get("detail_name") else {**a, "detail_name": names.get(a.get("notice_no"))} for a in awards]
+def short_won(value: float) -> str:
+    return f"{value / 100_000_000:,.1f}억원" if value >= 99_950_000 else f"{value / 10_000:,.0f}만원"
 
 
-def award_budget_ratios(awards: Iterable[Mapping[str, Any]], rows: Iterable[Mapping[str, Any]]) -> list[tuple[str, float]]:
-    """낙찰마다 (세부품명, 낙찰액 ÷ 같은 공고번호 입찰공고의 배정예산). 예산이나 낙찰액이 없으면 뺀다."""
-
-    bids = {r["notice_no"]: r for r in rows if r["kind"] == "bid" and r.get("budget")}
-    out = []
-    for award in awards:
-        bid = bids.get(award["notice_no"])
-        if award["kind"] == "award" and bid and award.get("award_amount"):
-            name = bid.get("detail_name") or award.get("detail_name") or "세부품명 미기재"
-            out.append((name, award["award_amount"] / bid["budget"]))
-    return out
+def _recent_html(rows: Iterable[Mapping[str, Any]]) -> str:
+    lines = []
+    for row in rows:
+        url = str(row["url"] or "")
+        name = theme.esc(row["institution"])
+        if url.startswith(("https://", "http://")):
+            name = f'<a href="{theme.esc(url)}" target="_blank" rel="noopener">{name}</a>'
+        lines.append(f"<li><span>{name}<br>{theme.esc(row['detail_name'] or row['title'])}</span><b>{short_won(row['award_amount'])}</b></li>")
+    return f'<ul class="pc-list">{"".join(lines)}</ul>'
 
 
-def award_budget_table(pairs: Iterable[tuple[str, float]]) -> list[dict[str, Any]]:
-    groups: dict[str, list[float]] = defaultdict(list)
-    for name, ratio in pairs:
-        groups[name].append(ratio)
-    table = [
-        {
-            "세부품명": name,
-            "건수": len(values),
-            "예산 대비 낙찰액(가운데 값, %)": round(median(values) * 100, 1),
-            "참고": "참고용(건수 적음)" if len(values) < FEW_AWARDS else "",
-        }
-        for name, values in groups.items()
-    ]
-    return sorted(table, key=lambda r: (-r["건수"], r["세부품명"]))
+def purchase_board_cells(rows: Iterable[Mapping[str, Any]], items: list[Mapping[str, Any]]) -> list[theme.BoardCell]:
+    """답 세 칸: 무엇을 많이 사나 · 1대에 평균 얼마 · 최근 산 병원. 아래 표와 같은 목록만 받아 센다."""
 
-
-BIG_MAX = 10  # 큰 글자는 공백 포함 이 글자 수까지만
-RANK_ROWS = 4
-
-
-def feed_board_cells(
-    awards: Iterable[Mapping[str, Any]], pairs: list[tuple[str, float]], soon: list[Mapping[str, Any]]
-) -> list[theme.BoardCell]:
-    """공고 피드 위쪽 답 세 칸. 표와 같은 목록(awards·pairs·soon)만 받아 세므로 표와 숫자가 어긋나지 않는다."""
-
-    awards = list(awards)
-    counts = Counter(name for name in (str(a.get("detail_name") or "").strip() for a in awards) if name)
-    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:RANK_ROWS]
-    blank = len(awards) - sum(counts.values())
-    if not awards:
-        first = theme.BoardCell("무엇이 많이 낙찰되나", "—", note="이 조건의 낙찰이 없습니다")
-    else:
-        note = f"이 조건의 낙찰 {len(awards):,}건" + (f" · 세부품명 없는 낙찰 {blank:,}건 제외" if blank else "")
-        if ranked:
-            name, top = ranked[0]
-            big, big_note = (f"{name} {top:,}건", "") if len(f"{name} {top:,}건") <= BIG_MAX else (f"{top:,}건", name)
-            body = theme.rank_html([theme.RankRow(n, c / top * 100, f"{c:,}건") for n, c in ranked])
-        else:
-            big, big_note, body = "—", "", ""
-        first = theme.BoardCell("무엇이 많이 낙찰되나", big, big_note=big_note, body_html=body, note=note)
-    if pairs:
-        second = theme.BoardCell(
-            "예산의 몇 %에 낙찰되나",
-            f"{median(ratio for _, ratio in pairs):.1%}",
-            big_note=f"{len(pairs):,}건의 가운데 값",
-            note="낙찰액 ÷ 같은 공고의 배정예산 · 나라장터 낙찰률(예정가격 대비)과 다른 값",
+    top = [item for item in items if item["notices"]][:RANK_ROWS]
+    if top:
+        first = theme.BoardCell(
+            "병원들이 많이 사는 품목",
+            f"{top[0]['notices']:,}건",
+            big_note=top[0]["name"],
+            body_html=theme.rank_html(
+                [theme.RankRow(i["name"], i["notices"] / top[0]["notices"] * 100, f"{i['notices']:,}건") for i in top]
+            ),
+            note="구매 건수 · 다시 올린 공고는 한 건으로 셉니다",
         )
     else:
-        why = "이 조건의 낙찰 중 배정예산과 이어지는 공고가 없습니다" if awards else "이 조건의 낙찰이 없습니다"
-        second = theme.BoardCell("예산의 몇 %에 낙찰되나", "—", note=why)
-    if soon:
-        third_note = f"가장 빠른 마감 {soon[0]['deadline']} · 표는 화면 아래에 있습니다"
+        first = theme.BoardCell("병원들이 많이 사는 품목", "—", note="이 조건의 구매 공고가 없습니다")
+    priced = [item for item in items if item["average"]][:RANK_ROWS]
+    if priced:
+        widest = max(item["average"] for item in priced)
+        second = theme.BoardCell(
+            "1대에 평균 얼마에 샀나",
+            short_won(priced[0]["average"]),
+            big_note=priced[0]["name"],
+            body_html=theme.rank_html(
+                [theme.RankRow(f"{i['name']} ({i['priced']}건)", i["average"] / widest * 100, short_won(i["average"])) for i in priced]
+            ),
+            note="낙찰총액 ÷ 수량 · 괄호는 평균에 쓴 낙찰 수 · 모델과 사양이 섞인 참고값",
+        )
     else:
-        third_note = "이 조건에서 7일 안에 마감하는 사전규격이 없습니다"
-    third = theme.BoardCell(
-        "의견 마감이 가까운 사전규격", f"{len(soon):,}건", big_note="7일 안에 의견 마감", note=third_note
-    )
+        second = theme.BoardCell("1대에 평균 얼마에 샀나", "—", note="이 조건에는 1대 값을 셀 낙찰이 부족합니다")
+    recent = sorted(
+        (row for row in rows if row["award_amount"]), key=lambda row: (row["award_date"] or "", row["notice_no"]), reverse=True
+    )[: RANK_ROWS - 1]
+    if recent:
+        third = theme.BoardCell(
+            "최근 산 병원", recent[0]["award_date"] or "—", big_note="가장 최근 낙찰", body_html=_recent_html(recent),
+            note="금액은 낙찰총액 · 병원을 누르면 공고가 열립니다",
+        )
+    else:
+        third = theme.BoardCell("최근 산 병원", "—", note="이 조건의 낙찰이 없습니다")
     return [first, second, third]
 
 

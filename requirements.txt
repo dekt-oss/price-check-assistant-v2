@@ -1,6 +1,7 @@
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-26e: restart so partial model search and the hospital purchase screen load.
 # Revision 2026-12-26d: restart so bold hospital names and the link arrow fix load.
 # Revision 2026-12-26c: restart so the result screen loads the section bar and the trade plot.
 # Revision 2026-12-26b: restart so theme.py shows two-line names in the answer cells.

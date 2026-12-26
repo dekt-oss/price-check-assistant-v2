@@ -1,11 +1,10 @@
-"""주요장비 레이더 (plan 2026-12-03 R2): 대학병원 사전규격·입찰·낙찰 feed from the R2 snapshot the daily
-Equipment Radar Collect job publishes. Read-only; no 외부 AI, no price judgement."""
+"""의료장비 최신동향: 전국 병원의 나라장터 구매 공고(services/purchase_notices), 도입 추세, 보유 비교.
+R2 스냅샷을 읽기만 한다. 외부 AI 없음, 가격 판정 없음."""
 
 # ruff: noqa: E402  (imports follow the stale-module refresh below)
 from __future__ import annotations
 
 import importlib
-import statistics
 import sys
 import tempfile
 from datetime import datetime
@@ -19,7 +18,7 @@ from streamlit.errors import StreamlitPageNotFoundError
 _RUNTIME_MARKERS = (
     ("purchase_price.services.equipment_trends", "HOLDINGS_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "with_bid_detail_names"),
+    ("purchase_price.ui.equipment_radar", "PURCHASE_BOARD_V1"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -33,21 +32,39 @@ for _name, _marker in _RUNTIME_MARKERS:
 from purchase_price.config import get_settings
 from purchase_price.services import equipment_radar as radar
 from purchase_price.services import equipment_trends as trends
+from purchase_price.services import purchase_notices
+from purchase_price.ui import award_history as award_history_view
 from purchase_price.ui import equipment_radar as view
 from purchase_price.ui import model_links, theme
+from purchase_price.ui.number_columns import number_column_config
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 
 hydrate_streamlit_runtime_secrets()
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-equipment-radar"
 
 
-@st.cache_data(ttl=600, show_spinner="공고 자료를 불러오는 중…")
-def _load() -> tuple[list[dict], dict[str, str]] | None:
-    found = radar.download_current(get_settings(), _CACHE_DIR)
-    if found is None:
-        return None
-    rows, meta = radar.read_sqlite(found[0])
-    return rows, meta
+@st.cache_resource(ttl=600, max_entries=1, show_spinner="병원 구매 자료를 불러오는 중…")
+def _load() -> tuple[list[dict], str, list[str]]:
+    """(구매 목록, 자료 기준일 문장, 못 읽은 자료 이름). 두 자료는 따로 읽어 한쪽이 없어도 화면이 뜬다."""
+
+    history: list[dict] = []
+    radar_rows: list[dict] = []
+    as_of, failed = [], []
+    try:
+        path = award_history_view.snapshot_path() if award_history_view.enabled() else None
+        if path:
+            history = purchase_notices.read_history(path)
+            as_of.append(f"전국 병원 {max((r['posted'] or '' for r in history if r['kind'] == 'bid'), default='미확인')}까지")
+    except Exception as exc:  # noqa: BLE001 - 대학병원 자료만으로도 보여 준다
+        failed.append(f"전국 병원 자료({type(exc).__name__})")
+    try:
+        found = radar.download_current(get_settings(), _CACHE_DIR)
+        if found:
+            radar_rows, meta = radar.read_sqlite(found[0])
+            as_of.append(f"대학병원 {meta.get('data_as_of', '미확인')}까지")
+    except Exception as exc:  # noqa: BLE001 - 전국 자료만으로도 보여 준다
+        failed.append(f"대학병원 자료({type(exc).__name__})")
+    return purchase_notices.purchases(history, radar_rows), " · ".join(as_of), failed
 
 
 st.title(view.INSIGHT_TITLE)
@@ -127,7 +144,7 @@ def _render_holdings(path: Path) -> None:
     st.caption(view.holdings_caption(trends.meta(path)))
 
 
-feed_tab, trend_tab, holdings_tab = st.tabs(["공고 피드", "도입 추세", "보유 비교"])
+feed_tab, trend_tab, holdings_tab = st.tabs(["병원 구매 현황", "도입 추세", "보유 비교"])
 try:
     trends_path = _trends_path()
     trends_error = None
@@ -148,72 +165,49 @@ for _tab, _render, _name in ((trend_tab, _render_trends, "도입 추세"), (hold
 
 def _render_feed() -> None:
     st.caption(view.CAPTION)
-
-    try:
-        loaded = _load()
-    except Exception as exc:  # R2 missing or unreadable: say so, never break other pages
-        st.warning(f"공고 자료를 불러오지 못했습니다 ({type(exc).__name__}). 잠시 뒤 다시 열어 주세요.")
+    rows, as_of, failed = _load()
+    if failed:
+        _load.clear()  # 실패는 10분 동안 붙잡아 두지 않는다
+        st.warning(f"불러오지 못한 자료가 있습니다: {', '.join(failed)}. 잠시 뒤 다시 열어 주세요.")
+    if not rows:
+        if not failed:
+            st.info("병원 구매 자료를 준비하는 중입니다. 첫 수집이 끝나면 여기에 보입니다.")
         return
-    if loaded is None:
-        st.info("공고 자료를 준비하는 중입니다. 첫 수집이 끝나면 여기에 공고가 보입니다.")
-        return
 
-    rows, meta = loaded
     today = datetime.now(ZoneInfo("Asia/Seoul")).date()
-    st.caption(f"자료 기준일 {meta.get('data_as_of', '미확인')} · 공고 {len(rows):,}건")
+    st.caption(f"자료 기준 · {as_of}")
 
     board_slot = st.container()  # 답 칸은 탭 바로 아래, 조건은 그 밑(값은 조건을 읽은 뒤에 채운다)
-    left, middle, right, where = st.columns([1.4, 2.2, 1, 1.6])
+    text = st.text_input("품목·병원·공고 이름으로 찾기", placeholder="예: 초음파, 인공호흡기, 의료원")
+    left, right, where, only = st.columns([1.6, 1.1, 2, 1.1], vertical_alignment="bottom")
     categories = left.multiselect(
         "구분", list(view.CATEGORY_LABELS), default=["equipment"], format_func=view.CATEGORY_LABELS.get
     )
-    kinds = middle.multiselect("단계", list(view.KIND_LABELS), default=list(view.KIND_LABELS), format_func=view.KIND_LABELS.get)
-    periods = view.period_options(rows)  # 구분·단계를 바꿔도 선택지가 사라지지 않게 전체 공고로 만든다
+    periods = view.period_options(rows)
     period = right.selectbox("기간", periods, index=periods.index(view.default_period(periods, today)), format_func=view.period_label)
     since, until = view.period_range(period)
-    institutions = where.multiselect("기관", sorted({r["institution"] for r in rows}), placeholder="전체 기관")
-    text = st.text_input("공고명·세부품명 검색", placeholder="예: 초음파, MRI, 인공호흡기")
+    institutions = where.multiselect("병원", sorted({r["institution"] for r in rows}), placeholder="전체 병원")
+    awarded_only = only.checkbox("낙찰된 것만")
 
-    soon = view.closing_soon(view.filter_rows(rows, categories=categories, kinds=['prespec'], institutions=institutions, text=text), today=today)
     shown = view.filter_rows(
-        rows,
-        categories=categories,
-        kinds=kinds,
-        institutions=institutions,
-        since=since,
-        until=until,
-        text=text,
+        rows, categories=categories, institutions=institutions, awarded_only=awarded_only, since=since, until=until, text=text
     )
-    # 단계 선택과 상관없이, 같은 구분·기관·기간·검색어의 낙찰만 센다
-    awards = view.filter_rows(
-        rows, categories=categories, kinds=["award"], institutions=institutions, since=since, until=until, text=text
-    )
-    pairs = view.award_budget_ratios(awards, rows)
+    items = purchase_notices.by_item(shown)
+    board_slot.markdown(theme.board_html(view.purchase_board_cells(shown, items)), unsafe_allow_html=True)
 
-    board_slot.markdown(theme.board_html(view.feed_board_cells(view.with_bid_detail_names(awards, rows), pairs, soon)), unsafe_allow_html=True)
-    st.markdown(f"**{len(shown):,}건**")
-    st.dataframe(
-        view.table_rows(shown),
-        hide_index=True,
-        column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
-    )
-
-    if pairs:
-        overall = statistics.median(ratio for _, ratio in pairs)
-        with st.expander(f"예산 대비 낙찰액 비율 · {len(pairs):,}건 · 가운데 값 {overall:.1%}"):
-            st.caption(view.AWARD_BUDGET_CAPTION)
-            st.dataframe(view.award_budget_table(pairs), hide_index=True)
-    elif awards:
-        st.caption("예산 대비 낙찰액 비율: 이 조건의 낙찰 중 배정예산과 이어지는 공고가 없습니다.")
-
-    if soon:  # 공고 표 아래: 사전규격 마감은 맨 위에 둘 만큼 중요하지 않다(소유자 결정 2026-12-23)
-        with theme.sheet("prespec"):
-            st.markdown(f"**사전규격 의견 마감 임박 (7일 이내) · {len(soon)}건**")
-            st.dataframe(
-                view.table_rows(soon),
-                hide_index=True,
-                column_config={"규격서": st.column_config.LinkColumn("규격서", display_text="열기")},
-            )
+    if items:
+        st.markdown("**품목별 평균 구매가**")
+        table = view.item_table(items)
+        st.dataframe(table, hide_index=True, height=300, column_config=number_column_config(table))
+        st.caption(view.AVERAGE_CAPTION)
+    hospitals = len({r["institution"] for r in shown})
+    st.markdown(f"**병원 구매 목록 · {len(shown):,}건 · 병원 {hospitals:,}곳**")
+    table = view.table_rows(shown)
+    links = {
+        "공고": st.column_config.LinkColumn("공고", display_text="열기"),
+        "규격서": st.column_config.LinkColumn("규격서", display_text="열기"),
+    }
+    st.dataframe(table, hide_index=True, column_config=number_column_config(table, links))
 
 
 with feed_tab:

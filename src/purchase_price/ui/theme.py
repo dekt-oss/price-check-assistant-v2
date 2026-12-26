@@ -142,7 +142,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 /* 이름은 두 줄까지: 한 줄로 자르면 앞이 같은 모델 이름끼리 구별되지 않는다 */
 .pc-rank span {{overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.4; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-rank i {{display:block; height:6px; border-radius:4px; background:var(--pc-border-strong);}}
-.pc-rank b {{font-weight:600;}}
+.pc-rank b {{font-weight:600; min-width:76px; text-align:right;}}
 .pc-rank em {{font-style:normal; font-size:13px; color:var(--pc-muted); text-align:right;}}
 .pc-rank em.pc-down {{color:var(--pc-primary); font-weight:600;}}
 .pc-rank li.pc-me span, .pc-rank li.pc-me b {{font-weight:800;}}
