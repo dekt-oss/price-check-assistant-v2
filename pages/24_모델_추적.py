@@ -22,8 +22,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.market_survey_export", "MACHINE_UNITS_V1"),
     ("purchase_price.services.model_trace", "MACHINE_UNITS_V1"),
     ("purchase_price.ui.model_trace", "MACHINE_UNITS_V1"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V3"),
-    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V3"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
     ("purchase_price.services.track_b_db_quote_comparison", "ONE_PRODUCT_V1"),
     ("purchase_price.services.track_b_live_gap_fill", "ONE_PRODUCT_V1"),
 

@@ -1154,6 +1154,6 @@ def model_suggestions_html(
 
 ONE_MARKET_PRICE_V1 = True
 
-PRICE_BINS_V3 = True
+PRICE_BINS_V5 = True
 
 MACHINE_UNITS_V1 = True

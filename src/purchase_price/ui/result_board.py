@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -30,7 +31,7 @@ RESULT_BOARD_V1 = True
 RESULT_BOARD_TABS_V1 = True
 # 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
 RESULT_BOARD_SECTIONS_V1 = True
-PRICE_BINS_V3 = True
+PRICE_BINS_V5 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -345,10 +346,23 @@ def trade_plot_html(
         f'<span class="pc-zone" style="bottom:{y(band_low):.1f}%;height:{y(band_high) - y(band_low):.1f}%"></span>',
         *(f'<span class="pc-gy" style="bottom:{y(tick):.1f}%"><u>{_short_won(tick)}</u></span>' for tick in ticks),
     ]
-    marks = [(date(year, 1, 1), f"{year}년") for year in range(first.year + 1, last.year + 1)]
-    if not marks:  # 한 해 안의 거래: 처음과 마지막 날짜만 적는다
-        marks = [(day, f"{day:%Y-%m}") for day in dict.fromkeys((first, last))]
-    parts += [f'<span class="pc-gx" style="left:{x(day):.1f}%"><u>{label}</u></span>' for day, label in marks]
+    marks: list[tuple[date, str]] = []
+    start = first.year * 12 + first.month - 1
+    for step in (1, 2, 3, 6, 12, 24, 60):
+        index = (start // step + 1) * step
+        marks = []
+        while (day := date(index // 12, index % 12 + 1, 1)) < last:
+            marks.append((day, f"{day.year % 100:02d}년 {day.month}월"))
+            index += step
+        if len(marks) <= 5:
+            break
+    if len(marks) < 3:  # 눈금이 적으면 처음과 마지막 날짜만 적는다
+        marks = [(day, f"{day:%y}년 {day.month}월 {day.day}일") for day in dict.fromkeys((first, last))]
+    ends = {marks[0][0], marks[-1][0]}  # 좁은 화면에서는 글자가 겹치지 않게 처음과 끝 눈금만 읽는다
+    parts += [
+        f'<span class="pc-gx{"" if day in ends else " pc-gx-mid"}" style="left:{x(day):.1f}%"><u>{label}</u></span>'
+        for day, label in marks
+    ]
     parts.append(f'<span class="pc-mid" style="bottom:{y(middle):.1f}%"></span>')
     tags = [(y(middle), "", "시장단가", _bin_money(Decimal(str(median))))]
     if asked is not None:
@@ -505,13 +519,7 @@ def price_bins_html(summary: Any, *, quote: Decimal | None = None) -> str:
         )
     for i in range(len(bins.counts) + 1):
         value = bins.start + i * bins.step
-        edge = " pc-tick-edge" if i in {0, len(bins.counts)} else ""
-        if i == 0:
-            edge += " pc-tick-start"
-        elif i == len(bins.counts):
-            edge += " pc-tick-end"
-        if len(bins.counts) > 1 and len(bins.counts) % 2 and i == len(bins.counts) - 1:
-            edge += " pc-tick-before-edge"
+        edge = " pc-tick-start" if i == 0 else " pc-tick-end" if i == len(bins.counts) else ""
         parts.append(
             f'<span class="pc-bin-tick pc-tick-{i % 2}{edge}" style="left:{left+i*width:.4f}%">{theme.esc(_bin_money(value))}</span>'
         )
@@ -550,9 +558,11 @@ def price_bins_html(summary: Any, *, quote: Decimal | None = None) -> str:
             f" · 견적보다 싼 거래 {sum(p < quote for p in prices)}건"
             f" · 같은 가격 {prices.count(quote)}건 · 비싼 거래 {sum(p > quote for p in prices)}건"
         )
+    # 휴대폰에서 "440 / 만 원" 으로 갈라지지 않게 묶는다
+    note_html = re.sub(r"(정확히 [^ ]+ 원입니다)", r"<span>\1</span>", theme.esc(note))
     return (
         f'<div class="pc-bins" role="group" aria-label="가격대별 거래 건수">{"".join(parts)}</div>'
-        f'<p class="pc-bin-note">{theme.esc(note)}</p>'
+        f'<p class="pc-bin-note">{note_html}</p>'
     )
 
 
@@ -679,25 +689,27 @@ def suppliers_section_html(
     prices: dict[str, list[Decimal]] = {}
     for trade in priced_trades:
         prices.setdefault(" ".join(trade.supplier.split()), []).append(trade.unit_price)
-    body, unpriced = "", ""
+    body, unpriced, partial = "", "", ""
     for row in ranked[:SUPPLIERS_SHOWN]:
         name = str(row["납품업체"])
+        count = int(row["거래 건수"] or 0)
         paid = prices.get(" ".join(name.split()), [])
         price = "—" if not paid else _won(min(paid)) if min(paid) == max(paid) else f"{min(paid):,.0f}<br>~ {_won(max(paid))}"
-        if 0 < len(paid) < int(row["거래 건수"] or 0):  # 납품 건수에는 단가 계산에서 뺀 거래도 들어 있다
-            price += f"<small>단가는 {len(paid)}건 기준</small>"
+        if 0 < len(paid) < count:  # 납품 건수에는 단가 계산에서 뺀 거래도 들어 있다
+            price += f"<small>{count}건 중 {len(paid)}건의 단가</small>"
+            partial = " · 납품 건수보다 단가 건수가 적은 것은 1대 가격이 아니거나 단위가 다르거나 계산한 단가인 거래를 뺐기 때문입니다"
         if not paid:
             unpriced = " · 단가 —는 가격 계산에 쓸 거래가 없는 업체(단위가 다르거나 계산 단가)"
         latest = f"최근 납품 {row['최근 거래']}" if row["최근 거래"] else "납품일 미확인"
         body += (
             f"<tr><td>{_link(name, url(name))}<small>{theme.esc(latest)}</small></td>"
-            f"<td><b>{int(row['거래 건수'] or 0)}건</b></td><td>{price}</td></tr>"
+            f"<td><b>{count}건</b></td><td>{price}</td></tr>"
         )
     more = f' · <a href="#rl-trades">전체 {len(ranked)}곳 보기</a>' if len(ranked) > SUPPLIERS_SHOWN else ""
     return (
         f'<section id="rl-who"><h4>누가 파는가<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
         f"<table><tr><th>업체</th><th>납품</th><th>단가</th></tr>{body}</table>"
-        f'<p class="pc-one">업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다{unpriced}{more}</p></section>'
+        f'<p class="pc-one">업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다{unpriced}{partial}{more}</p></section>'
     )
 
 
@@ -762,6 +774,7 @@ def models_section_html(
     main_unit: str | None,
     maker: str = "",
     price: Decimal | None = None,
+    own_count: int | None = None,
     url: Callable[[str], str],
 ) -> str:
     def empty(text: str) -> str:
@@ -780,13 +793,14 @@ def models_section_html(
         delta = ""
         if own is not None and not mine and own_price > 0:
             gap = f"{(model.median - own_price) / own_price * 100:+,.0f}%".replace("-", "−")
-            delta = f"<small>이 제품보다 {gap}</small>"
+            delta = "<small>이 제품과 거의 같음</small>" if gap in {"+0%", "−0%"} else f"<small>이 제품보다 {gap}</small>"
         name = theme.esc(model.model_name) if mine else _link(model.model_name, url(model.model_name))
         under = "이 제품" if mine else model.manufacturer or "제조사 미기재"
+        count = (f"{own_count:,}건" if own_count is not None else "") if mine and price is not None else f"{model.trade_count:,}건"
         return (
             f"<tr{' class=pc-mine' if mine else ''}><td>{f'<b>{name}</b>' if mine else name}<small>{theme.esc(under)}</small></td>"
             f"<td><b>{_won(own_price if mine else model.median)}</b>{delta}</td>"
-            f"<td>{'' if mine and price is not None else f'{model.trade_count:,}건'}</td></tr>"
+            f"<td>{count}</td></tr>"
         )
 
     body = (row(own, mine=True) if own is not None else "") + "".join(row(model, mine=False) for model in others)
@@ -807,16 +821,17 @@ def answer_html(*sections: str, basis_markup: str = "", after_price_html: str = 
 
 
 def spy_items(
-    *, quote_entered: bool, status: str, label: str, median: Decimal | None, suppliers: int, models: int, trades: int
+    *, quote_entered: bool, status: str, label: str, median: Decimal | None, suppliers: int, models: int | None, trades: int
 ) -> list[theme.SpyItem]:
     """위치 띠 다섯 칸. 이름 옆에 그 구역의 답을 적는다. 색은 판정 상태 코드로만 정한다."""
 
     tone = {STATUS_CHECK: "warn", STATUS_IN_RANGE: "ok"}.get(status, "") if quote_entered else ""
+    models_text = "확인 중" if models is None else "없음" if models == 0 else f"{models}개"
     return [
         theme.SpyItem("purchase-judge-v1", "판정", label if quote_entered else "견적 넣기", tone),
         theme.SpyItem("rl-price", "시장단가", _won(median)),
         theme.SpyItem("rl-who", "납품업체", f"{suppliers}곳"),
-        theme.SpyItem("rl-models", "비슷한 모델", f"{models}개" if models else ""),
+        theme.SpyItem("rl-models", "비슷한 모델", models_text),
         theme.SpyItem("rl-trades", "거래 내역", f"{trades}건"),
     ]
 
