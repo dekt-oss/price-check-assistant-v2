@@ -1,3 +1,4 @@
+# Revision 2026-12-27c: Tidy result headings, inline safety details and separate other-model reference prices.
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.

@@ -55,14 +55,10 @@ def test_price_card_zero_and_unavailable_are_distinct() -> None:
     assert "거래 없음" not in zero.value + zero.note
 
 
-def test_safety_codes_are_translated_and_only_recalls_raise_a_banner() -> None:
+def test_safety_codes_are_translated() -> None:
     assert header.safety_card("CHECKED_NONE").value == "확인된 회수 없음"
     assert header.safety_card("RED").tone == header.TONE_DANGER
     assert header.safety_card("weird").value == "안전정보 미확인"
-    assert header.safety_needs_banner("RED")
-    assert header.safety_needs_banner("AMBER")
-    assert not header.safety_needs_banner("CHECKED_NONE")
-    assert not header.safety_needs_banner("CHECK_FAILED")
 
 
 def test_mfds_card_states() -> None:

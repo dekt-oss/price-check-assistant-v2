@@ -285,7 +285,7 @@ def test_titled_rows_show_one_title_line_and_fold_the_official_names() -> None:
         pi.OfficialRow("company", "업체", "가업체"),
     ]
     closed = pi.titled_rows_html(rows, marker_heading="M40 거래가격")
-    assert '<div class="pi-title">M40 &lt;b&gt; 환자감시장치</div>' in closed  # 품명번호는 제목에서 뺀다
+    assert '<div class="pi-title">M40 &lt;b&gt;</div><div class="pi-product">환자감시장치</div>' in closed  # 품명번호는 제목에서 뺀다
     assert "<span>가업체</span>" in closed and "M40 거래가격" in closed
     assert '<details class="pi-fold"><summary>' in closed and "(4218190401)" in closed.split("<details", 1)[1]
 
@@ -293,9 +293,44 @@ def test_titled_rows_show_one_title_line_and_fold_the_official_names() -> None:
 def test_titled_rows_keep_an_unchecked_permit_and_the_alias_note_outside_the_fold() -> None:
     rows = [
         pi.OfficialRow("model", "모델명", "ABC-1", status="나라장터 거래 확인", tone=pi.TONE_OK, main=True),
-        pi.OfficialRow("permit", "식약처 허가번호", "", empty_text=pi.NOT_CHECKED, line="심평원 신고 3곳"),
+        pi.OfficialRow("permit", "식약처 허가번호", "", empty_text=pi.NOT_CHECKED, line="3등급 · 허가 메모 · 심평원 신고 3곳", title_line="3등급 · 허가 메모"),
     ]
     head, fold = pi.titled_rows_html(rows, note="검색어를 정식 이름으로 찾았습니다").split("<details", 1)
     assert "이름을 누르면" in fold and "이름을 누르면" not in head
-    assert f"식약처 허가번호 {pi.NOT_CHECKED}" in head and "심평원 신고 3곳" in head
+    assert f"식약처 허가번호 {pi.NOT_CHECKED}" in head and "심평원 신고 3곳" not in head
+    assert "심평원 신고 3곳" in fold and "3등급 · 허가 메모" in head
     assert "검색어를 정식 이름으로 찾았습니다" in head
+
+
+def test_safety_details_escape_records_limit_newest_twenty_and_keep_red_warning_closed() -> None:
+    from types import SimpleNamespace
+
+    records = [SimpleNamespace(model_name=f"<모델 {i}>", product_name="제품 & 이름", reason='회수 <script>',
+                               report_submit_date=f"2026-12-{i:02d}") for i in range(1, 24)]
+    kwargs = dict(value="회수·판매중지", message="일치 회수 <확인> & 주의", records=records,
+                  recall_url="https://example.test/?a=1&b=2")
+    amber = pi.safety_details_html(status="AMBER", **kwargs)
+    assert "<summary>관련 안전정보 23건</summary>" in amber
+    assert amber.count("<tr>") == 21 and "받은 기록 23건 중 최근 20건" in amber
+    assert "&lt;모델 23&gt;" in amber and "&lt;모델 3&gt;" not in amber
+    assert amber.index("&lt;모델 23&gt;") < amber.index("&lt;모델 22&gt;")
+    assert "제품 &amp; 이름" in amber and "회수 &lt;script&gt;" in amber and "<script>" not in amber
+    assert '<td>—</td>' in amber and "2026-12-23" in amber
+    assert 'target="_blank" rel="noopener noreferrer"' in amber and "a=1&amp;b=2" in amber
+    assert "회수 기록에는 허가번호가 없어 살 제품이 해당하는지는 식약처 원문에서 확인하세요" in amber
+    red = pi.safety_details_html(status="RED", **kwargs)
+    summary = red.split("<summary>", 1)[1].split("</summary>", 1)[0]
+    assert summary == "회수·판매중지 · 일치 회수 &lt;확인&gt; &amp; 주의"
+    assert "pi-danger" in red and " open" not in red
+    assert pi.safety_details_html(status="CHECK_FAILED", **kwargs) == ""
+    assert "관련 안전정보 있음" in pi.safety_details_html(status="AMBER", **{**kwargs, "records": None})
+
+
+def test_title_falls_back_to_product_and_statuses_share_one_line() -> None:
+    rows = [pi.OfficialRow("mfds_product", "품목명", "품목 <이름>"),
+            pi.OfficialRow("permit", "허가번호", "허가 1", status="허가 확인")]
+    html = pi.titled_rows_html(rows, safety_html="<details>안전</details>")
+    assert '<div class="pi-title">품목 &lt;이름&gt;</div>' in html
+    assert '<div class="pi-product">' not in html
+    assert '<div class="pi-status"><span class="pc-pill' in html
+    assert '허가 확인</span><details>안전</details></div>' in html

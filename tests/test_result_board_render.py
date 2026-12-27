@@ -323,3 +323,32 @@ def test_a_supplier_pick_goes_to_the_first_tab_and_a_year_pick_stays() -> None:
     supplier_branch = source.index("else:\n                table_actions_ui.set_filter(result_key, supplier=values[index])", year_branch)
     assert "show_trade_tab" not in source[year_branch:supplier_branch]
     assert "table_actions_ui.show_trade_tab(result_key)" in source[supplier_branch : supplier_branch + 200]
+
+
+def test_market_main_keeps_reference_basis_outside_model_conclusion_and_fills_spy(monkeypatch) -> None:
+    import streamlit as st
+
+    monkeypatch.setattr(st, "page_link", lambda *a, **k: None)  # 한 화면만 띄운 시험에는 다른 메뉴가 없다
+    from purchase_price.services import category_market as cm
+
+    state = _state("6500000", source=[])
+    state["track_b"] = dataclasses.replace(state["track_b"], reference_candidates=(
+        TrackBReferenceCandidate(source_record_id="ref1", product_title="환자감시장치",
+                                 price=Decimal("3000000"), reference_reason="비슷한 품목", raw_object_key="", transaction_date="2026-03-10"),
+    ))
+    state["category_market"] = cm.build_category_market([], product_name="환자감시장치")
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = state
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    html = _html(app)
+    assert "M40의 가격이 아닙니다" in html and "같은 품목 다른 모델의 시세" in html
+    assert "= 6,500,000원 · 이 모델 거래가 없어 판정은 하지 않습니다" in html
+    assert "넣으면 판정과 그림 속 위치가 나옵니다" not in html
+    assert 'class="pc-spy pc-spy-reference"' in html
+    for anchor in ("cm-model-trades", "cm-reference-price", "cm-reference-models", "cm-reference-safety"):
+        assert f'href="#{anchor}"' in html and f'id="{anchor}"' in html
+    conclusion = next(str(m.value) for m in app.markdown if 'id="cm-model-trades"' in str(m.value))
+    assert "계산 기준" not in conclusion and "공공 입찰 낙찰" not in conclusion
+    assert "모델명이 적힌 나라장터 거래가 없습니다" in conclusion
+    assert "category-market-status-v1" in html and "purchase-safety-diagnostic-v1" in html

@@ -199,17 +199,39 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-spy a.pc-warn b {{color:var(--pc-warning);}} .pc-spy a.pc-ok b {{color:var(--pc-success);}}
 @keyframes pc-spy-on {{from, to {{background:var(--pc-primary-bg); box-shadow:inset 0 -3px 0 var(--pc-primary); color:var(--pc-text);}}}}
 @supports (animation-timeline: view()) and (timeline-scope: --a) {{
-  .pc-spy a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s0, --pc-s1;}}
-  .pc-spy a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
-  .pc-spy a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
-  .pc-spy a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
-  .pc-spy a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s5;}}
-  .pi-title, .st-key-rl_settings, #rl-price, #rl-who, #rl-models, .st-key-rl_result {{view-timeline-inset:26% 73%;}}
-  .pi-title {{view-timeline-name:--pc-s0;}} .st-key-rl_settings {{view-timeline-name:--pc-s1;}}
-  #rl-price {{view-timeline-name:--pc-s2;}} #rl-who {{view-timeline-name:--pc-s3;}}
-  #rl-models {{view-timeline-name:--pc-s4;}} .st-key-rl_result {{view-timeline-name:--pc-s5;}}
+  .pc-spy:not(.pc-spy-reference) a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s0, --pc-s1;}}
+  .pc-spy:not(.pc-spy-reference) a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
+  .pc-spy:not(.pc-spy-reference) a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
+  .pc-spy:not(.pc-spy-reference) a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
+  .pc-spy:not(.pc-spy-reference) a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s5;}}
+  [data-testid="stApp"]:not(:has(.pc-spy-reference)) .pi-title, [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models, [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-inset:26% 73%;}}
+  [data-testid="stApp"]:not(:has(.pc-spy-reference)) .pi-title {{view-timeline-name:--pc-s0;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings {{view-timeline-name:--pc-s1;}}
+  [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price {{view-timeline-name:--pc-s2;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who {{view-timeline-name:--pc-s3;}}
+  [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models {{view-timeline-name:--pc-s4;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-name:--pc-s5;}}
+  .pc-spy-reference a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s5, --pc-s0;}}
+  .pc-spy-reference a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s1;}}
+  .pc-spy-reference a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
+  .pc-spy-reference a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
+  .pc-spy-reference a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
+  [data-testid="stApp"]:has(.pc-spy-reference) .pi-title, #cm-model-trades, .st-key-cm_reference_price, .st-key-cm_reference_models,
+  .st-key-rl_reference_safety, .st-key-rl_reference_awards {{view-timeline-inset:26% 73%;}}
+  [data-testid="stApp"]:has(.pc-spy-reference) .pi-title {{view-timeline-name:--pc-s5;}}
+  #cm-model-trades {{view-timeline-name:--pc-s0;}}
+  .st-key-cm_reference_price {{view-timeline-name:--pc-s1;}}
+  .st-key-cm_reference_models {{view-timeline-name:--pc-s2;}}
+  .st-key-rl_reference_safety {{view-timeline-name:--pc-s3;}}
+  .st-key-rl_reference_awards {{view-timeline-name:--pc-s4;}}
 }}
 #rl-price, #rl-who, #rl-models, #rl-trades {{scroll-margin-top:8.5rem;}} #purchase-judge-v1 {{scroll-margin-top:16rem;}}
+.pc-spy-reference a {{padding:8px; flex:1 1 0; display:block; font-size:12px;}}
+.pc-spy-reference a span, .pc-spy-reference a b {{display:block; white-space:nowrap;}}
+.pc-spy-reference a b {{font-size:13px;}}
+#cm-model-trades, #cm-reference-price, #cm-reference-models, #cm-reference-safety, #cm-reference-awards {{scroll-margin-top:9rem;}}
+.st-key-rl_reference {{background:var(--pc-subtle); border:1px dashed var(--pc-border-strong); border-radius:8px; padding:16px;}}
+.cm-reference-heading {{display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; color:var(--pc-text-2);}}
+.cm-reference-heading strong {{font-size:18px; color:var(--pc-text);}}
+.cm-reference-heading b.pc-pill {{margin:0; font-size:14px;}} .cm-reference-product {{flex-basis:100%; font-size:14px;}}
+.st-key-rl_reference .pc-metrics > :first-child .pc-value {{color:var(--pc-text-2); font-size:20px; font-weight:500;}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
 .pc-ans {{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:0 0 16px;}}
 .pc-ans > section {{min-width:0; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:20px 22px;}}
@@ -480,7 +502,10 @@ class SpyItem:
     tone: str = ""  # "ok" · "warn" · ""
 
 
-def spy_html(items: Sequence[SpyItem]) -> str:
+THEME_REFERENCE_V1 = True
+
+
+def spy_html(items: Sequence[SpyItem], *, reference: bool = False) -> str:
     """화면 안 위치 띠: 구역 이름과 그 구역의 답 한 마디. 누르면 그 구역으로 간다. 켜지는 순서는 CSS 의 --pc-s1~s5 와 같다."""
 
     links = "".join(
@@ -488,7 +513,7 @@ def spy_html(items: Sequence[SpyItem]) -> str:
         f"<span>{esc(item.name)}</span>{f'<b>{esc(item.value)}</b>' if item.value else ''}</a>"
         for item in items
     )
-    return f'<nav class="pc-spy" aria-label="화면 안 이동">{links}</nav>'
+    return f'<nav class="pc-spy{" pc-spy-reference" if reference else ""}" aria-label="화면 안 이동">{links}</nav>'
 
 
 def checks_html(items: Sequence[tuple[str, str]]) -> str:

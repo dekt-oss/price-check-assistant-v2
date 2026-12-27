@@ -601,3 +601,18 @@ def spy_items(
         theme.SpyItem("rl-models", "비슷한 모델", f"{models}개" if models else ""),
         theme.SpyItem("rl-trades", "거래 내역", f"{trades}건"),
     ]
+
+
+RESULT_BOARD_REFERENCE_V1 = True
+
+
+def reference_spy_items(*, median: Decimal | None, models: int, safety: str, bids: int = 0) -> list[theme.SpyItem]:
+    items = [
+        theme.SpyItem("cm-model-trades", "이 모델 거래", "0건"),
+        theme.SpyItem("cm-reference-price", "참고 시세(다른 모델)", _won(median) if median is not None else "없음"),
+        theme.SpyItem("cm-reference-models", "다른 모델", f"{models}개"),
+        theme.SpyItem("cm-reference-safety", "안전·회수", safety),
+    ]
+    if bids:
+        items.append(theme.SpyItem("cm-reference-awards", "입찰 기록", f"{bids}건"))
+    return items

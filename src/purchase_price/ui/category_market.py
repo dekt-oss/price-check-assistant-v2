@@ -11,6 +11,7 @@ New module, so a Streamlit process that keeps older modules after a deploy never
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from decimal import Decimal
 from typing import Any
 
@@ -49,6 +50,7 @@ from purchase_price.ui.theme import (
     notice_html,
 )
 
+CATEGORY_REFERENCE_V1 = True
 CATEGORY_MARKET_V1 = True
 # Runtime marker: the block names the 거래 기간 it was limited to (2026-10-10).
 CATEGORY_MARKET_PERIOD_V1 = True
@@ -308,14 +310,14 @@ def headline_html(market: CategoryMarket, *, searched_model: str = "", has_direc
     )
 
 
-def metric_cards_html(market: CategoryMarket) -> str:
+def metric_cards_html(market: CategoryMarket, *, other_models: bool = False) -> str:
     level = market.level
     per = unit_text(level.unit)
     if level.median is not None:
         note = f"장비 구매 {level.count:,}건 기준 · {won(level.low)} ~ {won(level.high)}"
         if level.count < 3:
             note = f"장비 구매 {level.count}건뿐이라 참고만 · {won(level.low)} ~ {won(level.high)}"
-        price = metric_card_html(f"{per} 가운데 값 (참고 시세)", won(level.median), note, tone=TONE_INFO)
+        price = metric_card_html(f"다른 모델 {per} 가운데 값" if other_models else f"{per} 가운데 값 (참고 시세)", won(level.median), note, tone=TONE_INFO)
     else:
         price = metric_card_html("참고 시세", "계산 안 됨", "가격을 셀 장비 구매가 없습니다", tone=TONE_MUTED)
     equipment = market.equipment
@@ -440,13 +442,13 @@ def no_trade_basis(market: CategoryMarket) -> str:
     product = product_label(market)
     count = len(market.equipment)
     if count:
-        return f"아래는 같은 품목 {product} {count:,}건의 시세입니다. 이 모델의 가격이 아닙니다."
+        return "이 모델의 가격은 확인되지 않았습니다. 아래 금액은 같은 품목 다른 모델의 참고 시세입니다."
     if market.outside_period and market.period_start:
         return (
             f"같은 품목 {product} 장비 구매도 {market.period_label} 안에는 없습니다. "
             f"거래 기간을 넓히면 {market.outside_period:,}건이 있습니다."
         )
-    return f"아래는 같은 품목 {product}의 다른 모델입니다. 이 모델의 가격이 아닙니다."
+    return f"이 모델의 가격은 확인되지 않았습니다. 같은 품목 {product}의 장비 구매도 없습니다."
 
 
 _STRIP_TONES = {"ok": TONE_OK, "warn": "warn", "danger": "danger", "neutral": TONE_MUTED}
@@ -478,7 +480,7 @@ def summary_html(
     return (
         CSS
         + f'<div class="cm-cq" id="category-market-v1">{head}</div>'
-        + metric_cards_html(market)
+        + metric_cards_html(market, other_models=not has_direct and not show_headline)
         + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{exclusion_box_html(market)}</div></div>'
     )
 
@@ -856,27 +858,34 @@ def render_category_market(
     render_company_lookup: Callable[[str, str], None] | None = None,
     model_count_note: str = "",
 ) -> None:
+    reference = not has_direct and not show_headline
     with st.container(key="cm_block"):
         if section_heading:
             st.markdown(f"#### {SECTION_TITLE}" + (f" · {market.period_label}" if market.period_label else ""))
-        st.markdown(
-            summary_html(market, searched_model=searched_model, has_direct=has_direct, show_headline=show_headline),
-            unsafe_allow_html=True,
-        )
-        labels = list(tab_labels(market))
-        tabs_key = f"cm_tabs::{key}"
-        table_actions.remember_tab_target(filter_result_key(key), tabs_key, labels[1])
-        models_tab, buyers_tab, suppliers_tab = table_actions.result_tabs(
-            labels, result_key=filter_result_key(key), tabs_key=tabs_key
-        )
-        with models_tab:
-            _render_models(
-                market, key=key, model_url=model_url, count_note=model_count_note, searched_model=searched_model
+        with st.container(key="cm_reference_price") if reference else nullcontext():
+            if reference:
+                st.markdown('<div id="cm-reference-price"></div>', unsafe_allow_html=True)
+            st.markdown(
+                summary_html(market, searched_model=searched_model, has_direct=has_direct, show_headline=show_headline),
+                unsafe_allow_html=True,
             )
-        with buyers_tab:
-            _render_buyers(market, key=key, on_open_trade=on_open_trade)
-        with suppliers_tab:
-            _render_suppliers(market, key=key, render_company_lookup=render_company_lookup)
+        with st.container(key="cm_reference_models") if reference else nullcontext():
+            if reference:
+                st.markdown('<div id="cm-reference-models"></div>', unsafe_allow_html=True)
+            labels = list(tab_labels(market))
+            tabs_key = f"cm_tabs::{key}"
+            table_actions.remember_tab_target(filter_result_key(key), tabs_key, labels[1])
+            models_tab, buyers_tab, suppliers_tab = table_actions.result_tabs(
+                labels, result_key=filter_result_key(key), tabs_key=tabs_key
+            )
+            with models_tab:
+                _render_models(
+                    market, key=key, model_url=model_url, count_note=model_count_note, searched_model=searched_model
+                )
+            with buyers_tab:
+                _render_buyers(market, key=key, on_open_trade=on_open_trade)
+            with suppliers_tab:
+                _render_suppliers(market, key=key, render_company_lookup=render_company_lookup)
 
 
 def _render_models(
@@ -1100,3 +1109,12 @@ def _render_suppliers(
         )
         if selected:
             render_company_lookup(selected, f"cm::{key}")
+
+
+def reference_heading_html(market: CategoryMarket, model: str, *, fallback: bool = False) -> str:
+    title = "철자가 비슷한 모델이 속한 품목의 시세" if fallback else "같은 품목 다른 모델의 시세"
+    return (
+        '<div class="cm-reference-heading"><span class="pc-pill pc-info">참고 시세</span>'
+        f'<strong>{esc(title)}</strong><b class="pc-pill pc-warn">{esc(model)}의 가격이 아닙니다</b>'
+        f'<span class="cm-reference-product">{esc(product_label(market))}</span></div>'
+    )

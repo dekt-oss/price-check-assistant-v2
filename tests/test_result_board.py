@@ -374,3 +374,14 @@ def test_trade_count_line_is_empty_without_trades_and_escapes_unit_names() -> No
     assert rb.trade_count_line(_summary(confirmed_count=0, priced_count=0)) == ""
     line = rb.trade_count_line(_summary(priced_count=7, other_unit_count=3, other_units=("<b>대</b>",)))
     assert "<b>" not in line and "&lt;b&gt;대&lt;/b&gt;" in line
+
+
+def test_reference_spy_answers_and_optional_bids() -> None:
+    items = rb.reference_spy_items(median=Decimal("1230000"), models=12, safety="관련 안전정보", bids=3)
+    assert [(i.name, i.value) for i in items] == [
+        ("이 모델 거래", "0건"), ("참고 시세(다른 모델)", "1,230,000원"),
+        ("다른 모델", "12개"), ("안전·회수", "관련 안전정보"), ("입찰 기록", "3건")]
+    assert [i.anchor for i in items] == ["cm-model-trades", "cm-reference-price", "cm-reference-models",
+                                         "cm-reference-safety", "cm-reference-awards"]
+    empty = rb.reference_spy_items(median=None, models=0, safety="확인 전")
+    assert len(empty) == 4 and empty[1].value == "없음"

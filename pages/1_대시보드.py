@@ -377,6 +377,10 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_summary", "STATUS_TO_CHECK_V1"),
     ("purchase_price.ui.category_market", "STATUS_TO_CHECK_V1"),
     ("purchase_price.ui.product_identity", "STATUS_TO_CHECK_V1"),
+    ("purchase_price.ui.theme", "THEME_REFERENCE_V1"),
+    ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
+    ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
+    ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
 )
 
 
@@ -3969,6 +3973,7 @@ def _official_name_rows(
             "permit", permit.label or "식약처 허가번호", permit.value, href=search_url(permit.value),
             # An empty permit already reads "확인 전"; the pill would only repeat it.
             status=permit.status if permit.value else "", tone=permit.tone, line=esc_(permit_line),
+            title_line=esc_(" · ".join(part for part in (grade.value, permit.note) if part)),
             empty_text=permit.empty_text or product_identity_ui.NOT_CHECKED,
         ),
         product_identity_ui.OfficialRow(
@@ -4286,16 +4291,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
         unsafe_allow_html=True,
     )
     safety_status_value = _safety_evidence_value(safety_state.evidence_status)
-    if workspace_header_ui.safety_needs_banner(safety_status_value):
-        # A recall or sales stop comes before any price: red band above the conclusion.
-        banner_text = (
-            f"<b>{result_layout_ui.esc(workspace_header_ui.safety_card(safety_status_value).value)}</b> · "
-            f"{result_layout_ui.esc(safety_state.message)}"
-        )
-        banner_slot.markdown(
-            notice_html(banner_text, tone="danger" if safety_status_value == "RED" else "warn"),
-            unsafe_allow_html=True,
-        )
 
     # ── 0단계 · 설정 막대: 내 견적 단가 + 거래 기간 (카드 한 장) ──
     price_key = f"workspace_quote_price::{quote_key}"
@@ -4507,6 +4502,12 @@ def _render_search_result(state: dict[str, Any]) -> None:
     item_status_labels, category_market = label_same_item(mfds_procurement_crosslinks, category_market)
     # No same-model trade: 같은 품목 시장 becomes the main body right after the conclusion.
     market_main = bool(category_market is not None and not any_direct and not track_b_unavailable)
+    if market_main and not quote_error:
+        quote_echo = f"= {workspace_quote:,.0f}원" if workspace_quote else "원"
+        quote_unit_slot.markdown(
+            f'<span class="rl-setting-unit">{quote_echo} · 이 모델 거래가 없어 판정은 하지 않습니다</span>',
+            unsafe_allow_html=True,
+        )
     identity_status_label = next(
         (
             item_status_labels["".join(permit.split())]
@@ -4547,7 +4548,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
         )
         head_slot.markdown(
             product_identity_ui.titled_rows_html(
-                rows, marker_heading=f"{search_text or heading} 거래가격", note=rows_note
+                rows, marker_heading=f"{search_text or heading} 거래가격", note=rows_note,
+                safety_html=product_identity_ui.safety_details_html(
+                    status=safety_status_value,
+                    value=workspace_header_ui.safety_card(safety_status_value).value,
+                    message=safety_state.message,
+                    records=getattr(safety_lookup, "records", None),
+                    recall_url=MFDS_RECALL_PAGE_URL,
+                ),
             ),
             unsafe_allow_html=True,
         )
@@ -4714,8 +4722,12 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 category_market_ui.no_trade_headline(category_market, searched_name)
             ),
             basis=(
-                f"아래는 철자가 비슷한 모델이 속한 {category_market_ui.product_label(category_market)} "
-                f"{len(category_market.equipment):,}건의 시세입니다. 이 모델의 가격이 아닙니다."
+                "이 모델의 가격은 확인되지 않았습니다. "
+                + (
+                    "아래 금액은 철자가 비슷한 다른 모델이 속한 품목의 참고 시세입니다."
+                    if category_market.level.median is not None
+                    else "철자가 비슷한 다른 모델이 속한 품목에도 이 기간에 가격을 셀 거래가 없습니다."
+                )
                 if fallback_used
                 else category_market_ui.no_trade_basis(category_market)
             ),
@@ -4766,7 +4778,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
             basis_chip_item,
         ]
     chip_row = result_layout_ui.chip_row_html(chips_list)
-    after_price_html = market_details_html
+    after_price_html = "" if market_main else market_details_html
     if not track_b_unavailable:
         after_price_html += result_layout_ui.recent_sources_html(comparison_rows, unit=unit_split.main_unit)
         if price_result.show_category_in_conclusion and not market_main and category_market is not None:
@@ -4948,17 +4960,17 @@ def _render_search_result(state: dict[str, Any]) -> None:
             if after_price_html or award_html:
                 lead_slot.markdown(after_price_html + award_html, unsafe_allow_html=True)
             return
-        lead_slot.markdown(
-            result_layout_ui.lead_row_html(
-                lead,
-                price_html=price_html,
-                panel_html=result_layout_ui.check_panel_html(points),
-                foot_html=chip_row,
-                status_html=status_html,
-                after_price_html=after_price_html + award_html,
-            ),
-            unsafe_allow_html=True,
+        markup = result_layout_ui.lead_row_html(
+            lead,
+            price_html=price_html,
+            panel_html=result_layout_ui.check_panel_html(points),
+            foot_html=chip_row,
+            status_html=status_html,
+            after_price_html=after_price_html + award_html,
         )
+        if market_main:
+            markup = f'<div id="cm-model-trades">{markup}</div>'
+        lead_slot.markdown(markup, unsafe_allow_html=True)
 
     # The card first; the 공공 입찰 line joins it below, once the 품목 and the snapshot are read.
     draw_lead()
@@ -4992,6 +5004,23 @@ def _render_search_result(state: dict[str, Any]) -> None:
             f"'판매 가능·취소 확인'의 식약처 모델 목록({len(mfds.records):,}개)은 이 표(식약처 제품정보)와 "
             "다른 식약처 자료라 개수가 다를 수 있습니다."
         )
+    def draw_reference_spy(bids: int = 0) -> None:
+        if market_main and category_market is not None:
+            spy_slot.markdown(
+                theme_ui.spy_html(
+                    result_board_ui.reference_spy_items(
+                        median=category_market.level.median,
+                        models=len(category_market.models),
+                        safety=header_cards[3].value,
+                        bids=bids,
+                    ),
+                    reference=True,
+                ),
+                unsafe_allow_html=True,
+            )
+
+    draw_reference_spy()
+
     def suggestions_and_awards() -> None:
         if not any_direct:
             _render_model_suggestions(state)
@@ -5003,30 +5032,47 @@ def _render_search_result(state: dict[str, Any]) -> None:
         award = _award_history(None if fallback_used else category_market)
         if award:
             try:
-                draw_lead(result_layout_ui.award_reference_html(award_history_ui.summary(award[0])))
-                award_history_ui.render(award[0], since=award[1], data_as_of=award[2])
+                award_summary = award_history_ui.summary(award[0])
+                award_line = result_layout_ui.award_reference_html(award_summary)
+                if market_main:
+                    with st.container(key="rl_reference_awards"):
+                        st.markdown('<div id="cm-reference-awards"></div>' + award_line, unsafe_allow_html=True)
+                        award_history_ui.render(award[0], since=award[1], data_as_of=award[2])
+                    draw_reference_spy(int(award_summary["notices"] or 0))
+                else:
+                    draw_lead(award_line)
+                    award_history_ui.render(award[0], since=award[1], data_as_of=award[2])
             except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
                 logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
 
     # 거래가 없으면 같은 품목 시세 카드를 먼저, 비슷한 모델·공공 입찰 기록을 그 뒤에 둔다.
     if not market_main:
         suggestions_and_awards()
-    if market_main and category_market is not None and fallback_used:
-        st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
     if market_main and category_market is not None:
-        # ── 같은 품목 시장 (본문): 시세 카드 · 연도별 시세 · 다른 모델 · 도입 기관 · 구할 수 있는 곳 ──
-        # Right under the conclusion; the grey 거래가·납품업체 cards say nothing with 0 trades, so
-        # only 식약처 허가 and 안전·회수 follow, as one line.
-        _render_category_market(
-            category_market,
-            key=quote_key,
-            records=same_product_identity,
-            searched_model=str(getattr(query, "model_name", "") or "") or heading,
-            has_direct=False,
-            show_headline=False,
-            model_count_note=mfds_live_count_note,
-        )
-        st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
+        with st.container(key="rl_reference"):
+            st.markdown(
+                category_market_ui.reference_heading_html(
+                    category_market,
+                    str(getattr(query, "model_name", "") or "") or heading,
+                    fallback=fallback_used,
+                ),
+                unsafe_allow_html=True,
+            )
+            if fallback_used:
+                st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
+            st.markdown(category_market_ui.basis_details_html(category_market), unsafe_allow_html=True)
+            _render_category_market(
+                category_market,
+                key=quote_key,
+                records=same_product_identity,
+                searched_model=str(getattr(query, "model_name", "") or "") or heading,
+                has_direct=False,
+                show_headline=False,
+                model_count_note=mfds_live_count_note,
+            )
+        with st.container(key="rl_reference_safety"):
+            st.markdown('<div id="cm-reference-safety"></div>', unsafe_allow_html=True)
+            st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
         suggestions_and_awards()
     elif use_board:
         # 거래가·납품업체 카드는 답 칸이 대신한다: 식약처 허가와 안전·회수만 한 줄로 남긴다.

@@ -43,7 +43,7 @@ def test_unified_search_result_survives_streamlit_widget_reruns() -> None:
     assert "result_summary_ui.short_basis_line(" in source
     assert "build_manual_safety_check_state" in source
     assert 'st.markdown("##### 안전정보 확인 내역")' in source
-    assert "workspace_header_ui.safety_needs_banner(safety_status_value)" in source
+    assert "safety_html=product_identity_ui.safety_details_html(" in source
     assert "MFDS_RECALL_PAGE_URL" in source
     assert "MFDS_ADMIN_SANCTION_PAGE_URL" in source
     assert "MFDS_SAFETY_LETTER_PAGE_URL" in source

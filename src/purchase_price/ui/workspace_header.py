@@ -101,12 +101,6 @@ def safety_card_checked(
     return card
 
 
-def safety_needs_banner(status_value: str) -> bool:
-    """Only a matching or related recall interrupts the page above the cards."""
-
-    return str(status_value or "").upper() in {"RED", "AMBER"}
-
-
 def price_card(stats: Any, *, unavailable: bool = False) -> SummaryCard:
     direct_count = int(getattr(stats, "direct_count", 0) or 0)
     reference_count = int(getattr(stats, "reference_count", 0) or 0)

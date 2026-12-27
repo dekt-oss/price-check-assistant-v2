@@ -293,7 +293,7 @@ def test_no_trade_conclusion_points_at_the_category_market() -> None:
     assert ui.no_trade_headline(market, "HR-503") == "HR-503은 모델명이 적힌 나라장터 거래가 없습니다"
     assert ui.no_trade_headline(market, "모델") == "모델은 모델명이 적힌 나라장터 거래가 없습니다"
     assert ui.no_trade_headline(market, "마취기") == "마취기는 모델명이 적힌 나라장터 거래가 없습니다"
-    assert ui.no_trade_basis(market) == "아래는 같은 품목 가스 마취기 3건의 시세입니다. 이 모델의 가격이 아닙니다."
+    assert ui.no_trade_basis(market) == "이 모델의 가격은 확인되지 않았습니다. 아래 금액은 같은 품목 다른 모델의 참고 시세입니다."
     details = ui.basis_details_html(market)
     assert "<details" in details and "<summary>계산 기준</summary>" in details
     assert "가스마취기(4227250101) 거래 4건 중 부품·수리·동물용 1건을 뺀 수" in details
@@ -332,7 +332,7 @@ def test_market_follows_the_chosen_trade_period() -> None:
     assert "최근 3년" in ui.headline_html(recent)
     assert "장비 구매 · 최근 3년" in ui.metric_cards_html(recent)
     assert ui.no_trade_headline(recent, "Flow-c") == "Flow-c는 모델명이 적힌 나라장터 거래가 없습니다"
-    assert ui.no_trade_basis(recent) == "아래는 같은 품목 가스 마취기 2건의 시세입니다. 이 모델의 가격이 아닙니다."
+    assert ui.no_trade_basis(recent) == "이 모델의 가격은 확인되지 않았습니다. 아래 금액은 같은 품목 다른 모델의 참고 시세입니다."
 
     everything = cm.within_period(market, None, label="전체")
     assert len(everything.equipment) == 4 and ui.period_text(everything) == "전체"
@@ -577,3 +577,14 @@ def test_model_table_hides_permit_status_only_when_every_model_is_sellable(monke
 
     assert "허가 상태" not in seen[0] and "참고" not in seen[0]
     assert seen[1][-2:] == ["참고", "허가 상태"]
+
+
+def test_reference_heading_names_another_models_price_and_preserves_fallback_uncertainty() -> None:
+    market = _market()
+    html = ui.reference_heading_html(market, "Vida <1>")
+    assert "같은 품목 다른 모델의 시세" in html and "가스 마취기" in html
+    assert "Vida &lt;1&gt;의 가격이 아닙니다" in html
+    fallback = ui.reference_heading_html(market, "Vida", fallback=True)
+    assert "철자가 비슷한 모델이 속한 품목의 시세" in fallback and "같은 품목" not in fallback
+    assert "다른 모델 1대 가운데 값" in ui.summary_html(market, show_headline=False)
+    assert "다른 모델 1대 가운데 값" not in ui.summary_html(market, has_direct=True)

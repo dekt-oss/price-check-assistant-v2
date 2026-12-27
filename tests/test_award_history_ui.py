@@ -69,4 +69,7 @@ def test_price_screen_adds_the_award_line_on_both_layouts() -> None:
     body = page[page.index("def draw_lead(award_html") : page.index("    draw_lead()\n")]
     assert "lead_slot.markdown(after_price_html + award_html, unsafe_allow_html=True)" in body
     assert "after_price_html=after_price_html + award_html" in body
-    assert "draw_lead(result_layout_ui.award_reference_html(award_history_ui.summary(award[0])))" in page
+    assert "award_line = result_layout_ui.award_reference_html(award_summary)" in page
+    assert "draw_lead(award_line)" in page
+    # 거래 없는 모델은 결론 상자가 아니라 참고 구역의 입찰 기록 바로 위에 같은 한 줄을 둔다.
+    assert "'<div id=\"cm-reference-awards\"></div>' + award_line" in page

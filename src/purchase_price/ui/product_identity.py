@@ -31,6 +31,7 @@ PRODUCT_IDENTITY_V1 = True
 PRODUCT_IDENTITY_V2 = True
 # Runtime marker (2026-11): official names as rows, each a search link (OfficialRow).
 OFFICIAL_NAME_ROWS_V1 = True
+PRODUCT_HEADER_SAFETY_V1 = True
 STATUS_TO_CHECK_V1 = True  # 「상태 확인 필요」(취소일 없는 코드 6)
 
 NOT_CHECKED = "확인 전"
@@ -549,9 +550,22 @@ ROWS_CSS = """
 .pi-rvalue.pi-empty {color:#667069; font-weight:600;}
 .pi-rline {font-size:12.5px; color:#4a524c; line-height:1.5; min-width:0; overflow-wrap:anywhere; word-break:keep-all;}
 .pi-rline b {color:var(--pc-navy);}
-.pi-title {display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; margin:0; font-size:28px; font-weight:750;
+.pi-title {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin:0; font-size:28px; font-weight:750;
   line-height:1.35; letter-spacing:-0.8px; color:var(--pc-navy); word-break:keep-all; overflow-wrap:anywhere;}
-.pi-sub {display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-top:4px; font-size:15px; color:var(--pc-text-2);}
+.pi-product {margin-top:4px; font-size:16px; font-weight:500; color:var(--pc-text-2);}
+.pi-sub {margin-top:4px; font-size:14px; color:var(--pc-muted);}
+.pi-status {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin-top:8px;}
+.pi-status .pc-pill {margin:0;}
+.pi-safety {max-width:100%; color:var(--pc-warning);}
+.pi-safety > summary {cursor:pointer; width:fit-content; padding:3px 9px; border-radius:4px;
+  background:var(--pc-warning-bg); font-size:13px; font-weight:600; line-height:1.6;}
+.pi-safety.pi-danger {flex-basis:100%; color:var(--pc-danger);}
+.pi-safety.pi-danger > summary {border-radius:6px; background:var(--pc-danger-bg); white-space:normal;}
+.pi-safety-body {margin-top:8px; padding:16px; background:var(--pc-surface); border:1px solid var(--pc-border);
+  border-radius:8px; color:var(--pc-text); font-size:14px;}
+.pi-safety-scroll {overflow:auto; max-height:360px; margin:8px 0;}
+.pi-safety-scroll table {min-width:800px;} .pi-safety-scroll td:nth-child(6) {white-space:nowrap;}
+.pi-safety-body p {margin:4px 0 8px;}
 .pi-fold {margin:6px 0 10px;}
 .pi-fold > summary {width:fit-content; cursor:pointer; font-size:14px; font-weight:600; color:var(--pc-primary);}
 .pi-fold[open] > summary {margin-bottom:8px;}
@@ -577,6 +591,7 @@ class OfficialRow:
     line: str = ""
     empty_text: str = NONE
     main: bool = False
+    title_line: str | None = None  # 제목에 쓸 이미 이스케이프한 등급·허가 메모
 
 
 def _row_html(row: OfficialRow) -> str:
@@ -618,9 +633,9 @@ def official_rows_html(
 
 
 def titled_rows_html(
-    rows: Sequence[OfficialRow], *, marker_heading: str = "", note: str = ""
+    rows: Sequence[OfficialRow], *, marker_heading: str = "", note: str = "", safety_html: str = ""
 ) -> str:
-    """화면 제목: 모델명·품목명 한 줄, 업체·허가번호(없으면 확인 전)·등급·신고 사례 한 줄. 공식 이름 표는 그 아래 접어 둔다."""
+    """모델명 아래 품목명, 업체·허가·등급, 상태를 보인다. 이름별 자료는 접어 둔다."""
 
     by_key = {row.key: row for row in rows}
 
@@ -628,22 +643,54 @@ def titled_rows_html(
         row = by_key.get(key)
         return row.value if row else ""
 
-    name = " ".join(_unique([value("model"), value("mfds_product") or re.sub(r"\s*\(\d{6,}\)\s*$", "", value("detail_class"))]))
+    product = value("mfds_product") or re.sub(r"\s*\(\d{6,}\)\s*$", "", value("detail_class"))
+    name = value("model") or product
+    product_html = f'<div class="pi-product">{esc(product)}</div>' if value("model") and product else ""
     permit = by_key.get("permit")
     permit_text = ""
     if permit:  # 허가를 확인하지 못했으면 접힌 칸에 숨기지 않고 제목 아래에 그대로 적는다
         permit_text = esc(permit.value or f"{permit.label} {permit.empty_text}")
     # ``line`` 은 official_rows_html 과 같이 이미 이스케이프된 HTML 이다(등급·허가 메모·심평원 신고 사례).
-    facts = " · ".join(text for text in (esc(value("company")), permit_text, permit.line if permit else "") if text)
+    facts = " · ".join(text for text in (esc(value("company")), permit_text, (permit.title_line if permit.title_line is not None else permit.line) if permit else "") if text)
     pills = "".join(
         pill_html(row.status, row.tone) for row in (permit, by_key.get("model")) if row and row.status
     )
     heading = f'<div class="pi-sr"><h2>{esc(marker_heading)}</h2></div>' if marker_heading else ""
-    sub = f'<div class="pi-sub">{f"<span>{facts}</span>" if facts else ""}{pills}</div>' if facts or pills else ""
+    sub = f'<div class="pi-sub"><span>{facts}</span></div>' if facts else ""
+    statuses = f'<div class="pi-status">{pills}{safety_html}</div>' if pills or safety_html else ""
     foot = f'<div class="pi-rows-note">{esc(note)}</div>' if note else ""
     return (
-        CSS + ROWS_CSS + heading + f'<div class="pi-title">{esc(name)}</div>{sub}{foot}'
+        CSS + ROWS_CSS + heading + f'<div class="pi-title">{esc(name)}</div>{product_html}{sub}{statuses}{foot}'
         f'<details class="pi-fold"><summary>제품 정보 · 이름별 시세</summary>'
         + official_rows_html(rows, note="이름을 누르면 그 이름으로 새 탭에서 검색합니다.", include_css=False)
         + "</details>"
+    )
+
+
+def safety_details_html(*, status: str, value: str, message: str, records: Sequence[object] | None, recall_url: str) -> str:
+    """제목의 안전정보 알약. RED 경고는 닫혀 있어도 summary 전체에 남긴다."""
+
+    if status not in {"AMBER", "RED"}:
+        return ""
+    count = len(records) if records is not None else None
+    label = f"{value} · {message}" if status == "RED" else (
+        f"관련 안전정보 {count}건" if count else "관련 안전정보 있음"
+    )
+    fields = ("model_name", "product_name", "manufacturer_name", "report_state_name",
+              "report_kind_name", "report_submit_date", "reason")
+    # API 파서가 보고일을 YYYY-MM-DD 로 정리한다. 아래 안전정보 표와 같은 값을 그대로 쓴다.
+    ordered = sorted(records or (), key=lambda r: "".join(
+        c for c in str(getattr(r, "report_submit_date", "") or "") if c.isdigit()
+    ), reverse=True)
+    rows = "".join("<tr>" + "".join(
+        f"<td>{esc(' '.join(str(getattr(record, field, None) or '—').split()))}</td>" for field in fields
+    ) + "</tr>" for record in ordered[:20])
+    headers = "".join(f"<th>{esc(text)}</th>" for text in ("모델", "제품명", "제조원", "상태", "회수 구분", "보고일", "사유"))
+    table = f'<div class="pi-safety-scroll"><table class="pc-table"><thead><tr>{headers}</tr></thead><tbody>{rows}</tbody></table></div>' if rows else ""
+    limited = f"<p>받은 기록 {count}건 중 최근 20건</p>" if count is not None and count > 20 else ""
+    return (
+        f'<details class="pi-safety{" pi-danger" if status == "RED" else ""}"><summary>{esc(label)}</summary>'
+        f'<div class="pi-safety-body"><p>{esc(message)}</p>{table}{limited}'
+        '<p>회수 기록에는 허가번호가 없어 살 제품이 해당하는지는 식약처 원문에서 확인하세요</p>'
+        f'<a href="{esc(recall_url)}" target="_blank" rel="noopener noreferrer">식약처 회수·판매중지 원문</a></div></details>'
     )
