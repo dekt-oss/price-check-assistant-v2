@@ -187,8 +187,9 @@ def test_runtime_reload_markers_end_in_dependency_order_and_exist():
     node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(
         isinstance(t, ast.Name) and t.id == '_UI_RUNTIME_MARKERS' for t in n.targets))
     markers = ast.literal_eval(node.value)
-    assert markers[-3:] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V1')
+    assert markers[-4:-1] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V1')
                                 for name in ['theme', 'result_layout', 'result_board'])
+    assert markers[-1] == ('purchase_price.ui.theme', 'TRADE_LEDGER_V1')
     from purchase_price.ui import result_layout
     assert all(module.PRICE_BINS_V1 for module in (theme, result_layout, rb))
 

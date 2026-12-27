@@ -50,6 +50,47 @@ TONE_DANGER = "danger"
 TONE_MUTED = "muted"
 TONES = (TONE_OK, TONE_INFO, TONE_WARN, TONE_DANGER, TONE_MUTED)
 
+TRADE_LEDGER_V1 = True
+LEDGER_CSS = """
+<style>
+.pc-ledger {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border:1px solid var(--pc-border);border-radius:8px;margin-bottom:12px;background:var(--pc-surface);font-size:13px;line-height:1.5;color:var(--pc-text)}
+.pc-ledger-list {min-width:0}
+.pc-ledger-row,.pc-ledger-head {position:relative;display:grid;grid-template-columns:82px minmax(120px,1fr) 46px 100px 112px;gap:12px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--pc-border)}
+.pc-ledger-head {background:var(--pc-subtle);border-radius:8px 0 0 0;color:var(--pc-muted);font-weight:600}
+.pc-ledger-row>span:nth-of-type(3),.pc-ledger-row>span:nth-of-type(4),.pc-ledger-head>span:nth-of-type(3),.pc-ledger-head>span:nth-of-type(4) {text-align:right}
+.pc-ledger-row {cursor:pointer}
+.pc-ledger-row:hover {background:var(--pc-subtle)}
+.pc-ledger-row>span:first-of-type {color:var(--pc-primary);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.pc-ledger-row b {font-weight:650}
+.pc-ledger input {position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%)}
+.pc-ledger-row small {display:block;font-size:12px;color:var(--pc-muted);overflow-wrap:anywhere}
+.pc-ledger-row:has(input:checked),.pc-ledger:not(:has(input[type=radio]:checked)) .pc-ledger-row[data-index="0"] {background:var(--pc-primary-bg)}
+.pc-ledger-row:has(input:focus-visible),.pc-ledger-more:has(input:focus-visible) {outline:2px solid var(--pc-primary);outline-offset:-2px}
+.pc-ledger-details {border-left:1px solid var(--pc-border);padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+.pc-ledger-detail {display:none;position:sticky;top:8rem}
+.pc-ledger:not(:has(input[type=radio]:checked)) .pc-ledger-detail[data-index="0"] {display:block}
+.pc-ledger-detail>strong {font-size:24px;font-weight:750;letter-spacing:-.5px;color:var(--pc-navy)}
+.pc-ledger-detail p {margin:0 0 6px;font-size:13px;color:var(--pc-muted)}
+.pc-ledger-detail dl {margin:0 0 8px}
+.pc-ledger-detail dl>div {display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;margin:0;padding:5px 0;border-bottom:1px solid var(--pc-border)}
+.pc-ledger-detail dt {font-size:13px;font-weight:400;color:var(--pc-muted)}
+.pc-ledger-detail dd {margin:0;font-size:13px}
+.pc-ledger-detail a {font-size:14px;color:var(--pc-primary)}
+.pc-ledger small.pc-ledger-out {display:block;font-size:12px;font-weight:700;color:var(--pc-warning)}
+.pc-ledger:not(:has(.pc-ledger-more input:checked)) .pc-ledger-extra {display:none}
+.pc-ledger-more {position:relative;display:inline-block;margin:8px;padding:4px 12px;border:1px solid var(--pc-border-strong);border-radius:8px;cursor:pointer;font-size:13px}
+.pc-ledger-more b,.pc-ledger-more:has(input:checked) span {display:none}
+.pc-ledger-more:has(input:checked) b {display:inline;font-weight:400}
+@media(max-width:1100px) {
+.pc-ledger {grid-template-columns:minmax(0,1fr)}
+.pc-ledger-details {border-left:0;border-top:1px solid var(--pc-border)}
+}
+@media(max-width:650px) {
+.pc-ledger-list {overflow-x:auto}
+.pc-ledger-row,.pc-ledger-head {min-width:600px}
+}
+</style>
+"""
 THEME_CSS = f"""
 <style>
 :root {{

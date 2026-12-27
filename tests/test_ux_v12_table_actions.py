@@ -93,6 +93,10 @@ def test_dashboard_reopens_trade_windows_and_filters_by_supplier_and_year() -> N
     assert "picked_record = table_actions_ui.take_dialog(record_base)" in DASHBOARD
     assert "table_actions_ui.filter_rows(direct_rows, trade_filter)" in DASHBOARD
     assert "trade_rows = result_summary_ui.trade_table_rows(shown_rows)" in DASHBOARD
+    ledger = Path('src/purchase_price/ui/trade_ledger.py').read_text(encoding='utf-8')
+    assert 'st.session_state[prefix + "supplier"] = flt.supplier' in ledger
+    assert 'table_actions.set_filter(quote_key, supplier=st.session_state[prefix + field])' in ledger
+    assert 'table_actions.show_trade_tab(quote_key)' in ledger
     # The supplier table has one body now (_render_suppliers_body) that both the tab and the plain page use.
     assert DASHBOARD.count("_render_supplier_table(supplier_table, quote_key=quote_key)") == 1
     assert '[str(row.get("연도") or "") for row in year_rows], "year"' in DASHBOARD
