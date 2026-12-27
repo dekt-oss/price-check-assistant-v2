@@ -30,7 +30,7 @@ RESULT_BOARD_V1 = True
 RESULT_BOARD_TABS_V1 = True
 # 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
 RESULT_BOARD_SECTIONS_V1 = True
-PRICE_BINS_V1 = True
+PRICE_BINS_V2 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
