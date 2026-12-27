@@ -17,6 +17,7 @@ import sqlite3
 import sys
 import zlib
 from collections import Counter
+from collections.abc import Iterator
 from contextlib import closing
 from datetime import date
 from pathlib import Path
@@ -44,30 +45,50 @@ TRADE_COLUMNS = (
 )
 
 # ---------------------------------------------------------------- 개인정보 가림
-# 앞뒤가 영숫자·붙임표로 이어지면 부품번호이므로 건드리지 않는다. 정규식은 모두 길이 제한이 있어 되돌아보기가 폭발하지 않는다.
+# 앞뒤가 영숫자·붙임표로 이어지면 부품번호이므로 건드리지 않는다. 다만 전화 표시(TEL·FAX·T·F)에 바로 붙은 번호는 가린다.
+# 정규식은 모두 길이 제한이 있어 되돌아보기가 폭발하지 않는다.
 _HYPHENS = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uff0d"
-_BEFORE = r"(?<![0-9A-Za-z\-])(?<!\d[.,])"
+_BEFORE = (r"(?=[0(])(?:(?<![0-9A-Za-z\-])|(?<=(?<![0-9A-Za-z])[TFtf])|(?<=(?<![0-9A-Za-z])(?i:tel|fax)))"
+           r"(?<!\d[.,])")
 _AFTER = r"(?![0-9A-Za-z\-])"
 _AREA = r"(?:02|03[1-3]|04[1-4]|05[1-5]|06[1-4]|070|050\d)"
-_LANDLINE = re.compile(
-    rf"{_BEFORE}(?:\({_AREA}\)[ \t]?|{_AREA}(?:\)[ \t]?|[ \t]?[{_HYPHENS}.][ \t]?))\d{{3,4}}[ \t]?[{_HYPHENS}.][ \t]?\d{{4}}{_AFTER}"
+_MID = r"\d{3,4}"
+_HARD = rf"[ \t]?[{_HYPHENS}.][ \t]?"
+_LANDLINE = re.compile(  # (02) 123-4567 · (054)-750-0000 · (031 250-0000) · 02-123-4567 · 031 250-0000
+    rf"{_BEFORE}(?:\(?{_AREA}\)[ \t]?(?:[{_HYPHENS}.][ \t]?)?{_MID}[ \t]?[{_HYPHENS}.]?[ \t]?\d{{4}}"
+    rf"|{_AREA}(?:{_HARD}|[ \t]+){_MID}{_HARD}\d{{4}}){_AFTER}"
 )
-# 빈칸만으로 나뉜 숫자는 휴대전화(01x)만 가린다: 지역번호는 표의 숫자와 구별되지 않는다.
+# 빈칸만으로 나뉜 지역번호(02 000 0000)와 붙여 쓴 지역번호(0212345678)는 표의 숫자와 같아 보여, 앞 20자 안에 전화 표시가 있을 때만 가린다.
+_LANDLINE_WEAK = re.compile(rf"{_BEFORE}(?:{_AREA}[ \t]+{_MID}[ \t]+\d{{4}}|{_AREA}\d{{7,8}}){_AFTER}")
+_MARK = re.compile(r"전화|연락처|문의|팩스|[☎☏℡✆]|(?<![A-Za-z])(?:[Tt][Ee][Ll]|[Ff][Aa][Xx]|[TtFf]\.)")
+# 빈칸만으로 나뉜 숫자는 휴대전화(01x)만 항상 가린다.
 _MOBILE = re.compile(
     rf"{_BEFORE}01[016789](?:(?:[ \t]?[{_HYPHENS}.)][ \t]?|[ \t])\d{{3,4}}(?:[ \t]?[{_HYPHENS}.][ \t]?|[ \t])\d{{4}}|\d{{7,8}}){_AFTER}"
 )
 _BIRTH = r"\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
-_RRN = re.compile(  # 붙여 쓴 13자리는 바코드(880…)와 겹쳐 880 으로 시작하면 가리지 않는다
-    rf"(?<![0-9A-Za-z])(?:{_BIRTH}[ \t]?[{_HYPHENS}][ \t]?|(?!880){_BIRTH})[1-8]\d{{6}}(?!\d)"
+_RRN = re.compile(  # 붙여 쓴 13자리는 바코드(880…)와 겹쳐 880 으로 시작하면 여기서는 가리지 않는다
+    rf"(?=\d)(?<![0-9A-Za-z])(?:{_BIRTH}[ \t]?[{_HYPHENS}][ \t]?|(?!880){_BIRTH})[1-8]\d{{6}}(?!\d)"
 )
+_RRN880 = re.compile(rf"(?=880)(?<![0-9A-Za-z]){_BIRTH}[1-8]\d{{6}}(?!\d)")  # 앞 20자 안에 주민·생년·등록번호가 있을 때만
+_RRN_LABEL = re.compile(r"주민|생년|등록번호")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]{1,63}(?:\.[A-Za-z0-9\-]{1,63}){1,5}")
+_TITLES = "과장|팀장|부장|차장|대리|주임|사원|주무관|계장|실장|처장|선생님|사무관|서기관|연구원|교수|박사|간사|님"
 _NAME = re.compile(
-    r"((?:담당자|담당관|담당|책임자|문의자)[ \t]*[:：][ \t]*(?:(?:과장|팀장|부장|차장|대리|주임|사원|주무관|계장|실장|처장)[ \t]+)?)"
+    rf"((?:담당자|담당관|담당|책임자|문의자|문의처|문의|성명|작성자)[ \t]*[:：][ \t]*(?:(?:{_TITLES})[ \t]+)?)"
     r"([가-힣](?: [가-힣]){1,3}|[가-힣]{2,4})(?![가-힣])"
 )
+# 가린 전화 바로 앞의 이름: 한글 3글자, 사이에는 직함·빈칸·여는 괄호·전화 표시만.
+_NAME_BEFORE_MASK = re.compile(
+    r"(?<![가-힣])([가-힣]{3}|[가-힣] [가-힣] [가-힣])(?![가-힣])"
+    rf"(?=(?:[ \t]*(?:{_TITLES}))?(?:[ \t(:：☎☏℡✆]|전화|연락처|문의|(?i:tel|fax)|[TFtf]\.)*\[가림\])"
+)
 _NOT_NAMES = {"미정", "없음", "해당없음", "추후", "별도", "상동", "참조", "협의", "본인", "직원", "담당", "과장", "팀장",
-              "부장", "차장", "대리", "주임", "사원", "주무관", "계장", "실장", "처장"}
+              "부장", "차장", "대리", "주임", "사원", "주무관", "계장", "실장", "처장", "가능", "불가", "필요",
+              "연락처", "문의처", "담당자", "담당관", "책임자", "문의자", "선생님", "사무관", "서기관", "연구원"}
 _ORG_ENDS = ("팀", "과", "부", "실", "처", "국", "센터", "병원", "본부", "재단", "공단", "회사", "업체", "협회")
+_SURNAMES = frozenset(
+    "김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구나민진지엄채원천방공현함변염여추도소석"
+    "선설마길연위표명기반왕금옥육인맹제모탁국어은편용예봉가감갈계곡당독동라목범부사삼상수순양영온태판호화")
 
 
 def _name(match: re.Match[str]) -> str:
@@ -75,6 +96,13 @@ def _name(match: re.Match[str]) -> str:
     if compact in _NOT_NAMES or compact.endswith(_ORG_ENDS):
         return match.group(0)
     return match.group(1) + MASK
+
+
+def _person(match: re.Match[str]) -> str:
+    compact = match.group(1).replace(" ", "")
+    if compact[0] not in _SURNAMES or compact in _NOT_NAMES or compact.endswith(_ORG_ENDS):
+        return match.group(0)
+    return MASK
 
 
 _MONTH_DAYS = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
@@ -85,19 +113,89 @@ def _rrn(match: re.Match[str]) -> str:
     return match.group(0) if int(digits[4:6]) > _MONTH_DAYS[int(digits[2:4]) - 1] else MASK  # 2월 31일 같은 날짜는 아니다
 
 
-def redact(text: str) -> str:
-    """휴대전화·지역번호 전화·이메일·주민등록번호·`담당자: 이름` 의 이름을 `[가림]` 으로 바꾼다.
+def _near(label: re.Pattern[str], match: re.Match[str]) -> bool:
+    """같은 줄의 바로 앞 20자 안에 label 이 있는가."""
+    start = match.start()
+    return label.search(match.string, max(match.string.rfind("\n", 0, start) + 1, start - 20), start) is not None
 
-    한계: 쌍점 없는 표 칸의 이름, `담당자(홍길동)` 같은 표기는 못 가린다.
-    """
-    if not text:
+
+def _by_line(text: str, hit: re.Pattern[str] | str, change: Any) -> str:
+    """hit(정규식 또는 글자)가 있는 줄만 change 를 적용한다(없는 줄은 훑지 않는다)."""
+    out: list[str] = []
+    pos = 0
+    if isinstance(hit, str):
+        starts = (m.start() for m in re.finditer(re.escape(hit), text))
+    else:
+        starts = (m.start() for m in hit.finditer(text))
+    for start in starts:
+        if start < pos:
+            continue  # 방금 바꾼 줄 안의 또 다른 표시
+        begin = text.rfind("\n", 0, start) + 1
+        end = text.find("\n", start)
+        end = len(text) if end < 0 else end
+        out += (text[pos:begin], change(text[begin:end]))
+        pos = end
+    if not out:
         return text
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _weak(line: str) -> str:
+    return _LANDLINE_WEAK.sub(lambda m: MASK if _near(_MARK, m) else m.group(0), line)
+
+
+def _rrn880(line: str) -> str:
+    return _RRN880.sub(lambda m: _rrn(m) if _near(_RRN_LABEL, m) else m.group(0), line)
+
+
+def _once(text: str) -> str:
     text = _RRN.sub(_rrn, text)
+    text = _by_line(text, _RRN_LABEL, _rrn880)
     text = _MOBILE.sub(MASK, text)
     text = _LANDLINE.sub(MASK, text)
-    if "@" in text:  # 긴 영숫자 줄에서 헛돌지 않게 @ 가 있는 줄만 훑는다
-        text = "".join(_EMAIL.sub(MASK, ln) if "@" in ln else ln for ln in text.splitlines(True))
-    return _NAME.sub(_name, text)
+    text = _by_line(text, _MARK, _weak)
+    text = _by_line(text, "@", lambda ln: _EMAIL.sub(MASK, ln))  # 긴 영숫자 줄에서 헛돌지 않게 @ 가 있는 줄만 훑는다
+    text = _NAME.sub(_name, text)
+    return _by_line(text, MASK, lambda ln: _NAME_BEFORE_MASK.sub(_person, ln))
+
+
+def redact(text: str) -> str:
+    """휴대전화·지역번호 전화·이메일·주민등록번호·이름(`담당자: 이름`, 가린 전화 바로 앞 이름)을 `[가림]` 으로 바꾼다.
+
+    첫 번호를 가린 뒤에야 둘째 번호가 드러나는 `055-000-0000,054-000-0000` 때문에 더 바뀌지 않을 때까지 되풀이한다(최대 8번).
+    한계: 쌍점 없는 표 칸의 이름, 전화 표시 없이 빈칸으로만 나뉜 지역번호는 못 가린다.
+    """
+    if not text or (new := _once(text)) == text:
+        return text
+    # 규칙은 모두 한 줄 안에서만 작용하므로, 바뀐 줄만 더 바뀔 때까지 다시 훑는다
+    lines = new.split("\n")
+    todo = [i for i, (a, b) in enumerate(zip(text.split("\n"), lines, strict=True)) if a != b]
+    for _ in range(7):
+        part = [lines[i] for i in todo]
+        again = _once("\n".join(part)).split("\n")
+        changed = []
+        for i, a, b in zip(todo, part, again, strict=True):
+            if a != b:
+                lines[i] = b
+                changed.append(i)
+        todo = changed
+        if not todo:
+            break
+    return "\n".join(lines)
+
+
+# 점검용: 가림 규칙보다 느슨한 모양. 표의 숫자도 걸리므로 실패가 아니라 숫자만 남긴다.
+_SUSPECTS = (
+    re.compile(r"(?<![0-9A-Za-z\-])\(?0\d{1,2}\)?[ \t.\-)]{0,3}\d{3,4}[ \t.\-]{0,3}\d{4}(?![0-9A-Za-z\-])"),
+    re.compile(r"(?<!\d)\d{6}[ \t\-]?[1-8]\d{6}(?!\d)"),
+)
+_SUSPECT_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
+
+
+def suspects(text: str) -> int:
+    n = sum(len(p.findall(text)) for p in _SUSPECTS)
+    return n + (len(_SUSPECT_EMAIL.findall(text)) if "@" in text else 0)
 
 
 # ---------------------------------------------------------------- 읽기
@@ -201,25 +299,38 @@ def bidder_rows(notice_no: str, bids: list) -> list[tuple]:
     ) for i in bids if _int(i.get("rbidNo")) == last]
 
 
-def read_logs(specs: Path) -> tuple[dict[str, list], int]:
-    """추출 기록: 같은 공고는 수정시각이 늦은 파일, 같은 파일이면 뒤 줄이 이긴다. 못 읽는 줄(덜 쓰인 줄)은 건너뛰고 센다."""
+def iter_jsonl(path: Path, problems: list[str], tail_bad: Counter, key: str) -> Iterator[Any]:
+    """줄마다 JSON 을 읽는다. 마지막 줄만 JSON 이 깨져 있으면(덜 쓰인 줄) 건너뛰고 key 로 센다. 중간 줄이 깨지면 점검 실패."""
+    pending: int | None = None
+    with path.open(encoding="utf-8", errors="replace") as fh:
+        for number, line in enumerate(fh, 1):
+            if not line.strip():
+                continue
+            if pending is not None:
+                problems.append(f"{path.name} {pending}번째 줄이 깨졌습니다(마지막 줄이 아님)")
+                pending = None
+            try:
+                yield json.loads(line)
+            except ValueError:
+                pending = number
+    if pending is not None:
+        tail_bad[key] += 1
+
+
+def read_logs(specs: Path, problems: list[str], count: Counter) -> dict[str, list]:
+    """추출 기록: 같은 공고는 수정시각이 늦은 파일, 같은 파일이면 뒤 줄이 이긴다."""
     latest: dict[str, list] = {}
-    bad = 0
     for path in sorted(specs.glob("extract_log*.jsonl"), key=lambda p: (p.stat().st_mtime, p.name)):
-        with path.open(encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if not line.strip():
-                    continue
-                try:
-                    item = json.loads(line)
-                    notice_no, files = item["notice_no"], item["files"]
-                    if not isinstance(notice_no, str) or not isinstance(files, list):
-                        raise TypeError
-                except (ValueError, KeyError, TypeError):
-                    bad += 1
-                    continue
-                latest[notice_no] = files
-    return latest, bad
+        for item in iter_jsonl(path, problems, count, "log_lines_bad"):
+            try:
+                notice_no, files = item["notice_no"], item["files"]
+                if not isinstance(notice_no, str) or not isinstance(files, list):
+                    raise TypeError
+            except (KeyError, TypeError):
+                problems.append(f"{path.name} 에 공고번호나 files 가 없는 줄이 있습니다")
+                continue
+            latest[notice_no] = files
+    return latest
 
 
 def safe_name(name: str) -> str:
@@ -243,7 +354,9 @@ def _status(value: Any) -> str:
 
 
 def _long(path: str) -> str:
-    return "\\\\?\\" + os.path.abspath(path) if os.name == "nt" else path  # Windows 긴 경로
+    if os.name != "nt" or path.startswith(("\\\\?\\", "//?/")):  # 이미 확장 접두사가 있으면 그대로(두 번 붙이면 깨진다)
+        return path
+    return "\\\\?\\" + os.path.abspath(path)  # Windows 긴 경로
 
 
 def read_text(specs: Path, notice_no: str, name: str) -> str | None:
@@ -257,34 +370,37 @@ def read_text(specs: Path, notice_no: str, name: str) -> str | None:
         return None
 
 
-def spec_doc_rows(specs: Path, notice_no: str, files: list, spec_urls: str | None, count: Counter) -> list[tuple]:
+def spec_doc_rows(specs: Path, notice_no: str, files: list, spec_urls: str | None, count: Counter,
+                  problems: list[str]) -> list[tuple]:
     entries = []
     for f in files:
         if isinstance(f, dict) and isinstance(f.get("name"), str):
             entries.append((f, f["name"], _status(f.get("status"))))
         else:
             count["files_bad"] += 1
+            problems.append(f"공고 {notice_no} 에 이름 없는 첨부가 있습니다")
+    # 글을 가질 수 있는 기록은 chars>0 인 ok 뿐이다(글자가 0 이면 남아 있는 옛 글 파일을 붙이지 않는다).
     # 안전한 이름이 겹치면(Windows 는 대소문자도 같다) 글 파일은 마지막으로 쓴 하나만 남는다: 그 파일만 글을 갖고 앞 파일은 missing
     keys = [safe_name(name).casefold() for _, name, _ in entries]
     owner: dict[str, int] = {}
-    for i, ((_, _, status), key) in enumerate(zip(entries, keys, strict=True)):
-        if status in ("ok", "empty"):
+    for i, ((f, _, status), key) in enumerate(zip(entries, keys, strict=True)):
+        if status == "ok" and _int(f.get("chars")) > 0:
             owner[key] = i
     try:
         urls = json.loads(spec_urls or "[]")
     except (TypeError, ValueError):
         urls = []
     urls = urls if isinstance(urls, list) else []
-    last = {key: i for i, key in enumerate(keys)}
     out = []
     for i, ((f, name, status), key) in enumerate(zip(entries, keys, strict=True)):
         text = None
-        if owner.get(key, last[key]) == i:
+        if status == "ok" and _int(f.get("chars")) <= 0:
+            status = "empty"  # 글자 수 0 — 글 파일을 찾지 않는다
+        elif owner.get(key) == i:
             text = read_text(specs, notice_no, name)
             if text is not None and not text.strip():
-                text = None
-                status = "empty" if status == "ok" else status
-            if text is None and status == "ok":
+                text, status = None, "empty"
+            elif text is None:
                 status = "missing"
         elif status == "ok":
             status = "missing"
@@ -353,6 +469,7 @@ def write_ledger(path: Path, specs: Path, work: Path, award_history: Path) -> di
 
 def _fill_ledger(db: sqlite3.Connection, specs: Path, work: Path, award_history: Path) -> dict[str, Any]:
     """통합 DB 를 쓴다. 입력은 하나씩 읽고 놓아 준다: 거래·공고·참여업체는 줄 단위, 글은 공고 단위."""
+    problems: list[str] = []
     kinds = read_kinds(specs)
     trades, count = read_trades(work, kinds)
     notices, as_of = read_notices(award_history)
@@ -367,33 +484,31 @@ def _fill_ledger(db: sqlite3.Connection, specs: Path, work: Path, award_history:
     del trades, notices, readings
 
     seen: dict[str, int] = {}  # 공고번호 -> 저장한 줄 수 (같은 공고가 또 나오면 뒤 줄이 이긴다)
-    with (specs / "bidders.jsonl").open(encoding="utf-8") as fh:
-        for line in fh:
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-                notice_no, bids = item["n"], item["b"]
-                if not isinstance(notice_no, str) or not isinstance(bids, list):
-                    raise TypeError
-                rows = bidder_rows(notice_no, bids)
-            except (ValueError, KeyError, TypeError):
-                count["bidder_lines_bad"] += 1
-                continue
-            if notice_no in seen:
-                db.execute("delete from bidders where notice_no = ?", (notice_no,))
-                count["bidder_lines_duplicate"] += 1
-            seen[notice_no] = len(rows)
-            db.executemany("insert into bidders values(?,?,?,?,?,?,?)", rows)
+    for item in iter_jsonl(specs / "bidders.jsonl", problems, count, "bidder_lines_bad"):
+        try:
+            notice_no, bids = item["n"], item["b"]
+            if not isinstance(notice_no, str) or not isinstance(bids, list):
+                raise TypeError
+            rows = bidder_rows(notice_no, bids)
+        except (KeyError, TypeError):
+            problems.append("bidders.jsonl 에 공고번호(n)나 목록(b)이 없는 줄이 있습니다")
+            continue
+        if notice_no in seen:
+            db.execute("delete from bidders where notice_no = ?", (notice_no,))
+            count["bidder_lines_duplicate"] += 1
+        seen[notice_no] = len(rows)
+        db.executemany("insert into bidders values(?,?,?,?,?,?,?)", rows)
     expected["bidders"] = sum(seen.values())
     count["bidder_notices_in"] = len(seen)
+    # 앱 자료의 bidder_notices: 거래와 이어진 공고 중 bidders.jsonl 에 줄이 있던 공고 수(빈 목록 줄도 센다. 옛 build5.py 와 같다)
+    linked_with_line = sum(1 for (n,) in db.execute(_LINKED) if n in seen)
     del seen
     db.commit()
 
-    logs, count["log_lines_bad"] = read_logs(specs)
+    logs = read_logs(specs, problems, count)
     expected["spec_docs"] = 0
     for i, notice_no in enumerate(sorted(logs)):
-        rows = spec_doc_rows(specs, notice_no, logs[notice_no], spec_urls.get(notice_no), count)
+        rows = spec_doc_rows(specs, notice_no, logs[notice_no], spec_urls.get(notice_no), count, problems)
         expected["spec_docs"] += len(rows)
         db.executemany(
             "insert into spec_docs(notice_no,seq,name,ext,role,status,chars,url,local_path,text) values(?,?,?,?,?,?,?,?,?,?)", rows)
@@ -403,14 +518,13 @@ def _fill_ledger(db: sqlite3.Connection, specs: Path, work: Path, award_history:
     db.commit()
     db.executescript(_LEDGER_INDEXES)  # 색인은 다 넣은 뒤에 만든다
 
-    problems = []
     if (check := db.execute("PRAGMA integrity_check").fetchone()[0]) != "ok":
         problems.append(f"integrity_check: {check}")
     for table, want in expected.items():
         got = _one(db, f"select count(*) from {table}")
         if got != want:
             problems.append(f"{table}: 입력에서 기대한 {want}줄과 저장한 {got}줄이 다릅니다")
-    remaining = pii_remaining(db)
+    remaining, loose = pii_scan(db)
     if remaining:
         problems.append(f"규격서 글에 가리지 못한 개인정보 {remaining}건")
     orphans = {
@@ -423,29 +537,35 @@ def _fill_ledger(db: sqlite3.Connection, specs: Path, work: Path, award_history:
         "app_trades": "select count(*) from trades",
         "app_notices": f"select count(*) from notices where notice_no in ({_LINKED})",
         "app_bidders": f"select count(*) from bidders where notice_no in ({_LINKED})",
-        "app_bidder_notices": f"select count(distinct notice_no) from bidders where notice_no in ({_LINKED})",
         "app_spec_docs": f"select count(*) from spec_docs where role = '규격서' and notice_no in ({_LINKED})",
     }
     checks = {key: _one(db, sql) for key, sql in orphans.items()}
+    checks["app_bidder_notices"] = linked_with_line
     meta = {
         "schema": SCHEMA, "data_as_of": as_of, "spec_readings_note": "AI 추정", "integrity_check": check,
         **{table: _one(db, f"select count(*) from {table}") for table in expected},
-        **dict(sorted(count.items())), "pii_remaining": remaining, **checks,
+        **dict(sorted(count.items())), "pii_remaining": remaining, "pii_suspects": loose, **checks,
     }
     db.executemany("insert into meta values(?,?)", [(k, str(v)) for k, v in meta.items()])
     db.commit()
+    if len(problems) > 10:  # 같은 종류가 수만 줄일 수 있어 앞 10개만 보여 준다
+        problems[10:] = [f"…외 {len(problems) - 10}건"]
     return {"meta": meta, "problems": problems}
 
 
-def pii_remaining(db: sqlite3.Connection) -> int:
-    """같은 가림 함수로 다시 훑어, 한 번 더 가릴 것이 남은 글의 수."""
-    left = 0
+def pii_scan(db: sqlite3.Connection) -> tuple[int, int]:
+    """같은 가림 함수로 다시 훑어 한 번 더 가릴 것이 남은 글의 수(실패 사유), 느슨한 모양으로 의심되는 수(실패 아님)."""
+    left = loose = 0
     for (blob,) in db.execute("select text from spec_docs where text is not null"):
         text = zlib.decompress(blob).decode("utf-8")
         left += redact(text) != text
+        loose += suspects(text)
     for row in db.execute("select key_specs, evidence from spec_readings"):
-        left += any(v and redact(v) != v for v in row)
-    return left
+        for value in row:
+            if value:
+                left += redact(value) != value
+                loose += suspects(value)
+    return left, loose
 
 
 def write_app(path: Path, ledger: Path) -> dict[str, Any]:
@@ -483,7 +603,7 @@ def _fill_app(db: sqlite3.Connection, ledger: Path) -> dict[str, Any]:
     db.execute("create index bidders_notice_no on bidders(notice_no)")
     db.execute("create index spec_docs_notice_no on spec_docs(notice_no)")
     counts = {t: _one(db, f"select count(*) from {t}") for t in ("trades", "notices", "bidders", "spec_docs")}
-    bidder_notices = _one(db, "select count(distinct notice_no) from bidders")
+    bidder_notices = int(db.execute("select value from led.meta where key='app_bidder_notices'").fetchone()[0])
     db.executemany("insert into meta values(?,?)", [
         ("schema", trace.SCHEMA), ("data_as_of", db.execute("select value from led.meta where key='data_as_of'").fetchone()[0]),
         ("rows", str(counts["trades"])), ("bidder_notices", str(bidder_notices))])
@@ -522,6 +642,41 @@ def publish_file(path: Path, *, prefix: str, schema: str, state_name: str, rows:
                    current=state.read_json(state_name), state_name=state_name)
 
 
+def _same(a: Path, b: Path) -> bool:
+    if os.path.normcase(a.resolve()) == os.path.normcase(b.resolve()):
+        return True
+    return a.exists() and b.exists() and os.path.samefile(a, b)
+
+
+def _inputs(args: argparse.Namespace) -> list[Path]:
+    specs, work = args.specs_dir, args.work_dir
+    return [args.award_history, specs / "bidders.jsonl", specs / "kinds" / "final.txt", *specs.glob("extract_log*.jsonl"),
+            *(work / n for n in ("final_lines.json", "freelink.json", "fam_in.json"))]
+
+
+def _swap(pairs: list[tuple[Path, Path]]) -> None:
+    """tmp -> 결과 파일로 바꾼다. 하나라도 실패하면 이미 바꾼 것을 되돌려 두 결과 파일이 늘 짝이 맞게 한다."""
+    done: list[tuple[Path, Path | None]] = []
+    try:
+        for tmp, final in pairs:
+            old = final.with_name(final.name + ".previous") if final.exists() else None
+            if old:
+                old.unlink(missing_ok=True)
+                os.replace(final, old)
+            done.append((final, old))
+            os.replace(tmp, final)
+    except OSError:
+        for final, old in reversed(done):
+            if old:
+                os.replace(old, final)
+            else:
+                final.unlink(missing_ok=True)
+        raise
+    for _, old in done:
+        if old:
+            old.unlink(missing_ok=True)
+
+
 def run(args: argparse.Namespace) -> int:
     output, app_output = args.output.resolve(), args.app_output.resolve()
     if output == app_output:
@@ -531,9 +686,15 @@ def run(args: argparse.Namespace) -> int:
             raise SystemExit(f"{flag} 폴더가 없습니다: {path}")
     if not args.award_history.is_file():
         raise SystemExit(f"--award-history 파일이 없습니다: {args.award_history}")
+    tmp = {path: path.with_name(path.name + ".building") for path in (output, app_output)}
+    # 결과·임시·되돌림 파일이 입력 파일(또는 규격서 글 폴더 안)과 겹치면 입력을 덮어쓰거나 지우게 되므로 시작 전에 거절한다
+    text_dir = (args.specs_dir / "text").resolve()
+    for path in (output, app_output):
+        for target in (path, tmp[path], path.with_name(path.name + ".previous")):
+            if any(_same(target, src) for src in _inputs(args)) or text_dir in target.parents:
+                raise SystemExit(f"출력 경로가 입력 파일과 겹칩니다: {target}")
     for path in (output, app_output):
         path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = {path: path.with_name(path.name + ".building") for path in (output, app_output)}
     for path in tmp.values():
         path.unlink(missing_ok=True)
     try:
@@ -545,8 +706,11 @@ def run(args: argparse.Namespace) -> int:
         if problems:
             print("점검에 실패해 결과 파일을 바꾸지 않았습니다.", file=sys.stderr)
             return 1
-        for path in (output, app_output):
-            os.replace(tmp[path], path)
+        try:
+            _swap([(tmp[output], output), (tmp[app_output], app_output)])
+        except OSError as exc:
+            print(f"결과 파일을 바꾸지 못해 이전 결과로 되돌렸습니다: {exc}", file=sys.stderr)
+            return 1
     finally:
         for path in tmp.values():
             path.unlink(missing_ok=True)
