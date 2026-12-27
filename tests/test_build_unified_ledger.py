@@ -110,7 +110,7 @@ def inputs(tmp_path):
         ('07_gone.pdf', 'ok', None), ('09_큰 규격서.pdf', 'ok', big),
     ]
     write_jsonl(specs / 'extract_log_1.jsonl', [
-        {'notice_no': 'N1', 'files': [{'name': n, 'ext': os.path.splitext(n)[1], 'size': 1, 'status': s, 'chars': len(t or '')} for n, s, t in files]},
+        {'notice_no': 'N1', 'files': [{'name': n, 'ext': os.path.splitext(n)[1], 'size': 1, 'status': s, 'chars': len(t) if t is not None else (5 if 'gone' in n else 0)} for n, s, t in files]},
         {'notice_no': 'N7', 'files': [{'name': '00_규격서.pdf', 'ext': '.pdf', 'size': 1, 'status': 'ok', 'chars': 3}]},
     ], tail='{"notice_no": "N2", "files": [{"na')
     os.utime(specs / 'extract_log.jsonl', (1000, 1000))
@@ -209,7 +209,7 @@ def test_spec_text_is_redacted_and_rescan_is_clean(built):
     for kept in ('02-1055', '3,040 x 3,036', '1588-2048-300', '담당자:'):
         assert kept in text
     m = meta(built['out'])
-    assert m['pii_remaining'] == '0' and m['redacted_docs'] == '2' and m['integrity_check'] == 'ok'
+    assert m['pii_remaining'] == '0' and m['pii_suspects'] == '0' and m['redacted_docs'] == '2' and m['integrity_check'] == 'ok'
     readings = rows(built['out'], 'SELECT * FROM spec_readings')
     assert len(readings) == 2 and '010-1234' not in readings[0]['key_specs'] and 'user@' not in readings[0]['evidence']
     assert m['spec_readings_note'] == 'AI 추정' and m['spec_readings'] == '2'
@@ -337,3 +337,155 @@ def test_bad_inputs_stop_before_building(inputs, tmp_path):
     assert not inputs['out'].exists()
     with pytest.raises(SystemExit):
         build.main([*argv(inputs)[:-2], '--app-output', str(inputs['out'])])
+
+
+# ---------------------------------------------------------------- 가림 규칙 (번호는 0000 같은 가짜만 쓴다)
+@pytest.mark.parametrize('raw,gone', [
+    ('(031 250-0000)', ['250-0000']), ('재정운용팀(031 250-0000)', ['250-0000']), ('(054)-750-0000~5', ['750-0000']),
+    ('성명: 홍길동 (042)-580-0000', ['홍길동', '580-0000']), ('FAX032-000-0000', ['032-000-0000']),
+    ('TEL02-000-0000', ['02-000-0000']), ('T.02-000-0000', ['02-000-0000']), ('(02)000 0000', ['000 0000']),
+    ('055-000-0000,054-000-0000', ['055-000', '054-000']),
+    ('전화 02 000 0000', ['02 000 0000']), ('연락처: 02 000 0000', ['02 000 0000']), ('Tel 0212340000', ['0212340000']),
+    ('주민번호 8801011234567', ['8801011234567']), ('생년월일/등록번호 8801011234567', ['8801011234567']),
+    ('기획부 주임 홍길동 (☎ 02-000-0000', ['홍길동']), ('담당자 홍길동(☏ 02-000-0000)', ['홍길동']),
+    ('산학기획팀 홍길동 (02-000-0000)', ['홍길동']), ('통합구매파트 홍길동 ☎ 02-000-0000', ['홍길동']),
+    ('홍길동 주임 (☎ 02-000-0000', ['홍길동']), ('작성자: 홍길동', ['홍길동']), ('문의: 홍길동', ['홍길동']),
+    ('문의처: 홍길동', ['홍길동']),
+])
+def test_redact_f1_masks_and_is_stable(raw, gone):
+    out = build.redact(raw)
+    assert build.MASK in out and not any(g in out for g in gone), out
+    assert build.redact(out) == out  # 한 번 더 가려도 같다(첫 번호를 가린 뒤에야 걸리는 번호도 한 번에 가린다)
+    assert build.suspects(out) == 0
+
+
+@pytest.mark.parametrize('raw,expected', [
+    ('02 100 2000', '02 100 2000'), ('전화' + 'x' * 25 + '02 100 2000', '전화' + 'x' * 25 + '02 100 2000'),
+    ('전화\n02 100 2000', '전화\n02 100 2000'), ('0212340000', '0212340000'),
+    ('바코드 8801011234567', '바코드 8801011234567'), ('AB02-000-0000', 'AB02-000-0000'),
+    ('Ref 02-000-0000X', 'Ref 02-000-0000X'), ('12Vdc @ 0.25A', '12Vdc @ 0.25A'), ('담당자 홍길동', '담당자 홍길동'),
+    ('문의 가능', '문의 가능'),
+    ('회계과(☎02-000-0000)', '회계과(☎[가림])'), ('감사실(02-000-0000)', '감사실([가림])'),
+    ('의공팀 (☎02-000-0000)', '의공팀 (☎[가림])'), ('연락처 02-000-0000', '연락처 [가림]'),
+])
+def test_redact_f1_keeps_table_numbers_and_organisations(raw, expected):
+    assert build.redact(raw) == expected
+
+
+def test_suspects_counts_loose_shapes_and_ignores_voltage():
+    assert build.suspects('표 02 100 2000 / 12Vdc @ 0.25A / a@b.co') == 2
+    assert build.suspects('12Vdc @ 0.25A 24Vdc@0.5A') == 0
+
+
+# ---------------------------------------------------------------- 코드 리뷰 지적(F2~F6)
+def test_long_keeps_an_existing_extended_prefix():
+    for prefix in ('\\\\?\\', '//?/'):
+        path = prefix + 'C:/' + 'a' * 300
+        assert build._long(path) == path and len(path) > 260
+    if os.name == 'nt':
+        assert build._long('C:/x/y').startswith('\\\\?\\C:\\x')
+
+
+def add_notice_n3(i, files, texts):
+    write_jsonl(i['specs'] / 'extract_log_2.jsonl', [{'notice_no': 'N3', 'files': files}])
+    os.utime(i['specs'] / 'extract_log_2.jsonl', (3000, 3000))
+    for name, text in texts.items():
+        put_text(i['specs'], 'N3', name, text)
+
+
+def test_only_records_with_chars_get_text_and_suspects_are_only_counted(inputs, capsys):
+    add_notice_n3(inputs, [
+        {'name': '00_규격서.pdf', 'ext': '.pdf', 'status': 'ok', 'chars': 0},  # 글자 0: 남은 옛 글 파일을 붙이지 않는다
+        {'name': '01_규격서2.pdf', 'ext': '.pdf', 'status': 'ok', 'chars': 3},
+        {'name': '02_오류.pdf', 'ext': '.pdf', 'status': 'err X', 'chars': 3},
+    ], {'00_규격서.pdf': '남의 글', '01_규격서2.pdf': '표 02 100 2000', '02_오류.pdf': '오류 글'})
+    assert build.main(argv(inputs)) == 0
+    docs = {r['name']: r for r in rows(inputs['out'], "SELECT * FROM spec_docs WHERE notice_no = 'N3'")}
+    assert (docs['00_규격서.pdf']['status'], docs['00_규격서.pdf']['text']) == ('empty', None)
+    assert docs['02_오류.pdf']['status'] == 'error' and docs['02_오류.pdf']['text'] is None
+    assert zlib.decompress(docs['01_규격서2.pdf']['text']).decode() == '표 02 100 2000'
+    m = meta(inputs['out'])
+    assert m['pii_remaining'] == '0' and m['pii_suspects'] == '1'
+
+
+def test_broken_middle_lines_and_nameless_files_fail_the_check(inputs, capsys):
+    bidders = inputs['specs'] / 'bidders.jsonl'
+    bidders.write_text(bidders.read_text(encoding='utf-8').replace('{"n": "N2"', '{"n": "N2" BROKEN', 1), encoding='utf-8')
+    assert build.main(argv(inputs)) == 1
+    assert 'bidders.jsonl 2번째 줄이 깨졌습니다(마지막 줄이 아님)' in capsys.readouterr().out
+    assert not inputs['out'].exists() and not inputs['app'].exists()
+
+
+def test_nameless_attachment_fails(inputs, capsys):
+    add_notice_n3(inputs, [{'ext': '.pdf', 'status': 'ok', 'chars': 3}], {})
+    assert build.main(argv(inputs)) == 1
+    assert '이름 없는 첨부' in capsys.readouterr().out and not inputs['out'].exists()
+
+
+def test_broken_middle_line_in_a_log_fails_but_only_the_last_one_is_skipped(inputs, capsys):
+    log = inputs['specs'] / 'extract_log_1.jsonl'
+    lines = log.read_text(encoding='utf-8').splitlines()
+    log.write_text('\n'.join([lines[0], '{"notice_no": "N5", "fi', *lines[1:]]), encoding='utf-8')
+    assert build.main(argv(inputs)) == 1
+    assert '마지막 줄이 아님' in capsys.readouterr().out and not inputs['out'].exists()
+
+
+@pytest.mark.parametrize('target', ['history', 'bidders', 'final_lines', 'text_file'])
+def test_output_over_an_input_file_is_refused_before_anything_is_written(inputs, target):
+    path = {'history': inputs['history'], 'bidders': inputs['specs'] / 'bidders.jsonl',
+            'final_lines': inputs['work'] / 'final_lines.json',
+            'text_file': inputs['specs'] / 'text' / 'N1' / build.safe_name('01_2. 제품규격서.pdf')}[target]
+    before = path.read_bytes()
+    for flag in ('--output', '--app-output'):
+        args = argv(inputs)
+        args[args.index(flag) + 1] = str(path)
+        with pytest.raises(SystemExit):
+            build.main(args)
+    assert path.read_bytes() == before and not list(path.parent.glob('*.building'))
+
+
+def test_second_replace_failure_restores_the_first_so_the_pair_stays_matched(inputs, monkeypatch, capsys):
+    for key in ('out', 'app'):
+        inputs[key].parent.mkdir(exist_ok=True)
+        inputs[key].write_bytes(b'old ' + key.encode())
+    real = os.replace
+
+    def flaky(src, dst):
+        if str(src).endswith('app.sqlite.building'):
+            raise OSError('disk full')
+        return real(src, dst)
+
+    monkeypatch.setattr(build.os, 'replace', flaky)
+    assert build.main(argv(inputs)) == 1
+    assert inputs['out'].read_bytes() == b'old out' and inputs['app'].read_bytes() == b'old app'
+    assert not list(inputs['out'].parent.glob('*.building')) and not list(inputs['out'].parent.glob('*.previous'))
+
+
+def test_first_run_second_replace_failure_leaves_no_half_pair(inputs, monkeypatch):
+    real = os.replace
+    monkeypatch.setattr(build.os, 'replace', lambda s, d: (_ for _ in ()).throw(OSError('x')) if str(s).endswith('app.sqlite.building') else real(s, d))
+    assert build.main(argv(inputs)) == 1
+    assert not inputs['out'].exists() and not inputs['app'].exists()
+
+
+def test_app_bidder_notices_counts_linked_notices_that_have_a_line_even_if_empty(inputs, capsys):
+    write_jsonl(inputs['specs'] / 'bidders.jsonl', [
+        {'n': 'N1', 'b': [{'rbidNo': '000', 'opengRank': '1', 'prcbdrNm': '업체A', 'bidprcAmt': '1', 'bidprcrt': '1', 'rmrk': '', 'bidClsfcNo': '1'}]},
+        {'n': 'N9', 'b': []},  # 거래와 이어졌고 줄은 있으나 비어 있다
+        {'n': 'N7', 'b': []},  # 이어지지 않은 공고
+    ])
+    assert build.main(argv(inputs)) == 0
+    assert meta(inputs['out'])['app_bidder_notices'] == '2' and meta(inputs['app'])['bidder_notices'] == '2'
+    assert [r['notice_no'] for r in rows(inputs['app'], 'SELECT DISTINCT notice_no FROM bidders')] == ['N1']
+
+
+def test_redacted_text_is_clean_in_the_stored_blob_and_the_app_copy(inputs):
+    add_notice_n3(inputs, [{'name': '00_규격서.pdf', 'ext': '.pdf', 'status': 'ok', 'chars': 9}],
+                  {'00_규격서.pdf': '문의 FAX032-000-0000 / 기획부 주임 홍길동 (☎ 055-000-0000,054-000-0000)'})
+    write_jsonl(inputs['work'] / 'freelink.json', [])  # 아래에서 다시 쓴다
+    json.dump([{'contract_no': 'C1', 'notice_no': 'N3'}], (inputs['work'] / 'freelink.json').open('w', encoding='utf-8'))
+    assert build.main(argv(inputs)) == 0
+    for path in (inputs['out'], inputs['app']):
+        (row,) = rows(path, "SELECT text FROM spec_docs WHERE notice_no = 'N3'")
+        text = zlib.decompress(row['text']).decode()
+        assert text == '문의 FAX[가림] / 기획부 주임 [가림] (☎ [가림],[가림])', text
