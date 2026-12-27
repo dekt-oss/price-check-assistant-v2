@@ -572,25 +572,27 @@ def models_section_html(
     if not others:
         return empty("같은 품목에 가격이 있는 다른 모델이 없습니다.")
 
+    # One price per model on the screen: this product's row shows the 시장단가 above, not the market sample's.
+    own_price = price if price is not None else (own.median if own is not None else None)
+
     def row(model: Any, *, mine: bool) -> str:
         delta = ""
-        if own is not None and not mine and own.median > 0:
-            gap = f"{(model.median - own.median) / own.median * 100:+,.0f}%".replace("-", "−")
+        if own is not None and not mine and own_price > 0:
+            gap = f"{(model.median - own_price) / own_price * 100:+,.0f}%".replace("-", "−")
             delta = f"<small>이 제품보다 {gap}</small>"
         name = theme.esc(model.model_name) if mine else _link(model.model_name, url(model.model_name))
         under = "이 제품" if mine else model.manufacturer or "제조사 미기재"
         return (
             f"<tr{' class=pc-mine' if mine else ''}><td>{f'<b>{name}</b>' if mine else name}<small>{theme.esc(under)}</small></td>"
-            f"<td><b>{_won(model.median)}</b>{delta}</td><td>{model.trade_count:,}건</td></tr>"
+            f"<td><b>{_won(own_price if mine else model.median)}</b>{delta}</td>"
+            f"<td>{'' if mine and price is not None else f'{model.trade_count:,}건'}</td></tr>"
         )
 
     body = (row(own, mine=True) if own is not None else "") + "".join(row(model, mine=False) for model in others)
     return (
         '<section id="rl-models"><h4>비슷한 모델은<small>같은 품목 · 거래 많은 순</small></h4>'
-        f"<table><tr><th>모델</th><th>가운데 값</th><th>거래</th></tr>{body}</table>"
-        '<p class="pc-one">모델을 누르면 가격 조사가 새 탭에서 열립니다 · 사양은 비교하지 않았습니다'
-        + (" · 이 제품 값은 같은 품목 표본 기준이라 위 가운데 값과 다를 수 있습니다" if own is not None else "")
-        + "</p></section>"
+        f"<table><tr><th>모델</th><th>가격</th><th>거래</th></tr>{body}</table>"
+        '<p class="pc-one">모델을 누르면 가격 조사가 새 탭에서 열립니다 · 사양은 비교하지 않았습니다</p></section>'
     )
 
 
@@ -621,11 +623,10 @@ def reference_spy_items(*, median: Decimal | None, models: int, safety: str, bid
         theme.SpyItem("cm-model-trades", "이 모델 거래", "0건"),
         theme.SpyItem("cm-reference-price", "참고 시세(다른 모델)", _won(median) if median is not None else "없음"),
         theme.SpyItem("cm-reference-models", "다른 모델", f"{models}개"),
-        theme.SpyItem("cm-reference-safety", "안전·회수", safety),
     ]
     if bids:
         items.append(theme.SpyItem("cm-reference-awards", "입찰 기록", f"{bids}건"))
-    return items
+    return [*items, theme.SpyItem("cm-reference-safety", "안전·회수", safety)]
 
 
 ONE_MARKET_PRICE_V1 = True

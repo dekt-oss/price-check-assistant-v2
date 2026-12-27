@@ -264,6 +264,17 @@ def test_models_are_linked_most_traded_first_against_this_product() -> None:
     assert "사양은 비교하지 않았습니다" in html and "제조사 미기재" in html
 
 
+def test_a_model_with_only_unknown_units_still_has_its_price() -> None:
+    html = _models(_real_market(("M40", "", 4000000, 3, ""), ("IP-3010", "", 3000000, 3, "")), main_unit=None)
+    assert "3,000,000원" in html
+
+
+def test_this_products_row_shows_the_same_market_price_as_the_top() -> None:
+    html = _models(_real_market(("M40", "", 4000000, 9), ("IP-3010", "", 3000000, 8)), price=D(6000000))
+    assert "<b>6,000,000원</b>" in html and "4,000,000" not in html and "9건" not in html
+    assert "이 제품보다 −50%" in html
+
+
 def test_models_section_shows_no_percent_without_this_product() -> None:
     html = _models(_real_market(("Peer1", "", 1500000, 2)))
     assert "Peer1" in html and "이 제품보다" not in html
@@ -380,9 +391,9 @@ def test_reference_spy_answers_and_optional_bids() -> None:
     items = rb.reference_spy_items(median=Decimal("1230000"), models=12, safety="관련 안전정보", bids=3)
     assert [(i.name, i.value) for i in items] == [
         ("이 모델 거래", "0건"), ("참고 시세(다른 모델)", "1,230,000원"),
-        ("다른 모델", "12개"), ("안전·회수", "관련 안전정보"), ("입찰 기록", "3건")]
+        ("다른 모델", "12개"), ("입찰 기록", "3건"), ("안전·회수", "관련 안전정보")]
     assert [i.anchor for i in items] == ["cm-model-trades", "cm-reference-price", "cm-reference-models",
-                                         "cm-reference-safety", "cm-reference-awards"]
+                                         "cm-reference-awards", "cm-reference-safety"]
     empty = rb.reference_spy_items(median=None, models=0, safety="확인 전")
     assert len(empty) == 4 and empty[1].value == "없음"
 

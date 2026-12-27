@@ -5028,6 +5028,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
         suggestions_and_awards()
     # 허가·회수 한 줄은 거래 탭 아래에 작게 둔다: 탭 자리를 먼저 잡는다.
     result_area = st.container(key="rl_result") if use_board else None
+    safety_line = use_board or (market_main and category_market is not None)
     if market_main and category_market is not None:
         with st.container(key="rl_reference"):
             st.markdown(
@@ -5050,10 +5051,10 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 show_headline=False,
                 model_count_note=mfds_live_count_note,
             )
+        suggestions_and_awards()
         with st.container(key="rl_reference_safety"):
             st.markdown('<div id="cm-reference-safety"></div>', unsafe_allow_html=True)
             st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
-        suggestions_and_awards()
     elif use_board:
         # 거래가·납품업체 카드는 답 칸이 대신한다: 식약처 허가와 안전·회수만 한 줄로 남긴다.
         st.markdown(category_market_ui.status_strip_html(header_cards[2:]), unsafe_allow_html=True)
@@ -5068,7 +5069,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 ),
                 unsafe_allow_html=True,
             )
-        _left, _middle, mfds_button_col, _right = st.columns(4, gap="small")
+        # Under the third card, or under the start of the small 허가·회수 line.
+        mfds_button_col = st.columns(4, gap="small")[0 if safety_line else 2]
         if mfds_button_col.container(key="rl_mfds_action").button(
             (
                 "식약처 다시 확인 (약 30초)"
@@ -5091,8 +5093,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 st.session_state[HOME_SEARCH_STATE_KEY] = refreshed
                 header_mfds_progress.update(label="식약처 확인 완료", state="complete")
             st.rerun()
-    elif isinstance(mfds, MfdsWorkspaceResult) and mfds.status in {"success", "success_0"}:
-        # The button is gone after the check: say what it found and what changed below.
+    elif not safety_line and isinstance(mfds, MfdsWorkspaceResult) and mfds.status in {"success", "success_0"}:
+        # The button is gone after the check: say what it found and what changed below (the small
+        # 허가·회수 line already shows the result).
         live_keys = {
             (normalize_text(item.permit_number), normalize_text(item.model_name))
             for item in mfds.active_records

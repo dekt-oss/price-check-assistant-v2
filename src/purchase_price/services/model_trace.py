@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from purchase_price.services import equipment_radar as radar
 from purchase_price.services import price_metrics
+from purchase_price.services.price_entry_check import unit_text
 from purchase_price.ui import result_summary
 
 SCHEMA = 'model-trace-sqlite-v1'
@@ -62,7 +63,7 @@ _JOINED = '''SELECT t.*, n.url, n.spec_urls, n.budget, n.award_amount, n.winner,
 
 def trades(path, item_code, model_key) -> list[dict]:
     with _database(path) as db:
-        return [dict(row) for row in db.execute(_JOINED + '''
+        return [dict(row, unit=unit_text(row['unit'])) for row in db.execute(_JOINED + '''
             WHERE t.basis = 'named' AND t.item_code IS ? AND t.model_key = ?
             ORDER BY t.date DESC, t.id
         ''', (item_code, model_key))]
@@ -92,10 +93,9 @@ def market_summary(rows, *, today: date | None = None):
     for row in rows:
         if row.get('unit_price') is None:
             continue
-        unit = str(row.get('unit') or '').strip()
         priced.append(price_metrics.PriceTrade.from_mapping(dict(
             record_id=row.get('source_record_id') or row.get('id'),
-            unit_price=row['unit_price'], unit='' if unit.isdigit() else unit,
+            unit_price=row['unit_price'], unit=row.get('unit'),
             quantity=row.get('quantity'), total_amount=row.get('total_amount'),
             trade_date=row.get('date'), institution=row.get('institution'), supplier=row.get('supplier'),
         )))

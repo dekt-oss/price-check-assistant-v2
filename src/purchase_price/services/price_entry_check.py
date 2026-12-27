@@ -70,9 +70,13 @@ def _number(value: Decimal) -> str:
     return f"{value:,.0f}" if value == value.to_integral_value() else f"{value.normalize():,}"
 
 
-def _unit_text(unit: object) -> str:
+def unit_text(unit: object) -> str:
+    """The unit name, or '' when unknown. A bare number ('166') is the source's unit code, not a name.
+
+    Every reader of the stored 나라장터 lines passes the unit through here."""
+
     text = " ".join(str(unit or "").split())
-    return "" if text == "미확인" else text
+    return "" if text == "미확인" or text.isdigit() else text
 
 
 # Digits read with a final consonant other than ㄹ: 영(0) 삼(3) 육(6) take 으로, the rest take 로.
@@ -143,7 +147,7 @@ def entry_error(
     if qty is not None and qty <= 0:
         qty = None
     total = _decimal(total_amount)
-    unit_name = _unit_text(unit)
+    unit_name = unit_text(unit)
 
     if price <= 0:
         kind = KIND_ZERO_PRICE

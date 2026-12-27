@@ -219,8 +219,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   #cm-model-trades {{view-timeline-name:--pc-s0;}}
   .st-key-cm_reference_price {{view-timeline-name:--pc-s1;}}
   .st-key-cm_reference_models {{view-timeline-name:--pc-s2;}}
-  .st-key-rl_reference_safety {{view-timeline-name:--pc-s3;}}
-  .st-key-rl_reference_awards {{view-timeline-name:--pc-s4;}}
+  .st-key-rl_reference_safety {{view-timeline-name:--pc-s4;}}
+  .st-key-rl_reference_awards {{view-timeline-name:--pc-s3;}}
 }}
 #rl-price, #rl-who, #rl-models, #rl-trades {{scroll-margin-top:8.5rem;}} #purchase-judge-v1 {{scroll-margin-top:16rem;}}
 .pc-spy-reference a {{padding:8px; flex:1 1 0; display:block; font-size:12px;}}

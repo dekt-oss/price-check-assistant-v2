@@ -33,7 +33,7 @@ from decimal import Decimal
 from typing import Any
 
 from purchase_price.services.matching import normalize_text
-from purchase_price.services.price_entry_check import entry_error
+from purchase_price.services.price_entry_check import entry_error, unit_text
 
 # Runtime marker: the market follows the result screen's 거래 기간 (within_period, 2026-10-10).
 CATEGORY_MARKET_PERIOD_V1 = True
@@ -540,7 +540,7 @@ def _model_stats(equipment: Sequence[CategoryTrade]) -> tuple[TopModel, ...]:
         grouped[(normalize_text(trade.manufacturer or ""), normalize_text(trade.model_name))].append(trade)
     stats = []
     for trades in grouped.values():
-        prices = [trade.unit_price for trade in trades if unit_key and unit_group(trade.unit) == unit_key]
+        prices = [trade.unit_price for trade in trades if unit_group(trade.unit) in {"", unit_key}]
         first = trades[0]
         stats.append(
             TopModel(
@@ -989,7 +989,7 @@ def load_category_trades(
                 manufacturer=_text(row.manufacturer),
                 model_name=_text(row.model_name),
                 quantity=Decimal(str(row.quantity)) if row.quantity is not None else None,
-                unit=_text(row.unit),
+                unit=unit_text(row.unit),
                 unit_price=Decimal(str(price)),
                 total_amount=Decimal(str(row.total_amount)) if row.total_amount is not None else None,
                 supplier=_text(row.supplier),

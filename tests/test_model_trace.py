@@ -214,13 +214,13 @@ def test_model_trace_matches_price_investigation_with_exclusions_units_and_perio
     rows = [dict(id='a', unit='대', unit_price=1000, date='2022-01-01'),
             dict(id='b', unit='대', unit_price=2000, date='2022-02-01', quantity=50),
             dict(id=excluded, unit='대', unit_price=999999, date='2026-02-02'),
-            dict(id='c', unit='034', unit_price=3000, date='2022-03-01'),
+            dict(id='c', unit='', unit_price=3000, date='2022-03-01'),
             dict(id='d', unit='상자', unit_price=50000, date='2022-04-01'),
             dict(id='e', unit='대', unit_price=None, date='2026-01-01')]
     today = date(2026, 12, 27)
     actual, period = service.market_summary(rows, today=today)
     trades = [metrics.PriceTrade(record_id=r['id'], unit_price=Decimal(r['unit_price']),
-                                unit='' if r['unit'] == '034' else r['unit'], trade_date=r['date'],
+                                unit=r['unit'], trade_date=r['date'],
                                 quantity=Decimal(r['quantity']) if r.get('quantity') else None)
               for r in rows if r['unit_price'] is not None]
     choice = choose_period([t.trade_date for t in trades if t.entry_error_reason is None],
@@ -230,6 +230,13 @@ def test_model_trace_matches_price_investigation_with_exclusions_units_and_perio
     assert period.label == '최근 5년'
     assert (actual.median, actual.priced_count, actual.entry_error_count, actual.other_unit_count) == (2000, 3, 1, 1)
     assert service.market_summary([dict(unit_price=1234, date='2010-01-01')], today=today)[1].label == '전체'
+
+
+def test_a_numeric_unit_code_is_read_as_unknown(snapshot):
+    with sqlite3.connect(snapshot) as db:
+        db.execute("UPDATE trades SET unit = CASE id WHEN 3 THEN '166' ELSE '대' END")
+    units = {row['id']: row['unit'] for row in service.trades(snapshot, '42', 'ab12')}
+    assert units[3] == '' and units[1] == '대'
 
 
 def test_top_winners_counts_notices_once():
