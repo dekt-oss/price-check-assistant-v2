@@ -1154,4 +1154,4 @@ def model_suggestions_html(
 
 ONE_MARKET_PRICE_V1 = True
 
-PRICE_BINS_V1 = True
+PRICE_BINS_V2 = True

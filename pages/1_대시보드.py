@@ -399,10 +399,11 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
-    ("purchase_price.ui.theme", "PRICE_BINS_V1"),
-    ("purchase_price.ui.result_layout", "PRICE_BINS_V1"),
-    ("purchase_price.ui.result_board", "PRICE_BINS_V1"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V1"),
+    ("purchase_price.ui.theme", "PRICE_BINS_V2"),
+    ("purchase_price.ui.result_layout", "PRICE_BINS_V2"),
+    ("purchase_price.ui.result_board", "PRICE_BINS_V2"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V2"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V2"),
 )
 
 

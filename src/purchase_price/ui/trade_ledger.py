@@ -12,6 +12,7 @@ from typing import Any
 
 from purchase_price.ui import result_board, result_summary, table_actions, theme
 
+TRADE_LEDGER_V2 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
 MAX_ROWS = 300
 FIRST_ROWS = 10
 SORTS = ("최신순", "싼 순", "비싼 순")

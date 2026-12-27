@@ -27,7 +27,7 @@ _C_DESIGN_MODULES = (
     "category_market",
     "quote_review_layout",
     "result_layout",
-    "result_board", "news_board", "recent_reviews",
+    "result_board", "trade_ledger", "news_board", "recent_reviews",
     "quote_item_intelligence",
     "quote_review_summary",
     "device_page",
@@ -35,7 +35,7 @@ _C_DESIGN_MODULES = (
 )
 _stale_theme = sys.modules.get("purchase_price.ui.theme")
 if _stale_theme is not None and not all(
-    hasattr(_stale_theme, marker) for marker in ("THEME_FILTER_BAR_V1", "THEME_REFERENCE_V1", "ONE_MARKET_PRICE_V1", "PRICE_BINS_V1", "TRADE_LEDGER_V1")
+    hasattr(_stale_theme, marker) for marker in ("THEME_FILTER_BAR_V1", "THEME_REFERENCE_V1", "ONE_MARKET_PRICE_V1", "PRICE_BINS_V2", "TRADE_LEDGER_V2")
 ):
     for _name in _C_DESIGN_MODULES:
         _stale = sys.modules.get(f"purchase_price.ui.{_name}")
