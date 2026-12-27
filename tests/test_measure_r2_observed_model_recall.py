@@ -123,6 +123,22 @@ def test_select_observed_cases_is_diverse_and_fail_closed() -> None:
     assert all(case.model_name not in {"수요기관규격", "Model D4", "Model E5"} for case in cases)
 
 
+def test_select_observed_cases_skips_cancelled_lines() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    identity = dict(detail_code="4110000001", product_class="장비A", manufacturer="Maker A", model="Model A1")
+    cancelled = _line(request="REQ-B", **identity)
+    cancelled.quantity = Decimal("0")
+    cancelled.transaction_date = date(2026, 9, 2)
+    with Session(engine) as session:
+        session.add_all([_line(request="REQ-A", **identity), cancelled])
+        session.commit()
+        cases = select_observed_cases(session, target_count=1)
+
+    engine.dispose()
+    assert [case.source_record_id for case in cases] == ["delivery:REQ-A|change:00|line:1"]
+
+
 def test_build_report_requires_every_observed_case_to_recover_source() -> None:
     cases = [
         ObservedCase(
