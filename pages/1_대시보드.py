@@ -416,9 +416,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
-    ("purchase_price.ui.theme", "PRICE_BINS_V4"),
-    ("purchase_price.ui.result_layout", "PRICE_BINS_V4"),
-    ("purchase_price.ui.result_board", "PRICE_BINS_V4"),
+    ("purchase_price.ui.theme", "PRICE_BINS_V5"),
+    ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
+    ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
     ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
     ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
 )
@@ -5104,7 +5104,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 unsafe_allow_html=True,
             )
         # Under the third card, or under the start of the small 허가·회수 line.
-        mfds_status_known = mfds.status != "failure" and bool(identity_status_label)
+        mfds_status_known = (
+            mfds.status != "failure" and bool(identity_status_label) and "확인 필요" not in identity_status_label
+        )
         mfds_button_col = st.columns(4, gap="small")[0 if safety_line else 2]
         if mfds_button_col.container(key="rl_mfds_action").button(
             (

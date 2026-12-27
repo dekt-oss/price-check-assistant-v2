@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -30,7 +31,7 @@ RESULT_BOARD_V1 = True
 RESULT_BOARD_TABS_V1 = True
 # 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
 RESULT_BOARD_SECTIONS_V1 = True
-PRICE_BINS_V4 = True
+PRICE_BINS_V5 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -355,9 +356,13 @@ def trade_plot_html(
             index += step
         if len(marks) <= 5:
             break
-    if len(marks) < 2:  # 눈금이 적으면 처음과 마지막 날짜만 적는다
+    if len(marks) < 3:  # 눈금이 적으면 처음과 마지막 날짜만 적는다
         marks = [(day, f"{day:%y}년 {day.month}월 {day.day}일") for day in dict.fromkeys((first, last))]
-    parts += [f'<span class="pc-gx" style="left:{x(day):.1f}%"><u>{label}</u></span>' for day, label in marks]
+    ends = {marks[0][0], marks[-1][0]}  # 좁은 화면에서는 글자가 겹치지 않게 처음과 끝 눈금만 읽는다
+    parts += [
+        f'<span class="pc-gx{"" if day in ends else " pc-gx-mid"}" style="left:{x(day):.1f}%"><u>{label}</u></span>'
+        for day, label in marks
+    ]
     parts.append(f'<span class="pc-mid" style="bottom:{y(middle):.1f}%"></span>')
     tags = [(y(middle), "", "시장단가", _bin_money(Decimal(str(median))))]
     if asked is not None:
@@ -553,9 +558,11 @@ def price_bins_html(summary: Any, *, quote: Decimal | None = None) -> str:
             f" · 견적보다 싼 거래 {sum(p < quote for p in prices)}건"
             f" · 같은 가격 {prices.count(quote)}건 · 비싼 거래 {sum(p > quote for p in prices)}건"
         )
+    # 휴대폰에서 "440 / 만 원" 으로 갈라지지 않게 묶는다
+    note_html = re.sub(r"(정확히 [^ ]+ 원입니다)", r"<span>\1</span>", theme.esc(note))
     return (
         f'<div class="pc-bins" role="group" aria-label="가격대별 거래 건수">{"".join(parts)}</div>'
-        f'<p class="pc-bin-note">{theme.esc(note)}</p>'
+        f'<p class="pc-bin-note">{note_html}</p>'
     )
 
 
