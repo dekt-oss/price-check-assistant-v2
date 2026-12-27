@@ -3342,7 +3342,7 @@ def _render_entry_error_box(
     """1대 가격 아님 trades: left out of every price, listed here with the reason and the 원문."""
 
     shown = list(rows)[:ENTRY_ERROR_SHOWN]
-    with st.expander(f"시장단가에서 뺀 거래 {len(rows)}건"):
+    with st.expander(f"1대 가격이 아니라 뺀 거래 {len(rows)}건"):
         st.caption(
             "패드·배터리 같은 부품 값, 여러 대를 합친 총액, 잘못 적힌 금액이라 1대 가격으로 볼 수 없는 거래입니다. 시장단가에 넣지 않았습니다."
         )
@@ -5792,7 +5792,7 @@ default_query = (
 
 uploaded = None
 if result_mode:
-    form_pane, upload_pane = st.columns([7, 1.9], gap="small")
+    form_pane, upload_pane = st.container(key="pc_result_search").columns([7, 1.9], gap="small")
     with form_pane, st.form("home_unified_search_compact", border=False):
         search_col, button_col, reset_col = st.columns([6.2, 1.2, 1.6], gap="small")
         search_text = search_col.text_input(

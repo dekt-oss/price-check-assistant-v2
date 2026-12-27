@@ -24,7 +24,7 @@ def name(value: object) -> str:
 
 def buyer_group(value: object) -> str:
     text = name(value)
-    if any(word in text for word in ("병원", "의료원", "보건소", "보건지소", "보건진료", "적십자", "요양원")):
+    if any(word in text for word in ("병원", "의료원", "보건소", "보건지소", "보건진료", "적십자", "요양원", "국립재활원", "국립정신건강센터", "국립암센터")):
         return "병원·보건"
     if "의원" in re.sub(r"위원|의원회", "", text):
         return "병원·보건"
@@ -117,7 +117,7 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
             table_actions.set_filter(quote_key, supplier=st.session_state[prefix + field])
         table_actions.show_trade_tab(quote_key)
 
-    cols = st.columns([2.4, 1.5, 1.4, .8])
+    cols = st.container(key="pc_ledger_filters").columns([2.4, 1.5, 1.4, .8])
     for col, field, label in zip(cols, options, ("구매 기관", "납품업체", "가격대", "정렬"), strict=True):
         def display(value, field=field):
             if not value:

@@ -19,6 +19,7 @@ from purchase_price.services.price_metrics import (
     QUOTE_CHECK_THRESHOLD_PERCENT,
     STATUS_CHECK,
     STATUS_IN_RANGE,
+    unit_key,
 )
 
 # theme 는 모듈째로 쓴다: 배포 전부터 떠 있던 프로세스의 옛 theme 에는 새 이름이 없어, 갱신(reload) 뒤인 호출 시점에 읽는다.
@@ -124,6 +125,9 @@ def trade_count_line(summary: Any) -> str:
             f"전체 {confirmed}건 가운데 가격 계산에 쓴 거래 {priced}건"
             + theme.esc(excluded_note(summary))
         )
+    # 계산은 단위가 안 적힌 거래를 주 단위로 본다(price_metrics). 그 사실을 숨기지 않는다.
+    blank = sum(1 for trade in getattr(summary, "priced_trades", ()) if not unit_key(trade.unit)) if summary.main_unit else 0
+    note = f" (단위가 안 적힌 {blank}건은 1{theme.esc(summary.main_unit)}로 봄)" if blank else ""
     terms: list[str] = []
     if errors:
         terms.append(f"1대 가격 아님 {errors}건")
@@ -133,8 +137,8 @@ def trade_count_line(summary: Any) -> str:
     if calculated:
         terms.append(f"계산 단가 {calculated}건")
     if not terms:
-        return f"전체 {confirmed}건 모두 가격 계산에 썼습니다"
-    return f"전체 {confirmed}건 − " + " − ".join(terms) + f" = 가격 계산에 쓴 거래 {priced}건"
+        return f"전체 {confirmed}건 모두 가격 계산에 썼습니다{note}"
+    return f"전체 {confirmed}건 − " + " − ".join(terms) + f" = 가격 계산에 쓴 거래 {priced}건{note}"
 
 
 def reference_line(*, direct_count: int, priced_count: int, all_median: Decimal | None) -> str:
@@ -346,7 +350,7 @@ def trade_plot_html(
         marks = [(day, f"{day:%Y-%m}") for day in dict.fromkeys((first, last))]
     parts += [f'<span class="pc-gx" style="left:{x(day):.1f}%"><u>{label}</u></span>' for day, label in marks]
     parts.append(f'<span class="pc-mid" style="bottom:{y(middle):.1f}%"></span>')
-    tags = [(y(middle), "", "시장단가", _short_won(middle))]
+    tags = [(y(middle), "", "시장단가", _bin_money(Decimal(str(median))))]
     if asked is not None:
         tone = " pc-ok" if verdict_ok else ""
         at = y(asked)
@@ -717,7 +721,6 @@ def similar_models(
     이 제품 = 검색 모델과 이름이 같은 행 중 제조사(maker)로 하나로 가려지는 행. 같은 이름 행은 다른 모델로 세지 않는다."""
 
     from purchase_price.services.category_market import searched_model_key, top_models, upper_tier
-    from purchase_price.ui.result_summary import unit_key
 
     def usable(model: Any) -> bool:
         return model.median is not None and (

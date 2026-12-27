@@ -100,6 +100,9 @@ def test_recent_sources_link_the_three_latest_trades() -> None:
     assert html.index("2026-05-01") < html.index("2026-04-01") < html.index("2026-03-01")
     assert "2026-02-01" not in html
     assert rl.recent_sources_html([], unit="대") == ""
+    # 단위가 없는 거래를 1대당 값으로 소개하지 않는다
+    unknown = rl.recent_sources_html([{**rows[0], "단위": "미확인"}], unit="대")
+    assert "단위 미확인 1,000,000원" in unknown and "1대당" not in unknown
 
 
 def test_category_line_only_for_short_same_model_evidence() -> None:
