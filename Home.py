@@ -243,7 +243,7 @@ with st.sidebar:
     _menu_link(home_page, "홈")
     st.markdown(sidebar_group_html("구매 업무"), unsafe_allow_html=True)
     _menu_link(price_page, "가격 조사", quote_detail_page)
-    _menu_link(model_trace_page, "모델 추적")
+    # 모델 추적은 가격 조사와 겹쳐 메뉴에 두지 않는다. 주소(/model-trace)로는 열린다(2026-12-27 소유자 결정).
     # 견적서 검토는 가격 조사의 결과 화면(견적서를 올리면 넘어감)이라 메뉴에 따로 두지 않는다(2026-12-21 소유자 결정).
     # 의료기기 허가·안전은 「의료장비 최신동향」 안의 탭(두 화면 맨 위 버튼). 그 메뉴가 꺼지면 따로 보인다.
     if radar_enabled():

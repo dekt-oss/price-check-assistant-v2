@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import create_engine, or_, select
+from sqlalchemy import and_, create_engine, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from purchase_price.config import Settings
@@ -17,7 +17,10 @@ from purchase_price.domain import MatchGrade
 from purchase_price.models import TrackBDeliveryLine
 from purchase_price.schemas import ProductQuery
 from purchase_price.services.matching import normalize_text
-from purchase_price.services.track_b_db_quote_comparison import TrackBQuoteComparison
+from purchase_price.services.track_b_db_quote_comparison import (
+    TrackBQuoteComparison,
+    _not_cancelled_clause,
+)
 from purchase_price.services.track_b_r2_quote_index import (
     _local_index_path,
     lookup_track_b_quote_from_r2,
@@ -61,11 +64,13 @@ def _current_row_clause():
     from sqlalchemy.orm import aliased
 
     newer = aliased(TrackBDeliveryLine)
-    return ~select(1).where(
+    # The price lookup hides cancelled lines, so sampling one would always look like a miss.
+    not_superseded = ~select(1).where(
         newer.delivery_request_number == TrackBDeliveryLine.delivery_request_number,
         newer.product_sequence == TrackBDeliveryLine.product_sequence,
         newer.change_order_number > TrackBDeliveryLine.change_order_number,
     ).exists()
+    return and_(not_superseded, _not_cancelled_clause())
 
 
 def _eligible_identity(row: TrackBDeliveryLine) -> bool:

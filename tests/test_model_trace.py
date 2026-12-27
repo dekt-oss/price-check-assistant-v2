@@ -127,7 +127,7 @@ def test_page_unavailable(snapshot,monkeypatch,source):
 def test_menu_registration():
     text = (ROOT/'Home.py').read_text(encoding='utf-8')
     assert 'url_path="model-trace"' in text
-    assert '_menu_link(model_trace_page, "모델 추적"' in text
+    assert '_menu_link(model_trace_page' not in text  # 주소로만 열린다
 
 
 def test_page_one_market_price_and_details_only_after_selection(snapshot, monkeypatch):
