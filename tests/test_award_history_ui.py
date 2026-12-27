@@ -67,7 +67,9 @@ def test_price_screen_adds_the_award_line_on_both_layouts() -> None:
     # 답 칸 화면(같은 제품 거래 1건 이상)에는 결론 카드가 없어, 참고 줄 자리에 같은 한 줄을 잇는다.
     page = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
     body = page[page.index("def draw_lead(award_html") : page.index("    draw_lead()\n")]
-    assert "lead_slot.markdown(after_price_html + award_html, unsafe_allow_html=True)" in body
+    board_branch = body[:body.index('        markup =')]
+    assert "lead_slot.markdown(award_html, unsafe_allow_html=True)" in board_branch
+    assert 'after_price_html + award_html' not in board_branch
     assert "after_price_html=after_price_html + award_html" in body
     assert "award_line = result_layout_ui.award_reference_html(award_summary)" in page
     assert "draw_lead(award_line)" in page

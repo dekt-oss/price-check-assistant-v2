@@ -180,7 +180,7 @@ def test_price_section_says_why_there_is_no_plot() -> None:
         median=D(1100000), low=D(1000000), high=D(1200000), priced_count=2, latest_date="", priced_trades=TRADES[:2]
     )
     html = rb.price_section_html(summary, unit_label="", period_label="최근 3년", count_note="", quote=None, verdict_ok=False, url=lambda _id: None)
-    assert "거래일이 있는 거래가 3건 이상일 때 그림을 그립니다." in html and "pc-pt" not in html
+    assert "거래가 3건 이상일 때 그림을 그립니다." in html and "pc-pt" not in html
 
 
 def test_plot_survives_equal_prices_on_one_day() -> None:
@@ -398,7 +398,7 @@ def test_reference_spy_answers_and_optional_bids() -> None:
     assert len(empty) == 4 and empty[1].value == "없음"
 
 
-def test_market_price_keeps_range_and_plot_inside_closed_details_and_nests_bulk():
+def test_market_price_keeps_facts_in_closed_details_and_plot_visible_and_nests_bulk():
     from html.parser import HTMLParser
 
     from purchase_price.services.price_metrics import summarize_same_model
@@ -431,6 +431,8 @@ def test_market_price_keeps_range_and_plot_inside_closed_details_and_nests_bulk(
     assert '시장단가' in outside and '1,100,000원' in outside and '1대당 · 최근 3년 거래 3건' in outside
     assert all(word not in outside for word in ('최저', '최고', '전체 기준', '계산에 쓴 거래', '최근 거래'))
     assert '최저' in html and '최고' in html and 'pc-pt' in html
+    assert html.index('class="pc-chart"') < html.index('<details><summary>자세히 보기')
+    assert '거래를 싼 순서로 세웠을 때 한가운데 값입니다' in outside
     assert parser.bulk_depth == 2 and all('open' not in attrs for attrs in parser.opens)
     assert '대량 구매 2건 (50대 이상)' in html and '1,000대' in html
     assert '&lt;기관&gt;' in html and '<기관>' not in html

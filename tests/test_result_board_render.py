@@ -5,7 +5,10 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import pathlib
+from concurrent.futures import Future
 from decimal import Decimal
+
+import pytest
 
 from purchase_price.domain import MatchGrade
 from purchase_price.evidence_domain import UnitPriceBasis
@@ -106,6 +109,45 @@ def test_result_top_without_a_quote_gives_the_guide_sentence() -> None:
     assert "판정 기준 3,520,000" not in html
 
 
+@pytest.mark.parametrize('pending', [False, True])
+def test_warning_is_once_in_price_card_and_sources_once_in_left_column_even_after_redraw(monkeypatch, pending):
+    from purchase_price.ui import result_board, same_item_cache
+
+    state = _state('6500000')
+    state['track_b'] = dataclasses.replace(state['track_b'], candidates=tuple(
+        dataclasses.replace(c, business_name='소방 구급차 구매',
+                            source_record_id=f'delivery:TEST{i:08}|change:00|line:1')
+        for i, c in enumerate(state['track_b'].candidates)
+    ))
+    if pending:
+        state['same_item_pending'] = {'ready': True}
+        future = Future()
+        future.set_result({'crosslinks': [], 'market': None, 'cache': 'hit'})
+        monkeypatch.setattr(same_item_cache, 'take', lambda _: future)
+    calls = []
+    original = result_board.answer_html
+
+    def capture(*args, **kwargs):
+        html = original(*args, **kwargs)
+        calls.append(html)
+        return html
+
+    monkeypatch.setattr(result_board, 'answer_html', capture)
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state['home_unified_search_result'] = state
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert len(calls) == (2 if pending else 1)
+    for board in calls:
+        price = board[board.index('<section id="rl-price">'):board.index('</section>')]
+        warning = "비교 거래 6건 중 6건(100%)의 사업명에 &#x27;구급차&#x27;·&#x27;소방&#x27; 관련 말이 있습니다. 묶음 구매인지 원문을 확인하세요."
+        assert price.count(warning) == board.count(warning) == 1
+        assert board.count('최근 거래 원문') == 1
+        assert board.index('</section>') < board.index('purchase-basis-v1') < board.index('최근 거래 원문') < board.index('pc-answer-side')
+    html = _html(app)
+    assert html.count('최근 거래 원문') == 1 and html.count('묶음 구매인지 원문을 확인하세요.') == 1
+
+
 def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> None:
     """원문 단가 100/110/120만 + 계산 단가 180~210만: 판정 줄·답 구역 어디에도 계산 단가가 가운데 값으로 나오지 않는다."""
 
@@ -122,7 +164,9 @@ def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> No
     assert "가격 계산에 쓴 거래 3건" in html
     judge = next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
     board = next(str(m.value) for m in app.markdown if "purchase-answer-board-v1" in str(m.value))
-    assert "1,800,000" not in judge + board and "1,100,000원" in board
+    price = board[board.index('<section id="rl-price">'):board.index('</section>')]
+    assert "1,800,000" not in judge + price and "1,100,000원" in price
+    assert board.count("1,800,000원 (판정에는 쓰지 않음)") == 1  # 참고 줄도 이제 왼쪽 열 안에 있다
 
 
 def test_judge_line_names_amount_percent_and_keeps_basis_and_general_check() -> None:

@@ -399,6 +399,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
+    ("purchase_price.ui.theme", "PRICE_BINS_V1"),
+    ("purchase_price.ui.result_layout", "PRICE_BINS_V1"),
+    ("purchase_price.ui.result_board", "PRICE_BINS_V1"),
 )
 
 
@@ -4852,6 +4855,37 @@ def _render_search_result(state: dict[str, Any]) -> None:
         def board_others(market: category_market_service.CategoryMarket | None) -> int:
             return len(result_board_ui.similar_models(market, **board_model)[1]) if market is not None else 0
 
+        # 경고(warn/danger)만 작은 줄로 표시한다. 안내 항목과 일반 문구(VAT 등)는 빼서 글을 줄인다.
+        warn_checks = [
+            (point.tone, point.text)
+            for point in points
+            if point.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+        ]
+        # 숫자를 읽는 법이 달라지는 경고 칩·참고 값은 바로 보이고, 되풀이되는 기준·기간·수집분은 접어 둔다.
+        warn_chips_html = result_layout_ui.chip_row_html(
+            [
+                c
+                for c in chips_list
+                if c is not None and c.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+            ]
+        )
+        quiet_chips_html = result_layout_ui.chip_row_html(
+            [
+                c
+                for c in chips_list
+                if c is not None and c.tone not in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+            ],
+            element_id=None if warn_chips_html else "purchase-result-chips-v1",
+        )
+        folded_inner = (
+            f'<div class="rl-basis">{result_layout_ui.esc(judge_basis)}</div>' if judge_basis else ""
+        ) + quiet_chips_html
+        folded_basis = result_layout_ui.basis_fold_html(folded_inner)
+        basis_markup = result_board_ui.basis_html(
+            ref_line=ref_line,
+            chips_html=reading_notes_markup + warn_chips_html + folded_basis,
+        )
+
         def draw_board(market: category_market_service.CategoryMarket | None, *, pending: bool) -> None:
             spy_slot.markdown(
                 theme_ui.spy_html(
@@ -4877,6 +4911,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         quote=workspace_quote,
                         verdict_ok=verdict_made and comparison.status == price_metrics_service.STATUS_IN_RANGE,
                         url=delivery_record_service.g2b_url_for_source_record,
+                        warnings_html=theme_ui.checks_html(warn_checks) if warn_checks else "",
                     ),
                     result_board_ui.suppliers_section_html(
                         board_suppliers,
@@ -4889,54 +4924,22 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         **board_model,
                         url=model_links_ui.model_search_url,
                     ),
+                    basis_markup=basis_markup,
+                    after_price_html=after_price_html,
                 ),
                 unsafe_allow_html=True,
             )
 
         board_slot = st.empty()
         draw_board(category_market, pending=bool(state.get("same_item_pending")))
-        # 경고(warn/danger)만 작은 줄로 표시한다. 안내 항목과 일반 문구(VAT 등)는 빼서 글을 줄인다.
-        warn_checks = [
-            (point.tone, point.text)
-            for point in points
-            if point.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
-        ]
-        if warn_checks:
-            st.markdown(theme_ui.checks_html(warn_checks), unsafe_allow_html=True)
-        # 숫자를 읽는 법이 달라지는 경고 칩·참고 값은 바로 보이고, 되풀이되는 기준·기간·수집분은 접어 둔다.
-        warn_chips_html = result_layout_ui.chip_row_html(
-            [
-                c
-                for c in chips_list
-                if c is not None and c.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
-            ]
-        )
-        quiet_chips_html = result_layout_ui.chip_row_html(
-            [
-                c
-                for c in chips_list
-                if c is not None and c.tone not in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
-            ],
-            element_id=None if warn_chips_html else "purchase-result-chips-v1",
-        )
-        folded_inner = (
-            f'<div class="rl-basis">{result_layout_ui.esc(judge_basis)}</div>' if judge_basis else ""
-        ) + quiet_chips_html
-        folded_basis = result_layout_ui.basis_fold_html(folded_inner)
-        basis_markup = result_board_ui.basis_html(
-            ref_line=ref_line,
-            chips_html=reading_notes_markup + warn_chips_html + folded_basis,
-        )
-        if basis_markup:
-            st.markdown(basis_markup, unsafe_allow_html=True)
     # 직접 거래가 0건이면 시세 카드가 없어도 결론 상자가 견적 칸보다 먼저다(조회 실패는 0건이 아니다).
     lead_slot = no_trade_slot if not any_direct and not track_b_unavailable else st.empty()
 
     def draw_lead(award_html: str = "") -> None:
         if use_board:
-            # 답 칸 화면에는 결론 카드가 없다: 참고 줄(최근 출처·품목 참고) 자리에 공공 입찰 한 줄을 잇는다.
-            if after_price_html or award_html:
-                lead_slot.markdown(after_price_html + award_html, unsafe_allow_html=True)
+            # 최근 원문·계산 기준은 답 칸 안에 있고, 공공 입찰 줄만 아래의 별도 슬롯에 둔다.
+            if award_html:
+                lead_slot.markdown(award_html, unsafe_allow_html=True)
             return
         markup = result_layout_ui.lead_row_html(
             lead,

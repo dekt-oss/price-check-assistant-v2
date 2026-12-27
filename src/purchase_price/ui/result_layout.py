@@ -344,8 +344,8 @@ def check_points(
         points.append(
             CheckPoint(
                 TONE_WARN if share >= BUNDLE_WARN_SHARE else TONE_INFO,
-                f"비교 거래 {total}건 중 {matched}건({share_text})의 사업명에 {quoted}이 들어 있습니다. "
-                "묶음 구매일 수 있어 구성품·설치 조건을 확인하세요.",
+                f"비교 거래 {total}건 중 {matched}건({share_text})의 사업명에 {quoted} 관련 말이 있습니다. "
+                "묶음 구매인지 원문을 확인하세요.",
             )
         )
     if entry_error_count:
@@ -1153,3 +1153,5 @@ def model_suggestions_html(
 
 
 ONE_MARKET_PRICE_V1 = True
+
+PRICE_BINS_V1 = True
