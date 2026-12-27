@@ -306,7 +306,8 @@ def test_safety_details_escape_records_limit_newest_twenty_and_keep_red_warning_
     from types import SimpleNamespace
 
     records = [SimpleNamespace(model_name=f"<모델 {i}>", product_name="제품 & 이름", reason='회수 <script>',
-                               report_submit_date=f"2026-12-{i:02d}") for i in range(1, 24)]
+                               report_submit_date=f"2026-12-{i:02d}",
+                               manufacturer_name="제조원" if i == 23 else None) for i in range(1, 24)]
     kwargs = dict(value="회수·판매중지", message="일치 회수 <확인> & 주의", records=records,
                   recall_url="https://example.test/?a=1&b=2")
     amber = pi.safety_details_html(status="AMBER", **kwargs)
@@ -318,6 +319,11 @@ def test_safety_details_escape_records_limit_newest_twenty_and_keep_red_warning_
     assert '<td>—</td>' in amber and "2026-12-23" in amber
     assert 'target="_blank" rel="noopener noreferrer"' in amber and "a=1&amp;b=2" in amber
     assert "회수 기록에는 허가번호가 없어 살 제품이 해당하는지는 식약처 원문에서 확인하세요" in amber
+    assert "<th>회수 구분</th>" not in amber and "회수 사유는 받은 자료에 없습니다" not in amber  # 모두 빈 칸은 뺀다
+    for record in records:
+        record.reason = None
+    no_reason = pi.safety_details_html(status="AMBER", **kwargs)
+    assert "<th>사유</th>" not in no_reason and "회수 사유는 받은 자료에 없습니다" in no_reason
     red = pi.safety_details_html(status="RED", **kwargs)
     summary = red.split("<summary>", 1)[1].split("</summary>", 1)[0]
     assert summary == "회수·판매중지 · 일치 회수 &lt;확인&gt; &amp; 주의"

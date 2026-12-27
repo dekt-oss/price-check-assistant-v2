@@ -564,7 +564,7 @@ ROWS_CSS = """
 .pi-safety-body {margin-top:8px; padding:16px; background:var(--pc-surface); border:1px solid var(--pc-border);
   border-radius:8px; color:var(--pc-text); font-size:14px;}
 .pi-safety-scroll {overflow:auto; max-height:360px; margin:8px 0;}
-.pi-safety-scroll table {min-width:800px;} .pi-safety-scroll td:nth-child(6) {white-space:nowrap;}
+.pi-safety-scroll td {min-width:72px;} .pi-safety-scroll td:not(:last-child) {white-space:nowrap;}
 .pi-safety-body p {margin:4px 0 8px;}
 .pi-fold {margin:6px 0 10px;}
 .pi-fold > summary {width:fit-content; cursor:pointer; font-size:14px; font-weight:600; color:var(--pc-primary);}
@@ -676,18 +676,24 @@ def safety_details_html(*, status: str, value: str, message: str, records: Seque
     label = f"{value} · {message}" if status == "RED" else (
         f"관련 안전정보 {count}건" if count else "관련 안전정보 있음"
     )
-    fields = ("model_name", "product_name", "manufacturer_name", "report_state_name",
-              "report_kind_name", "report_submit_date", "reason")
+    columns = (("model_name", "모델"), ("product_name", "제품명"), ("manufacturer_name", "제조원"),
+               ("report_state_name", "보고 상태"), ("report_kind_name", "회수 구분"),
+               ("report_submit_date", "보고일"), ("reason", "사유"))
     # API 파서가 보고일을 YYYY-MM-DD 로 정리한다. 아래 안전정보 표와 같은 값을 그대로 쓴다.
     ordered = sorted(records or (), key=lambda r: "".join(
         c for c in str(getattr(r, "report_submit_date", "") or "") if c.isdigit()
     ), reverse=True)
+    shown = ordered[:20]
+    # 자료에 아예 없는 칸은 빼서 보고일이 잘리지 않게 하고, 사유가 없다는 것은 글로 알린다.
+    present = [(field, text) for field, text in columns if any(getattr(record, field, None) for record in shown)]
     rows = "".join("<tr>" + "".join(
-        f"<td>{esc(' '.join(str(getattr(record, field, None) or '—').split()))}</td>" for field in fields
-    ) + "</tr>" for record in ordered[:20])
-    headers = "".join(f"<th>{esc(text)}</th>" for text in ("모델", "제품명", "제조원", "상태", "회수 구분", "보고일", "사유"))
+        f"<td>{esc(' '.join(str(getattr(record, field, None) or '—').split()))}</td>" for field, _ in present
+    ) + "</tr>" for record in shown)
+    headers = "".join(f"<th>{esc(text)}</th>" for _, text in present)
     table = f'<div class="pi-safety-scroll"><table class="pc-table"><thead><tr>{headers}</tr></thead><tbody>{rows}</tbody></table></div>' if rows else ""
     limited = f"<p>받은 기록 {count}건 중 최근 20건</p>" if count is not None and count > 20 else ""
+    if shown and not any(field == "reason" for field, _ in present):
+        limited += "<p>회수 사유는 받은 자료에 없습니다.</p>"
     return (
         f'<details class="pi-safety{" pi-danger" if status == "RED" else ""}"><summary>{esc(label)}</summary>'
         f'<div class="pi-safety-body"><p>{esc(message)}</p>{table}{limited}'

@@ -204,8 +204,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   .pc-spy:not(.pc-spy-reference) a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
   .pc-spy:not(.pc-spy-reference) a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
   .pc-spy:not(.pc-spy-reference) a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s5;}}
-  [data-testid="stApp"]:not(:has(.pc-spy-reference)) .pi-title, [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models, [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-inset:26% 73%;}}
-  [data-testid="stApp"]:not(:has(.pc-spy-reference)) .pi-title {{view-timeline-name:--pc-s0;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings {{view-timeline-name:--pc-s1;}}
+  [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models, [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-inset:26% 73%;}}
+  [data-testid="stApp"]:not(:has(.pc-spy-reference)) [data-testid="stElementContainer"]:has(.pi-title) {{view-timeline-name:--pc-s0; view-timeline-inset:15% 73%;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings {{view-timeline-name:--pc-s1;}}
   [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price {{view-timeline-name:--pc-s2;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who {{view-timeline-name:--pc-s3;}}
   [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models {{view-timeline-name:--pc-s4;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-name:--pc-s5;}}
   .pc-spy-reference a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s5, --pc-s0;}}
@@ -213,9 +213,9 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   .pc-spy-reference a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
   .pc-spy-reference a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
   .pc-spy-reference a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
-  [data-testid="stApp"]:has(.pc-spy-reference) .pi-title, #cm-model-trades, .st-key-cm_reference_price, .st-key-cm_reference_models,
+  #cm-model-trades, .st-key-cm_reference_price, .st-key-cm_reference_models,
   .st-key-rl_reference_safety, .st-key-rl_reference_awards {{view-timeline-inset:26% 73%;}}
-  [data-testid="stApp"]:has(.pc-spy-reference) .pi-title {{view-timeline-name:--pc-s5;}}
+  [data-testid="stApp"]:has(.pc-spy-reference) [data-testid="stElementContainer"]:has(.pi-title) {{view-timeline-name:--pc-s5; view-timeline-inset:15% 73%;}}
   #cm-model-trades {{view-timeline-name:--pc-s0;}}
   .st-key-cm_reference_price {{view-timeline-name:--pc-s1;}}
   .st-key-cm_reference_models {{view-timeline-name:--pc-s2;}}
