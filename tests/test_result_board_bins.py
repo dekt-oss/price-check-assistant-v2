@@ -42,7 +42,7 @@ def test_m40_exact_bins_counts_and_note():
     assert bins.counts == (1, 1, 4, 45, 2, 0, 0, 0, 1)
     assert (bins.below, bins.above, bins.q1, bins.q3) == (0, 1, D(4400000), D(4400000))
     html = rb.price_bins_html(summary, quote=D(6500000))
-    assert "400만~450만 원 구간 45건 가운데 44건이 정확히 440만 원입니다" in html
+    assert "400만~450만 원 구간 45건 가운데 44건이 <span>정확히 440만 원입니다</span>" in html
     assert "견적보다 싼 거래 53건 · 같은 가격 1건 · 비싼 거래 1건" in html
     assert '시장단가 440만' in html and '내 견적 650만' in html
     assert 'aria-label="400만~450만 원 · 45건"' in html
@@ -59,7 +59,7 @@ def test_identical_prices_use_positive_nice_step_one_bar_and_exact_count():
     bins = rb.build_price_bins(summary)
     assert (bins.start, bins.end, bins.step, bins.counts) == (D(4000000), D(4500000), D(500000), (8,))
     html = rb.price_bins_html(summary)
-    assert '8건 가운데 8건이 정확히 440만 원입니다' in html
+    assert '8건 가운데 8건이 <span>정확히 440만 원입니다</span>' in html
     assert 'pc-bin-band' not in html and '내 견적' not in html
 
 
@@ -187,13 +187,13 @@ def test_runtime_reload_markers_end_in_dependency_order_and_exist():
     node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(
         isinstance(t, ast.Name) and t.id == '_UI_RUNTIME_MARKERS' for t in n.targets))
     markers = ast.literal_eval(node.value)
-    assert markers[-5:-2] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V4')
+    assert markers[-5:-2] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V5')
                                 for name in ['theme', 'result_layout', 'result_board'])
     assert markers[-2:] == tuple((f'purchase_price.ui.{name}', 'TRADE_LEDGER_V4') for name in ('theme', 'trade_ledger'))
     from purchase_price.ui import trade_ledger
     assert trade_ledger.TRADE_LEDGER_V4
     from purchase_price.ui import result_layout
-    assert all(module.PRICE_BINS_V4 for module in (theme, result_layout, rb))
+    assert all(module.PRICE_BINS_V5 for module in (theme, result_layout, rb))
 
 
 def test_zero_quote_is_not_drawn():

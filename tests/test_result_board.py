@@ -168,7 +168,8 @@ def test_plot_month_ticks_for_year_and_a_half_and_one_month() -> None:
     import re
 
     half = _plot(_priced((1000000, "2024-07-15"), (1100000, "2025-04-01"), (1200000, "2026-01-15")))
-    assert re.findall(r'class="pc-gx"[^>]*><u>([^<]+)</u>', half) == ["25년 1월", "25년 7월", "26년 1월"]
+    assert re.findall(r'class="pc-gx[^>]*><u>([^<]+)</u>', half) == ["25년 1월", "25년 7월", "26년 1월"]
+    assert half.count("pc-gx-mid") == 1  # 휴대폰은 가운데 눈금 글자를 숨긴다
     month = _plot(_priced((1000000, "2026-01-01"), (1100000, "2026-01-15"), (1200000, "2026-01-31")))
     assert re.findall(r'class="pc-gx"[^>]*><u>([^<]+)</u>', month) == ["26년 1월 1일", "26년 1월 31일"]
 

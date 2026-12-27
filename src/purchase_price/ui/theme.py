@@ -23,7 +23,7 @@ THEME_RESULT_BOARD_V1 = True
 THEME_SHEET_V1 = True
 # 표식: 화면 안 위치 띠(spy_html)와 넓은 답 구역(.pc-ans) CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
 THEME_SECTIONS_V1 = True
-PRICE_BINS_V4 = True
+PRICE_BINS_V5 = True
 # 표식: 확인할 점 띠(.pc-checks)를 배경 상자 없는 작은 경고 줄로 바꿨다.
 THEME_COMPACT_CHECKS_V1 = True
 # 표식: filter_bar()·switch_links()·section_title_html() 이 있다. Home.py 는 이 값으로 옛 사본을 가린다.
@@ -342,11 +342,12 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-bin-tag {{left:clamp(100px,var(--bin-at),calc(100% - 100px)); transform:translateX(-50%); z-index:4; font-size:13px; line-height:17px; font-weight:700; white-space:nowrap; background:var(--pc-surface); padding:0 3px; color:var(--pc-primary);}}
 .pc-bin-tag.pc-bin-quote {{color:var(--pc-warning);}}
 .pc-ans .pc-bin-note {{margin:10px 0 0; font-size:13.5px; line-height:1.6; color:var(--pc-text-2);}}
+.pc-bin-note span {{white-space:nowrap;}}
 .pc-chart .pc-plot {{height:180px; margin-top:20px;}}
 .pc-plot .pc-out {{position:absolute; left:22px; top:2px; font-size:12px; line-height:20px; font-weight:700; color:var(--pc-text); text-decoration:none; white-space:nowrap;}}
 .pc-plot .pc-left .pc-out {{left:auto; right:22px;}}
 @container (max-width: 480px) {{
-  .pc-bin-tick.pc-tick-1 {{visibility:hidden;}}
+  .pc-bin-tick.pc-tick-1, .pc-gx-mid u {{visibility:hidden;}}
   .pc-bin-tag.pc-bin-quote {{top:18px !important;}}
   .pc-bin-line.pc-bin-quote {{top:36px !important;}}
 }}
