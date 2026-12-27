@@ -208,6 +208,7 @@ _TRACK_B_RUNTIME_MARKERS = (
     # 2026-12-23 원산지 표시 (JP)·(DE)…: the mark list, then the lookup that imports it.
     (product_matching_service, "ORIGIN_COUNTRIES_V1"),
     (track_b_comparison_service, "ORIGIN_COUNTRIES_V1"),
+    (track_b_comparison_service, "ONE_PRODUCT_V1"),
     (track_b_comparison_service, "SEARCH_INDEX_V1"),
     (track_b_reference_quality_service, "SEARCH_INDEX_V1"),
     (supplier_summary_service, "SEARCH_INDEX_V1"),
@@ -224,6 +225,7 @@ _TRACK_B_RUNTIME_MARKERS = (
     (delivery_record_service, "LIVE_RAW_KEY_V2"),
     (track_b_live_service, "LIVE_RAW_KEY_V2"),
     (track_b_live_service, "ORIGIN_COUNTRIES_V1"),
+    (track_b_live_service, "ONE_PRODUCT_V1"),
     (track_b_transactions_ui, "AMOUNT_CHECK_WORDS"),
     (same_item_ui, "ITEM_STATUS_AWARE"),
     # UX v1.1 P2b: one SELECT per lookup (no per-row lazy loads), grading cached per 품명.
@@ -244,6 +246,21 @@ _TRACK_B_RUNTIME_MARKERS = (
 # was started before the deploy keeps the old copies (the page updates, its imports do not), so the
 # cards would show the new layout with the old developer words.
 _UI_RUNTIME_MARKERS = (
+    # 2026-12-27: 단위 규칙을 가져다 쓰는 모듈은 의존 순서대로 다시 읽는다.
+    ("purchase_price.services.price_entry_check", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.category_market", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.price_metrics", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_summary", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_board", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_layout", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.quote_review_layout", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.market_survey_export", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.model_trace", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.model_trace", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V3"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V3"),
+
     ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.category_market", "ONE_MARKET_PRICE_V1"),
@@ -402,8 +419,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.theme", "PRICE_BINS_V3"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V3"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V3"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V2"),
-    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V2"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V3"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V3"),
 )
 
 
@@ -2367,7 +2384,7 @@ def _render_identity_candidate_selection(state: dict[str, Any]) -> None:
             f"{candidates[index].permit_number or '품목번호 미확인'} · "
             f"{candidates[index].registered_company or '업체 미확인'}"
         ),
-        key="workspace_v3_identity_candidate",
+        key=f"workspace_v3_identity_candidate::{state['search_text']}",
     )
     st.caption(
         "제품을 고르기 전에는 나라장터 거래가를 어느 제품의 가격으로도 보여주지 않습니다."

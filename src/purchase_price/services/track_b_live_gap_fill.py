@@ -45,6 +45,7 @@ from purchase_price.services.track_b_db_quote_comparison import (
     TrackBQuoteComparison,
     _candidate_from_row,
     _line_from_record,
+    rows_matching_product_class,
     rows_of_one_product,
 )
 
@@ -114,14 +115,17 @@ def indexed_detail_codes(
     if not model_keys:
         return ()
     rows = session.execute(
-        select(TrackBDeliveryLine.detail_code, func.count())
+        select(TrackBDeliveryLine.detail_code, TrackBDeliveryLine.class_key,
+               TrackBDeliveryLine.manufacturer, func.count().label("trade_count"))
         .where(TrackBDeliveryLine.model_key.in_(model_keys))
         .where(TrackBDeliveryLine.identity_conflict.is_(False))
-        .group_by(TrackBDeliveryLine.detail_code)
-        .order_by(func.count().desc(), TrackBDeliveryLine.detail_code)
-        .limit(limit)
+        .group_by(TrackBDeliveryLine.detail_code, TrackBDeliveryLine.class_key, TrackBDeliveryLine.manufacturer)
     ).all()
-    return tuple(str(code) for code, _count in rows if code and len(str(code)) == 10)
+    counts: dict[str | None, int] = {}
+    for row in rows_matching_product_class(rows, query):
+        counts[row.detail_code] = counts.get(row.detail_code, 0) + row.trade_count
+    ordered = sorted(counts, key=lambda code: (-counts[code], code or ""))[:limit]
+    return tuple(str(code) for code in ordered if code and len(str(code)) == 10)
 
 
 def _live_page_envelope(
@@ -354,3 +358,6 @@ def merge_live_gap(
         candidates=merged,
         examined=indexed.examined + added,
     )
+
+
+ONE_PRODUCT_V1 = True

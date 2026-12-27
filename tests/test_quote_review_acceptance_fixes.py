@@ -120,20 +120,20 @@ def test_temporary_upload_accepts_the_image_types_the_uploader_offers(name: str)
 
 
 def test_trade_stats_keep_other_unit_trades_out_of_the_range() -> None:
-    # M40 on real data: 16 trades in 대 and 2 in set; the set trades never enter the range.
+    # 16 trades in 대 and 2 in box; the box trades never enter the range.
     trades = [_candidate(str(4_400_000 + step * 100_000)) for step in range(16)]
-    trades += [_candidate("30000000", unit="SET"), _candidate("36513000", unit="SET")]
+    trades += [_candidate("30000000", unit="BOX"), _candidate("36513000", unit="BOX")]
     stats = layout.comparable_trade_stats(_track_b(*trades), today=TODAY)
 
     assert stats.count == 16
     assert stats.main_unit == "대"
     assert stats.other_count == 2
-    assert stats.other_units == ("SET",)
+    assert stats.other_units == ("BOX",)
     assert stats.high == Decimal("5900000")
 
 
 def test_item_comparison_and_trade_stats_agree() -> None:
-    track_b = _track_b(_candidate("100"), _candidate("110"), _candidate("120"), _candidate("900", unit="SET"))
+    track_b = _track_b(_candidate("100"), _candidate("110"), _candidate("120"), _candidate("900", unit="BOX"))
     comparison = build_item_comparison(0, _item(), track_b, today=TODAY)
     stats = layout.comparable_trade_stats(track_b, today=TODAY)
 
@@ -144,7 +144,7 @@ def test_item_comparison_and_trade_stats_agree() -> None:
 
 def test_item_status_row_uses_the_same_trades_as_the_comparison_table() -> None:
     track_b = _track_b(
-        _candidate("4400000"), _candidate("6585500"), _candidate("36513000", unit="SET"), status="success"
+        _candidate("4400000"), _candidate("6585500"), _candidate("36513000", unit="BOX"), status="success"
     )
     summary = build_quote_item_intelligence_summary(
         item=_item(), track_b=track_b, mfds_identity=None
@@ -152,7 +152,7 @@ def test_item_status_row_uses_the_same_trades_as_the_comparison_table() -> None:
     row = quote_item_intelligence_rows([(0, "환자감시장치", summary)])[0]
 
     assert row["나라장터 같은 모델 거래"] == "2건 · 1대 기준 4,400,000 ~ 6,585,500원"
-    assert row["단위가 다른 거래"] == "1건(SET) · 따로 셈"
+    assert row["단위가 다른 거래"] == "1건(BOX) · 따로 셈"
     assert "36,513,000" not in str(list(row.values()))
 
 

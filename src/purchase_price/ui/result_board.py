@@ -836,3 +836,5 @@ def reference_spy_items(*, median: Decimal | None, models: int, safety: str, bid
 
 
 ONE_MARKET_PRICE_V1 = True
+
+MACHINE_UNITS_V1 = True

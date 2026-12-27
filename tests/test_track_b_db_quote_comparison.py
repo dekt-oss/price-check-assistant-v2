@@ -637,3 +637,46 @@ def test_one_product_with_a_foreign_origin_counts_whatever_the_quote_calls_it(se
     for asked in ("저출력심장충격기", "제세동기", ""):
         query = ProductQuery(product_name=asked, model_name="EMS-1052")
         assert len(compare_track_b_quote(session, query, quote_unit_price=None).candidates) == 1
+
+
+@pytest.mark.parametrize("product, expected", [
+    ("환자감시장치", {"메디아나", "메디아나 SET", "메디아나 다른 품목"}),
+    ("없는 품목", {"메디아나", "메디아나 SET", "메디아나 다른 품목", "ISC", "태블릿"}),
+    ("", {"메디아나", "메디아나 SET", "메디아나 다른 품목", "ISC", "태블릿"}),
+])
+def test_m40_product_class_filters_single_batch_and_live_codes(session, product, expected):
+    from purchase_price.services.track_b_live_gap_fill import indexed_detail_codes
+
+    entries = [
+        ("메디아나", "환자감시장치, 메디아나, M40", "대", "4218190101"),
+        ("메디아나 SET", "환자감시장치, 메디아나, M40", "SET", "4218190102"),
+        ("메디아나 다른 품목", "의료용감시장치, 메디아나, M40", "대", "4218190103"),
+        ("ISC", "가스분석기, ISC, M40", "대", "4111310101"),
+        ("태블릿", "태블릿컴퓨터, 태블릿회사, M40", "대", "4321150901"),
+    ]
+    for i, (name, title, unit, code) in enumerate(entries):
+        item = _item(title=title, price="79893000" if name == "ISC" else "4400000")
+        item.update(cntrctDlvrReqNo=str(i), prdctUnit=unit, dtilPrdctClsfcNo=code)
+        page = _page([item])
+        page.payload["request"]["detail_code"] = code
+        ingest_track_b_page(session, page)
+    session.commit()
+    query = ProductQuery(product_name=product, model_name="M40")
+    single = compare_track_b_quote(session, query, quote_unit_price=None)
+    batch = compare_track_b_models_batch(session, (query,))[0]
+    expected_ids = {f"delivery:{i}|change:00|line:1" for i, (name, *_rest) in enumerate(entries) if name in expected}
+    assert {c.source_record_id for c in single.candidates} == expected_ids
+    assert {c.source_record_id for c in batch.candidates} == expected_ids
+    codes = sorted(code for name, _title, _unit, code in entries if name in expected)
+    assert indexed_detail_codes(session, query, limit=10) == tuple(codes)
+    assert indexed_detail_codes(session, query, limit=2) == tuple(codes[:2])
+
+
+@pytest.mark.parametrize(("left", "right", "same"), [
+    ("대경", "대경메디피아", True), ("Laerdal medical", "Laerdal AS", True),
+    ("AB medical", "AB AS", False), ("", "", False), (None, "ISC", False),
+    ("메디아나", "ISC", False),
+])
+def test_product_class_manufacturer_names(left, right, same):
+    from purchase_price.services.track_b_db_quote_comparison import _same_manufacturer
+    assert _same_manufacturer(left, right) is same

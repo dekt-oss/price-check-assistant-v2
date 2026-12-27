@@ -264,7 +264,7 @@ def test_price_card_label_matches_what_the_value_is():
 def test_chip_row_replaces_the_caption_lines():
     period = rs.choose_period(["2026-01-01"], requested=None, user_chose=False, today=date(2026, 10, 9))
     split = rs.split_by_main_unit(
-        [SimpleNamespace(unit="대"), SimpleNamespace(unit="대"), SimpleNamespace(unit="SET")]
+        [SimpleNamespace(unit="대"), SimpleNamespace(unit="대"), SimpleNamespace(unit="개")]
     )
     chips = [
         rl.period_chip(period),
@@ -273,7 +273,7 @@ def test_chip_row_replaces_the_caption_lines():
     ]
     text = _text(rl.chip_row_html(chips))
     assert "기간 · 최근 3년 (2023-10-10 이후 거래)" in text
-    assert "단위 · 1대 기준 · 단위 다른 거래 1건(SET) 따로 표시" in text
+    assert "단위 · 1대 기준 · 단위 다른 거래 1건(개) 따로 표시" in text
     assert "자료 기준 · 나라장터 2026-10-05 수집분 · 최근 며칠 실시간 확인 실패" in text
     assert "식약처 자료 53% 수집 중" in text
     assert "0건" not in text
