@@ -35,6 +35,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_board", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.model_trace", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.ui.model_trace", "ONE_MARKET_PRICE_V1"),
+    # 규격서 내용 보기: 위 표식만 있는 옛 복사본도 다시 읽는다
+    ("purchase_price.services.model_trace", "SPEC_DOCS_V1"),
+    ("purchase_price.ui.model_trace", "SPEC_DOCS_V1"),
 )
 for _name, _marker in _UI_RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
