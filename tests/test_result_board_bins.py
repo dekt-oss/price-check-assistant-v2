@@ -130,11 +130,11 @@ def test_empty_core_falls_back_to_median_without_losing_outliers():
     assert bins.counts == (0,) and bins.below == 2 and bins.above == 1
 
 
-def test_subwon_decimal_boundaries_and_nice_steps_are_exact():
-    summary = _summary(['.1', '.2', '.3'], median='.2')
-    bins = rb.build_price_bins(summary)
-    assert bins.step == D('.025') and bins.start == D('.1') and bins.end == D('.325')
-    assert sum(bins.counts) == 3
+def test_step_is_never_below_one_won_so_every_bin_has_its_own_name():
+    bins = rb.build_price_bins(_summary(['1000000', '1000001', '1000002'], median='1000001'))
+    assert bins.step == 1 and bins.counts == (1, 1, 1)
+    names = [rb._bin_money(bins.start + i * bins.step) for i in range(4)]
+    assert len(set(names)) == 4
     assert rb._nice_step(D(250001)) == D(500000)
 
 

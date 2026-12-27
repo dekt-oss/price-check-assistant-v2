@@ -24,12 +24,12 @@ def name(value: object) -> str:
 
 def buyer_group(value: object) -> str:
     text = name(value)
-    if "소방" in text or "119" in text:
-        return "소방"
     if any(word in text for word in ("병원", "의료원", "보건소", "보건지소", "보건진료", "적십자", "요양원")):
         return "병원·보건"
     if "의원" in re.sub(r"위원|의원회", "", text):
         return "병원·보건"
+    if "소방" in text or re.search(r"119\s*(안전|구조|구급|특수)", text):  # 숫자만 보면 "제1191부대"가 섞인다
+        return "소방"
     return "그 밖"
 
 
@@ -160,7 +160,7 @@ def ledger_html(rows, *, priced_ids, key, order="최신순") -> str:
     lines, details = [], []
 
     def text(value):
-        raw = str(value).strip() if value is not None else ""
+        raw = " ".join(str(value).split()) if value is not None else ""  # 빈 줄이 남으면 표가 마크다운으로 깨진다
         return theme.esc(raw if raw not in {"", "미확인", "확인 안 됨"} else MISSING)
 
     def won(value):

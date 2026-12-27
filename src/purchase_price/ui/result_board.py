@@ -418,7 +418,7 @@ def build_price_bins(summary: Any, *, quote: Decimal | None = None) -> PriceBins
     if quote is not None and median * Decimal("0.4") <= quote <= median * Decimal("1.6"):
         core.append(quote)
     lo, hi = (min(core), max(core)) if core else (median, median)
-    step = _nice_step((hi - lo) / 9 if hi != lo else median * Decimal("0.1"))
+    step = max(Decimal(1), _nice_step((hi - lo) / 9 if hi != lo else median * Decimal("0.1")))  # 1원보다 잘면 구간 이름이 같아진다
     start = (lo / step).to_integral_value(rounding=ROUND_FLOOR) * step
     end = ((hi / step).to_integral_value(rounding=ROUND_FLOOR) + 1) * step
     counts = [0] * int((end - start) / step)

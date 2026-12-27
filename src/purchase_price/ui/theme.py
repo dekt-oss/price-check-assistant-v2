@@ -77,7 +77,7 @@ LEDGER_CSS = """
 .pc-ledger-detail dd {margin:0;font-size:13px}
 .pc-ledger-detail a {font-size:14px;color:var(--pc-primary)}
 .pc-ledger small.pc-ledger-out {display:block;font-size:12px;font-weight:700;color:var(--pc-warning)}
-.pc-ledger:not(:has(.pc-ledger-more input:checked)) .pc-ledger-extra {display:none}
+.pc-ledger:not(:has(.pc-ledger-more input:checked)) .pc-ledger-extra:not(:has(input:checked)) {display:none}
 .pc-ledger-more {position:relative;display:inline-block;margin:8px;padding:4px 12px;border:1px solid var(--pc-border-strong);border-radius:8px;cursor:pointer;font-size:13px}
 .pc-ledger-more b,.pc-ledger-more:has(input:checked) span {display:none}
 .pc-ledger-more:has(input:checked) b {display:inline;font-weight:400}
@@ -319,6 +319,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-bin-count {{z-index:3; transform:translateX(-50%); font-size:12px; line-height:16px; font-weight:700; background:var(--pc-surface); padding:0 2px; white-space:nowrap; pointer-events:none;}}
 .pc-bin-tick {{bottom:2px; transform:translateX(-50%); font-size:12px; line-height:16px; color:var(--pc-muted); white-space:nowrap;}}
 .pc-tail-tick {{text-align:center; white-space:nowrap;}}
+.pc-bins:has(.pc-tail-low) .pc-tick-start, .pc-bins:has(.pc-tail-high) .pc-tick-end {{visibility:hidden;}}
 .pc-bin-line {{bottom:24px; border-left:2px solid var(--pc-primary); z-index:2; pointer-events:none;}}
 .pc-bin-line.pc-bin-quote {{border-left:2px dashed var(--pc-warning);}}
 .pc-bin-tag {{left:clamp(100px,var(--bin-at),calc(100% - 100px)); transform:translateX(-50%); z-index:4; font-size:13px; line-height:17px; font-weight:700; white-space:nowrap; background:var(--pc-surface); padding:0 3px; color:var(--pc-primary);}}
@@ -329,7 +330,6 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-plot .pc-left .pc-out {{left:auto; right:22px;}}
 @container (max-width: 480px) {{
   .pc-bin-tick.pc-tick-1:not(.pc-tick-edge), .pc-bin-tick.pc-tick-before-edge {{visibility:hidden;}}
-  .pc-bins:has(.pc-tail-low) .pc-tick-start, .pc-bins:has(.pc-tail-high) .pc-tick-end {{visibility:hidden;}}
   .pc-bin-tag.pc-bin-quote {{top:18px !important;}}
   .pc-bin-line.pc-bin-quote {{top:36px !important;}}
 }}

@@ -12,7 +12,8 @@ from purchase_price.ui import trade_ledger as ledger
     ('서울특별시서울의료원', '병원·보건'), ('대한적십자사 통영적십자병원', '병원·보건'),
     ('인하대학교 의과대학 부속병원', '병원·보건'), ('전북특별자치도 익산시 보건소', '병원·보건'),
     ('전남광주통합특별시 구례소방서', '소방'), ('제주특별자치도 소방안전본부', '소방'),
-    ('119 병원', '소방'), ('승일희망재단', '그 밖'), ('한국공항공사 양양공항', '그 밖'),
+    ('국립소방병원', '병원·보건'), ('중앙119구조본부', '소방'), ('육군 제1191부대', '그 밖'), ('제119보병여단', '그 밖'),
+    ('승일희망재단', '그 밖'), ('한국공항공사 양양공항', '그 밖'),
     ('전북대학교', '그 밖'), ('서울특별시의회', '그 밖'), ('운영위원회', '그 밖'),
     ('국회의원회', '그 밖'), ('행복의원', '병원·보건'), ('', '그 밖'), (None, '그 밖'),
 ])
@@ -161,3 +162,9 @@ def test_apptest_filters_supplier_sync_clear_and_stale_options():
     _group(at).set_value('소방').run()
     next(b for b in at.button if b.label == '새 검색').click().run()
     assert not at.exception and at.session_state[group_key] == ''
+
+
+def test_line_breaks_in_names_do_not_break_the_table():
+    data = row(1, 구매처='가\n\n병원', 사업명='장비\r\n\r\n구매')
+    html = ledger.ledger_html([data], priced_ids={data['원천기록']}, key='k')
+    assert '가 병원' in html and '장비 구매' in html and '가\n' not in html
