@@ -45,20 +45,14 @@ def _won(value: Decimal | None) -> str:
 # ── 판정 줄 ──
 
 
-def judge_range_lines(
-    *, median: Decimal | None, low: Decimal | None, high: Decimal | None
-) -> list[str]:
-    """판정 기준 범위(가운데 값 ±기준%)와 실제 거래 최저~최고. 값이 모자라면 줄을 만들지 않는다."""
-
-    if median is None or low is None or high is None:
+def judge_range_lines(*, median: Decimal | None) -> list[str]:
+    """판정에 쓴 시장단가 ±20% 범위."""
+    if median is None:
         return []
     threshold = QUOTE_CHECK_THRESHOLD_PERCENT
     lo = median * (Decimal(100) - threshold) / 100
     hi = median * (Decimal(100) + threshold) / 100
-    return [
-        f"판정 기준 {lo:,.0f}~{hi:,.0f}원 (가운데 값 ±{threshold:g}%)",
-        f"실제 거래 {low:,.0f}~{high:,.0f}원",
-    ]
+    return [f"판정 기준 {lo:,.0f}~{hi:,.0f}원 (시장단가 ±{threshold:g}%)"]
 
 
 def verdict_headline_html(*, quote: Decimal, summary: Any, comparison: Any, per: str) -> str | None:
@@ -67,9 +61,9 @@ def verdict_headline_html(*, quote: Decimal, summary: Any, comparison: Any, per:
     amount, percent = comparison.difference_amount, comparison.difference_percent
     if summary.median is None or amount is None or percent is None:
         return None
-    head = f"내 견적가 {theme.esc(_won(quote))}은 {theme.esc(per)}거래 가운데 값"
+    head = f"내 견적가 {theme.esc(_won(quote))}은 {theme.esc(per)}시장단가"
     if amount == 0:
-        return f"{head}과 같습니다."
+        return f"{head}와 같습니다."
     up = amount > 0
     return (
         f'{head}보다 <em class="{"rl-up" if up else "rl-down"}">'
@@ -131,7 +125,7 @@ def trade_count_line(summary: Any) -> str:
         )
     terms: list[str] = []
     if errors:
-        terms.append(f"입력 오류 의심 {errors}건")
+        terms.append(f"1대 가격 아님 {errors}건")
     if other:
         units = "·".join(str(unit) for unit in summary.other_units)
         terms.append(f"단위가 다른 {other}건" + (f"({theme.esc(units)})" if units else ""))
@@ -156,34 +150,21 @@ def judge_html(
     quote_entered: bool,
     verdict_made: bool,
     median: Decimal | None,
-    low: Decimal | None,
-    high: Decimal | None,
     status_html: str = "",
 ) -> str:
-    """견적이 있으면 headline_html(판정이 났으면 판정값 문장, 아니면 lead_view 문장), 없으면 안내 문장.
-    작은 글씨 한 줄: 판정이 났을 때만 판정 기준·실제 거래. 거래 기준 문장과 칩은 basis_html 이 답 칸 아래에 둔다."""
-
+    """견적이 있으면 판정과 근거를, 없으면 시장단가 비교 안내만 표시한다."""
     if quote_entered:
         line = headline_html
     elif median is not None:
-        line = theme.esc(f"견적 단가를 넣으면 거래 가운데 값 {_won(median)}과 견줘 판정합니다.")
+        line = theme.esc(f"견적 단가를 넣으면 시장단가 {_won(median)}과 비교해 드립니다.")
     else:
-        line = theme.esc("견적 단가를 넣으면 거래 가운데 값과 견줘 판정합니다.")
-    # 견적이 없을 때는 판정 기준 없이 실제 거래 범위만(summary 값). 값이 하나뿐이면 범위 줄을 내지 않는다.
-    no_quote_range = (
-        [f"실제 거래 {low:,.0f}~{high:,.0f}원"]
-        if not quote_entered and low is not None and high is not None and low != high
-        else []
-    )
-    subs = (
-        (judge_range_lines(median=median, low=low, high=high) if quote_entered and verdict_made else [])
-        + no_quote_range
-    )
+        line = theme.esc("견적 단가를 넣으면 시장단가와 비교해 드립니다.")
+    subs = judge_range_lines(median=median) if quote_entered and verdict_made else []
     sub_html = " · ".join(theme.esc(text) for text in subs)
     return (
         '<div class="pc-judge rl-keep" id="purchase-judge-v1">'
         f'<div class="pc-judge-line">{line}</div>'
-        + status_html
+        + (status_html if quote_entered else "")
         + (f'<div class="pc-judge-sub">{sub_html}</div>' if sub_html else "")
         + "</div>"
     )
@@ -362,7 +343,7 @@ def trade_plot_html(
         marks = [(day, f"{day:%Y-%m}") for day in dict.fromkeys((first, last))]
     parts += [f'<span class="pc-gx" style="left:{x(day):.1f}%"><u>{label}</u></span>' for day, label in marks]
     parts.append(f'<span class="pc-mid" style="bottom:{y(middle):.1f}%"></span>')
-    tags = [(y(middle), "", "가운데 값", _short_won(middle))]
+    tags = [(y(middle), "", "시장단가", _short_won(middle))]
     if asked is not None:
         tone = " pc-ok" if verdict_ok else ""
         at = y(asked)
@@ -391,7 +372,7 @@ def trade_plot_html(
             if link
             else f'<span {where} role="img" tabindex="0">{tip}</span>'
         )
-    notes = [f"점 하나가 거래 한 건 · 옅은 띠는 판정 기준(가운데 값 ±{QUOTE_CHECK_THRESHOLD_PERCENT:g}%)"]
+    notes = [f"점 하나가 거래 한 건 · 옅은 띠는 판정 기준(시장단가 ±{QUOTE_CHECK_THRESHOLD_PERCENT:g}%)"]
     if len(dated) > len(drawn):
         notes.append(f"최근 {len(drawn)}건만 그림")
     if len(trades) > len(dated):
@@ -402,19 +383,30 @@ def trade_plot_html(
     )
 
 
+def market_price_html(summary: Any, *, unit_label: str, period_label: str) -> str:
+    """두 화면이 함께 쓰는 시장단가 숫자와 거래 기준 한 줄."""
+    note = " · ".join(part for part in (unit_label.strip(), f"{period_label} 거래 {summary.priced_count:,}건") if part)
+    if summary.priced_count < MIN_COMPARABLE_TRADES:
+        note += " · 거래가 적어 참고만 하세요"
+    return (
+        f'<div class="pc-market-price"><p class="pc-big">{_won(summary.median)}</p>'
+        f'<p class="pc-unit">{theme.esc(note)}</p></div>'
+    )
+
+
 def price_section_html(
     summary: Any,
     *,
     unit_label: str,
+    period_label: str,
     count_note: str,
     quote: Decimal | None,
     verdict_ok: bool,
     url: Callable[[str], str | None],
 ) -> str:
-    head = f'<section id="rl-price"><h4>얼마에 거래됐나{f"<small>{theme.esc(count_note)}</small>" if count_note else ""}</h4>'
+    head = '<section id="rl-price"><h4>시장단가</h4>'
     if summary.median is None:
-        # 값이 없으면 숫자 0 으로 채우지 않는다.
-        return f'{head}<p class="pc-big">미확인</p></section>'
+        return f'{head}<p class="pc-big">미확인</p><p class="pc-one">{theme.esc(count_note)}</p></section>'
     facts = [("최저", _won(summary.low)), ("최고", _won(summary.high)), ("계산에 쓴 거래", f"{summary.priced_count}건")]
     if summary.latest_date:
         facts.append(("최근 거래", summary.latest_date))
@@ -422,10 +414,28 @@ def price_section_html(
     plot = trade_plot_html(summary.priced_trades, median=summary.median, quote=quote, verdict_ok=verdict_ok, url=url) or (
         f'<p class="pc-one">거래일이 있는 거래가 {MIN_COMPARABLE_TRADES}건 이상일 때 그림을 그립니다.</p>'
     )
+    bulk = [trade for trade in summary.priced_trades if trade.quantity is not None and trade.quantity >= 50]
+    bulk_html = ""
+    if bulk:
+        unit = summary.main_unit or "개"
+        bulk_rows = "".join(
+            "<tr>" + "".join(f"<td>{theme.esc(value)}</td>" for value in (
+                trade.trade_date, trade.institution, f"{trade.quantity.normalize():,f}{unit}", _won(trade.unit_price)
+            )) + "</tr>"
+            for trade in sorted(bulk, key=lambda trade: trade.trade_date, reverse=True)[:20]
+        )
+        more = f'<p class="pc-one">나머지 {len(bulk) - 20}건은 Excel에 있습니다.</p>' if len(bulk) > 20 else ""
+        bulk_html = (
+            f'<details><summary>대량 구매 {len(bulk)}건 (50{theme.esc(unit)} 이상)</summary>'
+            '<table><tr><th>거래일</th><th>기관</th><th>수량</th><th>단가</th></tr>'
+            f'{bulk_rows}</table>{more}</details>'
+        )
     return (
-        f'{head}<div class="pc-price">'
-        f'<div><p class="pc-big">{_won(summary.median)}</p><p class="pc-unit">{theme.esc(unit_label)}가운데 값</p>'
-        f'<dl class="pc-facts">{rows}</dl></div>{plot}</div></section>'
+        head + market_price_html(summary, unit_label=unit_label, period_label=period_label)
+        + '<details><summary>자세히 보기</summary>'
+        + f'<p class="pc-one">{theme.esc(count_note)}</p>'
+        + f'<div class="pc-price"><dl class="pc-facts">{rows}</dl>{plot}</div>'
+        + bulk_html + '</details></section>'
     )
 
 
@@ -596,7 +606,7 @@ def spy_items(
     tone = {STATUS_CHECK: "warn", STATUS_IN_RANGE: "ok"}.get(status, "") if quote_entered else ""
     return [
         theme.SpyItem("purchase-judge-v1", "판정", label if quote_entered else "견적 넣기", tone),
-        theme.SpyItem("rl-price", "거래가", _won(median)),
+        theme.SpyItem("rl-price", "시장단가", _won(median)),
         theme.SpyItem("rl-who", "납품업체", f"{suppliers}곳"),
         theme.SpyItem("rl-models", "비슷한 모델", f"{models}개" if models else ""),
         theme.SpyItem("rl-trades", "거래 내역", f"{trades}건"),
@@ -616,3 +626,6 @@ def reference_spy_items(*, median: Decimal | None, models: int, safety: str, bid
     if bids:
         items.append(theme.SpyItem("cm-reference-awards", "입찰 기록", f"{bids}건"))
     return items
+
+
+ONE_MARKET_PRICE_V1 = True

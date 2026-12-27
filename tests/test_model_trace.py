@@ -45,24 +45,21 @@ def snapshot(tmp_path):
     return path
 
 
-def test_search_grouping_ranking_normalization_and_series(snapshot):
+def test_search_grouping_ranking_normalization(snapshot):
     found = service.find_models(snapshot, 'AB-12')
     assert [(r['item_code'], r['model_key'], r['trades'], r['priced']) for r in found] == [
         ('42','ab12',3,3), ('43','ab12',1,1), ('42','ab123',1,0)]
     assert service.find_models(snapshot, '-') == []
     assert service.find_models(snapshot, 'a') == []
-    assert [r['model_key'] for r in service.find_series(snapshot,'AB-12')] == ['ab1']
-    assert {r['model_key'] for r in service.find_series(snapshot,'AB')} == {'ab','ab1'}
-    assert service.find_series(snapshot,'') == []
 
 
-def test_trades_detail_and_price_contract_deduplication(snapshot):
+def test_trades_detail_and_shared_market_price(snapshot):
     rows = service.trades(snapshot,'42','ab12')
     assert len(rows) == 3 and rows[0]['winner'] == '업체A'
-    assert service.price_summary(rows) == dict(count=2, low=None, median=None, high=None)
-    assert service.price_summary(rows + [dict(contract_no='C9',unit_price=300)]) == dict(
-        count=3,low=100,median=200,high=300)
-    assert service.price_summary([])['count'] == 0
+    summary, period = service.market_summary(rows)
+    assert (summary.priced_count, summary.low, summary.median, summary.high) == (3, 100, 200, 999)
+    assert period.label == '최근 3년'
+    assert service.market_summary([])[0].median is None
     assert service.top_winners(rows) == [('업체A',1)]
     notice, bidders = service.detail(snapshot,'N1')
     assert notice['budget'] == 500
@@ -108,17 +105,6 @@ def test_search_limit_exact_priority_and_latest_trades(snapshot):
     assert service.trades(snapshot,'42','ab12')[0]['id'] == 3
 
 
-def test_summary_never_includes_estimated_and_winners_count_notices():
-    rows = [dict(contract_no='C1',unit_price=100), dict(contract_no='C1',unit_price=900),
-            dict(contract_no='C2',unit_price=200), dict(contract_no='C3',unit_price=300),
-            dict(contract_no='E1',unit_price=9999,basis='estimated')]
-    assert service.price_summary(rows) == dict(count=3, low=100, median=200, high=300)
-    assert service.top_winners([
-        dict(notice_no='N1',winner='A'), dict(notice_no='N1',winner='A'),
-        dict(notice_no='N2',winner='A'), dict(notice_no='N3',winner='B'),
-        dict(notice_no=None,winner='C')], n=1) == [('A',2)]
-
-
 def page(monkeypatch, path):
     monkeypatch.setattr(service,'download_current',lambda *args: (path,{}) if path else None)
     # No secrets/settings loading or remote work in AppTest.
@@ -131,36 +117,6 @@ def page(monkeypatch, path):
     return app.run(timeout=30)
 
 
-def test_page_multiple_models_small_sample_no_bidders_and_series(snapshot,monkeypatch):
-    app = page(monkeypatch,snapshot)
-    assert not app.exception
-    assert len(app.selectbox[0].options) == 3
-    assert '3건' in app.selectbox[0].options[0]
-    assert any('참고 계약 2건' in x.value for x in app.markdown)
-    assert any('낙찰업체 업체A' in x.value and '낙찰금액(공고 전체) 400원' in x.value for x in app.text)
-    assert len(app.dataframe) == 4  # named and estimated, each with its bidders
-    assert any('규격서로 추정한 같은 계열 거래' in x.value for x in app.subheader)
-    app.selectbox[0].select_index(1).run()
-    assert not app.exception
-    assert any('입찰 공고를 찾지 못했습니다' in x.value for x in app.info)
-
-
-def test_page_price_range_and_estimated_only(snapshot,monkeypatch):
-    with sqlite3.connect(snapshot) as db:
-        db.execute("UPDATE trades SET contract_no='C7' WHERE id=2")
-    app = page(monkeypatch,snapshot)
-    assert not app.exception
-    assert any('가운데 **200원**' in m.value for m in app.markdown)
-    app.text_input[0].set_value('AB1').run()
-    assert not app.exception
-    # Narrowing to an estimated series still leaves its own detail available.
-    app.text_input[0].set_value('XXAB1XX').run()
-    assert not app.exception
-    assert any('명시 거래가 없습니다' in i.value for i in app.info)
-    assert any('규격서로 추정한 같은 계열 거래' in s.value for s in app.subheader)
-    assert not any('최저' in m.value for m in app.markdown)
-
-
 @pytest.mark.parametrize('source',['missing','broken'])
 def test_page_unavailable(snapshot,monkeypatch,source):
     app = page(monkeypatch, snapshot.with_name('absent.sqlite') if source == 'broken' else None)
@@ -168,31 +124,116 @@ def test_page_unavailable(snapshot,monkeypatch,source):
     assert len(app.info) + len(app.warning) == 1
 
 
-def test_linked_notice_without_bidders_is_not_called_missing(snapshot,monkeypatch):
+def test_menu_registration():
+    text = (ROOT/'Home.py').read_text(encoding='utf-8')
+    assert 'url_path="model-trace"' in text
+    assert '_menu_link(model_trace_page, "모델 추적"' in text
+
+
+def test_page_one_market_price_and_details_only_after_selection(snapshot, monkeypatch):
+    app = page(monkeypatch, snapshot)
+    assert not app.exception
+    assert len(app.selectbox[0].options) == 3
+    assert '3건' in app.selectbox[0].options[0]
+    assert any('200원' in m.value and '최근 3년 거래 3건' in m.value for m in app.markdown)
+    assert app.expander[0].label == '거래 3건 자세히 보기'
+    assert len(app.dataframe) == 1
+    assert not app.subheader and not app.info
+    app.selectbox[0].select_index(1).run()
+    assert not app.exception
+    assert any('300원' in m.value and '거래가 적어 참고만 하세요' in m.value for m in app.markdown)
+    assert len(app.dataframe) == 1 and not app.subheader
+    app.selectbox[0].select_index(2).run()
+    assert not app.exception
+    assert any('1대 가격이 확인된 거래가 없습니다.' in x.value for x in app.caption)
+    app.text_input[0].set_value('XXAB1XX').run()
+    assert not app.exception
+    assert any('명시 거래가 없습니다' in x.value for x in app.info)
+    assert not app.dataframe and not app.subheader
+
+
+def test_bulk_filter_only_appears_when_fifty_or_more(snapshot, monkeypatch):
+    app = page(monkeypatch, snapshot)
+    assert not app.checkbox
+    with sqlite3.connect(snapshot) as db:
+        db.execute("UPDATE trades SET quantity=50 WHERE id=1")
+        db.execute("UPDATE trades SET quantity=49 WHERE id=2")
+    app = page(monkeypatch, snapshot)
+    assert not app.exception
+    assert app.checkbox[0].label == '대량 구매(50개 이상)만 보기'
+    assert len(app.dataframe[0].value) == 3
+    app.checkbox[0].check().run()
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 1
+    assert app.dataframe[0].value.iloc[0]['수량'] == 50
+    assert not app.subheader
+
+
+def test_only_selected_trade_is_rendered(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    monkeypatch.setattr(view, 'render_detail', lambda path, row: calls.append((path, row)))
+    selected = []
+    monkeypatch.setattr(view.st, 'dataframe', lambda *a, **kw: SimpleNamespace(selection=SimpleNamespace(rows=selected)))
+    rows = [dict(id=1), dict(id=2)]
+    view.render_trades('snapshot', rows, key='k')
+    assert calls == []
+    selected.append(1)
+    view.render_trades('snapshot', rows, key='k')
+    assert calls == [('snapshot', rows[1])]
+
+
+def test_linked_notice_details_and_missing_bidders(snapshot):
+    def detail_app(path):
+        from purchase_price.services import model_trace as service
+        from purchase_price.ui import model_trace as view
+        view.render_detail(path, service.trades(path, '42', 'ab12')[0])
+    app = AppTest.from_function(detail_app, args=(str(snapshot),)).run()
+    assert not app.exception
+    assert any('낙찰업체 업체A' in x.value and '낙찰금액(공고 전체) 400원' in x.value for x in app.text)
+    assert len(app.dataframe) == 1
+    assert [b.label for b in app.button] == []
     with sqlite3.connect(snapshot) as db:
         db.execute('DELETE FROM bidders')
-    app = page(monkeypatch,snapshot)
+    app = AppTest.from_function(detail_app, args=(str(snapshot),)).run()
     assert not app.exception
     assert any('아직 모으지 않았거나' in x.value for x in app.info)
     assert not any('입찰 공고를 찾지 못했습니다' in x.value for x in app.info)
 
 
-def test_box_and_single_prices_never_share_a_range():
-    rows = [dict(contract_no=f'{unit}{i}', unit=unit, unit_price=price) for unit, price in
-            (('개', 1000), ('상자', 50000), ('034', 9), (None, 1000), ('BOX', 50000)) for i in range(3)]
-    got = service.price_summaries(rows)
-    assert got['single'] == dict(count=6, low=1000, median=1000, high=1000)
-    assert got['pack'] == dict(count=6, low=50000, median=50000, high=50000)
+def test_model_trace_matches_price_investigation_with_exclusions_units_and_periods():
+    import csv
+    import gzip
+    from datetime import date
+    from decimal import Decimal
+
+    from purchase_price.services import price_metrics as metrics
+    from purchase_price.ui.result_summary import choose_period
+    with gzip.open(ROOT/'data/price_exclusions.csv.gz', 'rt', encoding='utf-8') as source:
+        excluded = next(csv.DictReader(source))['record_id']
+    rows = [dict(id='a', unit='대', unit_price=1000, date='2022-01-01'),
+            dict(id='b', unit='대', unit_price=2000, date='2022-02-01', quantity=50),
+            dict(id=excluded, unit='대', unit_price=999999, date='2026-02-02'),
+            dict(id='c', unit='034', unit_price=3000, date='2022-03-01'),
+            dict(id='d', unit='상자', unit_price=50000, date='2022-04-01'),
+            dict(id='e', unit='대', unit_price=None, date='2026-01-01')]
+    today = date(2026, 12, 27)
+    actual, period = service.market_summary(rows, today=today)
+    trades = [metrics.PriceTrade(record_id=r['id'], unit_price=Decimal(r['unit_price']),
+                                unit='' if r['unit'] == '034' else r['unit'], trade_date=r['date'],
+                                quantity=Decimal(r['quantity']) if r.get('quantity') else None)
+              for r in rows if r['unit_price'] is not None]
+    choice = choose_period([t.trade_date for t in trades if t.entry_error_reason is None],
+                           requested=None, user_chose=False, today=today)
+    expected = metrics.summarize_same_model(trades, cutoff=choice.cutoff, preferred_unit='대')
+    assert actual == expected
+    assert period.label == '최근 5년'
+    assert (actual.median, actual.priced_count, actual.entry_error_count, actual.other_unit_count) == (2000, 3, 1, 1)
+    assert service.market_summary([dict(unit_price=1234, date='2010-01-01')], today=today)[1].label == '전체'
 
 
-def test_one_letter_series_matches_exactly_only(snapshot):
-    with sqlite3.connect(snapshot) as db:
-        db.execute("UPDATE trades SET model_key='v' WHERE id=6")
-    assert [r['id'] for r in service.find_series(snapshot,'V')] == [6]
-    assert service.find_series(snapshot,'a') == []
-
-
-def test_menu_registration():
-    text = (ROOT/'Home.py').read_text(encoding='utf-8')
-    assert 'url_path="model-trace"' in text
-    assert '_menu_link(model_trace_page, "모델 추적"' in text
+def test_top_winners_counts_notices_once():
+    assert service.top_winners([
+        dict(notice_no='N1', winner='A'), dict(notice_no='N1', winner='A'),
+        dict(notice_no='N2', winner='A'), dict(notice_no='N3', winner='B'),
+        dict(notice_no=None, winner='C')], n=1) == [('A', 2)]

@@ -8,16 +8,34 @@ import streamlit as st
 # page file updates, its imports do not). Reload the ones whose wording or table changed, in
 # dependency order, before this page imports names from them.
 _UI_RUNTIME_MARKERS = (
+
     # 2026-12-23 원산지 표시 (JP)·(DE)…: 이름으로 가져다 쓰는 순서대로, 다른 줄보다 먼저 다시 읽는다.
     ("purchase_price.services.product_matching", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_db_quote_comparison", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_live_gap_fill", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_quote_with_live", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.theme", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.track_b_transactions", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_board", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.purchase_workspace", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.workspace_header", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.device_page", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.market_survey_export", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_review_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_review_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_market_research", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.quote_upload_security", "QUOTE_UPLOAD_IMAGES_V1"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     # 인자가 바뀐 모듈: 아래 어느 줄이 quote_market_research 를 다시 읽든 그보다 먼저 새 판이어야 한다.
-    ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
     ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     ("purchase_price.ui.quote_review_summary", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     ("purchase_price.ui.quote_review_steps", "QUOTE_REVIEW_ACCEPTANCE_V3"),
@@ -27,7 +45,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.quote_market_research", "HANDOFF_SOURCE_V1"),
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_IDENTITY_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_IDENTITY_V1"),
-    # 입력 오류 의심 trades are left out of the median: reload in dependency order.
+    # 1대 가격 아님 trades are left out of the median: reload in dependency order.
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_ENTRY_ERRORS_V1"),
     ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_ENTRY_ERRORS_V1"),
     ("purchase_price.ui.quote_review_summary", "QUOTE_REVIEW_ENTRY_ERRORS_V1"),

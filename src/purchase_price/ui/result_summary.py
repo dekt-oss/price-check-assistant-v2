@@ -26,10 +26,6 @@ TONE_WARN = "warn"
 TONE_NEUTRAL = "neutral"
 
 SUMMARY_ROW_LIMIT = 5
-OUTLIER_FACTOR = Decimal("3")
-OUTLIER_SHOWN = 3
-# Runtime marker: the dashboard reloads a retained copy that lacks price_outlier_rows.
-OUTLIERS_V1 = True
 # Runtime marker: unit-aware conclusion, unit groups and total/quantity/unit-price rows.
 UNIT_AWARE_V1 = True
 UNIT_AWARE_V2 = True
@@ -40,7 +36,7 @@ OVERVIEW_ROW_LIMIT = 10
 # Runtime marker (2026-10-09 acceptance fixes): overview_model_keys, collected-count labels.
 RESULT_SUMMARY_V3 = True
 # Runtime marker (2026-10-10): entry_error_line / entry_error_notice and the excluded count in the
-# conclusion; 입력 오류 의심 trades never enter a price.
+# conclusion; 1대 가격 아님 trades never enter a price.
 ENTRY_ERRORS_V1 = True
 # Runtime marker (2026-10-10 search fixes): quote differences as '1,234.5%' or 'N배 넘게', and
 # split_by_main_unit(preferred=...) keeps the all-period unit across periods.
@@ -140,7 +136,7 @@ class Conclusion:
 
 def entry_error_notice(count: int) -> str:
     return (
-        f"단가가 10원 이하로 적힌 거래 {count}건(입력 오류 의심)은 "
+        f"1대 가격이 아닌 거래 {count}건은 "
         "가격 계산에서 뺐습니다. 원문을 확인하세요."
     )
 
@@ -585,54 +581,10 @@ def has_banned_term(text: str) -> str | None:
     return next((term for term in BANNED_SCREEN_TERMS if term in text), None)
 
 
-def price_outlier_rows(
-    rows: Sequence[Mapping[str, object]],
-    median_price: Decimal | None,
-    *,
-    factor: Decimal = OUTLIER_FACTOR,
-) -> list[Mapping[str, object]]:
-    """Same-product trades priced ``factor`` times above or below the median, farthest first.
-
-    These usually differ in unit (set vs 대), contract type or bundled options; the buyer checks
-    them against the archived public record instead of the app guessing why.
-    """
-
-    if median_price is None or median_price <= 0:
-        return []
-    found: list[tuple[Decimal, Mapping[str, object]]] = []
-    for row in rows:
-        price = _decimal(row.get("가격"))
-        if price is None or price <= 0:
-            continue
-        ratio = price / median_price if price >= median_price else median_price / price
-        if ratio >= factor:
-            found.append((ratio, row))
-    return [row for _ratio, row in sorted(found, key=lambda item: -item[0])]
-
-
-OUTLIER_MIN_ROWS = 3
-
-
-def comparable_outlier_rows(
-    rows: Sequence[Mapping[str, object]],
-    median_price: Decimal | None,
-    *,
-    min_rows: int = OUTLIER_MIN_ROWS,
-) -> list[Mapping[str, object]]:
-    """Outliers among the trades that entered the price (one unit only).
-
-    With one or two trades the 'median' is one of them, so "3배 넘게 다른 거래" would only compare
-    the two trades with each other (9100c NXT: 27.5M vs a 108.3M 1식 trade); say nothing then.
-    """
-
-    priced = [row for row in rows if (_decimal(row.get("가격")) or 0) > 0]
-    if len(priced) < min_rows:
-        return []
-    return price_outlier_rows(priced, median_price)
 
 
 def entry_error_line(row: Mapping[str, object]) -> str:
-    """One 입력 오류 의심 trade for the box: when, who, what for, and the numbers as typed."""
+    """One 1대 가격 아님 trade for the box: when, who, what for, and the numbers as typed."""
 
     parts = []
     for key in ("거래일", "구매처"):
@@ -647,25 +599,6 @@ def entry_error_line(row: Mapping[str, object]) -> str:
     total = str(row.get("총액") or "").strip()
     if total and total != "미확인":
         parts.append(f"거래 총액 {total}")
-    return " · ".join(parts)
-
-
-def outlier_line(row: Mapping[str, object], median_price: Decimal, main_unit: str | None = None) -> str:
-    price = _decimal(row.get("가격"))
-    parts = [trade_amount_line(row)]
-    if price is not None and median_price > 0:
-        ratio = price / median_price if price >= median_price else median_price / price
-        direction = "높음" if price >= median_price else "낮음"
-        parts.append(f"{per_unit_label(main_unit)}중앙값의 {ratio:.1f}배 {direction}")
-    business_name = " ".join(str(row.get("사업명") or "").split())
-    if business_name:
-        if len(business_name) > BUSINESS_NAME_MAX_CHARS:
-            business_name = business_name[: BUSINESS_NAME_MAX_CHARS - 1] + "…"
-        parts.append(f"사업명 「{business_name}」")
-    for key in ("거래조건", "구매처", "거래일"):
-        value = str(row.get(key) or "").strip()
-        if value and value != "미확인":
-            parts.append(value)
     return " · ".join(parts)
 
 
@@ -1085,3 +1018,6 @@ def _median(values: Sequence[Decimal]) -> Decimal | None:
     if len(values) % 2:
         return values[middle]
     return (values[middle - 1] + values[middle]) / 2
+
+
+ONE_MARKET_PRICE_V1 = True

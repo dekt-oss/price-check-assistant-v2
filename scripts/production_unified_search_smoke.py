@@ -31,7 +31,7 @@ TRACK_H_PAGES = (
 # The simplified result screen (2026-10) states counts in plain words on the price card.
 WORKSPACE_DIRECT_PATTERN = re.compile(r"같은 제품 거래\s*(\d+)건")
 REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")
-RESULT_SECTIONS = ("얼마에 거래됐나", "누가 파는가")
+RESULT_SECTIONS = ("시장단가", "누가 파는가")
 QUOTE_REVIEW_TEXTS = ("견적서 검토", "품목별 비교표", "DFM100")
 # The selected item's card, drawn last. It counts from 1 trade; the verdict sentence only from 3.
 QUOTE_REVIEW_DIRECT_PATTERN = re.compile(r"같은 제품\s*(\d+)건 ·")

@@ -1,9 +1,32 @@
+# ruff: noqa: E402  (imports follow the stale-module refresh below)
 """Public trades, specifications and bidders of a named model."""
 
+import importlib
+import sys
 import tempfile
 from pathlib import Path
 
 import streamlit as st
+
+# 배포 전 모듈을 쥔 프로세스에서도 의존 모듈부터 다시 읽는다.
+_UI_RUNTIME_MARKERS = (
+    ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.theme", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_board", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.model_trace", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.model_trace", "ONE_MARKET_PRICE_V1"),
+)
+for _name, _marker in _UI_RUNTIME_MARKERS:
+    _stale = sys.modules.get(_name)
+    if _stale is not None and not hasattr(_stale, _marker):
+        try:
+            importlib.invalidate_caches()
+            importlib.reload(_stale)
+        except Exception:
+            pass
 
 from purchase_price.config import get_settings
 from purchase_price.services import model_trace as trace

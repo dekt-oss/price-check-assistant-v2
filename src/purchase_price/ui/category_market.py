@@ -54,7 +54,7 @@ CATEGORY_REFERENCE_V1 = True
 CATEGORY_MARKET_V1 = True
 # Runtime marker: the block names the 거래 기간 it was limited to (2026-10-10).
 CATEGORY_MARKET_PERIOD_V1 = True
-# Runtime marker: the 계산에서 뺀 거래 box lists 입력 오류 의심 lines with their reason.
+# Runtime marker: the 계산에서 뺀 거래 box lists 1대 가격 아님 lines with their reason.
 CATEGORY_MARKET_ENTRY_ERRORS_V1 = True
 # Runtime marker (2026-10-10): identical recent purchases from separate delivery requests are
 # shown once with their count.
@@ -129,11 +129,7 @@ CSS = """
 .cm-excluded li span {font-size:11.5px;}
 .cm-rule {font-size:11.5px; color:var(--pc-text); line-height:1.6; margin:10px 0 0 0; padding-top:10px;
   border-top:1px solid var(--pc-border); word-break:keep-all;}
-.cm-strip {display:flex; flex-wrap:wrap; gap:10px 28px; padding:12px 18px !important; margin:0 0 14px 0;}
-.cm-strip-item {display:flex; align-items:center; gap:8px; min-width:0; flex:1 1 320px;}
-.cm-strip-label {font-size:12px; font-weight:700; color:#667069; white-space:nowrap;}
-.cm-strip-note {font-size:11.5px; color:#667069; line-height:1.5; min-width:0; overflow:hidden; text-overflow:ellipsis;
-  white-space:nowrap;}
+
 .cm-top {padding:16px 20px !important; margin:0 0 12px 0;}
 .cm-top-caption {font-size:12px; color:#667069; line-height:1.6; margin:0 0 10px 0; overflow-wrap:anywhere;}
 .cm-top-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 22px;}
@@ -181,8 +177,6 @@ CSS = """
   .cm-recent-row {flex-wrap:wrap; row-gap:1px;}
   .cm-recent-row .cm-price {margin-left:auto;}
   .cm-recent-row .cm-who {order:3; flex:1 1 100%; white-space:normal; overflow:visible;}
-  .cm-strip-item {flex-wrap:wrap;}
-  .cm-strip-note {white-space:normal; overflow:visible;}
 }
 @container (max-width: 420px) {
   .cm-cq .pc-metrics {grid-template-columns:1fr;}
@@ -455,18 +449,16 @@ _STRIP_TONES = {"ok": TONE_OK, "warn": "warn", "danger": "danger", "neutral": TO
 
 
 def status_strip_html(cards: Sequence[object]) -> str:
-    """식약처 허가 · 안전·회수 as one compact line (label, dot + word, note) instead of big cards."""
+    """식약처 허가 · 안전·회수 as one small line (label, word); the details are in the 허가·회수 확인 tab."""
 
     items = []
     for card in cards:
         tone = _STRIP_TONES.get(str(getattr(card, "tone", "")), TONE_MUTED)
         items.append(
-            '<div class="cm-strip-item">'
-            f'<span class="cm-strip-label">{esc(getattr(card, "label", ""))}</span>'
+            f'{esc(getattr(card, "label", ""))} '
             f'<span class="pc-pill pc-{tone}">{esc(getattr(card, "value", ""))}</span>'
-            f'<span class="cm-strip-note">{esc(getattr(card, "note", ""))}</span></div>'
         )
-    return f'<div class="pc-card cm-strip" id="category-market-status-v1">{"".join(items)}</div>'
+    return f'<div class="pc-basis" id="category-market-status-v1">{" · ".join(items)}</div>'
 
 
 def summary_html(
@@ -548,7 +540,7 @@ def top_models_caption(market: CategoryMarket) -> str:
             else " 거래가 많아 최근 거래부터 일부만 셉니다. 위 결론의 같은 제품 거래 수와 다를 수 있습니다."
         )
     return (
-        f"{scope}같은 품목의 장비 구매 줄만 셉니다(부품·수리, 동물용, 입력 오류 의심은 뺌).{truncated} {TOP_MODELS_NOTE}"
+        f"{scope}같은 품목의 장비 구매 줄만 셉니다(부품·수리, 동물용, 1대 가격이 아닌 거래는 뺌).{truncated} {TOP_MODELS_NOTE}"
     )
 
 
@@ -781,7 +773,7 @@ def buyer_rows(
     return table, picked
 
 
-_KIND_LABEL = {"parts": "부품·수리", "veterinary": "동물용", KIND_ENTRY_ERROR: "입력 오류 의심"}
+_KIND_LABEL = {"parts": "부품·수리", "veterinary": "동물용", KIND_ENTRY_ERROR: "1대 가격 아님"}
 
 
 def supplier_rows(market: CategoryMarket) -> list[dict[str, object]]:
@@ -994,7 +986,7 @@ def _render_buyers(
     include = False
     if excluded:
         include = st.checkbox(
-            f"부품·수리·동물용·입력 오류 의심 거래 {excluded}건도 보기",
+            f"부품·수리·동물용·1대 가격 아님 거래 {excluded}건도 보기",
             value=False,
             key=f"cm_buyers_all::{key}",
         )
@@ -1118,3 +1110,6 @@ def reference_heading_html(market: CategoryMarket, model: str, *, fallback: bool
         f'<strong>{esc(title)}</strong><b class="pc-pill pc-warn">{esc(model)}의 가격이 아닙니다</b>'
         f'<span class="cm-reference-product">{esc(product_label(market))}</span></div>'
     )
+
+
+ONE_MARKET_PRICE_V1 = True

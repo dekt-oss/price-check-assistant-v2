@@ -11,7 +11,7 @@ from purchase_price.services.safety_support import build_manual_safety_check_sta
 from purchase_price.ui.quote_review_layout import comparable_trade_stats
 from purchase_price.ui.theme import metric_card_html
 
-# Runtime marker: re-imports comparable_trade_stats, which now leaves 입력 오류 의심 trades out.
+# Runtime marker: re-imports comparable_trade_stats, which now leaves 1대 가격 아님 trades out.
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # Runtime marker: the per-item status row is now wrapping cards with a short value (no "…" cut-off).
 QUOTE_REVIEW_ITEM_STATUS_V1 = True
@@ -322,3 +322,6 @@ def status_overview_html(summaries: list[tuple[int, str, QuoteItemIntelligenceSu
             f'<dl class="qo-grid">{fields}</dl></div>'
         )
     return STATUS_OVERVIEW_CSS + f'<div class="qo-list" id="quote-item-status-overview-v1">{"".join(cards)}</div>'
+
+
+ONE_MARKET_PRICE_V1 = True

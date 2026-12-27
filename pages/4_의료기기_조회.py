@@ -8,16 +8,27 @@ import streamlit as st
 
 # A Streamlit process that started before a deploy keeps the old copies of imported modules (the page
 # file updates, its imports do not). Reload the ones this page uses, in dependency order, so the 거래가격
-# section applies the same 입력 오류 의심 rule as 가격 조사 and the page can use the new helpers.
+# section applies the same 1대 가격 아님 rule as 가격 조사 and the page can use the new helpers.
 _UI_RUNTIME_MARKERS = (
+
     # 2026-12-23 원산지 표시 (JP)·(DE)…: 이름으로 가져다 쓰는 순서대로, 다른 줄보다 먼저 다시 읽는다.
     ("purchase_price.services.product_matching", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_db_quote_comparison", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_live_gap_fill", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_quote_with_live", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.mfds_item_status_index", "STATUS_TO_CHECK"),
+    ("purchase_price.ui.product_identity", "STATUS_TO_CHECK_V1"),
+    ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.theme", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.track_b_transactions", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.device_page", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.price_entry_check", "ENTRY_CHECK_V1"),
     ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
-    ("purchase_price.services.mfds_item_status_index", "STATUS_TO_CHECK"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_LIST_RECENT_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_REPORT_DATE_V4"),
     ("purchase_price.services.mfds_recent_changes", "MFDS_RECENT_CHANGES_V1"),
@@ -26,7 +37,6 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.track_b_transactions", "QUANTITY_COMMAS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_SEARCH_FIXES_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.product_identity", "STATUS_TO_CHECK_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_UDI_INPUT_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_IDENTITY_V1"),
     ("purchase_price.ui.device_page", "DEVICE_PAGE_ENTRY_ERRORS_V1"),

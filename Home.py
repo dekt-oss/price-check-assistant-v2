@@ -35,7 +35,7 @@ _C_DESIGN_MODULES = (
 )
 _stale_theme = sys.modules.get("purchase_price.ui.theme")
 if _stale_theme is not None and not all(
-    hasattr(_stale_theme, marker) for marker in ("THEME_FILTER_BAR_V1", "THEME_REFERENCE_V1")
+    hasattr(_stale_theme, marker) for marker in ("THEME_FILTER_BAR_V1", "THEME_REFERENCE_V1", "ONE_MARKET_PRICE_V1")
 ):
     for _name in _C_DESIGN_MODULES:
         _stale = sys.modules.get(f"purchase_price.ui.{_name}")

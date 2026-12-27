@@ -71,7 +71,7 @@ def _track_b():
             _trade("메디칼코리아", "2026-01-15", "11500000", institution="부산대학교병원"),
             _trade("한빛의료기", "2025-11-20", "13000000"),
             _trade("메디칼코리아", "2024-05-01", "99000000", grade=MatchGrade.C),  # reference only
-            _trade("메디칼코리아", "2026-02-01", "1"),  # 입력 오류 의심: left out like the verdict does
+            _trade("메디칼코리아", "2026-02-01", "1"),  # 1대 가격 아님: left out like the verdict does
         ),
         reference_candidates=(),
     )

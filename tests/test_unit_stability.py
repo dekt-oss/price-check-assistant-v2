@@ -51,13 +51,6 @@ def test_period_without_the_preferred_unit_says_the_basis_moved() -> None:
     assert rl.unit_change_note(rs.split_by_main_unit(ALL, preferred="대"), "대", "전체") == ""
 
 
-def test_outliers_need_three_comparable_trades() -> None:
-    two = [{"가격": "27,500,000원"}, {"가격": "108,300,000원"}]
-    assert rs.comparable_outlier_rows(two, Decimal("27500000")) == []
-    three = [{"가격": "1,000,000원"}, {"가격": "1,100,000원"}, {"가격": "4,000,000원"}]
-    assert [row["가격"] for row in rs.comparable_outlier_rows(three, Decimal("1100000"))] == ["4,000,000원"]
-
-
 def test_counts_add_up_between_header_period_and_other_units() -> None:
     assert rl.trade_count_note(
         all_period_count=3, period_count=2, period_label="최근 3년", other_unit_count=1, other_units=("식",)
@@ -68,8 +61,6 @@ def test_counts_add_up_between_header_period_and_other_units() -> None:
     assert rl.trade_count_note(all_period_count=267, period_count=267, period_label="최근 3년") == (
         "같은 제품 거래 267건 (전체 기간)"
     )
-    assert rl.other_unit_suffix(1, ("식",)) == " · 단위 다른 1건(식) 포함"
-    assert rl.other_unit_suffix(0) == ""
 
 
 def test_dashboard_wires_the_stable_unit_and_the_count_note() -> None:

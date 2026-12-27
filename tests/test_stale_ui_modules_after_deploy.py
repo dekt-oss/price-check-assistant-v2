@@ -82,3 +82,23 @@ def test_every_screen_opens_when_old_ui_copies_are_still_in_memory() -> None:
         check=False,
     )
     assert f"STALE COPIES OK {len(PAGES)}" in done.stdout, done.stdout[-1500:] + done.stderr[-3000:]
+
+
+def test_one_market_price_reload_lists_follow_the_shared_price_dependencies():
+    import ast
+    for page in ('1_대시보드.py', '2_견적_검토.py', '4_의료기기_조회.py', '24_모델_추적.py'):
+        tree = ast.parse((ROOT/'pages'/page).read_text(encoding='utf-8'))
+        listed = next(ast.literal_eval(node.value) for node in tree.body
+                      if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == '_UI_RUNTIME_MARKERS')
+        names = [name for name, marker in listed if marker == 'ONE_MARKET_PRICE_V1']
+        assert names.index('purchase_price.services.price_entry_check') < names.index('purchase_price.services.price_metrics')
+        if page.startswith('24_'):
+            assert names.index('purchase_price.services.price_metrics') < names.index('purchase_price.services.model_trace')
+            assert names.index('purchase_price.ui.result_summary') < names.index('purchase_price.services.model_trace')
+            assert names.index('purchase_price.ui.result_board') < names.index('purchase_price.ui.model_trace')
+            assert names.index('purchase_price.services.model_trace') < names.index('purchase_price.ui.model_trace')
+        else:
+            assert names.index('purchase_price.services.price_entry_check') < names.index('purchase_price.services.category_market')
+            assert names.index('purchase_price.ui.track_b_transactions') < names.index('purchase_price.ui.result_layout')
+        assert names.index('purchase_price.ui.theme') < names.index('purchase_price.ui.result_layout')
+    assert '"ONE_MARKET_PRICE_V1"' in (ROOT/'Home.py').read_text(encoding='utf-8')

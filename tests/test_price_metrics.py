@@ -343,7 +343,6 @@ def test_document_states_the_contract_thresholds() -> None:
     doc = DOC.read_text(encoding="utf-8")
     assert pm.MIN_COMPARABLE_TRADES == qr.MIN_COMPARABLE_TRADES == 3
     assert pm.QUOTE_CHECK_THRESHOLD_PERCENT == qr.QUOTE_CHECK_THRESHOLD_PERCENT
-    assert pm.OUTLIER_FACTOR == rs.OUTLIER_FACTOR
     assert f"+{pm.QUOTE_CHECK_THRESHOLD_PERCENT}%" in doc
     assert f"가격 계산 {pm.EVIDENCE_HIGH_MIN_PRICED}건 이상" in doc
     assert f"구매 기관 {pm.EVIDENCE_HIGH_MIN_INSTITUTIONS}곳 이상" in doc

@@ -354,7 +354,7 @@ def test_status_strip_keeps_a_word_next_to_every_dot() -> None:
     html = ui.status_strip_html(
         [Card("식약처 허가", "허가 확인", "수허 21-193 호", "ok"), Card("안전·회수", "확인된 회수 없음", "모델명 검색", "ok")]
     )
-    assert html.count("cm-strip-item") == 2
+    assert "수허 21-193 호" not in html and "모델명 검색" not in html  # 설명은 허가·회수 확인 탭에만
     assert "pc-pill pc-ok" in html and "허가 확인" in html and "확인된 회수 없음" in html
 
 
@@ -444,7 +444,6 @@ def test_block_fits_a_390px_phone_without_cutting_text():
     assert ".cm-grid > .pc-card {padding" in narrow and "grid-template-columns:minmax(0,1fr)" in css
     assert "overflow-x:auto" in css
     assert ".cm-recent-row .cm-who {order:3; flex:1 1 100%; white-space:normal" in narrow
-    assert ".cm-strip-note {white-space:normal" in narrow
     assert "overflow-wrap:anywhere" in css
 
 

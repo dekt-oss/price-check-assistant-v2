@@ -42,21 +42,19 @@ def test_bundle_words_in_business_names_are_counted_once_per_trade():
     assert words[0] == "구급차" and "구급" not in words
 
 
-def test_check_points_flag_bundles_few_trades_outliers_units_and_live_failure():
+def test_check_points_flag_bundles_few_trades_units_and_live_failure():
     points = rl.check_points(
         _rows(["구급차 장비 보강 사업", "응급의료 지원사업"]),
         direct_count=2,
         other_unit_count=1,
         other_units=("set",),
         main_unit="대",
-        outlier_count=1,
         live_failed=True,
     )
     texts = [point.text for point in points]
     assert any("2건뿐이라 가격대를 판단하기에는 부족" in text for text in texts)
     bundle = next(point for point in points if "사업명" in point.text)
     assert "비교 거래 2건 중 2건(100%)" in bundle.text and bundle.tone == rl.TONE_WARN
-    assert any("3배 넘게 다른 거래가 1건" in text for text in texts)
     assert any("단위가 다른 거래 1건(set)은 대 단위 가격에 섞지 않고" in text for text in texts)
     live = next(text for text in texts if "실시간 확인에 실패" in text)
     # A failed live check is never reported as zero trades.
@@ -271,13 +269,11 @@ def test_chip_row_replaces_the_caption_lines():
     chips = [
         rl.period_chip(period),
         rl.unit_chip(split),
-        rl.outlier_chip(1, has_median=True),
         rl.basis_chip(track_b_data_as_of="2026-10-05", live_failed=True, mfds_coverage_percent=53.0),
     ]
     text = _text(rl.chip_row_html(chips))
     assert "기간 · 최근 3년 (2023-10-10 이후 거래)" in text
     assert "단위 · 1대 기준 · 단위 다른 거래 1건(SET) 따로 표시" in text
-    assert "이상 거래 · 가운데 값과 3배 넘게 다른 거래 1건" in text
     assert "자료 기준 · 나라장터 2026-10-05 수집분 · 최근 며칠 실시간 확인 실패" in text
     assert "식약처 자료 53% 수집 중" in text
     assert "0건" not in text
@@ -290,8 +286,6 @@ def test_widened_period_and_live_success_chips():
     live = rl.basis_chip(track_b_data_as_of="2026-10-05", live_checked_until="2026-10-09", mfds_complete=True)
     assert live.text == "나라장터 2026-10-05 수집분 + 2026-10-09까지 실시간 확인" and live.tone == rl.TONE_MUTED
     assert rl.basis_chip(track_b_data_as_of=None) is None
-    assert rl.outlier_chip(0, has_median=True).text == "없음"
-    assert rl.outlier_chip(3, has_median=False) is None
 
 
 def test_trade_numbers_show_total_quantity_and_unit_price():
@@ -306,7 +300,7 @@ def test_trade_numbers_show_total_quantity_and_unit_price():
 def test_screen_wording_has_no_developer_terms():
     stats = _stats(16, "4389000", "4400000", "6585500", latest="2026-08-05")
     pieces = [
-        rl.check_panel_html(rl.check_points(_rows(["구급차"]), direct_count=2, live_failed=True, outlier_count=1)),
+        rl.check_panel_html(rl.check_points(_rows(["구급차"]), direct_count=2, live_failed=True)),
         rl.lead_row_html(
             rl.lead_view(stats, _conclusion(stats, Decimal("1")), quote=Decimal("1"), unit="대"),
             price_html=rl.price_rail_html(low=Decimal("1"), high=Decimal("3"), median=Decimal("2")),

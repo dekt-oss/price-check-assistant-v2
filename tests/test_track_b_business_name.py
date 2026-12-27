@@ -115,18 +115,6 @@ def test_an_index_built_before_business_name_still_answers(session: Session) -> 
     assert comparison._row_conditions(line, available=True)[3] == BUSINESS
 
 
-def test_outlier_line_names_the_business_and_shortens_long_names() -> None:
-    row = {"가격": "36,513,000원", "총액": "73,026,000원", "수량": "2", "단위": "set"}
-    long_name = "가" * 60
-
-    line = result_summary.outlier_line({**row, "사업명": BUSINESS}, Decimal("4400000"), "대")
-    shortened = result_summary.outlier_line({**row, "사업명": long_name}, Decimal("4400000"), "대")
-
-    assert f"사업명 「{BUSINESS}」" in line
-    assert "가" * result_summary.BUSINESS_NAME_MAX_CHARS not in shortened
-    assert "…」" in shortened
-
-
 def test_older_serving_indexes_are_rebuilt_to_add_business_name() -> None:
     assert "business_name" in sync_script._REQUIRED_SERVING_COLUMNS
     assert SERVING_INDEX_SCHEMA == "track-b-serving-sqlite-v3"

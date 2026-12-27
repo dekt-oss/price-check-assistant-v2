@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 import streamlit as st
 
 from purchase_price.services import model_trace as trace
+from purchase_price.ui import result_board, result_layout
 from purchase_price.ui.number_columns import number, number_column_config
 
 NO_NOTICE = '이 계약과 이어지는 나라장터 입찰 공고를 찾지 못했습니다(수의계약이거나 자체 시스템 입찰일 수 있음).'
@@ -32,7 +33,6 @@ def _list(value):
 
 def table_rows(rows):
     return [{
-        '구분': '추정' if row.get('basis') == 'estimated' else '모델 명시',
         '계약일': row.get('date'), '기관': row.get('institution'),
         '단위당 가격(원)': number(row.get('unit_price')), '수량': number(row.get('quantity')),
         '단위': row.get('unit'), '공급업체': row.get('supplier'), '낙찰업체': row.get('winner'),
@@ -81,9 +81,8 @@ def render_trades(path, rows, *, key):
     event = st.dataframe(table, hide_index=True, row_height=36, placeholder='—', column_config=number_column_config(table),
                          on_select='rerun', selection_mode='single-row', key=key)
     selected = event.selection.rows
-    if rows:
-        index = selected[0] if selected and selected[0] < len(rows) else 0
-        render_detail(path, rows[index])
+    if selected and 0 <= selected[0] < len(rows):
+        render_detail(path, rows[selected[0]])
 
 
 def render(path, query):
@@ -96,27 +95,26 @@ def render(path, query):
             model = st.selectbox('모델 선택', models, format_func=lambda m:
                 f"{m['model']} · {m['maker'] or '제조사 미확인'} · {m['item']} ({m['kind'] or '분류 미확인'}) · {m['trades']:,}건")
         rows = trace.trades(path, model['item_code'], model['model_key'])
-        summaries = trace.price_summaries(rows)
-        st.markdown(f'거래 **{len(rows):,}건**')
-        for kind, label in (('single', '1대(개) 가격'), ('pack', '상자·팩 1개 가격')):
-            stats = summaries[kind]
-            if stats['low'] is not None:
-                st.markdown(f"{label} · 최저 **{stats['low']:,.0f}원** · 가운데 **{stats['median']:,.0f}원**"
-                            f" · 최고 **{stats['high']:,.0f}원** · 계약 {stats['count']:,}건")
-            elif stats['count']:
-                st.markdown(f"{label} · 참고 계약 {stats['count']}건 · 가격은 아래 거래 표에서 확인하세요.")
-        if summaries['pack']['count']:
-            st.caption('상자·팩은 안에 든 개수가 계약마다 다를 수 있어 낱개 가격과 섞지 않았습니다.')
-        if not any(s['count'] for s in summaries.values()):
-            st.caption('단위당 가격이 확인된 계약이 없습니다.')
-        winners = trace.top_winners(rows)
-        if winners:
-            st.text('자주 낙찰받은 업체 · ' + ', '.join(f'{name} ({count}건)' for name, count in winners))
-        render_trades(path, rows, key=f"named_trades_{model['item_code']}_{model['model_key']}")
+        summary, period = trace.market_summary(rows)
+        if summary.median is None:
+            st.caption('1대 가격이 확인된 거래가 없습니다.')
+        else:
+            unit = result_layout.unit_phrase(summary.main_unit)
+            st.markdown(result_board.answer_html(
+                '<section id="rl-price"><h4>시장단가</h4>' + result_board.market_price_html(
+                    summary, unit_label=f'{unit}당' if unit else '', period_label=period.label,
+                ) + '</section>'
+            ), unsafe_allow_html=True)
+        with st.expander(f'거래 {len(rows):,}건 자세히 보기'):
+            winners = trace.top_winners(rows)
+            if winners:
+                st.text('자주 낙찰받은 업체 · ' + ', '.join(f'{name} ({count}건)' for name, count in winners))
+            bulk = [row for row in rows if row.get('quantity') is not None and row['quantity'] >= 50]
+            bulk_only = bool(bulk) and st.checkbox('대량 구매(50개 이상)만 보기')
+            render_trades(path, bulk if bulk_only else rows,
+                          key=f"named_trades_{model['item_code']}_{model['model_key']}_{bulk_only}")
     else:
         st.info('검색한 모델의 명시 거래가 없습니다.')
-    estimated = trace.find_series(path, query)
-    if estimated:
-        st.subheader('규격서로 추정한 같은 계열 거래')
-        st.caption('추정 · 위 모델의 가격 요약에 포함하지 않습니다.')
-        render_trades(path, estimated, key=f'estimated_trades_{query}')
+
+
+ONE_MARKET_PRICE_V1 = True

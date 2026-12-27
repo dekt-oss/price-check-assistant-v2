@@ -12,7 +12,7 @@ def test_production_unified_search_smoke_uses_user_visible_result_contract() -> 
     assert "strict_count < 1" in script
     assert "DFM100 one-line search did not recover direct A/B evidence" in script
     # One scrolling result: sections are checked in place and a quote-price rerun must keep it.
-    assert 'RESULT_SECTIONS = ("얼마에 거래됐나", "누가 파는가")' in script
+    assert 'RESULT_SECTIONS = ("시장단가", "누가 파는가")' in script
     assert "get_by_text(\"업체·조달\"" not in script
     assert 'get_by_label("내 견적 단가", exact=True)' in script
     assert '"내 견적가 12,000,000원은" in body' in script

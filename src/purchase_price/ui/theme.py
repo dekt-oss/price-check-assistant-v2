@@ -240,9 +240,11 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-ans h4 small {{margin-left:8px; font-size:14px; font-weight:400; letter-spacing:0; color:var(--pc-muted);}}
 .pc-ans .pc-one {{margin:14px 0 0; font-size:13.5px; line-height:1.6; color:var(--pc-muted);}}
 .pc-ans a {{color:var(--pc-primary); text-underline-offset:3px;}}
+.pc-ans details {{margin-top:16px;}}
+.pc-ans summary {{cursor:pointer; color:var(--pc-text-2);}}
 .pc-price {{display:grid; grid-template-columns:230px minmax(0,1fr); gap:32px; align-items:center;}}
-.pc-price .pc-big {{margin:0; font-size:32px; font-weight:750; letter-spacing:-1px; line-height:1.25; color:var(--pc-navy); white-space:nowrap;}}
-.pc-price .pc-unit {{margin:2px 0 16px; font-size:15px; color:var(--pc-text-2);}}
+.pc-market-price .pc-big {{margin:0; font-size:32px; font-weight:750; letter-spacing:-1px; line-height:1.25; color:var(--pc-navy); white-space:nowrap;}}
+.pc-market-price .pc-unit {{margin:2px 0 16px; font-size:13.5px; color:var(--pc-muted);}}
 .pc-facts {{margin:0; border-top:1px solid var(--pc-border); font-size:15px;}}
 .pc-facts div {{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--pc-border);}}
 .pc-facts dt {{color:var(--pc-text-2); font-weight:400;}} .pc-facts dd {{margin:0; font-weight:650; color:var(--pc-text);}}
@@ -280,7 +282,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-ans tr.pc-mine td {{background:var(--pc-subtle);}} .pc-ans tr.pc-mine td:first-child {{padding-left:10px;}}
 @media (max-width: 1100px) {{
   .pc-ans {{grid-template-columns:1fr;}}
-  .pc-price {{grid-template-columns:200px minmax(0,1fr); gap:20px;}} .pc-price .pc-big {{font-size:28px;}}
+  .pc-price {{grid-template-columns:200px minmax(0,1fr); gap:20px;}} .pc-market-price .pc-big {{font-size:28px;}}
 }}
 @media (max-width: 800px) {{.pc-price {{grid-template-columns:1fr;}} .pc-spy span {{display:none;}} .pc-spy a {{padding:10px 8px;}}}}
 .pc-hist {{position:relative; display:flex; align-items:flex-end; gap:3px; height:66px; margin:22px 2px 0 2px;
@@ -527,3 +529,6 @@ def checks_html(items: Sequence[tuple[str, str]]) -> str:
         for tone, text in items
     )
     return f'<ul class="pc-checks" id="purchase-check-strip-v1" aria-label="판단 전에 확인할 점">{rows}</ul>'
+
+
+ONE_MARKET_PRICE_V1 = True

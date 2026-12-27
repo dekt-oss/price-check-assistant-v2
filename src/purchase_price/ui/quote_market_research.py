@@ -116,7 +116,7 @@ HANDOFF_SOURCE_V1 = True
 QUOTE_REVIEW_IDENTITY_V1 = True
 # 2026-12-22: 심평원 신고 사례 line per item and the last two columns of the Excel summary.
 QUOTE_REVIEW_HIRA_REPORT_V1 = True
-# Runtime marker: re-imports track_b_transactions / quote_review_layout (입력 오류 의심 trades left out).
+# Runtime marker: re-imports track_b_transactions / quote_review_layout (1대 가격 아님 trades left out).
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # The per-item status row is wrapping cards with a short value instead of cut-off st.metric text.
 QUOTE_REVIEW_ITEM_STATUS_V1 = True
@@ -1415,3 +1415,6 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
     _render_research_details(state, selected)
     _render_search_settings(state)
     _run_external_research_for_empty_items(state)
+
+
+ONE_MARKET_PRICE_V1 = True

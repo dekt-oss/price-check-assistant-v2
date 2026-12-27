@@ -12,7 +12,7 @@ from purchase_price.services.price_entry_check import (
 )
 from purchase_price.ui.amount_check import amount_check_label
 
-# Runtime marker: A/B direct trades exclude 입력 오류 의심 lines (unit price 0~10원, swapped
+# Runtime marker: A/B direct trades exclude 1대 가격 아님 lines (unit price 0~10원, swapped
 # 단가/수량); entry_error_candidates / entry_error_rows list them instead.
 ENTRY_ERRORS_EXCLUDED_V1 = True
 # Quantities in the trade tables carry thousands separators (1,071, not 1071).
@@ -61,7 +61,7 @@ def strict_comparison_candidates(track_b: Any) -> tuple[Any, ...]:
 
 
 def entry_error_candidates(track_b: Any) -> tuple[tuple[Any, EntryError], ...]:
-    """(candidate, reason) for each A/B line left out of the prices as 입력 오류 의심."""
+    """(candidate, reason) for each A/B line left out of the prices as 1대 가격 아님."""
 
     found = []
     for candidate in grade_ab_candidates(track_b):
@@ -272,11 +272,11 @@ def reference_transaction_rows(track_b: Any) -> list[dict[str, object]]:
 
 
 def entry_error_rows(track_b: Any) -> list[dict[str, object]]:
-    """Table rows of the lines left out as 입력 오류 의심, with the reason in ``입력 오류 사유``."""
+    """Table rows of the lines left out as 1대 가격 아님, with the reason in ``입력 오류 사유``."""
 
     rows = []
     for candidate, error in entry_error_candidates(track_b):
-        row = _transaction_row(candidate, comparison_level="입력 오류 의심")
+        row = _transaction_row(candidate, comparison_level="1대 가격 아님")
         row["입력 오류 사유"] = error.reason
         rows.append(row)
     return rows
@@ -348,3 +348,6 @@ def model_price_group_rows(track_b: Any) -> list[dict[str, object]]:
             str(row["거래조건"]),
         ),
     )
+
+
+ONE_MARKET_PRICE_V1 = True

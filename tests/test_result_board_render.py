@@ -88,10 +88,10 @@ def test_result_top_has_section_bar_judge_and_answers_with_a_quote() -> None:
     app = _render("6500000")
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    for needle in ("pc-spy", "purchase-judge-v1", "purchase-answer-board-v1", "얼마에 거래됐나", "누가 파는가", "비슷한 모델은"):
+    for needle in ("pc-spy", "purchase-judge-v1", "purchase-answer-board-v1", "시장단가", "누가 파는가", "비슷한 모델은"):
         assert needle in html, needle
     assert "내 견적가 6,500,000원은" in html
-    assert "판정 기준 3,520,000~5,280,000원 (가운데 값 ±20%)" in html
+    assert "판정 기준 3,520,000~5,280,000원 (시장단가 ±20%)" in html
     assert "purchase-workspace-runtime-v43" in html
     assert "검토 의견" not in html and not any("[가격 검토 의견]" in str(c.value) for c in app.code)  # 2026-12-26 소유자 결정
     assert html.count('class="pc-pt') == 6 and "?q=" in html  # 거래 한 건이 점 하나, 업체는 링크
@@ -102,7 +102,7 @@ def test_result_top_without_a_quote_gives_the_guide_sentence() -> None:
     app = _render(None)
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    assert "견적 단가를 넣으면 거래 가운데 값 4,400,000원과 견줘 판정합니다" in html
+    assert "견적 단가를 넣으면 시장단가 4,400,000원과 비교해 드립니다" in html
     assert "판정 기준 3,520,000" not in html
 
 
@@ -116,9 +116,9 @@ def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> No
     )
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    assert "가운데 값과 같습니다" in html
-    assert "판정 기준 880,000~1,320,000원 (가운데 값 ±20%)" in html
-    assert "실제 거래 1,000,000~1,200,000원" in html
+    assert "시장단가와 같습니다" in html
+    assert "판정 기준 880,000~1,320,000원 (시장단가 ±20%)" in html
+    assert "실제 거래 1,000,000~1,200,000원" not in html
     assert "가격 계산에 쓴 거래 3건" in html
     judge = next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
     board = next(str(m.value) for m in app.markdown if "purchase-answer-board-v1" in str(m.value))
@@ -128,7 +128,7 @@ def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> No
 def test_judge_line_names_amount_percent_and_keeps_basis_and_general_check() -> None:
     app = _render("6500000")
     html = _html(app)
-    assert "가운데 값보다 <em" in html and "원(" in html and "높습니다" in html
+    assert "시장단가보다 <em" in html and "원(" in html and "높습니다" in html
     judge = next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
     assert "같은 제품" not in judge  # 거래 기준 문장은 답 세 칸 아래로 내렸다
     assert "같은 제품" in _basis(app) and "건 기준" in _basis(app)
@@ -181,7 +181,7 @@ def test_judge_without_a_quote_uses_summary_count_and_range_not_stats() -> None:
     judge, basis = _judge(app), _basis(app)
     assert "2,100,000" not in judge
     assert "6건 기준" not in judge + basis and "2건 기준" in basis
-    assert "1,100,000원" in judge and "실제 거래 1,000,000~1,200,000원" in judge
+    assert "1,100,000원" in judge and "실제 거래" not in judge and "근거 수준" not in judge
 
 
 # ── 근거 구역 탭 넷 (C안 PR 2b) ──
@@ -250,7 +250,7 @@ def test_answer_texts_the_ops_check_reads_come_from_outside_the_tabs() -> None:
 
     app = _render("6500000")
     outside = _texts(_outside_tabs(app))
-    for needle in ("얼마에 거래됐나", "누가 파는가", "입찰·계약 참고자료", "같은 제품 거래 6건", "내 견적가 6,500,000원은"):
+    for needle in ("시장단가", "누가 파는가", "입찰·계약 참고자료", "같은 제품 거래 6건", "내 견적가 6,500,000원은"):
         assert needle in outside, needle
     # 안전정보·식약처 원자료는 허가·회수 확인 탭으로 옮겼고, 상세 자료 접기에는 남은 내용만 있다.
     assert "##### 안전정보 확인 내역" not in outside and "##### 식약처 원자료" not in outside

@@ -36,8 +36,8 @@ RESULT_LAYOUT_TABS_V1 = True
 RESULT_LAYOUT_V2 = True
 # The 판매 가능 확인 line names its list and explains a different registered-model count.
 RESULT_LAYOUT_V3 = True
-# Runtime marker (2026-10-10): 입력 오류 의심 trades are counted in the check panel, the headline basis
-# and the chip row; they get their own box (rl_entry_errors).
+# Runtime marker (2026-10-10): 1대 가격 아님 trades are counted in the check panel, the headline basis
+# and the chip row; they are listed in a closed box.
 RESULT_LAYOUT_ENTRY_ERRORS_V1 = True
 # Runtime marker (2026-10-10 search fixes): quote differences via quote_input, permit hint in the
 # empty state, outliers only with 3+ comparable trades.
@@ -173,7 +173,6 @@ RESULT_CSS = """
 .rl-bignum .rl-bignum-label {font-size:12px; color:var(--pc-muted);}
 .rl-bignum .rl-bignum-value {font-size:22px; font-weight:800; color:var(--pc-navy); margin-top:4px; word-break:keep-all;}
 .rl-bignum.rl-main {background:#e7f2ee; border-color:#cfcfc7;}
-.rl-outlier-head {font-size:13px; font-weight:800; color:#9a5b00;}
 .rl-section-note {font-size:12px; color:#667069; margin:-6px 0 8px 0;}
 /* Streamlit pieces on the result screen */
 .st-key-rl_settings {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;
@@ -208,11 +207,6 @@ RESULT_CSS = """
 .st-key-rl_mfds_action button p {font-size:12px; color:#0b6b55; font-weight:700; white-space:normal;}
 .st-key-rl_mfds_action button {height:auto; min-height:2rem;}
 .st-key-rl_result h4 {margin-top:18px;}
-.st-key-rl_outliers, .st-key-rl_entry_errors {background:#fff6dd; border:1px solid #f0dda6; border-radius:10px; padding:12px 16px;}
-.st-key-rl_entry_errors {margin:0 0 12px 0;}
-.st-key-rl_outliers [data-testid="stMarkdownContainer"] p, .st-key-rl_entry_errors [data-testid="stMarkdownContainer"] p {font-size:12.5px; color:#9a5b00;}
-.st-key-rl_outliers button [data-testid="stMarkdownContainer"] p, .st-key-rl_entry_errors button [data-testid="stMarkdownContainer"] p {color:#0b6b55; font-weight:700; font-size:12.5px;}
-.st-key-rl_outliers button:hover [data-testid="stMarkdownContainer"] p, .st-key-rl_entry_errors button:hover [data-testid="stMarkdownContainer"] p {text-decoration:underline;}
 .rl-entry-reason {color:#9a5b00; font-weight:700;}
 .st-key-rl_result h4 {font-size:17px; font-weight:700; color:var(--pc-navy); letter-spacing:-0.4px; padding:0;}
 .st-key-rl_result [data-baseweb="tab-list"] {gap:20px;}
@@ -315,7 +309,6 @@ def check_points(
     other_unit_count: int = 0,
     other_units: Sequence[str] = (),
     main_unit: str | None = None,
-    outlier_count: int = 0,
     live_failed: bool = False,
     widened_note: str | None = None,
     partial: bool = False,
@@ -358,17 +351,8 @@ def check_points(
     if entry_error_count:
         points.append(
             CheckPoint(
-                TONE_WARN,
-                f"단가가 10원 이하로 적힌 거래 {entry_error_count}건"
-                "(입력 오류 의심)은 가격 계산에서 뺐습니다. 아래 '입력 오류 의심' 상자에서 원문을 확인하세요.",
-            )
-        )
-    if outlier_count:
-        points.append(
-            CheckPoint(
-                TONE_WARN,
-                f"가운데 값과 3배 넘게 다른 거래가 {outlier_count}건 있습니다. "
-                "'거래 내역' 탭에서 원문을 확인하세요.",
+                TONE_INFO,
+                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '거래 내역' 탭 아래 '시장단가에서 뺀 거래'에서 원문을 볼 수 있습니다.",
             )
         )
     if other_unit_count:
@@ -429,15 +413,6 @@ def trade_count_note(
         units = "·".join(other_units)
         text += ("," if not whole else " ·") + f" 그중 단위 다른 {other_unit_count:,}건" + (f"({units})" if units else "")
     return text
-
-
-def other_unit_suffix(other_unit_count: int, other_units: Sequence[str] = ()) -> str:
-    """For '거래 내역 N건': ' · 단위 다른 1건(식) 포함' so the tab and the conclusion add up."""
-
-    if not other_unit_count:
-        return ""
-    units = "·".join(other_units)
-    return f" · 단위 다른 {other_unit_count:,}건" + (f"({units})" if units else "") + " 포함"
 
 
 def check_panel_html(points: Sequence[CheckPoint]) -> str:
@@ -577,11 +552,11 @@ def comparison_status_html(result: Any, *, quote_entered: bool, quote: Decimal |
 
 
 def excluded_note(summary: Any) -> str:
-    """' (제외 3건: 입력 오류 의심 1 · 다른 단위 2(set))', or '' when every line entered the price."""
+    """' (제외 3건: 1대 가격 아님 1 · 다른 단위 2(set))', or '' when every line entered the price."""
 
     parts: list[str] = []
     if summary.entry_error_count:
-        parts.append(f"입력 오류 의심 {summary.entry_error_count}")
+        parts.append(f"1대 가격 아님 {summary.entry_error_count}")
     if summary.other_unit_count:
         units = "·".join(summary.other_units)
         parts.append(f"다른 단위 {summary.other_unit_count}" + (f"({units})" if units else ""))
@@ -679,7 +654,7 @@ def lead_view(
     quote = quote if quote is not None and quote > 0 else None
     if excluded_text is None:
         excluded = int(getattr(stats, "entry_error_count", 0) or 0)
-        excluded_text = f" (입력 오류 의심 {excluded}건 제외)" if excluded else ""
+        excluded_text = f" (1대 가격 아님 {excluded}건 제외)" if excluded else ""
     eyebrow = "나라장터 같은 제품 거래 비교"
     tone = TONE_OK
     if warn_count:
@@ -1017,7 +992,7 @@ def unit_chip(split: Any) -> Chip | None:
         return Chip(
             "단위",
             f"{unit_phrase(main)} 기준 · 단위 다른 거래 {len(split.other)}건({others}) 따로 표시",
-            TONE_WARN,
+            TONE_INFO,
         )
     if main:
         return Chip("단위", f"모두 {main} 단위")
@@ -1025,19 +1000,11 @@ def unit_chip(split: Any) -> Chip | None:
 
 
 def entry_error_chip(count: int) -> Chip | None:
-    """Only shown when something was left out: 입력 오류 의심 trades never enter a price."""
+    """Only shown when something was left out: 1대 가격 아님 trades never enter a price."""
 
     if not count:
         return None
-    return Chip("입력 오류 의심", f"{count}건 가격 계산에서 뺌 · 원문 확인", TONE_WARN)
-
-
-def outlier_chip(count: int, *, has_median: bool) -> Chip | None:
-    if not has_median:
-        return None
-    if count:
-        return Chip("이상 거래", f"가운데 값과 3배 넘게 다른 거래 {count}건", TONE_WARN)
-    return Chip("이상 거래", "없음")
+    return Chip("1대 가격 아님", f"{count}건 가격 계산에서 뺌 · 원문 확인", TONE_INFO)
 
 
 def basis_chip(
@@ -1183,3 +1150,6 @@ def model_suggestions_html(
         f'<div class="rl-basis">{esc(basis)}</div>'
         f"<table>{''.join(rows)}</table></div>"
     )
+
+
+ONE_MARKET_PRICE_V1 = True

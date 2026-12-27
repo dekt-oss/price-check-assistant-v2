@@ -12,7 +12,7 @@ from purchase_price.services.quote_comparable_approval import quote_evidence_pai
 from purchase_price.ui.quote_review_layout import comparable_trade_stats
 from purchase_price.ui.quote_review_state import QuoteReviewState
 
-# Runtime marker: re-imports comparable_trade_stats, which now leaves 입력 오류 의심 trades out.
+# Runtime marker: re-imports comparable_trade_stats, which now leaves 1대 가격 아님 trades out.
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # Runtime marker: 구매 검토 요약 is a wrapping card per item (no sideways-scrolling table).
 QUOTE_REVIEW_SUMMARY_CARDS_V1 = True
@@ -216,3 +216,6 @@ def render_purchase_review_summary(state: QuoteReviewState) -> None:
 
         st.markdown(purchase_summary_html(rows), unsafe_allow_html=True)
         st.caption(DETAIL_VERIFY_NOTE)
+
+
+ONE_MARKET_PRICE_V1 = True

@@ -244,7 +244,25 @@ _TRACK_B_RUNTIME_MARKERS = (
 # was started before the deploy keeps the old copies (the page updates, its imports do not), so the
 # cards would show the new layout with the old developer words.
 _UI_RUNTIME_MARKERS = (
-    # 입력 오류 의심 trades (unit price 0~10원, swapped 단가/수량) are left out of every price:
+    ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.theme", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.track_b_transactions", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_board", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.purchase_workspace", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.workspace_header", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.device_page", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.market_survey_export", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_review_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_review_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_market_research", "ONE_MARKET_PRICE_V1"),
+
+    # 1대 가격 아님 trades (unit price 0~10원, swapped 단가/수량) are left out of every price:
     # track_b_transactions first, then the modules that import its functions by name.
     ("purchase_price.services.category_market", "CATEGORY_MARKET_ENTRY_ERRORS_V1"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
@@ -837,7 +855,7 @@ def _match_grade_value(candidate: object) -> str:
 
 
 def _strict_candidates_compat(track_b: object) -> tuple[object, ...]:
-    # 입력 오류 의심 lines (unit price 0~10원, swapped 단가/수량) never enter a count or a range.
+    # 1대 가격 아님 lines (unit price 0~10원, swapped 단가/수량) never enter a count or a range.
     return tuple(
         candidate
         for candidate in tuple(getattr(track_b, "candidates", ()) or ())
@@ -3317,22 +3335,17 @@ def _render_entry_error_box(
     *,
     quote_key: str,
 ) -> None:
-    """입력 오류 의심 trades: left out of every price, listed here with the reason and the 원문."""
+    """1대 가격 아님 trades: left out of every price, listed here with the reason and the 원문."""
 
     shown = list(rows)[:ENTRY_ERROR_SHOWN]
-    with st.container(key="rl_entry_errors"):
-        st.markdown(
-            f'<div class="rl-outlier-head">입력 오류 의심 거래 {len(rows)}건 · 가격 계산에서 뺐습니다 · 원문을 확인하세요</div>',
-            unsafe_allow_html=True,
-        )
+    with st.expander(f"시장단가에서 뺀 거래 {len(rows)}건"):
         st.caption(
-            "단가가 10원 이하로 적혀 실제 가격으로 볼 수 없는 나라장터 거래입니다(단가와 수량이 뒤바뀐 경우가 많습니다). "
-            "숫자를 고치지 않았고, 최저·최고·가운데 값·연도별 표·납품업체 가격에 넣지 않았습니다."
+            "패드·배터리 같은 부품 값, 여러 대를 합친 총액, 잘못 적힌 금액이라 1대 가격으로 볼 수 없는 거래입니다. 시장단가에 넣지 않았습니다."
         )
         for index, row in enumerate(shown):
             line_col, button_col = st.columns([5, 1.1], vertical_alignment="center")
             line_col.markdown(
-                f"{result_summary_ui.entry_error_line(row)}  \n"
+                f"{result_layout_ui.esc(result_summary_ui.entry_error_line(row))}  \n"
                 f'<span class="rl-entry-reason">{result_layout_ui.esc(row.get("입력 오류 사유") or "")}</span>',
                 unsafe_allow_html=True,
             )
@@ -3392,7 +3405,6 @@ def _render_price_sections(
     exact_identity_crosslinks: list[dict[str, object]],
     unit_split: Any,
     median_price: Decimal | None,
-    outliers: list[Mapping[str, object]],
     period_label: str,
     quote_key: str,
     market_shown: bool = False,
@@ -3426,43 +3438,16 @@ def _render_price_sections(
         notes.append(
             f"이 허가번호에는 모델 {len(indexed_identity.model_names)}개가 있어, 아래 표를 모델별로 나눴습니다."
         )
-    if state["model_probe_used"] and strict_count:
-        # Only when the probe found same-product trades; a 0-trade probe has nothing to explain.
-        notes.append("검색어가 모델명과 같아 그 모델의 거래를 보여줍니다.")
     if notes:
         st.caption(" ".join(notes))
 
-    if entry_error_rows:
-        _render_entry_error_box(entry_error_rows, quote_key=quote_key)
-
     if direct_rows:
-        if outliers and median_price is not None:
-            with st.container(key="rl_outliers"):
-                st.markdown(
-                    '<div class="rl-outlier-head">'
-                    f"가운데 값과 3배 넘게 다른 거래 {len(outliers)}건 · 원문으로 이유를 확인하세요</div>",
-                    unsafe_allow_html=True,
-                )
-                st.caption(
-                    "단위(세트·대)나 계약 방식이 다른 거래일 수 있습니다. 가격 계산에서 빼지는 않았습니다."
-                )
-                for index, row in enumerate(outliers[: result_summary_ui.OUTLIER_SHOWN]):
-                    line_col, button_col = st.columns([5, 1.1], vertical_alignment="center")
-                    line_col.markdown(
-                        result_summary_ui.outlier_line(row, median_price, unit_split.main_unit)
-                    )
-                    if row.get("원천기록") and button_col.button(
-                        "원문 보기",
-                        key=f"workspace_outlier_record::{quote_key}::{index}",
-                        type="tertiary",
-                    ):
-                        _open_trade_dialog(row)
         if in_tab and count_line:
             st.caption("행을 누르면 조달청 공개 원문이 열립니다.")
         else:
             st.caption(
                 f"같은 제품 거래 {strict_count}건"
-                + (f"(입력 오류 의심 {len(entry_error_rows)}건 제외)" if entry_error_rows else "")
+                + (f"(1대 가격 아님 {len(entry_error_rows)}건 제외)" if entry_error_rows else "")
                 + (
                     f" · 다른 단위 {len(unit_split.other)}건({'·'.join(unit_split.other_units)}) 별도 표시"
                     if unit_split.mixed
@@ -3604,6 +3589,9 @@ def _render_price_sections(
             st.caption(
                 "품목명이나 분류가 비슷한 거래입니다. 모델·규격이 같은지 확인되기 전에는 가격 비교에 쓰지 않습니다."
             )
+
+    if entry_error_rows:
+        _render_entry_error_box(entry_error_rows, quote_key=quote_key)
 
 
 def _render_suppliers_body(
@@ -4360,7 +4348,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
         market_bundle=market_bundle,
         quote_unit_price=workspace_quote,
     )
-    # 입력 오류 의심: A/B lines whose unit price cannot be real (0~10원, swapped 단가/수량). They are
+    # 1대 가격 아님: A/B lines whose unit price cannot be real (0~10원, swapped 단가/수량). They are
     # already out of `stats`, the rows and every table; they are listed in their own box instead.
     entry_error_rows = track_b_transactions_ui.entry_error_rows(track_b)
     entry_error_count = len(entry_error_rows)
@@ -4671,9 +4659,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
         for row in direct_rows
         if not unit_split.mixed or result_summary_ui.unit_key(row.get("단위")) in {"", main_unit_id}
     ]
-    # Only trades in the comparison unit, and only with 3+ of them: with 1~2 trades the "median"
-    # is one of the trades, and a trade in another unit is not comparable at all.
-    outliers = result_summary_ui.comparable_outlier_rows(comparison_rows, median_price)
     points = result_layout_ui.check_points(
         comparison_rows,
         direct_count=int(stats.direct_count or 0),
@@ -4681,7 +4666,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
         other_unit_count=len(unit_split.other),
         other_units=unit_split.other_units,
         main_unit=unit_split.main_unit,
-        outlier_count=len(outliers) if median_price is not None else 0,
         live_failed=live_failed,
         widened_note=period_choice.note,
         partial=partial_result,
@@ -4770,11 +4754,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
             result_layout_ui.period_chip(period_choice),
             result_layout_ui.unit_chip(unit_split),
             result_layout_ui.entry_error_chip(entry_error_count),
-            result_layout_ui.outlier_chip(
-                len(outliers), has_median=median_price is not None and stats.direct_count >= 3
-            )
-            if outliers
-            else None,
             basis_chip_item,
         ]
     chip_row = result_layout_ui.chip_row_html(chips_list)
@@ -4841,8 +4820,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 quote_entered=quote_entered,
                 verdict_made=verdict_made,
                 median=summary.median,
-                low=summary.low,
-                high=summary.high,
                 status_html=status_html,
             ),
             unsafe_allow_html=True,
@@ -4895,6 +4872,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                     result_board_ui.price_section_html(
                         summary,
                         unit_label=board_per,
+                        period_label=period_choice.label,
                         count_note=board_count_note,
                         quote=workspace_quote,
                         verdict_ok=verdict_made and comparison.status == price_metrics_service.STATUS_IN_RANGE,
@@ -5048,6 +5026,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
     # 거래가 없으면 같은 품목 시세 카드를 먼저, 비슷한 모델·공공 입찰 기록을 그 뒤에 둔다.
     if not market_main:
         suggestions_and_awards()
+    # 허가·회수 한 줄은 거래 탭 아래에 작게 둔다: 탭 자리를 먼저 잡는다.
+    result_area = st.container(key="rl_result") if use_board else None
     if market_main and category_market is not None:
         with st.container(key="rl_reference"):
             st.markdown(
@@ -5171,7 +5151,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
     ]
     # Left out of the prices but kept in the workbook so the buyer can check the 원문.
     export_research_rows.extend(
-        {"근거구분": "입력 오류 의심 · 가격 계산에서 뺌", **row} for row in entry_error_rows
+        {"근거구분": "1대 가격 아님 · 가격 계산에서 뺌", **row} for row in entry_error_rows
     )
     if run.results:
         export_research_rows.extend(
@@ -5233,14 +5213,11 @@ def _render_search_result(state: dict[str, Any]) -> None:
         help="같은 제품 거래, 참고 자료, 납품업체, 식약처 정보와 원문 위치를 모두 담은 시장조사표입니다.",
     )
 
-    with st.container(key="rl_result"):
+    with result_area if result_area is not None else st.container(key="rl_result"):
         if use_board:
             # 근거 구역(거래 내역 · 납품업체 · 다른 모델 · 허가·회수 확인)을 탭 넷으로 묶는다. 안의 내용은 그대로다.
             st.markdown('<div id="rl-trades"></div>', unsafe_allow_html=True)
-            unit_suffix = result_layout_ui.other_unit_suffix(len(unit_split.other), unit_split.other_units)
-            trade_tab_label = f"거래 내역 {strict_count}건{unit_suffix}"
-            if entry_error_rows:
-                trade_tab_label += f" (입력 오류 의심 {len(entry_error_rows)}건 제외)"
+            trade_tab_label = f"거래 내역 {strict_count}건"
             model_tab_count = (
                 len(category_market.models) if category_market is not None else len(mfds_procurement_crosslinks)
             )
@@ -5271,7 +5248,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 exact_identity_crosslinks=exact_identity_crosslinks,
                 unit_split=unit_split,
                 median_price=median_price,
-                outliers=outliers,
                 period_label=period_choice.label,
                 quote_key=quote_key,
                 market_shown=market_main,

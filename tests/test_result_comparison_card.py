@@ -64,7 +64,7 @@ def test_in_range_pill_keeps_the_condition_caveat() -> None:
 
 def test_excluded_note_names_every_reason() -> None:
     assert rl.excluded_note(result_for("many_mixed_units").summary) == " (제외 2건: 다른 단위 2(set))"
-    assert rl.excluded_note(result_for("entry_errors_and_outlier").summary) == " (제외 2건: 입력 오류 의심 2)"
+    assert rl.excluded_note(result_for("entry_errors_and_outlier").summary) == " (제외 2건: 1대 가격 아님 2)"
     assert rl.excluded_note(result_for("many_single_unit").summary) == ""
 
 
@@ -84,10 +84,10 @@ def test_headline_carries_the_difference_in_won() -> None:
     )
     conclusion = SimpleNamespace(headline="", detail=None, quote_line=None)
     lead = rl.lead_view(
-        stats, conclusion, quote=Decimal("2100000"), unit="대", excluded_text=" (제외 2건: 입력 오류 의심 2)"
+        stats, conclusion, quote=Decimal("2100000"), unit="대", excluded_text=" (제외 2건: 1대 가격 아님 2)"
     )
     assert "(+120,000원)" in lead.headline_html
-    assert "8건 기준 (제외 2건: 입력 오류 의심 2)" in lead.basis
+    assert "8건 기준 (제외 2건: 1대 가격 아님 2)" in lead.basis
 
 
 def test_recent_sources_link_the_three_latest_trades() -> None:

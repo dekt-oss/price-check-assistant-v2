@@ -31,7 +31,7 @@ PLAIN_WORDING_2026_10 = True
 PLAIN_WORDING_2026_10B = True
 # 2026-10-09 acceptance fixes: safety_card_checked (grey "확인 전" unless a lookup really ran).
 PLAIN_WORDING_2026_10C = True
-# 2026-10-10: the 거래가 card says how many 입력 오류 의심 trades were left out of the price.
+# 2026-10-10: the 거래가 card says how many 1대 가격 아님 trades were left out of the price.
 ENTRY_ERRORS_V1 = True
 
 # Safety codes stay internal; the header shows what they mean.
@@ -115,7 +115,7 @@ def price_card(stats: Any, *, unavailable: bool = False) -> SummaryCard:
             TONE_WARN,
         )
     excluded = int(getattr(stats, "entry_error_count", 0) or 0)
-    excluded_note = f"입력 오류 의심 {excluded}건 제외" if excluded else ""
+    excluded_note = f"1대 가격 아님 {excluded}건 제외" if excluded else ""
     if direct_count == 0 or min_price is None or max_price is None:
         note = (
             f"비슷한 품목 거래 {reference_count}건은 비교에서 제외"
@@ -334,3 +334,6 @@ def render_cards_html(cards: Sequence[SummaryCard]) -> str:
         for card in cards
     )
     return f'<div class="pw-cards" id="purchase-workspace-header-v1">{items}</div>'
+
+
+ONE_MARKET_PRICE_V1 = True

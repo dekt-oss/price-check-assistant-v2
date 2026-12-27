@@ -488,7 +488,7 @@ def test_trade_summary_leaves_entry_errors_out_and_says_how_many() -> None:
     cards = dev.trade_summary_cards(summary)
     assert "297,000 ~ 1,980,000원" in cards and "1 ~" not in cards
     note = dev.entry_error_note_html(summary)
-    assert "입력 오류 의심 1건" in note
+    assert "1대 가격 아님 1건" in note
     assert dev.entry_error_note_html(dev.build_trade_summary(_track_b(), TODAY)) == ""
 
 

@@ -78,7 +78,7 @@ DEVICE_PAGE_LAYOUT_V1 = True
 DEVICE_PAGE_UDI_INPUT_V1 = True
 # 2026-10-10: the result header is the shared labelled product block (ui/product_identity.py).
 DEVICE_PAGE_IDENTITY_V1 = True
-# 2026-10-10: the trade summary counts 입력 오류 의심 lines out and says so (same rule as 가격 조사).
+# 2026-10-10: the trade summary counts 1대 가격 아님 lines out and says so (same rule as 가격 조사).
 DEVICE_PAGE_ENTRY_ERRORS_V1 = True
 # 2026-10-10: the identity block and the trade card state the same period and count
 # ("같은 제품 거래 390건 (전체 기간) · 최근 3년 267건").
@@ -916,13 +916,13 @@ def track_b_unavailable(track_b: Any) -> bool:
 
 
 def entry_error_note_html(summary: TradeSummary) -> str:
-    """Says how many lines were left out of the price as 입력 오류 의심 (same wording as 가격 조사)."""
+    """Says how many lines were left out of the price as 1대 가격 아님 (same wording as 가격 조사)."""
 
     if not summary.entry_error_count:
         return ""
     return (
-        '<div class="pc-dev-hint">입력 오류 의심 '
-        f"{summary.entry_error_count:,}건은 단가가 10원 이하로 적혀 있어 가격 계산에서 뺐습니다. "
+        '<div class="pc-dev-hint">1대 가격 아님 '
+        f"{summary.entry_error_count:,}건은 부품 값이나 여러 대 총액 등이라 가격 계산에서 뺐습니다. "
         "가격 조사 화면에서 원문을 확인하세요.</div>"
     )
 
@@ -1485,3 +1485,6 @@ def data_notes_markdown() -> str:
     )
 
 
+
+
+ONE_MARKET_PRICE_V1 = True

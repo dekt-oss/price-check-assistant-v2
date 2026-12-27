@@ -63,15 +63,15 @@ def test_tall_bars_are_cut_and_labelled_with_the_count() -> None:
 
 
 def test_judge_range_lines_use_the_threshold_and_stay_empty_without_numbers() -> None:
-    lines = rb.judge_range_lines(median=D(4400000), low=D(2930556), high=D(6585500))
-    assert lines == ["판정 기준 3,520,000~5,280,000원 (가운데 값 ±20%)", "실제 거래 2,930,556~6,585,500원"]
-    assert rb.judge_range_lines(median=None, low=D(1), high=D(2)) == []
+    lines = rb.judge_range_lines(median=D(4400000))
+    assert lines == ["판정 기준 3,520,000~5,280,000원 (시장단가 ±20%)"]
+    assert rb.judge_range_lines(median=None) == []
 
 
 def test_judge_html_guides_without_a_quote_and_shows_lines_only_when_judged() -> None:
-    kw = {"median": D(4400000), "low": D(1), "high": D(9), "headline_html": "<b>H</b>"}
+    kw = {"median": D(4400000), "headline_html": "<b>H</b>"}
     guide = rb.judge_html(quote_entered=False, verdict_made=False, **kw)
-    assert "견적 단가를 넣으면 거래 가운데 값 4,400,000원과 견줘 판정합니다" in guide and "판정 기준" not in guide
+    assert "견적 단가를 넣으면 시장단가 4,400,000원과 비교해 드립니다" in guide and "판정 기준" not in guide
     judged = rb.judge_html(quote_entered=True, verdict_made=True, **kw)
     assert "<b>H</b>" in judged and "판정 기준 3,520,000" in judged
     not_judged = rb.judge_html(quote_entered=True, verdict_made=False, **kw)
@@ -111,9 +111,9 @@ def test_verdict_headline_uses_comparison_values() -> None:
     cmp_up = SimpleNamespace(difference_amount=D(100000), difference_percent=D("9.1"))
     cmp_same = SimpleNamespace(difference_amount=D(0), difference_percent=D(0))
     up = rb.verdict_headline_html(quote=D(1200000), summary=summary, comparison=cmp_up, per="1대당 ")
-    assert "내 견적가 1,200,000원은 1대당 거래 가운데 값보다" in up and "100,000원(9.1%) 높습니다" in up
+    assert "내 견적가 1,200,000원은 1대당 시장단가보다" in up and "100,000원(9.1%) 높습니다" in up
     same = rb.verdict_headline_html(quote=D(1100000), summary=summary, comparison=cmp_same, per="")
-    assert same.endswith("가운데 값과 같습니다.")
+    assert same.endswith("시장단가와 같습니다.")
 
 
 
@@ -125,7 +125,7 @@ def test_spy_items_name_each_section_with_its_answer_and_colour_only_a_judged_qu
     kw = {"label": "확인 필요", "median": D(4400000), "suppliers": 2, "models": 0, "trades": 6}
     items = rb.spy_items(quote_entered=True, status=STATUS_CHECK, **kw)
     assert [(i.name, i.value) for i in items] == [
-        ("판정", "확인 필요"), ("거래가", "4,400,000원"), ("납품업체", "2곳"), ("비슷한 모델", ""), ("거래 내역", "6건"),
+        ("판정", "확인 필요"), ("시장단가", "4,400,000원"), ("납품업체", "2곳"), ("비슷한 모델", ""), ("거래 내역", "6건"),
     ]
     assert items[0].tone == "warn"
     assert rb.spy_items(quote_entered=True, status=STATUS_IN_RANGE, **kw)[0].tone == "ok"
@@ -159,7 +159,7 @@ def test_plot_draws_one_point_per_trade_and_escapes_names() -> None:
     html = _plot()
     assert html.count('class="pc-pt') == 3
     assert "&lt;기관&gt;" in html and "<기관>" not in html
-    assert "2026년" in html and "가운데 값 ±20%" in html and "내 견적" not in html
+    assert "2026년" in html and "시장단가 ±20%" in html and "내 견적" not in html
 
 
 def test_plot_points_open_the_source_only_when_there_is_one() -> None:
@@ -179,7 +179,7 @@ def test_price_section_says_why_there_is_no_plot() -> None:
     summary = SimpleNamespace(
         median=D(1100000), low=D(1000000), high=D(1200000), priced_count=2, latest_date="", priced_trades=TRADES[:2]
     )
-    html = rb.price_section_html(summary, unit_label="", count_note="", quote=None, verdict_ok=False, url=lambda _id: None)
+    html = rb.price_section_html(summary, unit_label="", period_label="최근 3년", count_note="", quote=None, verdict_ok=False, url=lambda _id: None)
     assert "거래일이 있는 거래가 3건 이상일 때 그림을 그립니다." in html and "pc-pt" not in html
 
 
@@ -199,7 +199,7 @@ def test_plot_keeps_the_axis_when_the_quote_is_far_off() -> None:
 def test_price_section_never_fills_a_missing_median_with_zero() -> None:
     summary = SimpleNamespace(median=None, low=None, high=None, priced_count=0, latest_date="", priced_trades=())
     html = rb.price_section_html(
-        summary, unit_label="", count_note="같은 제품 거래 0건", quote=None, verdict_ok=False, url=lambda _id: None
+        summary, unit_label="", period_label="최근 3년", count_note="같은 제품 거래 0건", quote=None, verdict_ok=False, url=lambda _id: None
     )
     assert "미확인" in html and "0원" not in html and "같은 제품 거래 0건" in html
 
@@ -340,7 +340,7 @@ def test_trade_count_line_without_any_term_says_all_were_used() -> None:
 
 def test_trade_count_line_one_term_and_three_terms_are_an_equation() -> None:
     one = rb.trade_count_line(_summary(priced_count=8, entry_error_count=2))
-    assert one == "전체 10건 − 입력 오류 의심 2건 = 가격 계산에 쓴 거래 8건"
+    assert one == "전체 10건 − 1대 가격 아님 2건 = 가격 계산에 쓴 거래 8건"
     three = rb.trade_count_line(
         _summary(
             confirmed_count=20,
@@ -352,7 +352,7 @@ def test_trade_count_line_one_term_and_three_terms_are_an_equation() -> None:
         )
     )
     assert three == (
-        "전체 20건 − 입력 오류 의심 2건 − 단위가 다른 4건(set·식) − 계산 단가 2건 = 가격 계산에 쓴 거래 12건"
+        "전체 20건 − 1대 가격 아님 2건 − 단위가 다른 4건(set·식) − 계산 단가 2건 = 가격 계산에 쓴 거래 12건"
     )
 
 
@@ -385,3 +385,71 @@ def test_reference_spy_answers_and_optional_bids() -> None:
                                          "cm-reference-safety", "cm-reference-awards"]
     empty = rb.reference_spy_items(median=None, models=0, safety="확인 전")
     assert len(empty) == 4 and empty[1].value == "없음"
+
+
+def test_market_price_keeps_range_and_plot_inside_closed_details_and_nests_bulk():
+    from html.parser import HTMLParser
+
+    from purchase_price.services.price_metrics import summarize_same_model
+    class VisibleText(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.depth = 0
+            self.outside = []
+            self.bulk_depth = None
+            self.opens = []
+        def handle_starttag(self, tag, attrs):
+            if tag == 'details':
+                self.depth += 1
+                self.opens.append(dict(attrs))
+        def handle_endtag(self, tag):
+            if tag == 'details':
+                self.depth -= 1
+        def handle_data(self, text):
+            if self.depth == 0:
+                self.outside.append(text)
+            if '대량 구매' in text:
+                self.bulk_depth = self.depth
+    base = [dataclasses.replace(t, unit='대', quantity=D(q)) for t, q in zip(TRADES, (49, 50, 1000))]
+    summary = summarize_same_model(base)
+    html = rb.price_section_html(summary, unit_label='1대당 ', period_label='최근 3년', count_note='전체 기준',
+                                 quote=None, verdict_ok=False, url=lambda _: None)
+    parser = VisibleText()
+    parser.feed(html)
+    outside = ''.join(parser.outside)
+    assert '시장단가' in outside and '1,100,000원' in outside and '1대당 · 최근 3년 거래 3건' in outside
+    assert all(word not in outside for word in ('최저', '최고', '전체 기준', '계산에 쓴 거래', '최근 거래'))
+    assert '최저' in html and '최고' in html and 'pc-pt' in html
+    assert parser.bulk_depth == 2 and all('open' not in attrs for attrs in parser.opens)
+    assert '대량 구매 2건 (50대 이상)' in html and '1,000대' in html
+    assert '&lt;기관&gt;' in html and '<기관>' not in html
+    summary = summarize_same_model([dataclasses.replace(t, quantity=D(49)) for t in base])
+    html = rb.price_section_html(summary, unit_label='1대당', period_label='최근 3년', count_note='',
+                                 quote=None, verdict_ok=False, url=lambda _: None)
+    assert '대량 구매' not in html
+
+
+def test_bulk_table_recent_twenty_other_units_and_overflow():
+    from purchase_price.services.price_metrics import summarize_same_model
+    trades = [dataclasses.replace(TRADES[0], record_id=str(i), unit='<set>', quantity=D(50),
+                                  trade_date=f'2026-01-{i+1:02}') for i in range(22)]
+    html = rb.price_section_html(summarize_same_model(trades), unit_label='1 <set>당', period_label='전체',
+                                 count_note='', quote=None, verdict_ok=False, url=lambda _: None)
+    bulk = html[html.index('<summary>대량 구매'):]
+    assert '50&lt;set&gt; 이상' in bulk and '<set>' not in html
+    assert bulk.count('<tr>') == 21  # header + latest 20
+    assert bulk.index('2026-01-22') < bulk.index('2026-01-03')
+    assert '2026-01-02' not in bulk and '나머지 2건은 Excel에 있습니다.' in bulk
+
+
+def test_market_price_small_sample_and_judge_hides_evidence_without_quote():
+    from purchase_price.services.price_metrics import summarize_same_model
+    summary = summarize_same_model(TRADES[:1])
+    html = rb.market_price_html(summary, unit_label='1대당', period_label='최근 5년')
+    assert '1,000,000원' in html and '1대당 · 최근 5년 거래 1건 · 거래가 적어 참고만 하세요' in html
+    args = dict(headline_html='판정', verdict_made=True, median=D(1100000), status_html='근거 수준 높음')
+    html = rb.judge_html(quote_entered=False, **args)
+    assert '근거 수준' not in html and '실제 거래' not in html and '판정 기준' not in html
+    assert '견적 단가를 넣으면 시장단가 1,100,000원과 비교해 드립니다.' in html
+    html = rb.judge_html(quote_entered=True, **args)
+    assert '근거 수준 높음' in html and '시장단가 ±20%' in html and '실제 거래' not in html

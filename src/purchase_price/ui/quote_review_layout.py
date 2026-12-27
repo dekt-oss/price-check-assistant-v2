@@ -36,7 +36,7 @@ QUOTE_REVIEW_LAYOUT_V1 = True
 QUOTE_REVIEW_ACCEPTANCE_V3 = True
 # Runtime marker: the selected-item card shows 견적서에 적힌 값 / 확인된 제품 grids (2026-10-10).
 QUOTE_REVIEW_IDENTITY_V1 = True
-# Runtime marker: 입력 오류 의심 trades (unit price 0~10원, swapped 단가/수량) stay out of the median
+# Runtime marker: 1대 가격 아님 trades (unit price 0~10원, swapped 단가/수량) stay out of the median
 # and are counted in the check points (2026-10-10).
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # Summary-card sub lines wrap instead of ending in "…" (2026-10-10).
@@ -219,7 +219,7 @@ class QuoteItemComparison:
     verdict: QuoteVerdict
     data_problem: str | None
     check_points: tuple[str, ...]
-    # Same-product trades left out of the prices as 입력 오류 의심 (counted in the same period).
+    # Same-product trades left out of the prices as 1대 가격 아님 (counted in the same period).
     entry_error_count: int = 0
     # 견적 금액 for display only (see quote_amount). It never feeds the unit price, the verdict, the
     # percent or the median.
@@ -350,8 +350,8 @@ def _check_points(
         )
     if entry_error_count:
         points.append(
-            f"단가가 10원 이하로 적힌 거래 {entry_error_count}건"
-            "(입력 오류 의심)은 가격 계산에서 뺐습니다. 가격 조사 화면에서 원문을 확인하세요."
+            f"1대 가격이 아닌 거래 {entry_error_count}건"
+            "은 가격 계산에서 뺐습니다. 가격 조사 화면에서 원문을 확인하세요."
         )
     if period_note:
         points.append(period_note)
@@ -1007,3 +1007,6 @@ LAYOUT_CSS = """
 }
 </style>
 """
+
+
+ONE_MARKET_PRICE_V1 = True

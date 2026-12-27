@@ -1,4 +1,4 @@
-"""Read-only model trace snapshot. Estimated series never enter named-model prices."""
+"""Read-only named-model trace snapshot with the shared market price contract."""
 
 from __future__ import annotations
 
@@ -6,17 +6,20 @@ import re
 import sqlite3
 from collections import Counter
 from contextlib import closing, contextmanager
+from datetime import date, datetime
 from pathlib import Path
-from statistics import median
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from purchase_price.services import equipment_radar as radar
+from purchase_price.services import price_metrics
+from purchase_price.ui import result_summary
 
 SCHEMA = 'model-trace-sqlite-v1'
 PREFIX = 'derived/v1/model-trace'
 STATE_NAME = 'model-trace-current'
 MODEL_LIMIT = 50
-_PACK = re.compile(r'상자|박스|box|bx|갑|팩|pack|pg|case|봉지|팔렛|포$|병$|키트|kit', re.I)
+
 
 
 def download_current(settings: Any, cache_dir: Path):
@@ -57,19 +60,6 @@ _JOINED = '''SELECT t.*, n.url, n.spec_urls, n.budget, n.award_amount, n.winner,
             FROM trades t LEFT JOIN notices n ON n.notice_no = t.notice_no'''
 
 
-def find_series(path, query: str) -> list[dict]:
-    key = _key(query)
-    if not key:
-        return []
-    with _database(path) as db:
-        return [dict(row) for row in db.execute(_JOINED + '''
-            WHERE t.basis = 'estimated' AND t.model_key != '' AND
-              (t.model_key = ? OR (length(t.model_key) >= 3 AND
-               ((length(?) >= 2 AND instr(t.model_key, ?) > 0) OR instr(?, t.model_key) > 0)))
-            ORDER BY t.date DESC, t.id
-        ''', (key, key, key, key))]
-
-
 def trades(path, item_code, model_key) -> list[dict]:
     with _database(path) as db:
         return [dict(row) for row in db.execute(_JOINED + '''
@@ -96,26 +86,26 @@ def data_as_of(path) -> str | None:
         return row[0] if row else None
 
 
-def is_pack(row) -> bool:
-    return bool(_PACK.search(row.get('unit') or ''))
-
-
-def price_summaries(rows) -> dict[str, dict]:
-    """Single units and boxes never share a range; numeric unit codes (034 …) join neither."""
-    known = [r for r in rows if not re.fullmatch(r'[\d,]{2,}', (r.get('unit') or '').strip())]
-    return {'single': price_summary([r for r in known if not is_pack(r)]),
-            'pack': price_summary([r for r in known if is_pack(r)])}
-
-
-def price_summary(rows) -> dict:
-    contracts = {}
+def market_summary(rows, *, today: date | None = None):
+    """가격 조사와 같은 기간 자동 선택 및 같은 제품·단위 단가 집계."""
+    priced = []
     for row in rows:
-        if row.get('basis', 'named') == 'named' and row.get('unit_price') is not None:
-            contracts.setdefault(row.get('contract_no'), row['unit_price'])
-    amounts = list(contracts.values())
-    enough = len(amounts) >= 3
-    return dict(count=len(amounts), low=min(amounts) if enough else None,
-                median=median(amounts) if enough else None, high=max(amounts) if enough else None)
+        if row.get('unit_price') is None:
+            continue
+        unit = str(row.get('unit') or '').strip()
+        priced.append(price_metrics.PriceTrade.from_mapping(dict(
+            record_id=row.get('source_record_id') or row.get('id'),
+            unit_price=row['unit_price'], unit='' if unit.isdigit() else unit,
+            quantity=row.get('quantity'), total_amount=row.get('total_amount'),
+            trade_date=row.get('date'), institution=row.get('institution'), supplier=row.get('supplier'),
+        )))
+    valid = [trade for trade in priced if trade.entry_error_reason is None]
+    period = result_summary.choose_period(
+        [trade.trade_date for trade in valid], requested=None, user_chose=False,
+        today=today or datetime.now(ZoneInfo("Asia/Seoul")).date(),
+    )
+    preferred = price_metrics.main_unit(valid)
+    return price_metrics.summarize_same_model(priced, cutoff=period.cutoff, preferred_unit=preferred), period
 
 
 def top_winners(rows, n=5) -> list[tuple[str, int]]:
@@ -124,3 +114,6 @@ def top_winners(rows, n=5) -> list[tuple[str, int]]:
         if row.get('notice_no') and row.get('winner'):
             notices.setdefault(row['notice_no'], row['winner'])
     return Counter(notices.values()).most_common(n)
+
+
+ONE_MARKET_PRICE_V1 = True
