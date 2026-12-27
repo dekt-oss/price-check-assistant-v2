@@ -150,7 +150,7 @@ EXPECTED = {
         status=pm.STATUS_IN_RANGE, diff="120000", pct="6.1", level=pm.LEVEL_NORMAL, category=False,
     ),
     "unit_changes_by_period": dict(
-        confirmed=4, priced=1, errors=0, other=3, unit="set", median="9500000", low="9500000",
+        confirmed=4, priced=1, errors=0, other=3, unit="개", median="9500000", low="9500000",
         high="9500000", quantity="1", institutions=4, suppliers=2, outliers=0, latest="2026-02-01",
         status=pm.STATUS_INSUFFICIENT, diff="-6200000", pct="-65.3", level=pm.LEVEL_LIMITED, category=True,
     ),
@@ -220,13 +220,13 @@ def test_contract_matches_quote_review(name: str) -> None:
     }[verdict.kind] == result.comparison.status
 
 
-def test_known_gap_category_groups_machine_units() -> None:
-    """§6 차이 3: the same-품목 market treats 대·세트·식·조 as one unit; the same-model price does not."""
+def test_category_and_same_model_group_machine_units() -> None:
+    """§6 차이 3: the same-품목 market treats 대·세트·식·조 as one unit; the same-model price uses the same rule (2026-12-27)."""
 
     from purchase_price.services.category_market import unit_group
 
     assert unit_group("set") == unit_group("대") == unit_group("식")
-    assert pm.unit_key("set") != pm.unit_key("대")
+    assert pm.unit_key("set") == pm.unit_key("대") == unit_group("조")
 
 
 # ── Rules ──
@@ -258,7 +258,7 @@ def test_calculated_unit_price_is_counted_not_priced() -> None:
 
 def test_same_unit_spelled_two_ways_is_listed_once() -> None:
     summary = contract(load("many_mixed_units")).summary
-    assert summary.other_units == ("set",)
+    assert summary.other_units == ("box",)
 
 
 def test_identity_not_confirmed_never_compares() -> None:
@@ -352,3 +352,25 @@ def test_document_states_the_contract_thresholds() -> None:
         assert label in doc
     for label in pm.LEVEL_LABELS.values():
         assert label in doc
+
+
+@pytest.mark.parametrize("preferred", [None, "set", "대"])
+def test_machine_units_price_together_and_prefer_dae_display(preferred):
+    units = ["SET", "대", "대", "대", "개"]
+    trades = [pm.PriceTrade(str(i), Decimal("4400000"), unit=unit) for i, unit in enumerate(units)]
+    summary = pm.summarize_same_model(trades, preferred_unit=preferred)
+    candidates = [SimpleNamespace(unit=t.unit, transaction_date="") for t in trades]
+    split = rs.split_by_main_unit(candidates, preferred=preferred)
+    assert summary.priced_count == len(split.kept) == 4
+    assert summary.main_unit == split.main_unit == pm.main_unit(trades) == rs.main_unit_of(candidates) == "대"
+    assert summary.other_unit_count == len(split.other) == 1
+    assert summary.other_units == split.other_units == ("개",)
+    assert pm._first_spellings(trades) == ("대", "개")
+    assert pm.summarize_same_model([pm.PriceTrade("s", Decimal("4400000"), unit="set")]).main_unit == "set"
+    assert rs.split_by_main_unit([SimpleNamespace(unit="set")]).main_unit == "set"
+
+
+@pytest.mark.parametrize("unit", ["대", "SET", "set", "세트", "식", "조"])
+def test_machine_unit_keys_agree(unit):
+    assert pm.unit_key(unit) == rs.unit_key(unit) == "대"
+    assert pm.unit_key("미확인") == rs.unit_key(None) == ""

@@ -189,9 +189,9 @@ def test_runtime_reload_markers_end_in_dependency_order_and_exist():
     markers = ast.literal_eval(node.value)
     assert markers[-5:-2] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V3')
                                 for name in ['theme', 'result_layout', 'result_board'])
-    assert markers[-2:] == tuple((f'purchase_price.ui.{name}', 'TRADE_LEDGER_V2') for name in ('theme', 'trade_ledger'))
+    assert markers[-2:] == tuple((f'purchase_price.ui.{name}', 'TRADE_LEDGER_V3') for name in ('theme', 'trade_ledger'))
     from purchase_price.ui import trade_ledger
-    assert trade_ledger.TRADE_LEDGER_V2
+    assert trade_ledger.TRADE_LEDGER_V3
     from purchase_price.ui import result_layout
     assert all(module.PRICE_BINS_V3 for module in (theme, result_layout, rb))
 

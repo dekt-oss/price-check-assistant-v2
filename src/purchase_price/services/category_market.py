@@ -33,7 +33,12 @@ from decimal import Decimal
 from typing import Any
 
 from purchase_price.services.matching import normalize_text
-from purchase_price.services.price_entry_check import entry_error, unit_text
+from purchase_price.services.price_entry_check import (
+    MACHINE_UNIT,
+    entry_error,
+    unit_group,
+    unit_text,
+)
 
 # Runtime marker: the market follows the result screen's 거래 기간 (within_period, 2026-10-10).
 CATEGORY_MARKET_PERIOD_V1 = True
@@ -107,20 +112,7 @@ VETERINARY_KEYWORDS = (
 _VET_WORD = re.compile(r"(?<![a-z])vet(?![a-z])", re.IGNORECASE)
 UNSTATED_MODEL_WORDS = frozenset({"", "수요기관규격", "기타물품포함", "미확인", "없음"})
 UNSTATED_MODEL_LABEL = "모델 미기재"
-# 대 · 세트 · 식 · set all mean "one machine" on an equipment line (화순 "가스마취기 2대", 부산대
-# "마취기 2SET", 공주 Atlan "2식" are the same kind of purchase), so they form one unit group;
-# 개 / box / roll and other units stay separate.
-MACHINE_UNIT = "대"
 MACHINE_UNIT_LABEL = "대·세트·식"
-_UNIT_ALIASES = {
-    "대": MACHINE_UNIT,
-    "set": MACHINE_UNIT,
-    "세트": MACHINE_UNIT,
-    "식": MACHINE_UNIT,
-    "조": MACHINE_UNIT,
-    "ea": "개",
-    "개": "개",
-}
 
 RULE_NOTE = (
     "사업명·구매 기관·품명에 '동물용·동물병원·실험동물·수의과' 등이 있으면 동물용, '부품·소모품·수리·점검·센서·필터' "
@@ -178,15 +170,6 @@ class ClassifiedTrade:
     @property
     def is_equipment(self) -> bool:
         return self.kind in EQUIPMENT_KINDS
-
-
-def unit_group(unit: object) -> str:
-    """대 / 식 / 세트(set, SET, 세트) ... as one comparable key; '' when unknown."""
-
-    text = "".join(str(unit or "").split()).casefold()
-    if text in {"", "미확인"}:
-        return ""
-    return _UNIT_ALIASES.get(text, text)
 
 
 def _texts(trade: CategoryTrade, *fields_: str) -> str:
@@ -1025,3 +1008,5 @@ def identity_from_same_product(records: Iterable[Any], model_name: str) -> tuple
 
 
 ONE_MARKET_PRICE_V1 = True
+
+MACHINE_UNITS_V1 = True

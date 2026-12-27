@@ -12,7 +12,7 @@ from typing import Any
 
 from purchase_price.ui import result_board, result_summary, table_actions, theme
 
-TRADE_LEDGER_V2 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
+TRADE_LEDGER_V3 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
 MAX_ROWS = 300
 FIRST_ROWS = 10
 SORTS = ("최신순", "싼 순", "비싼 순")
@@ -153,10 +153,13 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
     return shown, ids, order
 
 
-def ledger_html(rows, *, priced_ids, key, order="최신순") -> str:
+def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None) -> str:
     if not rows:
         return '<p class="pc-ledger-empty">이 조건에 맞는 거래가 없습니다.</p>'
     token = "ledger-" + hashlib.sha256(key.encode()).hexdigest()[:16]
+    priced_units = {result_summary.unit_key(row.get("단위")) for row in rows if row.get("원천기록") in priced_ids}
+    priced_units.add(result_summary.unit_key(main_unit))  # 걸러 보면 가격에 쓴 거래가 목록에 없을 수 있다
+    priced_units.discard("")
     shown = sort_rows(rows, order)[:MAX_ROWS]
     lines, details = [], []
 
@@ -173,7 +176,11 @@ def ledger_html(rows, *, priced_ids, key, order="최신순") -> str:
         unit = unit if unit and unit != "미확인" else "단위 미확인"
         price = text(won(row.get("가격")))
         qty = text(row.get("수량")) + ("" if unit == "대" else " " + text(unit))
-        excluded = '<small class="pc-ledger-out">가격 계산에서 뺌</small>' if row.get("원천기록") not in priced_ids else ""
+        reason = "가격 계산에서 뺌"
+        unit_id = result_summary.unit_key(row.get("단위"))
+        if priced_units and unit_id and unit_id not in priced_units:
+            reason = f"단위가 달라({unit}) 가격 계산에서 뺌"
+        excluded = f'<small class="pc-ledger-out">{text(reason)}</small>' if row.get("원천기록") not in priced_ids else ""
         lines.append(
             f'<label class="pc-ledger-row{" pc-ledger-extra" if i >= FIRST_ROWS else ""}" data-index="{i}">'
             f'<input type="radio" name="{token}" value="{i}" aria-label="{text(row.get("거래일"))} {text(row.get("구매처"))} 거래 상세">'

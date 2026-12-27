@@ -42,7 +42,7 @@ def test_stable_sort_missing_prices_dates_and_limit_after_sort():
 
 
 def test_combined_filters_and_bins_use_only_priced_record_ids():
-    rows = [row(1, 100), row(2, 150), row(3, 150, **{'단위': 'SET'}),
+    rows = [row(1, 100), row(2, 150), row(3, 150, **{'단위': '개'}),
             row(4, 150, **{'구매처': '소방서'}), row(5, 150, '2025-01-01'),
             row(6, 150, **{'판매처': '나 업체'})]
     picked = ledger.select_rows(rows, table_actions.TradeFilter(supplier='가 업체', year='2026'),
@@ -170,3 +170,14 @@ def test_line_breaks_in_names_do_not_break_the_table():
     data = row(1, 구매처='가\n\n병원', 사업명='장비\r\n\r\n구매')
     html = ledger.ledger_html([data], priced_ids={data['원천기록']}, key='k')
     assert '가 병원' in html and '장비 구매' in html and '가\n' not in html
+
+
+def test_excluded_unit_reason_and_machine_aliases_are_escaped():
+    rows = [row(1), row(2, **{"단위": "개"}), row(3, **{"단위": "SET"}), row(4, **{"단위": "<box>"})]
+    html = ledger.ledger_html(rows, priced_ids={rows[0]["원천기록"]}, key="units")
+    assert "단위가 달라(개) 가격 계산에서 뺌" in html
+    assert "단위가 달라(SET)" not in html
+    assert "단위가 달라(&lt;box&gt;) 가격 계산에서 뺌" in html
+    assert '<small class="pc-ledger-out">가격 계산에서 뺌</small>' in html
+    only_other = ledger.ledger_html(rows[1:2], priced_ids={rows[0]["원천기록"]}, key="units", main_unit="대")
+    assert "단위가 달라(개) 가격 계산에서 뺌" in only_other

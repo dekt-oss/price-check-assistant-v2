@@ -183,7 +183,7 @@
   {
    "record_id": "delivery:R0017|change:0|line:1",
    "unit_price": "36513000",
-   "unit": "set",
+   "unit": "box",
    "quantity": "2",
    "total_amount": "73026000",
    "trade_date": "2025-09-03",
@@ -194,7 +194,7 @@
   {
    "record_id": "delivery:R0018|change:0|line:1",
    "unit_price": "4747080",
-   "unit": "SET",
+   "unit": "BOX",
    "quantity": "8",
    "total_amount": "37976640",
    "trade_date": "2024-09-10",

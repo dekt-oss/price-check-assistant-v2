@@ -14,8 +14,11 @@ Rules (``docs/metrics/price.md`` is the plain-language copy; keep both in step):
   are counted and listed, never priced.
 * Period: a trade is in the period when its date is on or after the cutoff; a trade without a
   readable date stays in every period (same as the screen).
-* Unit: units are compared case-insensitively after collapsing spaces. 대 and set are different
-  units here (a set's machine count is not in the record). The main unit is the most common one;
+* Unit (2026-12-27): 대 / set / 세트 / 식 / 조 count as one machine; 개 / box stay separate.
+  R26BK01698943 specifies one monitor body per SET plus cables/cart; 165 of 180 set/식/조
+  trades were within ±50% of the 대 median (medical models with at least 3 대 trades).
+  Multi-machine totals are excluded by data/price_exclusions.csv.gz. Display 대 when present,
+  otherwise the first spelling. The main unit is the most common one;
   on a tie the unit with the most recent trade, then the unit name. A unit chosen over all periods
   (``preferred_unit``) wins whenever the period has a trade in it. Lines without a unit stay with
   the main unit. Other-unit lines are counted, not priced.
@@ -41,7 +44,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from purchase_price.services.price_entry_check import entry_error
+from purchase_price.services.price_entry_check import entry_error, unit_group
 
 # Runtime marker: callers holding an older copy check this before using the contract.
 PRICE_METRICS_V1 = True
@@ -161,8 +164,7 @@ class PriceTrade:
 
 
 def unit_key(unit: object) -> str:
-    text = _text(unit)
-    return "" if text in {"", "미확인"} else text.casefold()
+    return unit_group(unit)
 
 
 def main_unit(trades: Sequence[PriceTrade]) -> str | None:
@@ -178,7 +180,8 @@ def main_unit(trades: Sequence[PriceTrade]) -> str | None:
             continue
         counts[key] = counts.get(key, 0) + 1
         latest[key] = max(latest.get(key, ""), trade.trade_date)
-        display.setdefault(key, trade.unit)
+        if key not in display or _text(trade.unit) == "대":
+            display[key] = _text(trade.unit)
     if not counts:
         return None
     key = max(counts, key=lambda item: (counts[item], latest.get(item, ""), item))
@@ -270,7 +273,7 @@ def summarize_same_model(
     changed = bool(preferred_key and keys and preferred_key not in keys)
     if preferred_key and preferred_key in keys:
         chosen_key = preferred_key
-        chosen = next(trade.unit for trade in valid if unit_key(trade.unit) == preferred_key)
+        chosen = _first_spellings(trade for trade in valid if unit_key(trade.unit) == preferred_key)[0]
     else:
         chosen = main_unit(valid)
         chosen_key = unit_key(chosen)
@@ -322,7 +325,9 @@ def _first_spellings(trades: Iterable[PriceTrade]) -> tuple[str, ...]:
 
     seen: dict[str, str] = {}
     for trade in trades:
-        seen.setdefault(unit_key(trade.unit), trade.unit)
+        key = unit_key(trade.unit)
+        if key not in seen or _text(trade.unit) == "대":
+            seen[key] = _text(trade.unit)
     return tuple(seen.values())
 
 
@@ -659,3 +664,5 @@ def price_trend(summary: SameModelSummary, *, today: date) -> PriceTrend:
 
 
 ONE_MARKET_PRICE_V1 = True
+
+MACHINE_UNITS_V1 = True
