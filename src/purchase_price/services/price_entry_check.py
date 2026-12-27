@@ -187,3 +187,30 @@ def is_entry_error(candidate: Any) -> bool:
 
 
 ONE_MARKET_PRICE_V1 = True
+
+
+# 대 · 세트 · 식 · set all mean "one machine" on an equipment line (화순 "가스마취기 2대", 부산대
+# "마취기 2SET", 공주 Atlan "2식" are the same kind of purchase), so they form one unit group;
+# 개 / box / roll and other units stay separate.
+MACHINE_UNIT = "대"
+_UNIT_ALIASES = {
+    "대": MACHINE_UNIT,
+    "set": MACHINE_UNIT,
+    "세트": MACHINE_UNIT,
+    "식": MACHINE_UNIT,
+    "조": MACHINE_UNIT,
+    "ea": "개",
+    "개": "개",
+}
+
+
+def unit_group(unit: object) -> str:
+    """대 / 식 / 세트(set, SET, 세트) ... as one comparable key; '' when unknown."""
+
+    text = "".join(str(unit or "").split()).casefold()
+    if text in {"", "미확인"}:
+        return ""
+    return _UNIT_ALIASES.get(text, text)
+
+
+MACHINE_UNITS_V1 = True

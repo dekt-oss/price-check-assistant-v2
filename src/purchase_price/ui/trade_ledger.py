@@ -12,6 +12,7 @@ from typing import Any
 
 from purchase_price.ui import result_board, result_summary, table_actions, theme
 
+TRADE_LEDGER_V4 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
 MAX_ROWS = 300
 FIRST_ROWS = 10
 SORTS = ("최신순", "싼 순", "비싼 순")
@@ -24,7 +25,7 @@ def name(value: object) -> str:
 
 def buyer_group(value: object) -> str:
     text = name(value)
-    if any(word in text for word in ("병원", "의료원", "보건소", "보건지소", "보건진료", "적십자", "요양원")):
+    if any(word in text for word in ("병원", "의료원", "보건소", "보건지소", "보건진료", "적십자", "요양원", "국립재활원", "국립정신건강센터", "국립암센터")):
         return "병원·보건"
     if "의원" in re.sub(r"위원|의원회", "", text):
         return "병원·보건"
@@ -117,7 +118,7 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
             table_actions.set_filter(quote_key, supplier=st.session_state[prefix + field])
         table_actions.show_trade_tab(quote_key)
 
-    cols = st.columns([2.4, 1.5, 1.4, .8])
+    cols = st.container(key="pc_ledger_filters").columns([2.4, 1.5, 1.4, .8])
     for col, field, label in zip(cols, options, ("구매 기관", "납품업체", "가격대", "정렬"), strict=True):
         def display(value, field=field):
             if not value:
@@ -152,10 +153,13 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
     return shown, ids, order
 
 
-def ledger_html(rows, *, priced_ids, key, order="최신순") -> str:
+def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None) -> str:
     if not rows:
         return '<p class="pc-ledger-empty">이 조건에 맞는 거래가 없습니다.</p>'
     token = "ledger-" + hashlib.sha256(key.encode()).hexdigest()[:16]
+    priced_units = {result_summary.unit_key(row.get("단위")) for row in rows if row.get("원천기록") in priced_ids}
+    priced_units.add(result_summary.unit_key(main_unit))  # 걸러 보면 가격에 쓴 거래가 목록에 없을 수 있다
+    priced_units.discard("")
     shown = sort_rows(rows, order)[:MAX_ROWS]
     lines, details = [], []
 
@@ -172,7 +176,11 @@ def ledger_html(rows, *, priced_ids, key, order="최신순") -> str:
         unit = unit if unit and unit != "미확인" else "단위 미확인"
         price = text(won(row.get("가격")))
         qty = text(row.get("수량")) + ("" if unit == "대" else " " + text(unit))
-        excluded = '<small class="pc-ledger-out">가격 계산에서 뺌</small>' if row.get("원천기록") not in priced_ids else ""
+        reason = "가격 계산에서 뺌"
+        unit_id = result_summary.unit_key(row.get("단위"))
+        if priced_units and unit_id and unit_id not in priced_units:
+            reason = f"단위가 달라({unit}) 가격 계산에서 뺌"
+        excluded = f'<small class="pc-ledger-out">{text(reason)}</small>' if row.get("원천기록") not in priced_ids else ""
         lines.append(
             f'<label class="pc-ledger-row{" pc-ledger-extra" if i >= FIRST_ROWS else ""}" data-index="{i}">'
             f'<input type="radio" name="{token}" value="{i}" aria-label="{text(row.get("거래일"))} {text(row.get("구매처"))} 거래 상세">'
@@ -195,7 +203,7 @@ def ledger_html(rows, *, priced_ids, key, order="최신순") -> str:
     limit = ""
     if len(rows) > MAX_ROWS:
         wording = {"최신순": "최근 300건만", "싼 순": "단가가 낮은 순 300건만", "비싼 순": "단가가 높은 순 300건만"}[order]
-        limit = f'<p>{wording} 표시합니다. 나머지는 아래 표와 Excel에 있습니다.</p>'
+        limit = f'<span class="pc-ledger-limit">{wording} 표시합니다. 나머지는 아래 표와 Excel에 있습니다.</span>'
     return (theme.LEDGER_CSS + f'<style>{rules}</style><div class="pc-ledger" id="{token}"><div class="pc-ledger-list">'
             '<div class="pc-ledger-head"><span>거래일</span><span>구매 기관 · 사업명</span><span>수량</span><span>1단위당 단가</span><span>납품업체</span></div>'
-            + "".join(lines) + more + '</div><div class="pc-ledger-details">' + "".join(details) + '</div></div>' + limit)
+            + "".join(lines) + more + limit + '</div><div class="pc-ledger-details">' + "".join(details) + '</div></div>')

@@ -10,6 +10,31 @@ import streamlit as st
 # 재시작 없이 배포되면 이 프로세스에 옛 화면 모듈 사본이 남는다(화면 파일만 새것). C안 개편(2026-12)은 공통 모양(theme)과
 # 그것을 쓰는 화면 모듈을 함께 바꿨다. 모든 화면이 이 파일을 먼저 거치므로, 옛 theme 이 보이면 이미 읽어 둔 것들을
 # 의존 순서대로 여기서 한 번 다시 읽는다. 어느 화면으로 곧바로 들어와도 새 부품(답 칸 등)과 새 CSS 를 쓴다.
+_PRICE_RULE_MODULES = (
+    ("purchase_price.services.price_entry_check", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.category_market", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.price_metrics", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_summary", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_board", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_layout", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.quote_review_layout", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.market_survey_export", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.model_trace", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.model_trace", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.track_b_db_quote_comparison", "ONE_PRODUCT_V1"),
+    ("purchase_price.services.track_b_live_gap_fill", "ONE_PRODUCT_V1"),
+    ("purchase_price.services.track_b_quote_with_live", "ONE_PRODUCT_V1"),
+)
+for _name, _marker in _PRICE_RULE_MODULES:
+    _stale = sys.modules.get(_name)
+    if _stale is not None and not hasattr(_stale, _marker):
+        try:
+            importlib.invalidate_caches()
+            importlib.reload(_stale)
+        except Exception:
+            pass
+
 _C_DESIGN_MODULES = (
     "theme",
     "table_actions",
@@ -27,7 +52,7 @@ _C_DESIGN_MODULES = (
     "category_market",
     "quote_review_layout",
     "result_layout",
-    "result_board", "news_board", "recent_reviews",
+    "result_board", "trade_ledger", "news_board", "recent_reviews",
     "quote_item_intelligence",
     "quote_review_summary",
     "device_page",
@@ -35,7 +60,7 @@ _C_DESIGN_MODULES = (
 )
 _stale_theme = sys.modules.get("purchase_price.ui.theme")
 if _stale_theme is not None and not all(
-    hasattr(_stale_theme, marker) for marker in ("THEME_FILTER_BAR_V1", "THEME_REFERENCE_V1", "ONE_MARKET_PRICE_V1", "PRICE_BINS_V1", "TRADE_LEDGER_V1")
+    hasattr(_stale_theme, marker) for marker in ("THEME_FILTER_BAR_V1", "THEME_REFERENCE_V1", "ONE_MARKET_PRICE_V1", "PRICE_BINS_V5", "TRADE_LEDGER_V4")
 ):
     for _name in _C_DESIGN_MODULES:
         _stale = sys.modules.get(f"purchase_price.ui.{_name}")

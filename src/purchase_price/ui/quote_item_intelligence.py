@@ -325,3 +325,5 @@ def status_overview_html(summaries: list[tuple[int, str, QuoteItemIntelligenceSu
 
 
 ONE_MARKET_PRICE_V1 = True
+
+MACHINE_UNITS_V1 = True

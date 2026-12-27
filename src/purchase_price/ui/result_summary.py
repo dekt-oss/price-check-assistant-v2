@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
+from purchase_price.services.price_entry_check import unit_group
 from purchase_price.ui.number_columns import number
 from purchase_price.ui.quote_input import difference_phrase
 
@@ -602,19 +603,18 @@ def entry_error_line(row: Mapping[str, object]) -> str:
     return " · ".join(parts)
 
 
-# ── 단위(대·set 등)를 섞지 않고, 거래 총액 → 수량 → 1단위 가격 순으로 보여주기 ──
+# ── 단위(대·개 등)를 섞지 않고, 거래 총액 → 수량 → 1단위 가격 순으로 보여주기 ──
 
 
 def unit_key(unit: object) -> str:
-    text = " ".join(str(unit or "").split())
-    return "" if text in {"", "미확인"} else text.casefold()
+    return unit_group(unit)
 
 
 def _unit_display(units: Iterable[object]) -> dict[str, str]:
     display: dict[str, str] = {}
     for unit in units:
         key = unit_key(unit)
-        if key and key not in display:
+        if key and (key not in display or " ".join(str(unit).split()) == "대"):
             display[key] = " ".join(str(unit).split())
     return display
 
@@ -687,7 +687,7 @@ def unit_note(split: UnitSplit) -> str | None:
     others = "·".join(split.other_units)
     return (
         f"단위가 다른 거래 {len(split.other)}건({others})은 {split.main_unit} 단위 가격과 섞지 않고 "
-        "아래 표에 따로 보여줍니다. 1세트가 몇 대인지는 원문에 없어 대당 가격으로 나누지 않습니다."
+        "아래 표에 따로 보여줍니다."
     )
 
 
@@ -968,7 +968,7 @@ def year_summary_rows(
     *,
     main_unit: str | None,
 ) -> list[dict[str, object]]:
-    """One line per year, newest first. Prices use only the main unit (대·set are never mixed)."""
+    """One line per year, newest first. Prices use only the main unit (개·box stay separate)."""
 
     main = unit_key(main_unit)
     years: dict[str, list[Mapping[str, object]]] = {}
@@ -1021,3 +1021,5 @@ def _median(values: Sequence[Decimal]) -> Decimal | None:
 
 
 ONE_MARKET_PRICE_V1 = True
+
+MACHINE_UNITS_V1 = True

@@ -352,7 +352,7 @@ def check_points(
         points.append(
             CheckPoint(
                 TONE_INFO,
-                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '거래 내역' 탭 아래 '시장단가에서 뺀 거래'에서 원문을 볼 수 있습니다.",
+                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '거래 내역' 탭 아래 '1대 가격이 아니라 뺀 거래'에서 원문을 볼 수 있습니다.",
             )
         )
     if other_unit_count:
@@ -591,13 +591,13 @@ def recent_sources_html(rows: Sequence[Mapping[str, object]], *, unit: str | Non
         price = _decimal(row.get("가격"))
         when = str(row.get("거래일") or "").strip()
         if url and price is not None and when and when != "미확인":
-            linked.append((when, _won(price), url))
+            blank = str(row.get("단위", unit) or "").strip() in {"", "미확인"}
+            linked.append((when, ("단위 미확인 " if unit and blank else _per(unit)) + _won(price), url))
     if not linked:
         return ""
     linked.sort(key=lambda item: item[0], reverse=True)
-    per = _per(unit)
     links = " · ".join(
-        f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(when)} {esc(per)}{esc(price)} ↗</a>'
+        f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(when)} {esc(price)} ↗</a>'
         for when, price, url in linked[:RECENT_SOURCES_SHOWN]
     )
     return f'<div class="rl-sources rl-keep" id="purchase-recent-sources-v1">최근 거래 원문 · {links}</div>'
@@ -1154,4 +1154,6 @@ def model_suggestions_html(
 
 ONE_MARKET_PRICE_V1 = True
 
-PRICE_BINS_V1 = True
+PRICE_BINS_V5 = True
+
+MACHINE_UNITS_V1 = True

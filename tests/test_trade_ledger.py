@@ -12,7 +12,7 @@ from purchase_price.ui import trade_ledger as ledger
     ('서울특별시서울의료원', '병원·보건'), ('대한적십자사 통영적십자병원', '병원·보건'),
     ('인하대학교 의과대학 부속병원', '병원·보건'), ('전북특별자치도 익산시 보건소', '병원·보건'),
     ('전남광주통합특별시 구례소방서', '소방'), ('제주특별자치도 소방안전본부', '소방'),
-    ('국립소방병원', '병원·보건'), ('중앙119구조본부', '소방'), ('육군 제1191부대', '그 밖'), ('제119보병여단', '그 밖'),
+    ('국립소방병원', '병원·보건'), ('보건복지부 국립재활원', '병원·보건'), ('보건복지부 국립정신건강센터', '병원·보건'), ('중앙119구조본부', '소방'), ('육군 제1191부대', '그 밖'), ('제119보병여단', '그 밖'),
     ('승일희망재단', '그 밖'), ('한국공항공사 양양공항', '그 밖'),
     ('전북대학교', '그 밖'), ('서울특별시의회', '그 밖'), ('운영위원회', '그 밖'),
     ('국회의원회', '그 밖'), ('행복의원', '병원·보건'), ('', '그 밖'), (None, '그 밖'),
@@ -38,11 +38,13 @@ def test_stable_sort_missing_prices_dates_and_limit_after_sort():
     html = ledger.ledger_html(rows, priced_ids=set(), key='x', order='비싼 순')
     assert html.count('type="radio"') == 300
     assert 'project-0304' in html and 'project-0004' not in html
-    assert '더 보기 (290줄)' in html and '단가가 높은 순 300건만' in html
+    assert '더 보기 (290줄)</span><b>접기</b></label><span class="pc-ledger-limit">단가가 높은 순 300건만' in html
+    assert html.index('class="pc-ledger-limit"') < html.index('class="pc-ledger-details"')
+    assert 'display:inline-block' in theme.LEDGER_CSS and 'margin:0 8px 8px' in theme.LEDGER_CSS
 
 
 def test_combined_filters_and_bins_use_only_priced_record_ids():
-    rows = [row(1, 100), row(2, 150), row(3, 150, **{'단위': 'SET'}),
+    rows = [row(1, 100), row(2, 150), row(3, 150, **{'단위': '개'}),
             row(4, 150, **{'구매처': '소방서'}), row(5, 150, '2025-01-01'),
             row(6, 150, **{'판매처': '나 업체'})]
     picked = ledger.select_rows(rows, table_actions.TradeFilter(supplier='가 업체', year='2026'),
@@ -99,6 +101,8 @@ def test_html_escaping_radio_accessibility_no_checked_and_units():
     assert 'input:focus-visible' in theme.LEDGER_CSS
     assert 'input {display:none' not in theme.LEDGER_CSS
     assert '@media(max-width:1100px)' in theme.LEDGER_CSS
+    # 좁은 화면에서 단가·납품업체를 옆으로 밀지 않는다
+    assert '@container (max-width:540px)' in theme.LEDGER_CSS and 'overflow-x' not in theme.LEDGER_CSS
 
 
 def test_apptest_filters_supplier_sync_clear_and_stale_options():
@@ -168,3 +172,14 @@ def test_line_breaks_in_names_do_not_break_the_table():
     data = row(1, 구매처='가\n\n병원', 사업명='장비\r\n\r\n구매')
     html = ledger.ledger_html([data], priced_ids={data['원천기록']}, key='k')
     assert '가 병원' in html and '장비 구매' in html and '가\n' not in html
+
+
+def test_excluded_unit_reason_and_machine_aliases_are_escaped():
+    rows = [row(1), row(2, **{"단위": "개"}), row(3, **{"단위": "SET"}), row(4, **{"단위": "<box>"})]
+    html = ledger.ledger_html(rows, priced_ids={rows[0]["원천기록"]}, key="units")
+    assert "단위가 달라(개) 가격 계산에서 뺌" in html
+    assert "단위가 달라(SET)" not in html
+    assert "단위가 달라(&lt;box&gt;) 가격 계산에서 뺌" in html
+    assert '<small class="pc-ledger-out">가격 계산에서 뺌</small>' in html
+    only_other = ledger.ledger_html(rows[1:2], priced_ids={rows[0]["원천기록"]}, key="units", main_unit="대")
+    assert "단위가 달라(개) 가격 계산에서 뺌" in only_other

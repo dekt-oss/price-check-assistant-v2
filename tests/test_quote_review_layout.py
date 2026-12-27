@@ -146,7 +146,7 @@ def test_item_comparison_uses_same_product_main_unit_trades_only() -> None:
         _candidate("4000000"),
         _candidate("4400000"),
         _candidate("4800000"),
-        _candidate("9000000", unit="set"),
+        _candidate("9000000", unit="개"),
         _candidate("1000000", grade="C"),
     )
     comparison = build_item_comparison(0, _item(), track_b, today=TODAY)
@@ -162,19 +162,19 @@ def test_item_comparison_uses_same_product_main_unit_trades_only() -> None:
 
 
 def test_item_comparison_keeps_the_all_period_unit_when_the_period_has_it() -> None:
-    # 전체 기간은 set 5건 · 대 3건. 최근 3년에는 대 3건 · set 1건이지만 기준 단위는 set(결과 화면과 같음).
-    old = [_candidate(str(9_000_000 + i), unit="set", day=f"2022-0{i + 1}-01") for i in range(4)]
-    recent_set = _candidate("9500000", unit="set", day="2026-02-01")
+    # 전체 기간은 개 5건 · 대 3건. 최근 3년에는 대 3건 · 개 1건이지만 기준 단위는 개(결과 화면과 같음).
+    old = [_candidate(str(9_000_000 + i), unit="개", day=f"2022-0{i + 1}-01") for i in range(4)]
+    recent_set = _candidate("9500000", unit="개", day="2026-02-01")
     recent_units = [_candidate(str(3_000_000 + i * 100_000), unit="대", day=f"2026-0{i + 3}-01") for i in range(3)]
     track_b = _track_b(*old, recent_set, *recent_units)
 
     stats = layout.comparable_trade_stats(track_b, today=date(2026, 10, 12))
     assert stats.period_label == "최근 3년"
-    assert (stats.main_unit, stats.count, stats.median) == ("set", 1, Decimal("9500000"))
+    assert (stats.main_unit, stats.count, stats.median) == ("개", 1, Decimal("9500000"))
     assert stats.other_count == 3
-    assert stats.split.main_unit == "set" and len(stats.split.kept) == 1
+    assert stats.split.main_unit == "개" and len(stats.split.kept) == 1
 
-    comparison = build_item_comparison(0, _item(unit="set", unit_price=Decimal("3300000")), track_b, today=date(2026, 10, 12))
+    comparison = build_item_comparison(0, _item(unit="개", unit_price=Decimal("3300000")), track_b, today=date(2026, 10, 12))
     assert comparison.comparable_count == 1
     assert comparison.verdict.kind == VERDICT_INSUFFICIENT
     assert comparison.verdict.label == "비교 근거 부족"
@@ -204,10 +204,10 @@ def test_failed_lookup_is_not_shown_as_zero_result() -> None:
 def test_unit_mismatch_and_missing_vat_become_check_points() -> None:
     track_b = _track_b(_candidate("100"), _candidate("110"), _candidate("120"))
     comparison = build_item_comparison(
-        0, _item(unit="SET", vat_status="", unit_price=Decimal("110")), track_b, today=TODAY
+        0, _item(unit="개", vat_status="", unit_price=Decimal("110")), track_b, today=TODAY
     )
 
-    assert any("견적 단위(SET)와 거래 단위(대)가 다릅니다" in point for point in comparison.check_points)
+    assert any("견적 단위(개)와 거래 단위(대)가 다릅니다" in point for point in comparison.check_points)
     assert any("부가세" in point for point in comparison.check_points)
 
 
@@ -279,7 +279,7 @@ def test_quote_page_reloads_the_identity_modules() -> None:
 
 
 def test_condition_rows_say_what_to_ask_when_the_quote_is_silent() -> None:
-    rows = condition_rows(_item(unit="SET", installation_condition="설치 포함"), main_unit="대")
+    rows = condition_rows(_item(unit="개", installation_condition="설치 포함"), main_unit="대")
     by_label = {row.label: row for row in rows}
 
     assert by_label["단위"].status == "거래와 다름"

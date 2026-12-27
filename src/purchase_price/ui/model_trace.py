@@ -142,3 +142,5 @@ def render(path, query):
 
 ONE_MARKET_PRICE_V1 = True
 SPEC_DOCS_V1 = True
+
+MACHINE_UNITS_V1 = True
