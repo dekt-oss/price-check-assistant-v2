@@ -214,7 +214,7 @@ def test_number_column_config_formats_numbers_and_lets_overrides_win() -> None:
 DASHBOARD_TABLES = (
     "price_trend_ui.trend_rows(trend, unit=unit)",
     "result_summary_ui.year_summary_rows(direct_rows",
-    "shown_groups = all_groups[",
+    "all_groups = result_summary_ui.unit_group_rows(",
     "result_summary_ui.trade_table_rows(shown_rows)",
     "result_summary_ui.reference_table_rows(reference_rows)",
     "def _render_supplier_table(",  # both 누가 파는가 tables render through it (Q3)
