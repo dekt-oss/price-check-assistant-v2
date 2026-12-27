@@ -27,6 +27,7 @@ from purchase_price.services.g2b_track_b_normalization import (
 )
 from purchase_price.services.matching import normalize_text
 from purchase_price.services.mfds_identity_corroboration import is_weak_model_key
+from purchase_price.services.price_entry_check import unit_text
 from purchase_price.services.product_matching import (
     LATER_VERIFIED_G2B_ORIGINS,
     equivalent_model_keys,
@@ -613,7 +614,7 @@ def _candidate_from_row(
         supplier=row.supplier,
         demand_institution=row.demand_institution,
         quantity=row.quantity,
-        unit=row.unit,
+        unit=unit_text(row.unit) or None,
         total_amount=row.total_amount,
         manufacturer=row.manufacturer,
         model_name=row.model_name,
@@ -753,7 +754,7 @@ def _find_reference_candidates(
                 supplier=row.supplier,
                 demand_institution=row.demand_institution,
                 quantity=row.quantity,
-                unit=row.unit,
+                unit=unit_text(row.unit) or None,
                 model_name=row.model_name,
                 product_id=row.product_id,
                 detail_code=row.detail_code,

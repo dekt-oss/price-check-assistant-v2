@@ -29,6 +29,7 @@ from purchase_price.services.mfds_device_intelligence import (
     MfdsModelInfoClient,
     resolve_exact_model_identity,
 )
+from purchase_price.services.mfds_item_status_index import STATUS_TO_CHECK, cancellation_unconfirmed
 from purchase_price.services.search import search_all
 
 st.set_page_config(page_title="의료기기 시장조사", page_icon="🏥", layout="wide")
@@ -192,6 +193,8 @@ if submitted:
                             "등록상태": (
                                 "국내 정상 후보"
                                 if item.active_for_domestic_candidate
+                                else STATUS_TO_CHECK
+                                if cancellation_unconfirmed(item.cancellation_status, item.cancellation_date)
                                 else "취소·취하/수출전용 제외"
                             ),
                         }
@@ -209,6 +212,14 @@ if submitted:
                         st.success(
                             "입력 모델이 현재 식약처 품목 조회 결과에서 exact로 확인되었습니다. "
                             "이 identity에 한해 나라장터 자동 교차조회를 진행할 수 있습니다."
+                        )
+                    elif all(
+                        cancellation_unconfirmed(item.cancellation_status, item.cancellation_date)
+                        for item in exact_identity.exact_matches
+                    ):
+                        st.warning(
+                            f"입력 모델의 exact 등록은 확인됐지만 「{STATUS_TO_CHECK}」입니다(식약처 상태 코드의 뜻 미확인). "
+                            "현재 국내 신규구매 모델로 자동 연결하지 않습니다."
                         )
                     else:
                         st.error(

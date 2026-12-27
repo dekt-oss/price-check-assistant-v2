@@ -57,6 +57,9 @@ def test_excel_holds_exactly_what_the_screen_shows() -> None:
     header = [c.value for c in book["품목 요약"][1]]
     values = dict(zip(header, [c.value for c in book["품목 요약"][2]], strict=True))
     assert values["견적 단가"] == screen["견적 단가"] and values["판정"] == comparisons[0].verdict.label
+    # 4a: 품목 요약에는 견적 금액 칸 하나만 더해지고 화면 표와 같은 값이다. 차이 %는 숫자 그대로.
+    assert header[header.index("견적 단가") + 1] == "견적 금액" and values["견적 금액"] == screen["견적 금액"] == 12500000
+    assert isinstance(values["차이 %"], float) and values["차이 %"] == screen["차이 %"]
     assert book["품목별 거래"].max_row == 1 + len(trades)
 
 

@@ -249,7 +249,8 @@ def test_every_converted_dashboard_table_passes_a_number_column_config() -> None
             assert "number_columns_ui.number_column_config(" in call, anchor
             if variable:
                 assert variable.group(1) in call, (anchor, variable.group(1))
-    assert source.count("supplier_table = result_summary_ui.supplier_summary_rows") == 2
+    # 납품업체 표 본문이 한 곳(_render_suppliers_body)으로 모였다: 탭과 탭 없는 화면이 같은 표를 쓴다.
+    assert source.count("supplier_table = result_summary_ui.supplier_summary_rows") == 1
     assert 'TextColumn("표기 금액' not in source and 'TextColumn("거래총액")' not in source
 
 

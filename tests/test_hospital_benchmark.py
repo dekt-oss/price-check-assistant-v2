@@ -184,9 +184,12 @@ def test_page_shows_loaded_values_and_quality_box(monkeypatch, tmp_path: Path) -
 
 def test_page_marks_briefing_on_hold_when_valid_peers_are_below_three(monkeypatch, tmp_path: Path) -> None:
     app = _run_page(monkeypatch, _write_fixture(tmp_path / "fin.csv"))
-    app.radio[0].set_value("same_type").run()
+    next(s for s in app.selectbox if s.label == "비교 방식").set_value("same_type").run()
     assert not app.exception, [e.value for e in app.exception]
     assert any("비교 보류: 유효한 비교병원이 3곳 미만입니다." in m.value for m in app.markdown)
+    # 접힌 브리핑 안에만 있으면 읽히지 않는다.
+    briefing = next(e for e in app.expander if e.label == "경영 브리핑")
+    assert not any("비교 보류" in m.value for m in briefing.markdown)
 
 
 def test_committed_data_covers_all_master_hospitals() -> None:

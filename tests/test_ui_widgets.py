@@ -76,3 +76,50 @@ def test_evidence_price_is_comma_formatted() -> None:
     rows = evidence_rows([_evidence("source-a", "포함", "2981000")])
 
     assert rows[0]["단가"] == "2,981,000원"
+
+
+# ── C안 PR 2a 공통 부품: 답 칸 · 순위 막대 · 확인할 점 띠 · 순서 띠 ──
+
+
+def test_board_html_escapes_text_and_keeps_safe_body() -> None:
+    from purchase_price.ui.theme import BoardCell, board_html
+
+    html = board_html([BoardCell("<q>", "<b>큰</b>", "작은&", body_html="<ul>ok</ul>", note="<i>")])
+    assert "&lt;q&gt;" in html and "&lt;b&gt;큰&lt;/b&gt;" in html and "작은&amp;" in html and "&lt;i&gt;" in html
+    assert "<ul>ok</ul>" in html
+    assert 'class="pc-board"' in html
+
+
+def test_rank_html_marks_the_highlighted_row_and_clamps_the_width() -> None:
+    from purchase_price.ui.theme import RankRow, rank_html
+
+    html = rank_html(
+        [
+            RankRow("<가>", 250, "1건", highlight=True),
+            RankRow("나", -5, "2건", delta="−3%", delta_down=True),
+            RankRow("다", float("nan"), "3건"),
+        ]
+    )
+    assert "&lt;가&gt;" in html
+    assert html.count('class="pc-me"') == 1
+    assert "width:100.0%" in html and "width:0.0%" in html
+    assert "250" not in html and "-5" not in html
+    assert 'class="pc-down"' in html
+
+
+def test_checks_html_escapes_and_is_empty_without_items() -> None:
+    from purchase_price.ui.theme import checks_html
+
+    html = checks_html([("warn", "<script>"), ("info", "참고")])
+    assert "&lt;script&gt;" in html and "<script>" not in html
+    assert "pc-warn" in html and "pc-info" in html
+    assert checks_html([]) == ""
+
+
+def test_spy_html_links_each_section_with_a_tone() -> None:
+    from purchase_price.ui.theme import SpyItem, spy_html
+
+    html = spy_html([SpyItem("a", "판정", "<x>", "warn"), SpyItem("b", "거래가", "1원"), SpyItem("c", "비슷한 모델")])
+    assert "&lt;x&gt;" in html and html.count("<a ") == 3
+    assert '<a href="#a" class=pc-warn>' in html and '<a href="#b">' in html
+    assert html.count("<b>") == 2  # 값이 없으면 빈 칸을 만들지 않는다

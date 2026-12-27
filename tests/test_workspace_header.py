@@ -55,14 +55,10 @@ def test_price_card_zero_and_unavailable_are_distinct() -> None:
     assert "거래 없음" not in zero.value + zero.note
 
 
-def test_safety_codes_are_translated_and_only_recalls_raise_a_banner() -> None:
+def test_safety_codes_are_translated() -> None:
     assert header.safety_card("CHECKED_NONE").value == "확인된 회수 없음"
     assert header.safety_card("RED").tone == header.TONE_DANGER
     assert header.safety_card("weird").value == "안전정보 미확인"
-    assert header.safety_needs_banner("RED")
-    assert header.safety_needs_banner("AMBER")
-    assert not header.safety_needs_banner("CHECKED_NONE")
-    assert not header.safety_needs_banner("CHECK_FAILED")
 
 
 def test_mfds_card_states() -> None:
@@ -146,14 +142,17 @@ def test_dashboard_uses_fixed_header_before_area_tabs() -> None:
     conclusion = source.index("result_layout_ui.lead_row_html(")
     cards = source.index("result_layout_ui.cards_html(header_cards)")
     chips = source.index("result_layout_ui.chip_row_html(")
-    sections = source.index("_render_price_sections(\n            state=state")
+    sections = source.index("_render_price_sections(\n                state=state")
     assert chips < conclusion < cards < sections
     assert "foot_html=chip_row" in source
     assert 'st.markdown("#### 얼마에 거래됐나")' in source
     assert 'id="purchase-workspace-runtime-v11"' in source
     # Full trade list: total amount, quantity, then the price of one unit (UI 2026-10-08).
     assert "result_summary_ui.trade_table_rows(shown_rows)" in source  # direct_rows narrowed by a Q3 filter
-    assert 'st.expander("상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준", expanded=False)' in source
+    # The expander keeps its old title without the evidence tabs; with them 안전정보·원자료 moved to a tab.
+    assert '"상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준"' in source
+    assert '"상세 자료 · 견적 조건 · 자료 기준"' in source
+    assert "with st.expander(detail_title, expanded=False):" in source
     # The deferred research loader lives at the bottom, not above the fold.
     assert source.index('st.markdown("##### 입찰·계약 참고자료")') < source.index("research_button_label")
 

@@ -25,6 +25,7 @@ from purchase_price.services.mfds_device_intelligence import (
     MfdsModelInfoClient,
     resolve_exact_model_identity,
 )
+from purchase_price.services.mfds_item_status_index import STATUS_TO_CHECK, cancellation_unconfirmed
 from purchase_price.services.mfds_recall import lookup_mfds_recall
 from purchase_price.services.safety_support import (
     MFDS_ADMIN_SANCTION_PAGE_URL,
@@ -148,6 +149,14 @@ if submitted:
                     )
                 elif active_exact_matches:
                     st.success("식약처 동일 품목 결과 안에서 입력 모델의 exact identity를 확인했습니다.")
+                elif all(
+                    cancellation_unconfirmed(item.cancellation_status, item.cancellation_date)
+                    for item in exact_matches
+                ):
+                    st.warning(
+                        f"exact 등록은 확인됐지만 「{STATUS_TO_CHECK}」입니다(식약처 상태 코드의 뜻 미확인). "
+                        "국내 신규구매 후보로 자동 사용하지 않습니다."
+                    )
                 else:
                     st.error(
                         "exact 등록은 확인됐지만 취소·취하 또는 수출전용으로 분류되어 국내 신규구매 "

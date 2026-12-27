@@ -24,6 +24,15 @@ MFDS_ITEM_STATUS_SCHEMA = "mfds-item-status-sqlite-v1"
 MFDS_ITEM_STATUS_PREFIX = "derived/v1/mfds-item-status"
 
 
+STATUS_TO_CHECK = "상태 확인 필요"
+
+
+def cancellation_unconfirmed(status: object, cancelled_on: object) -> bool:
+    """코드 6: 공식 뜻을 못 찾았고 790건 전부 취소일이 없다(2026-12-26). 취소라고도 정상이라고도 하지 않는다."""
+
+    return str(status or "").strip() == "6" and not cancelled_on
+
+
 def item_key(value: str | None) -> str:
     return "".join((value or "").split())
 
@@ -43,6 +52,8 @@ class MfdsItemStatus:
     def status_label(self) -> str:
         if self.domestic_active:
             return "국내 정상"
+        if cancellation_unconfirmed(self.cancellation_status, self.cancellation_date):
+            return STATUS_TO_CHECK
         if self.cancellation_status:
             return "취소·취하"
         if self.export_only:

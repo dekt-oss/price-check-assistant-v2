@@ -300,3 +300,220 @@ def test_old_snapshot_without_holdings_lists_no_institutions(tmp_path: Path) -> 
     path = tmp_path / "t.sqlite"
     trends.write_sqlite(trends.aggregate({2025: _frame([_row("A", "Vida", 1)])}), path, years=[2025], source="test")
     assert trends.holding_institutions(path) == []
+
+
+def test_trend_models_keeps_cohort_and_total_separate_and_excludes_unknown() -> None:
+    frames = {
+        2023: _frame([
+            _row("A", "Vida", 2),
+            _row("B", "Avanto", 5),
+            _row("A", "모델명 미기재", 10),
+        ]),
+        2025: _frame([
+            _row("A", "Vida", 6),          # cohort: 2 -> 6 (+4)
+            _row("B", "Avanto", 3),        # cohort: 5 -> 3 (-2)
+            _row("C", "Avanto", 20),       # 신규 기관 C: 전체는 23대지만 cohort 에는 안 들어간다
+            _row("A", "모델명 미기재", 15),
+        ]),
+    }
+    rows = trends.aggregate(frames)
+
+    growth, years = trends.trend_models(rows, major_code="B301", kinds=["상급종합병원"], sort_by="growth")
+    assert years == [2023, 2025]
+    assert [r["model"] for r in growth] == ["Vida", "Avanto"]
+    assert growth[0]["basis"] == "cohort" and growth[0]["start"] == 2 and growth[0]["end"] == 6
+    assert growth[0]["label"] == "6대 (+4)"
+    assert growth[1]["start"] == 5 and growth[1]["end"] == 3 and growth[1]["label"] == "3대 (-2)"
+
+    total, _ = trends.trend_models(rows, major_code="B301", kinds=["상급종합병원"], sort_by="total")
+    assert [r["model"] for r in total] == ["Avanto", "Vida"]
+    assert total[0]["basis"] == "total" and total[0]["start"] == 5 and total[0]["end"] == 23
+    assert total[0]["label"] == "23대 (+18)"
+
+
+def test_model_detail_sums_institutions_by_kind_and_lists_traded_peers(tmp_path: Path) -> None:
+    import sqlite3
+
+    from purchase_price.services import track_b_model_stats as model_stats
+
+    frames = {
+        2023: _frame([_row("A", "MAGNETOM Vida", 2), _row("D", "SIGNA Premier", 1, kind="종합병원")]),
+        2025: _frame([
+            _row("A", "MAGNETOM Vida", 3),
+            _row("B", "MAGNETOM Vida", 1),
+            _row("D", "MAGNETOM Vida", 2, kind="종합병원"),
+            _row("D", "SIGNA Premier", 4, kind="종합병원"),
+        ]),
+    }
+    rows = trends.aggregate(frames)
+    detail = trends.model_detail(
+        rows, major_code="B301", model="MAGNETOM Vida", kinds=["상급종합병원", "종합병원"]
+    )
+    assert detail["total_institutions"] == 3
+    assert [(k["kind"], k["institutions"], k["devices"]) for k in detail["institutions_by_kind"]] == [
+        ("상급종합병원", 2, 4),
+        ("종합병원", 1, 2),
+    ]
+    assert [(y["year"], y["devices"]) for y in detail["yearly"]] == [(2023, 2), (2025, 6)]
+
+    stats_db = tmp_path / "stats.sqlite"
+    with sqlite3.connect(stats_db) as db:
+        db.execute(
+            f"CREATE TABLE {model_stats.MODEL_STATS_TABLE} "
+            "(model_key TEXT PRIMARY KEY, model_name TEXT NOT NULL, trades INTEGER NOT NULL, "
+            "main_maker TEXT, makers INTEGER NOT NULL, detail_code TEXT, product_class TEXT, code_share REAL NOT NULL)"
+        )
+        db.execute(
+            f"INSERT INTO {model_stats.MODEL_STATS_TABLE} VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("signapremier", "SIGNA Premier", 7, "GE", 1, "42201601", "MRI", 1.0),
+        )
+        db.execute(f"CREATE TABLE {model_stats.MODEL_STATS_META} (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.executemany(
+            f"INSERT INTO {model_stats.MODEL_STATS_META} VALUES (?, ?)",
+            [("version", model_stats.MODEL_STATS_VERSION), ("trade_rows", "100")],
+        )
+    db.close()
+
+    stats = model_stats.read_model_stats(stats_db, expected_rows=None)
+    counts = trends.model_trade_counts(stats)
+    assert trends.lookup_model_trades("MAGNETOM Vida", counts) == 0
+    assert trends.lookup_model_trades("SIGNA Premier", counts) == 7
+    assert trends.lookup_model_trades("MAGNETOM Vida", None) is None  # 통계 읽기 실패와 0건 구별
+
+    peers = trends.traded_models_for_major(
+        rows, major_code="B301", trade_counts=counts, exclude_model="MAGNETOM Vida"
+    )
+    assert [(p["model"], p["trades"]) for p in peers] == [("SIGNA Premier", 7)]
+    assert trends.traded_models_for_major(rows, major_code="B301", trade_counts=None) == []
+
+
+def test_mid_rank_percentile_handles_ties_and_requires_five_peers() -> None:
+    assert trends.mid_rank_percentile(5.0, [1.0, 2.0, 3.0, 4.0]) is None
+    assert trends.mid_rank_percentile(3.0, [1.0, 2.0, 3.0, 4.0, 5.0]) == 50.0
+    assert trends.mid_rank_percentile(2.0, [2.0, 2.0, 2.0, 2.0, 2.0]) == 50.0
+    assert trends.mid_rank_percentile(2.0, [2.0, 2.0, 2.0, 4.0, 6.0]) == 30.0
+    assert trends.mid_rank_percentile(0.5, [1.0, 2.0, 3.0, 4.0, 5.0]) == 0.0
+    assert trends.mid_rank_percentile(9.0, [1.0, 2.0, 3.0, 4.0, 5.0]) == 100.0
+
+    for pct in (0.0, 24.9, 25.0, 50.0, 75.0, 75.1, 100.0):
+        label = trends.position_label(pct)
+        for forbidden in ("부족", "과잉", "적정", "비싸", "싸"):
+            assert forbidden not in label
+
+
+def _named_holding(inst, code, major, devices, beds, *, kind="상급종합병원", sido="서울"):
+    return {
+        "inst_id": inst,
+        "inst": f"병원{inst}",
+        "kind": kind,
+        "sido": sido,
+        "sigungu": "",
+        "major_code": code,
+        "major": major,
+        "devices": devices,
+        "beds": beds,
+    }
+
+
+def test_holding_comparison_for_zero_three_and_ten_peers_and_missing_beds() -> None:
+    # 0 peers
+    only_me = [_named_holding("ME", "A206", "심전도감시기", 40, 500)]
+    comp0 = trends.holding_comparison(only_me, "ME", unit="per_100_beds")
+    assert comp0 is not None and comp0.peer_count == 0
+    assert comp0.chart_items == () and len(comp0.few_peer_items) == 1 and comp0.missing_items == ()
+
+    # 3 peers (예: 같은 시도만 고름) -> 백분위 미계산, few_peer_items 로 이동
+    rows3 = [
+        _named_holding("ME", "A206", "심전도감시기", 40, 500),
+        _named_holding("P1", "A206", "심전도감시기", 30, 500),
+        _named_holding("P2", "A206", "심전도감시기", 50, 500),
+        _named_holding("P3", "A206", "심전도감시기", 40, None),  # 병상 없음
+        _named_holding("P1", "D202", "인공호흡기", 10, 500),
+        _named_holding("P2", "D202", "인공호흡기", 12, 500),
+    ]
+    comp3 = trends.holding_comparison(rows3, "ME", unit="per_100_beds")
+    assert comp3 is not None and comp3.peer_count == 3
+    assert comp3.chart_items == ()
+    assert len(comp3.few_peer_items) == 1
+    assert comp3.few_peer_items[0].percentile is None
+    assert comp3.few_peer_items[0].holder_count == 2  # 병상 없는 P3 제외
+    assert [name for name, _ in comp3.few_peer_items[0].peer_values] == ["병원P2", "병원P1"]
+    assert len(comp3.missing_items) == 1 and comp3.missing_items[0].holder_pct == 67
+
+    # 10 peers + 큰 장비(MRI)는 병상당 그림 맨 아래, 대수 그림에서는 원래 정렬
+    rows10 = [
+        _named_holding("ME", "A206", "심전도감시기", 10, 500),         # 2.0 / 100병상 (가장 적은 쪽 -> gap 50)
+        _named_holding("ME", "D201", "보육기", 5, 500),              # 1.0 / 100병상 (가운데 근처)
+        _named_holding("ME", "B301", "자기공명영상진단기", 10, 500),  # 2.0 / 100병상 (gap 50 이지만 큰 장비 -> 맨 아래)
+    ]
+    for i in range(1, 11):
+        rows10.append(_named_holding(f"P{i}", "A206", "심전도감시기", 15 + i, 500))
+        rows10.append(_named_holding(f"P{i}", "D201", "보육기", i, 500))
+        rows10.append(_named_holding(f"P{i}", "B301", "자기공명영상진단기", 2, 500))
+        if i <= 8:  # 8/10 = 80% 보유, 우리 0대
+            rows10.append(_named_holding(f"P{i}", "D202", "인공호흡기", 10, 500))
+        if i <= 4:  # 4/10 = 40% -> 절반 미만이라 미보유 목록에서 제외
+            rows10.append(_named_holding(f"P{i}", "D205", "제세동기", 5, 500))
+
+    comp10_bed = trends.holding_comparison(rows10, "ME", unit="per_100_beds", sort_by="gap")
+    assert comp10_bed is not None and comp10_bed.peer_count == 10
+    assert [i.major for i in comp10_bed.chart_items] == ["심전도감시기", "보육기", "자기공명영상진단기"]
+    assert comp10_bed.chart_items[-1].count_recommended is True
+    assert [(m.major, m.holder_pct) for m in comp10_bed.missing_items] == [("인공호흡기", 80)]
+
+    comp10_count = trends.holding_comparison(rows10, "ME", unit="count", sort_by="gap")
+    assert comp10_count is not None
+    # 대수 기준에서는 MRI 가 맨 아래로 밀리지 않는다
+    assert comp10_count.chart_items[-1].major == "보육기"
+
+    # 우리 병원 병상 없음 -> 병상당은 my_beds_missing, 대수는 정상 계산
+    no_bed_rows = [
+        _named_holding("ME", "A206", "심전도감시기", 20, None),
+        *(_named_holding(f"P{i}", "A206", "심전도감시기", 10 + i, 500) for i in range(1, 7)),
+    ]
+    nb_bed = trends.holding_comparison(no_bed_rows, "ME", unit="per_100_beds")
+    assert nb_bed is not None and nb_bed.my_beds_missing is True and nb_bed.chart_items == ()
+    nb_cnt = trends.holding_comparison(no_bed_rows, "ME", unit="count")
+    assert nb_cnt is not None and nb_cnt.my_beds_missing is False and len(nb_cnt.chart_items) == 1
+
+
+def test_gap_order_puts_common_equipment_before_rare() -> None:
+    rows = [
+        _named_holding("ME", "R1", "드문 장비", 5, 1000),  # 가운데 값 0.1/100병상, 차이는 가장 크다
+        _named_holding("ME", "H1", "절반 미만 장비", 90, 1000),
+        _named_holding("ME", "C1", "흔한 장비", 13, 1000),
+    ]
+    for i in range(1, 13):
+        rows.append(_named_holding(f"P{i}", "R1", "드문 장비", 1, 1000))
+        rows.append(_named_holding(f"P{i}", "C1", "흔한 장비", 10 + i, 1000))
+        if i <= 5:
+            rows.append(_named_holding(f"P{i}", "H1", "절반 미만 장비", 20, 1000))
+    for unit in ("per_100_beds", "count"):
+        comp = trends.holding_comparison(rows, "ME", unit=unit)
+        assert comp is not None
+        assert comp.chart_items[0].major == "흔한 장비" and len(comp.chart_items) == 3  # 뒤로 보낼 뿐 숨기지 않는다
+
+
+def test_equipment_holding_detail_rank_truncation_and_zero_owned() -> None:
+    rows = [_named_holding("ME", "A206", "심전도감시기", 5, 500)]
+    for i in range(1, 50):  # 49개 비교 병원(모두 우리보다 많음 -> 우리 순위 50위, 상위 40 제한에도 우리 병원 포함)
+        rows.append(_named_holding(f"P{i:02d}", "A206", "심전도감시기", 10 + i, 500))
+    rows.append(_named_holding("P_NOBED", "A206", "심전도감시기", 20, None))
+
+    detail = trends.equipment_holding_detail(rows, "ME", "A206", unit="per_100_beds", limit=40)
+    assert detail is not None
+    assert detail["rank"] == 50 and detail["ranked_total"] == 50
+    assert detail["excluded_no_beds"] == 1
+    assert detail["truncated"] is True and len(detail["hospitals"]) == 41  # 40곳 + 우리
+    assert detail["hospitals"][-1]["is_me"] and len(detail["all_hospitals"]) == 50
+
+    # 우리 병원이 0대인 장비 상세
+    missing_rows = [
+        _named_holding("ME", "A206", "심전도감시기", 5, 500),
+        *(_named_holding(f"P{i}", "D202", "인공호흡기", 10 + i, 500) for i in range(1, 6)),
+    ]
+    miss_detail = trends.equipment_holding_detail(missing_rows, "ME", "D202", unit="count")
+    assert miss_detail is not None
+    assert miss_detail["my_devices"] == 0 and miss_detail["rank"] is None
+    assert miss_detail["peer_holder_count"] == 5 and miss_detail["holder_pct"] == 100
+    assert len(miss_detail["hospitals"]) == 5

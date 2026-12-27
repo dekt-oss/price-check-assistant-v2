@@ -203,6 +203,36 @@ def test_a_bare_model_code_is_found_among_many_similar_ones_and_never_picks_a_ca
     assert len(alone) == 1 and ms.guess_detail_code(alone) is None
 
 
+def test_the_first_letters_of_a_medical_model_find_it_behind_a_brand_name() -> None:
+    """2026-12-26: "dfm" offered only patch panels and weather gear, never "Efficia DFM100"."""
+
+    suggester = ms.Suggester([_named("Efficia DFM100", 25), _named("DFM-S", 258, "4322281805", "통합배선반"),
+                              _named("DFM-06", 1, "4111441001", "자동기상관측장비"), _named("ADFM-1", 900)])
+    for query in ("dfm", "DFM1", "dfm-10"):
+        got = [s.model_name for s in suggester.suggest(query)]
+        assert got[0] == "Efficia DFM100", query
+    assert ms.alternatives("dfm", has_direct=False, suggester=suggester)["fallback_code"] == ""
+    # Most traded first; without a medical match the other goods are still offered.
+    beds = ms.Suggester([_named("LUCAS 2", 6), _named("LUCAS3 Chest compression system", 38)])
+    assert [s.trades for s in beds.suggest("lucas")] == [38, 6]
+    assert ms.Suggester([_named("DFM-S", 258, "4322281805", "통합배선반")]).suggest("dfm")[0].model_name == "DFM-S"
+
+
+def test_a_medical_match_leaves_room_for_other_goods_of_the_same_name() -> None:
+    pads = [_named(f"i-PAD CU-SP{n}", 100 + n) for n in range(1, 8)]
+    got = ms.Suggester([*pads, _named("iPad Pro 11", 900, "4321150901", "태블릿컴퓨터")]).suggest("ipad")
+    assert got[0].model_name == "i-PAD CU-SP7" and got[-1].model_name == "iPad Pro 11"
+
+
+def test_with_models_to_offer_the_empty_state_is_one_line_not_a_nothing_found_card() -> None:
+    from purchase_price.ui.result_layout import not_found_html
+
+    assert "찾지 못했습니다" in not_found_html("dfm") and "rl-headline" not in not_found_html("<dfm>", has_suggestions=True)
+    assert "&lt;dfm&gt;" in not_found_html("<dfm>", has_suggestions=True)
+    source = (ROOT / "pages" / "1_대시보드.py").read_text(encoding="utf-8")
+    assert '("purchase_price.services.model_suggestions", "PARTIAL_MODEL_SUGGESTIONS_V1"),' in source
+
+
 def test_whole_words_at_either_end_rank_by_trades() -> None:
     """Review 2026-12-24: "... for Windows 11" (22) must not push "Windows 11 Pro" (39,882) down."""
 
@@ -285,6 +315,7 @@ def test_dashboard_falls_back_after_the_item_market_and_also_on_the_empty_state(
     # The empty state draws it under the suggestions.
     assert "empty_fallback = _fallback_market(state)" in source
     assert 'id="purchase-category-fallback-v1"' in source
+    assert "모델명이 적힌 나라장터 거래가 없어" in source and "이 모델의 나라장터 거래가 없어" not in source
     assert "len(market.equipment) * 2 < len(market.trades)" in source
     # The guessed code is loaded alone and never shown as this product's official 세부품명.
     assert "load_category_trades(snapshot.session, [code])" in source
@@ -358,4 +389,4 @@ def test_a_retained_device_page_is_reloaded_for_the_handoff_wording() -> None:
     source = (ROOT / "pages" / "4_의료기기_조회.py").read_text(encoding="utf-8")
     assert device_page.DEVICE_PAGE_HANDOFF_WORDING_V1 is True
     assert '("purchase_price.ui.device_page", "DEVICE_PAGE_HANDOFF_WORDING_V1"),' in source
-    assert "가져온 제품 정보" in device_page.handoff_notice_html("신의료기술 고시", "D 제허 26-3000호")
+    assert device_page.handoff_caption_text("신의료기술 고시") == "신의료기술 화면에서 가져온 제품입니다."

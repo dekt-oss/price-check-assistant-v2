@@ -17,6 +17,7 @@ keeps older modules after a deploy never mixes it up.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
@@ -30,6 +31,8 @@ PRODUCT_IDENTITY_V1 = True
 PRODUCT_IDENTITY_V2 = True
 # Runtime marker (2026-11): official names as rows, each a search link (OfficialRow).
 OFFICIAL_NAME_ROWS_V1 = True
+PRODUCT_HEADER_SAFETY_V1 = True
+STATUS_TO_CHECK_V1 = True  # 「상태 확인 필요」(취소일 없는 코드 6)
 
 NOT_CHECKED = "확인 전"
 NONE = "—"
@@ -44,21 +47,21 @@ CSS = """
   margin:0 0 7px 2px; letter-spacing:-0.1px;}
 /* Each cell draws its left and top line; the grid is pulled 1px up-left inside a clipped frame so
    the outer edge shows only the frame, and a short last row leaves white space, not a grey block. */
-.pi-frame {border:1px solid #E3EAF2; border-radius:11px; overflow:hidden; background:#FFFFFF;}
+.pi-frame {border:1px solid #e3e3dd; border-radius:11px; overflow:hidden; background:#FFFFFF;}
 .pi-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin:-1px 0 0 -1px;}
-.pi-cell {background:#FFFFFF; padding:10px 14px 11px 14px; min-width:0; border-left:1px solid #E3EAF2;
-  border-top:1px solid #E3EAF2;}
+.pi-cell {background:#FFFFFF; padding:10px 14px 11px 14px; min-width:0; border-left:1px solid #e3e3dd;
+  border-top:1px solid #e3e3dd;}
 .pi-cell.pi-span2 {grid-column:span 2;}
-.pi-cell.pi-main {background:#F7FAFE;}
+.pi-cell.pi-main {background:#f7f7f4;}
 .pi-label {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:3px 6px;
-  font-size:11px; color:#6A7D90; line-height:1.4; min-height:20px;}
+  font-size:11px; color:#667069; line-height:1.4; min-height:20px;}
 .pi-label .pc-pill {padding:2px 7px; font-size:10.5px; flex:none; margin:0 !important;}
 .pi-value {font-size:14px; font-weight:700; color:var(--pc-navy); line-height:1.4; margin-top:3px;
   word-break:keep-all; overflow-wrap:anywhere;}
 .pi-main .pi-value {font-size:22px; font-weight:800; letter-spacing:-0.6px; line-height:1.25; margin-top:2px;}
-.pi-value.pi-empty {color:#98A5B5; font-weight:600;}
+.pi-value.pi-empty {color:#667069; font-weight:600;}
 .pi-main .pi-value.pi-empty {font-size:17px;}
-.pi-note {font-size:11px; color:#7A899B; line-height:1.45; margin-top:2px; word-break:keep-all;}
+.pi-note {font-size:11px; color:#667069; line-height:1.45; margin-top:2px; word-break:keep-all;}
 .pi-pair {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px;}
 .pi-pair .pi-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
 .pi-pair .pi-main .pi-value {font-size:18px;}
@@ -185,6 +188,8 @@ def permit_status(*, permit: str, status_label: str = "", found: bool = False) -
 
     label = _text(status_label)
     if label:
+        if "확인 필요" in label:
+            return "상태 확인 필요", TONE_WARN
         if "취소" in label:
             return "취소됨", "danger"
         if "수출" in label:
@@ -532,20 +537,39 @@ ROWS_CSS = """
 <style>
 .pi-rows {display:grid; grid-template-columns:minmax(0,1fr);}
 .pi-row {display:grid; grid-template-columns:132px minmax(0,1.05fr) minmax(0,1.25fr); gap:4px 14px; align-items:baseline;
-  padding:9px 16px; border-top:1px solid #E3EAF2; min-width:0;}
+  padding:9px 16px; border-top:1px solid #e3e3dd; min-width:0;}
 .pi-row:first-child {border-top:0;}
-.pi-row-main {background:#F7FAFE; padding:12px 16px;}
-.pi-rlabel {font-size:11.5px; color:#6A7D90; line-height:1.4;}
+.pi-row-main {background:#f7f7f4; padding:12px 16px;}
+.pi-rlabel {font-size:11.5px; color:#667069; line-height:1.4;}
 .pi-rvalue {display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:14px; font-weight:700;
   color:var(--pc-navy); line-height:1.4; min-width:0; overflow-wrap:anywhere; word-break:keep-all;}
 .pi-rvalue .pc-pill {padding:2px 7px; font-size:10.5px; margin:0 !important;}
 .pi-row-main .pi-rvalue {font-size:22px; font-weight:800; letter-spacing:-0.6px;}
-.pi-rvalue a {color:#1D4F91; text-decoration:underline; text-underline-offset:3px;}
+.pi-rvalue a {color:#0b6b55; text-decoration:underline; text-underline-offset:3px;}
 .pi-rvalue a:hover {color:var(--pc-teal);}
-.pi-rvalue.pi-empty {color:#98A5B5; font-weight:600;}
-.pi-rline {font-size:12.5px; color:#3E536C; line-height:1.5; min-width:0; overflow-wrap:anywhere; word-break:keep-all;}
+.pi-rvalue.pi-empty {color:#667069; font-weight:600;}
+.pi-rline {font-size:12.5px; color:#4a524c; line-height:1.5; min-width:0; overflow-wrap:anywhere; word-break:keep-all;}
 .pi-rline b {color:var(--pc-navy);}
-.pi-rows-note {font-size:11.5px; color:#7A899B; margin:6px 2px 0 2px; line-height:1.5;}
+.pi-title {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin:0; font-size:28px; font-weight:750;
+  line-height:1.35; letter-spacing:-0.8px; color:var(--pc-navy); word-break:keep-all; overflow-wrap:anywhere;}
+.pi-product {margin-top:4px; font-size:16px; font-weight:500; color:var(--pc-text-2);}
+.pi-sub {margin-top:4px; font-size:14px; color:var(--pc-muted);}
+.pi-status {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin-top:8px;}
+.pi-status .pc-pill {margin:0;}
+.pi-safety {max-width:100%; color:var(--pc-warning);}
+.pi-safety > summary {cursor:pointer; width:fit-content; padding:3px 9px; border-radius:4px;
+  background:var(--pc-warning-bg); font-size:13px; font-weight:600; line-height:1.6;}
+.pi-safety.pi-danger {flex-basis:100%; color:var(--pc-danger);}
+.pi-safety.pi-danger > summary {border-radius:6px; background:var(--pc-danger-bg); white-space:normal;}
+.pi-safety-body {margin-top:8px; padding:16px; background:var(--pc-surface); border:1px solid var(--pc-border);
+  border-radius:8px; color:var(--pc-text); font-size:14px;}
+.pi-safety-scroll {overflow:auto; max-height:360px; margin:8px 0;}
+.pi-safety-scroll td {min-width:72px;} .pi-safety-scroll td:not(:last-child) {white-space:nowrap;}
+.pi-safety-body p {margin:4px 0 8px;}
+.pi-fold {margin:6px 0 10px;}
+.pi-fold > summary {width:fit-content; cursor:pointer; font-size:14px; font-weight:600; color:var(--pc-primary);}
+.pi-fold[open] > summary {margin-bottom:8px;}
+.pi-rows-note {font-size:11.5px; color:#667069; margin:6px 2px 0 2px; line-height:1.5;}
 @container (max-width: 640px) {
   .pi-row {grid-template-columns:minmax(0,1fr); padding:9px 12px;}
   .pi-row-main .pi-rvalue {font-size:19px;}
@@ -567,6 +591,7 @@ class OfficialRow:
     line: str = ""
     empty_text: str = NONE
     main: bool = False
+    title_line: str | None = None  # 제목에 쓸 이미 이스케이프한 등급·허가 메모
 
 
 def _row_html(row: OfficialRow) -> str:
@@ -604,4 +629,74 @@ def official_rows_html(
         (CSS + ROWS_CSS if include_css else "")
         + f'<div class="pi-cq" id="product-identity-v1">{heading}'
         f'<div class="pi-frame"><div class="pi-rows" id="product-official-names-v1">{body}</div></div>{foot}</div>'
+    )
+
+
+def titled_rows_html(
+    rows: Sequence[OfficialRow], *, marker_heading: str = "", note: str = "", safety_html: str = ""
+) -> str:
+    """모델명 아래 품목명, 업체·허가·등급, 상태를 보인다. 이름별 자료는 접어 둔다."""
+
+    by_key = {row.key: row for row in rows}
+
+    def value(key: str) -> str:
+        row = by_key.get(key)
+        return row.value if row else ""
+
+    product = value("mfds_product") or re.sub(r"\s*\(\d{6,}\)\s*$", "", value("detail_class"))
+    name = value("model") or product
+    product_html = f'<div class="pi-product">{esc(product)}</div>' if value("model") and product else ""
+    permit = by_key.get("permit")
+    permit_text = ""
+    if permit:  # 허가를 확인하지 못했으면 접힌 칸에 숨기지 않고 제목 아래에 그대로 적는다
+        permit_text = esc(permit.value or f"{permit.label} {permit.empty_text}")
+    # ``line`` 은 official_rows_html 과 같이 이미 이스케이프된 HTML 이다(등급·허가 메모·심평원 신고 사례).
+    facts = " · ".join(text for text in (esc(value("company")), permit_text, (permit.title_line if permit.title_line is not None else permit.line) if permit else "") if text)
+    pills = "".join(
+        pill_html(row.status, row.tone) for row in (permit, by_key.get("model")) if row and row.status
+    )
+    heading = f'<div class="pi-sr"><h2>{esc(marker_heading)}</h2></div>' if marker_heading else ""
+    sub = f'<div class="pi-sub"><span>{facts}</span></div>' if facts else ""
+    statuses = f'<div class="pi-status">{pills}{safety_html}</div>' if pills or safety_html else ""
+    foot = f'<div class="pi-rows-note">{esc(note)}</div>' if note else ""
+    return (
+        CSS + ROWS_CSS + heading + f'<div class="pi-title">{esc(name)}</div>{product_html}{sub}{statuses}{foot}'
+        f'<details class="pi-fold"><summary>제품 정보 · 이름별 시세</summary>'
+        + official_rows_html(rows, note="이름을 누르면 그 이름으로 새 탭에서 검색합니다.", include_css=False)
+        + "</details>"
+    )
+
+
+def safety_details_html(*, status: str, value: str, message: str, records: Sequence[object] | None, recall_url: str) -> str:
+    """제목의 안전정보 알약. RED 경고는 닫혀 있어도 summary 전체에 남긴다."""
+
+    if status not in {"AMBER", "RED"}:
+        return ""
+    count = len(records) if records is not None else None
+    label = f"{value} · {message}" if status == "RED" else (
+        f"관련 안전정보 {count}건" if count else "관련 안전정보 있음"
+    )
+    columns = (("model_name", "모델"), ("product_name", "제품명"), ("manufacturer_name", "제조원"),
+               ("report_state_name", "보고 상태"), ("report_kind_name", "회수 구분"),
+               ("report_submit_date", "보고일"), ("reason", "사유"))
+    # API 파서가 보고일을 YYYY-MM-DD 로 정리한다. 아래 안전정보 표와 같은 값을 그대로 쓴다.
+    ordered = sorted(records or (), key=lambda r: "".join(
+        c for c in str(getattr(r, "report_submit_date", "") or "") if c.isdigit()
+    ), reverse=True)
+    shown = ordered[:20]
+    # 자료에 아예 없는 칸은 빼서 보고일이 잘리지 않게 하고, 사유가 없다는 것은 글로 알린다.
+    present = [(field, text) for field, text in columns if any(getattr(record, field, None) for record in shown)]
+    rows = "".join("<tr>" + "".join(
+        f"<td>{esc(' '.join(str(getattr(record, field, None) or '—').split()))}</td>" for field, _ in present
+    ) + "</tr>" for record in shown)
+    headers = "".join(f"<th>{esc(text)}</th>" for _, text in present)
+    table = f'<div class="pi-safety-scroll"><table class="pc-table"><thead><tr>{headers}</tr></thead><tbody>{rows}</tbody></table></div>' if rows else ""
+    limited = f"<p>받은 기록 {count}건 중 최근 20건</p>" if count is not None and count > 20 else ""
+    if shown and not any(field == "reason" for field, _ in present):
+        limited += "<p>회수 사유는 받은 자료에 없습니다.</p>"
+    return (
+        f'<details class="pi-safety{" pi-danger" if status == "RED" else ""}"><summary>{esc(label)}</summary>'
+        f'<div class="pi-safety-body"><p>{esc(message)}</p>{table}{limited}'
+        '<p>회수 기록에는 허가번호가 없어 살 제품이 해당하는지는 식약처 원문에서 확인하세요</p>'
+        f'<a href="{esc(recall_url)}" target="_blank" rel="noopener noreferrer">식약처 회수·판매중지 원문</a></div></details>'
     )

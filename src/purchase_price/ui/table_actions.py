@@ -6,7 +6,7 @@ applied. Now a pick runs a callback that remembers the row and resets the table 
 so the same row can be picked again, and the window opens once per pick: an ordinary rerun
 (typing a quote) finds nothing waiting and opens nothing.
 
-The same callbacks let a supplier row or a year row narrow the 거래 전체 table (one supplier and
+The same callbacks let a supplier row or a year row narrow the 거래 내역 table (one supplier and
 one year at most), kept per result in session state, and switch to the tab that shows it.
 
 New module (Streamlit keeps old modules after a deploy; a new module is always imported fresh).

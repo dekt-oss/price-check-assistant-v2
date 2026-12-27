@@ -213,9 +213,13 @@ def test_benchmark_page_keeps_plain_words_and_ai_fallback_text() -> None:
     source = (ROOT / "pages" / "21_병원_경영_Benchmark.py").read_text(encoding="utf-8")
     assert "AI 설명 보기" in source and "엑셀 리포트 내려받기" in source
     assert "AI 설명 연결 설정이 아직 없습니다" not in source
-    assert source.index('st.subheader("경영 브리핑")') < source.index('st.subheader("핵심 지표")')
-    assert source.index('st.subheader("핵심 지표")') < source.index('st.subheader("의료수익·의료이익률 추이")')
-    assert source.index('st.subheader("의료수익·의료이익률 추이")') < source.index('st.subheader("비용 구조")')
+    order = [
+        'section_title_html("핵심 지표")',
+        'section_title_html("의료수익·의료이익률 추이")',
+        'section_title_html("비용 구조")',
+        'st.expander("경영 브리핑")',
+    ]
+    assert sorted(order, key=source.index) == order
     assert "@st.cache_data" in source
     assert "_cached_screen_report" in source
     assert rs.has_banned_term(source) is None

@@ -11,6 +11,7 @@ New module, so a Streamlit process that keeps older modules after a deploy never
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from decimal import Decimal
 from typing import Any
 
@@ -49,10 +50,11 @@ from purchase_price.ui.theme import (
     notice_html,
 )
 
+CATEGORY_REFERENCE_V1 = True
 CATEGORY_MARKET_V1 = True
 # Runtime marker: the block names the 거래 기간 it was limited to (2026-10-10).
 CATEGORY_MARKET_PERIOD_V1 = True
-# Runtime marker: the 계산에서 뺀 거래 box lists 입력 오류 의심 lines with their reason.
+# Runtime marker: the 계산에서 뺀 거래 box lists 1대 가격 아님 lines with their reason.
 CATEGORY_MARKET_ENTRY_ERRORS_V1 = True
 # Runtime marker (2026-10-10): identical recent purchases from separate delivery requests are
 # shown once with their count.
@@ -78,6 +80,9 @@ CATEGORY_MARKET_COMPACT_V1 = True
 CATEGORY_MARKET_TIERS_V1 = True
 # Runtime marker (2026-11): the model tables show 품목명(식약처) after 모델.
 CATEGORY_MARKET_PRODUCT_NAME_V1 = True
+# Runtime marker (2026-12): one-line no-trade headline/subtext, topic_particle, folded 계산 기준.
+CATEGORY_MARKET_COMPACT_TEXT_V1 = True
+STATUS_TO_CHECK_V1 = True  # 「상태 확인 필요」(취소일 없는 코드 6)
 SECTION_TITLE = "같은 품목 시장"
 MODELS_TAB = "같은 품목의 다른 모델"
 BUYERS_TAB = "도입 기관"
@@ -88,13 +93,16 @@ CSS = """
 <style>
 .cm-cq {container-type:inline-size;}
 .cm-head {padding:22px 24px !important; margin:0 0 13px 0;}
-.cm-eyebrow {display:flex; align-items:center; gap:6px; color:var(--pc-teal); font-weight:800; font-size:12px;
+.cm-eyebrow {display:flex; align-items:center; gap:6px; color:#4a524c; font-weight:800; font-size:12px;
   margin-bottom:10px;}
 .cm-eyebrow::before {content:''; width:8px; height:8px; border-radius:50%; background:currentColor;}
 .cm-headline {font-size:22px; font-weight:800; line-height:1.45; letter-spacing:-0.6px; color:var(--pc-navy);
   margin:0 0 8px 0; word-break:keep-all;}
 .cm-headline.cm-small {font-size:19px;}
-.cm-basis {font-size:12.5px; color:#5B6C82; line-height:1.6; word-break:keep-all;}
+.cm-basis {font-size:12.5px; color:#667069; line-height:1.6; word-break:keep-all;}
+.cm-basis-fold {margin-top:8px;}
+.cm-basis-fold > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
+.cm-basis-fold[open] > summary {margin-bottom:4px;}
 .cm-cq .pc-metrics {margin:0 0 13px 0;}
 .cm-cq .pc-metric .pc-value {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .cm-grid {display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:13px; margin:0 0 6px 0;}
@@ -102,53 +110,49 @@ CSS = """
 .cm-card-title {font-size:15px; font-weight:800; color:var(--pc-navy); margin:0 0 10px 0; letter-spacing:-0.3px;}
 .cm-card-title span {font-size:12px; font-weight:400; color:var(--pc-muted); margin-left:6px;}
 .cm-grid .pc-table td, .cm-grid .pc-table th {padding:9px 10px;}
-.cm-grid .pc-table td:first-child {font-weight:700; color:#25466B;}
-.cm-empty {font-size:12px; color:#66768D; line-height:1.6; margin:8px 0 0 0;}
-.cm-recent {margin:14px 0 0 0; padding-top:12px; border-top:1px solid #EDF1F6;}
-.cm-recent-title {font-size:12px; font-weight:700; color:#5B6C82; margin:0 0 6px 0;}
-.cm-recent-row {display:flex; gap:10px; align-items:baseline; font-size:12px; color:#3E536C; line-height:1.5;
+.cm-grid .pc-table td:first-child {font-weight:700; color:#4a524c;}
+.cm-empty {font-size:12px; color:#667069; line-height:1.6; margin:8px 0 0 0;}
+.cm-recent {margin:14px 0 0 0; padding-top:12px; border-top:1px solid #e3e3dd;}
+.cm-recent-title {font-size:12px; font-weight:700; color:#667069; margin:0 0 6px 0;}
+.cm-recent-row {display:flex; gap:10px; align-items:baseline; font-size:12px; color:#4a524c; line-height:1.5;
   padding:4px 0;}
-.cm-recent-row .cm-date {color:#7A899B; flex:none; width:78px; font-variant-numeric:tabular-nums;}
+.cm-recent-row .cm-date {color:#667069; flex:none; width:78px; font-variant-numeric:tabular-nums;}
 .cm-recent-row .cm-who {flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .cm-recent-row .cm-price {flex:none; font-weight:700; color:var(--pc-navy); font-variant-numeric:tabular-nums;}
-.cm-excluded {background:#FFFBF2 !important; border-color:#F3E3C1 !important;}
+/* 흰 상자에 왼쪽 경고색 선: 통째 노란 바탕은 안전 경고보다 튄다. */
+.cm-excluded {border-left:3px solid var(--pc-warning) !important;}
 .cm-excluded ul {list-style:none; margin:0; padding:0;}
-.cm-excluded li {position:relative; font-size:12.5px; color:#4E3B12; line-height:1.55; padding:0 0 0 14px; margin:0 0 7px 0;
+.cm-excluded li {position:relative; font-size:12.5px; color:var(--pc-text); line-height:1.55; padding:0 0 0 14px; margin:0 0 7px 0;
   word-break:keep-all;}
 .cm-excluded li::before {content:''; position:absolute; left:0; top:7px; width:6px; height:6px; border-radius:50%;
-  background:#D97706;}
-.cm-excluded li b {color:#6B4A0B;}
-.cm-excluded li span {color:#8A6A2E; font-size:11.5px;}
-.cm-rule {font-size:11.5px; color:#7A6A4A; line-height:1.6; margin:10px 0 0 0; padding-top:10px;
-  border-top:1px solid #F1E4C8; word-break:keep-all;}
-.cm-strip {display:flex; flex-wrap:wrap; gap:10px 28px; padding:12px 18px !important; margin:0 0 14px 0;}
-.cm-strip-item {display:flex; align-items:center; gap:8px; min-width:0; flex:1 1 320px;}
-.cm-strip-label {font-size:12px; font-weight:700; color:#5B6C82; white-space:nowrap;}
-.cm-strip-note {font-size:11.5px; color:#7A899B; line-height:1.5; min-width:0; overflow:hidden; text-overflow:ellipsis;
-  white-space:nowrap;}
+  background:#9a5b00;}
+.cm-excluded li span {font-size:11.5px;}
+.cm-rule {font-size:11.5px; color:var(--pc-text); line-height:1.6; margin:10px 0 0 0; padding-top:10px;
+  border-top:1px solid var(--pc-border); word-break:keep-all;}
+
 .cm-top {padding:16px 20px !important; margin:0 0 12px 0;}
-.cm-top-caption {font-size:12px; color:#5B6C82; line-height:1.6; margin:0 0 10px 0; overflow-wrap:anywhere;}
+.cm-top-caption {font-size:12px; color:#667069; line-height:1.6; margin:0 0 10px 0; overflow-wrap:anywhere;}
 .cm-top-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 22px;}
 .cm-top-title {font-size:14px; font-weight:800; color:var(--pc-navy); margin:0 0 6px 0; letter-spacing:-0.3px;}
 .cm-top-list {list-style:none; margin:0; padding:0;}
 .cm-top-row {display:flex; gap:9px; align-items:flex-start; padding:7px 8px; border-radius:8px; margin:0 0 2px 0;}
-.cm-top-rank {flex:none; width:18px; font-size:12px; font-weight:800; color:#7A899B; font-variant-numeric:tabular-nums;}
+.cm-top-rank {flex:none; width:18px; font-size:12px; font-weight:800; color:#667069; font-variant-numeric:tabular-nums;}
 .cm-top-main {min-width:0; flex:1 1 auto;}
-.cm-top-name {font-size:13px; font-weight:700; color:#25466B; line-height:1.45; overflow-wrap:anywhere;}
-.cm-top-sub {font-size:12px; color:#5B6C82; line-height:1.5; overflow-wrap:anywhere;}
-.cm-top-me {background:#EEF6F5;}
+.cm-top-name {font-size:13px; font-weight:700; color:#4a524c; line-height:1.45; overflow-wrap:anywhere;}
+.cm-top-sub {font-size:12px; color:#667069; line-height:1.5; overflow-wrap:anywhere;}
+.cm-top-me {background:#e7f2ee;}
 .cm-top-link {color:inherit; text-decoration:underline; text-underline-offset:2px;}
 .cm-top-link:hover {color:var(--pc-teal);}
 .cm-top-me .cm-top-name {color:var(--pc-teal);}
 .cm-compact-line {font-size:17px; font-weight:800; color:var(--pc-navy); line-height:1.5; letter-spacing:-0.4px;
   margin:0 0 6px 0; overflow-wrap:anywhere;}
 .cm-compact-mine {color:var(--pc-teal);}
-.cm-tier {display:inline-block; min-width:46px; margin-right:8px; font-size:12px; font-weight:800; color:#5B6C82;}
+.cm-tier {display:inline-block; min-width:46px; margin-right:8px; font-size:12px; font-weight:800; color:#667069;}
 .cm-tier-me {display:inline-block; margin-left:8px; padding:1px 7px; border-radius:999px; font-size:11px;
-  font-weight:800; color:#0F6B63; background:#E2F3F1;}
-.cm-compact-more {display:inline-block; margin:10px 0 0 0; font-size:13px; font-weight:700; color:#25466B;}
-.cm-top-self {font-size:12.5px; color:#25466B; line-height:1.55; margin:8px 0 0 0; padding:8px 10px; border-radius:8px;
-  background:#EEF6F5; overflow-wrap:anywhere;}
+  font-weight:800; color:#0b6b55; background:#e7f2ee;}
+.cm-compact-more {display:inline-block; margin:10px 0 0 0; font-size:13px; font-weight:700; color:#0b6b55;}
+.cm-top-self {font-size:12.5px; color:#4a524c; line-height:1.55; margin:8px 0 0 0; padding:8px 10px; border-radius:8px;
+  background:#e7f2ee; overflow-wrap:anywhere;}
 .st-key-cm_block [data-baseweb="tab-list"] {gap:20px;}
 .st-key-cm_block [data-baseweb="tab"] p {font-size:13px;}
 .st-key-cm_block [data-baseweb="tab"][aria-selected="true"] p {font-weight:800;}
@@ -173,8 +177,6 @@ CSS = """
   .cm-recent-row {flex-wrap:wrap; row-gap:1px;}
   .cm-recent-row .cm-price {margin-left:auto;}
   .cm-recent-row .cm-who {order:3; flex:1 1 100%; white-space:normal; overflow:visible;}
-  .cm-strip-item {flex-wrap:wrap;}
-  .cm-strip-note {white-space:normal; overflow:visible;}
 }
 @container (max-width: 420px) {
   .cm-cq .pc-metrics {grid-template-columns:1fr;}
@@ -260,6 +262,35 @@ def basis_text(market: CategoryMarket) -> str:
     return " · ".join(parts)
 
 
+def topic_particle(word: str) -> str:
+    """'은' or '는' matching the final sound of ``word`` (Korean, digits, Latin letters)."""
+
+    for ch in reversed(str(word or "").strip()):
+        if "가" <= ch <= "힣":
+            return "은" if (ord(ch) - ord("가")) % 28 else "는"
+        if ch.isdigit():
+            # 0(영/십/백/천/만), 1(일), 3(삼), 6(육), 7(칠), 8(팔) end with a final consonant.
+            return "은" if ch in "013678" else "는"
+        if ch.isascii() and ch.isalpha():
+            # L(엘), M(엠), N(엔), R(알) end with a final consonant when read as model codes.
+            return "은" if ch.casefold() in "lmnr" else "는"
+    return "은"
+
+
+def basis_details_html(market: CategoryMarket) -> str:
+    """Fold the long calculation basis under <details><summary>계산 기준</summary>…</details>."""
+
+    text = basis_text(market)
+    if not text:
+        return ""
+    return (
+        '<details class="cm-basis-fold rl-keep">'
+        "<summary>계산 기준</summary>"
+        f'<div class="cm-basis">{esc(text)}</div>'
+        "</details>"
+    )
+
+
 def headline_html(market: CategoryMarket, *, searched_model: str = "", has_direct: bool = False) -> str:
     small = " cm-small" if has_direct else ""
     eyebrow = "다른 모델까지 본 시장" if has_direct else SECTION_TITLE
@@ -269,18 +300,18 @@ def headline_html(market: CategoryMarket, *, searched_model: str = "", has_direc
         '<div class="pc-card cm-head" id="category-market-head-v1">'
         f'<div class="cm-eyebrow">{esc(eyebrow)} · 참고 시세</div>'
         f'<div class="cm-headline{small}">{esc(headline_text(market, searched_model=searched_model, has_direct=has_direct))}</div>'
-        f'<div class="cm-basis">{esc(basis_text(market))}</div></div>'
+        f"{basis_details_html(market)}</div>"
     )
 
 
-def metric_cards_html(market: CategoryMarket) -> str:
+def metric_cards_html(market: CategoryMarket, *, other_models: bool = False) -> str:
     level = market.level
     per = unit_text(level.unit)
     if level.median is not None:
         note = f"장비 구매 {level.count:,}건 기준 · {won(level.low)} ~ {won(level.high)}"
         if level.count < 3:
             note = f"장비 구매 {level.count}건뿐이라 참고만 · {won(level.low)} ~ {won(level.high)}"
-        price = metric_card_html(f"{per} 가운데 값 (참고 시세)", won(level.median), note, tone=TONE_INFO)
+        price = metric_card_html(f"다른 모델 {per} 가운데 값" if other_models else f"{per} 가운데 값 (참고 시세)", won(level.median), note, tone=TONE_INFO)
     else:
         price = metric_card_html("참고 시세", "계산 안 됨", "가격을 셀 장비 구매가 없습니다", tone=TONE_MUTED)
     equipment = market.equipment
@@ -387,51 +418,47 @@ def exclusion_box_html(market: CategoryMarket) -> str:
     return (
         '<div class="pc-card cm-excluded" id="category-market-rules-v1">'
         '<div class="cm-card-title">계산에서 뺀 거래</div>'
-        f'{body}<div class="cm-rule">{esc(RULE_NOTE)}</div></div>'
+        f'{body}<details class="cm-basis-fold"><summary>제외 기준</summary><div class="cm-rule">{esc(RULE_NOTE)}</div></details></div>'
     )
 
 
 def no_trade_headline(market: CategoryMarket, searched_model: str) -> str:
-    """The conclusion headline when the model has no trade but its 품목 has some."""
+    """One-line conclusion headline when the searched model has no direct 나라장터 trade."""
 
-    product = product_label(market)
-    count = len(market.equipment)
-    if not count:
-        if market.outside_period and market.period_start:
-            return (
-                f"{searched_model}의 나라장터 거래는 없습니다 · 같은 품목({product}) 장비 구매도 "
-                f"{market.period_label} 안에는 없고, 거래 기간을 넓히면 {market.outside_period:,}건이 있습니다"
-            )
-        return f"{searched_model}의 나라장터 거래는 없습니다 · 같은 품목({product})의 다른 모델을 아래에 모았습니다"
-    within = f"{market.period_label} " if market.period_label and market.period_start else ""
-    return (
-        f"{searched_model}의 나라장터 거래는 없습니다 · 같은 품목({product}) {within}장비 구매 {count:,}건으로 "
-        "시세를 보여 드립니다"
-    )
+    del market
+    name = " ".join(str(searched_model or "").split()) or "이 모델"
+    return f"{name}{topic_particle(name)} 모델명이 적힌 나라장터 거래가 없습니다"
 
 
 def no_trade_basis(market: CategoryMarket) -> str:
-    text = "참고 시세는 같은 품목의 다른 모델 거래입니다. 같은 제품의 가격이 아니니 성능·구성을 함께 확인하세요."
-    basis = basis_text(market)
-    return f"{text} {basis}" if basis else text
+    """One-line subtext under the no-trade headline; detailed basis lives in basis_details_html."""
+
+    product = product_label(market)
+    count = len(market.equipment)
+    if count:
+        return "이 모델의 가격은 확인되지 않았습니다. 아래 금액은 같은 품목 다른 모델의 참고 시세입니다."
+    if market.outside_period and market.period_start:
+        return (
+            f"같은 품목 {product} 장비 구매도 {market.period_label} 안에는 없습니다. "
+            f"거래 기간을 넓히면 {market.outside_period:,}건이 있습니다."
+        )
+    return f"이 모델의 가격은 확인되지 않았습니다. 같은 품목 {product}의 장비 구매도 없습니다."
 
 
 _STRIP_TONES = {"ok": TONE_OK, "warn": "warn", "danger": "danger", "neutral": TONE_MUTED}
 
 
 def status_strip_html(cards: Sequence[object]) -> str:
-    """식약처 허가 · 안전·회수 as one compact line (label, dot + word, note) instead of big cards."""
+    """식약처 허가 · 안전·회수 as one small line (label, word); the details are in the 허가·회수 확인 tab."""
 
     items = []
     for card in cards:
         tone = _STRIP_TONES.get(str(getattr(card, "tone", "")), TONE_MUTED)
         items.append(
-            '<div class="cm-strip-item">'
-            f'<span class="cm-strip-label">{esc(getattr(card, "label", ""))}</span>'
+            f'{esc(getattr(card, "label", ""))} '
             f'<span class="pc-pill pc-{tone}">{esc(getattr(card, "value", ""))}</span>'
-            f'<span class="cm-strip-note">{esc(getattr(card, "note", ""))}</span></div>'
         )
-    return f'<div class="pc-card cm-strip" id="category-market-status-v1">{"".join(items)}</div>'
+    return f'<div class="pc-basis" id="category-market-status-v1">{" · ".join(items)}</div>'
 
 
 def summary_html(
@@ -445,7 +472,7 @@ def summary_html(
     return (
         CSS
         + f'<div class="cm-cq" id="category-market-v1">{head}</div>'
-        + metric_cards_html(market)
+        + metric_cards_html(market, other_models=not has_direct and not show_headline)
         + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{exclusion_box_html(market)}</div></div>'
     )
 
@@ -513,7 +540,7 @@ def top_models_caption(market: CategoryMarket) -> str:
             else " 거래가 많아 최근 거래부터 일부만 셉니다. 위 결론의 같은 제품 거래 수와 다를 수 있습니다."
         )
     return (
-        f"{scope}같은 품목의 장비 구매 줄만 셉니다(부품·수리, 동물용, 입력 오류 의심은 뺌).{truncated} {TOP_MODELS_NOTE}"
+        f"{scope}같은 품목의 장비 구매 줄만 셉니다(부품·수리, 동물용, 1대 가격이 아닌 거래는 뺌).{truncated} {TOP_MODELS_NOTE}"
     )
 
 
@@ -659,6 +686,7 @@ def _status_word(status: str) -> str:
         "국내 정상(품목)": "판매 가능(허가 기준)",
         "취소·취하": "취소됨",
         "취소·취하(품목)": "취소됨(허가 기준)",
+        "상태 확인 필요(품목)": "상태 확인 필요(허가 기준)",
         "수출용": "수출 전용",
         "수출용(품목)": "수출 전용(허가 기준)",
     }
@@ -745,7 +773,7 @@ def buyer_rows(
     return table, picked
 
 
-_KIND_LABEL = {"parts": "부품·수리", "veterinary": "동물용", KIND_ENTRY_ERROR: "입력 오류 의심"}
+_KIND_LABEL = {"parts": "부품·수리", "veterinary": "동물용", KIND_ENTRY_ERROR: "1대 가격 아님"}
 
 
 def supplier_rows(market: CategoryMarket) -> list[dict[str, object]]:
@@ -822,27 +850,34 @@ def render_category_market(
     render_company_lookup: Callable[[str, str], None] | None = None,
     model_count_note: str = "",
 ) -> None:
+    reference = not has_direct and not show_headline
     with st.container(key="cm_block"):
         if section_heading:
             st.markdown(f"#### {SECTION_TITLE}" + (f" · {market.period_label}" if market.period_label else ""))
-        st.markdown(
-            summary_html(market, searched_model=searched_model, has_direct=has_direct, show_headline=show_headline),
-            unsafe_allow_html=True,
-        )
-        labels = list(tab_labels(market))
-        tabs_key = f"cm_tabs::{key}"
-        table_actions.remember_tab_target(filter_result_key(key), tabs_key, labels[1])
-        models_tab, buyers_tab, suppliers_tab = table_actions.result_tabs(
-            labels, result_key=filter_result_key(key), tabs_key=tabs_key
-        )
-        with models_tab:
-            _render_models(
-                market, key=key, model_url=model_url, count_note=model_count_note, searched_model=searched_model
+        with st.container(key="cm_reference_price") if reference else nullcontext():
+            if reference:
+                st.markdown('<div id="cm-reference-price"></div>', unsafe_allow_html=True)
+            st.markdown(
+                summary_html(market, searched_model=searched_model, has_direct=has_direct, show_headline=show_headline),
+                unsafe_allow_html=True,
             )
-        with buyers_tab:
-            _render_buyers(market, key=key, on_open_trade=on_open_trade)
-        with suppliers_tab:
-            _render_suppliers(market, key=key, render_company_lookup=render_company_lookup)
+        with st.container(key="cm_reference_models") if reference else nullcontext():
+            if reference:
+                st.markdown('<div id="cm-reference-models"></div>', unsafe_allow_html=True)
+            labels = list(tab_labels(market))
+            tabs_key = f"cm_tabs::{key}"
+            table_actions.remember_tab_target(filter_result_key(key), tabs_key, labels[1])
+            models_tab, buyers_tab, suppliers_tab = table_actions.result_tabs(
+                labels, result_key=filter_result_key(key), tabs_key=tabs_key
+            )
+            with models_tab:
+                _render_models(
+                    market, key=key, model_url=model_url, count_note=model_count_note, searched_model=searched_model
+                )
+            with buyers_tab:
+                _render_buyers(market, key=key, on_open_trade=on_open_trade)
+            with suppliers_tab:
+                _render_suppliers(market, key=key, render_company_lookup=render_company_lookup)
 
 
 def _render_models(
@@ -899,8 +934,21 @@ def _model_table(rows: Sequence[Mapping[str, object]], *, key: str) -> None:
     }
     if any("가운데 값(원)" in row for row in rows):
         columns["가운데 값(원)"] = st.column_config.NumberColumn("가운데 값(원)", format=NUMBER_FORMAT, width=110)
+    priced = "가운데 값(원)" in columns
+    shown = [LINK_COLUMN, "모델", "제조·수입업체"]
+    shown += (
+        ["같은 제품 거래", *PRICE_COLUMNS] if priced else ["거래 자료 상태", "최근 거래"]
+    )
+    # 경고·상태는 알릴 것이 있을 때는 숨기지 않는다. 나머지 열은 표의 눈 모양 메뉴로 다시 켠다.
+    if any(row.get("참고") for row in rows):
+        shown.append("참고")
+    if any(not str(row.get("허가 상태", "")).startswith("판매 가능") for row in rows):
+        shown.append("허가 상태")
     st.dataframe(
         list(rows),
+        column_order=[name for name in shown if any(name in row for row in rows)],
+        row_height=36,
+        placeholder="—",
         use_container_width=True,
         hide_index=True,
         key=key,
@@ -910,14 +958,9 @@ def _model_table(rows: Sequence[Mapping[str, object]], *, key: str) -> None:
 
 
 def models_table_caption(market: CategoryMarket, count_note: str = "") -> str:
+    as_of = f"({market.data_as_of})" if market.data_as_of else ""
     return (
-        "식약처에 같은 품목으로 등록된 모델 전부입니다. 나라장터 거래 가격이 있는 모델은 위 표, 없는 모델은 아래 표에 있고, ▶ 표시는 검색한 모델입니다. "
-        f"'{LINK_COLUMN}' 칸의 '{LINK_TEXT}'를 누르면 그 모델의 가격 조사가 새 탭에서 열리고, 이 화면은 그대로 남습니다. "
-        "성능이나 서로 바꿔 쓸 수 있는지는 판단하지 않습니다. "
-        "거래 건수는 모델명이 같은 나라장터 거래만"
-        + (f" {market.data_as_of} 수집분 전체 기간으로" if market.data_as_of else " 전체 기간으로")
-        + " 셉니다"
-        + (" (위 거래 기간과 상관없이)." if market.period_start else ".")
+        f"▶는 검색한 모델입니다. 거래 건수는 전체 기간 수집분{as_of} 기준이며, 성능·호환 여부는 판단하지 않습니다."
         + (f" {count_note}" if count_note else "")
     )
 
@@ -943,7 +986,7 @@ def _render_buyers(
     include = False
     if excluded:
         include = st.checkbox(
-            f"부품·수리·동물용·입력 오류 의심 거래 {excluded}건도 보기",
+            f"부품·수리·동물용·1대 가격 아님 거래 {excluded}건도 보기",
             value=False,
             key=f"cm_buyers_all::{key}",
         )
@@ -976,6 +1019,8 @@ def _render_buyers(
 
     st.dataframe(
         rows,
+        row_height=36,
+        placeholder="—",
         use_container_width=True,
         hide_index=True,
         on_select=table_actions.pick_callback(base, picked),
@@ -991,9 +1036,8 @@ def _render_buyers(
         on_open_trade(pending)
     shown_limit = len(rows) >= BUYER_ROW_LIMIT
     st.caption(
-        "누가 언제 샀는지 최근 순으로 보여줍니다. 모델이 적히지 않은 거래(수요기관규격)는 '모델 미기재'로 두고, "
-        "사업명으로 무엇을 샀는지 확인하세요. 행을 누르면 조달청 공개 원문이 열립니다."
-        + (f" 최근 {BUYER_ROW_LIMIT}건까지만 보여줍니다." if shown_limit else "")
+        "행을 누르면 조달청 공개 원문이 열립니다."
+        + (f" 최근 {BUYER_ROW_LIMIT}건까지 표시합니다." if shown_limit else "")
     )
 
 
@@ -1017,6 +1061,8 @@ def _render_suppliers(
 
         st.dataframe(
             suppliers,
+            row_height=36,
+            placeholder="—",
             use_container_width=True,
             hide_index=True,
             on_select=table_actions.pick_callback(base, picked),
@@ -1027,9 +1073,8 @@ def _render_suppliers(
         )
         chosen = table_actions.get_filter(result_key).supplier
         st.caption(
-            "같은 품목 장비를 나라장터로 납품한 업체입니다(부품·수리·동물용 거래 제외). 납품 실적이 있다고 공식 총판이라는 "
-            f"뜻은 아닙니다. 업체 행을 고르면 '{BUYERS_TAB}' 탭이 그 업체의 납품 거래만 보여줍니다."
-            + (f" 지금 {chosen}의 거래만 보여주는 중입니다." if chosen else "")
+            f"업체를 누르면 '{BUYERS_TAB}' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
+            + (f" 지금 {chosen}만 표시 중." if chosen else "")
         )
     else:
         st.caption("같은 품목 장비를 납품한 업체가 없습니다.")
@@ -1040,15 +1085,14 @@ def _render_suppliers(
         return
     st.dataframe(
         companies,
+        row_height=36,
+        placeholder="—",
         use_container_width=True,
         hide_index=True,
         height=_table_height(len(companies), 360),
         column_config=number_column_config(companies),
     )
-    st.caption(
-        "제품을 들여오거나 만드는 회사로, 위 납품업체와는 다른 관계입니다. 이름이 비슷해도 같은 회사로 보지 않습니다. "
-        "공개 자료에는 전화번호가 없어 보여주지 않습니다. 주소는 아래에서 식약처 업허가로 확인할 수 있습니다."
-    )
+    st.caption("식약처 제조·수입업체는 위 납품업체와 다릅니다(전화번호 미공개).")
     if render_company_lookup is not None:
         selected = st.selectbox(
             "업체 하나 주소 확인",
@@ -1057,3 +1101,15 @@ def _render_suppliers(
         )
         if selected:
             render_company_lookup(selected, f"cm::{key}")
+
+
+def reference_heading_html(market: CategoryMarket, model: str, *, fallback: bool = False) -> str:
+    title = "철자가 비슷한 모델이 속한 품목의 시세" if fallback else "같은 품목 다른 모델의 시세"
+    return (
+        '<div class="cm-reference-heading"><span class="pc-pill pc-info">참고 시세</span>'
+        f'<strong>{esc(title)}</strong><b class="pc-pill pc-warn">{esc(model)}의 가격이 아닙니다</b>'
+        f'<span class="cm-reference-product">{esc(product_label(market))}</span></div>'
+    )
+
+
+ONE_MARKET_PRICE_V1 = True

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.machinery
+import re
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -29,27 +30,24 @@ NEW_PAGES = (
 
 def test_root_url_still_opens_the_price_search() -> None:
     source = HOME.read_text(encoding="utf-8")
-    assert 'st.Page("pages/1_대시보드.py", title="가격 조사", icon="🔎", default=True)' in source
+    assert 'st.Page("pages/1_대시보드.py", title="가격 조사", default=True)' in source
     assert 'url_path="home"' in source
     assert 'url_path="news-radar"' in source
     assert 'url_path="hospital-benchmark"' in source
     for label in ("홈", "가격 조사", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
-        assert f'label="{label}"' in source
+        assert re.search(rf'_menu_link\(\w+, "{label}"', source), label
     # 2026-12-21: 견적서 검토 is 가격 조사's result screen, registered but not a menu entry
-    assert 'label="견적서 검토"' not in source
+    assert "_menu_link(quote_detail_page" not in source
+    # 2026-12-26 소유자 결정: 메뉴에는 그림을 넣지 않는다(브라우저 탭 그림 하나만 남는다)
+    assert source.count(":material/") == 1
     assert 'st.Page("pages/2_견적_검토.py", title="견적서 검토"' in source
 
 
-def test_home_management_card_states_the_loaded_fiscal_year_not_pending_wording() -> None:
-    from purchase_price.services import hospital_benchmark
-
+def test_home_no_longer_shows_the_management_card() -> None:
+    # 2026-12-26 소유자 결정: 2024 회계연도 자료는 홈에 둘 값이 아니다. 병원 경영 비교 화면은 메뉴에 남는다.
     source = (REPO_ROOT / "pages" / "0_홈.py").read_text(encoding="utf-8")
-    assert "아직 연계 전" not in source
-    # UX v1.1 I0-b: the card shows the newest 경영 브리핑 first line (회계연도 · 비교병원 수) from the same
-    # committed data the 병원 경영 비교 page reads.
-    assert "hospital_benchmark.load_benchmark_data()" in source
-    assert "공시 기준" in source
-    assert hospital_benchmark.load_benchmark_data().fiscal_years  # the sentence is true for the committed data
+    assert "hospital_benchmark" not in source and "병원 경영 비교" not in source
+    assert "pages/21_병원_경영_Benchmark.py" in (REPO_ROOT / "Home.py").read_text(encoding="utf-8")
 
 
 def test_home_uses_the_app_name_and_the_new_menu_names() -> None:
@@ -57,27 +55,26 @@ def test_home_uses_the_app_name_and_the_new_menu_names() -> None:
     assert "page_header_html(APP_NAME" in source
     for old in ("AI Hospital Intelligence", "구매가격 조사", "News Radar", "Benchmark 열기", "병원 경영 Benchmark"):
         assert old not in source
-    for name in ("가격 조사", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
+    for name in ("가격 조사", "병원 뉴스", "신의료기술 고시"):
         assert f'"{name}"' in source
-    # two groups, in the same order as the sidebar
-    assert source.index("구매 업무") < source.index("병원 경영 정보")
+    # 시작 칸 → 최근 검토 → 참고 소식, 위에서 아래로
+    assert "견적서로 여러 품목 한 번에" in source
+    assert source.rindex("_render_start_box()") < source.rindex("_render_recent()") < source.rindex("_render_reference(_today)")
     for target in (
         "pages/1_대시보드.py",
-        "pages/4_의료기기_조회.py",
         "pages/20_병원_News_Radar.py",
-        "pages/21_병원_경영_Benchmark.py",
+        "pages/23_의료기술_지도.py",
     ):
         assert f'"{target}"' in source
         assert (REPO_ROOT / target).exists()
 
 
-def test_home_cards_make_the_native_page_link_cover_the_card() -> None:
+def test_home_has_no_move_card_group_and_links_the_reference_board_with_page_links() -> None:
     source = (REPO_ROOT / "pages" / "0_홈.py").read_text(encoding="utf-8")
-    assert '[data-testid="stElementContainer"]:has(> [data-testid="stPageLink"])' in source
-    assert "position:absolute;" in source
-    assert "inset:0;" in source
-    assert 'st.page_link(path, label=label, icon=icon, width="stretch")' in source
-    assert 'f"{title} 화면으로 이동"' in source
+    assert "_card_row" not in source and "height=142" not in source  # 이동 카드 묶음과 높이 고정 상자가 없다
+    assert '[data-testid="stElementContainer"]:has(> [data-testid="stPageLink"])' not in source
+    assert "position:absolute;" not in source  # 카드 전체를 덮는 링크 CSS 가 없다
+    assert 'st.page_link(path, label=label, width="stretch", query_params=query_params or None)' in source
 
 
 def test_new_screens_use_plain_words() -> None:

@@ -46,6 +46,19 @@ def test_status_index_prefers_active_and_needs_loading() -> None:
     assert set(index.values()) == {same.STATUS_ACTIVE, same.STATUS_CANCELLED}
 
 
+def test_code_6_without_a_date_stays_in_the_table_as_to_be_checked() -> None:
+    def rows(cancelled_on):
+        record = _record("A3", "제허 3", cancelled=True)
+        record.cancellation_status, record.cancellation_date = "6", cancelled_on
+        view = same.build_same_item_rows(LINKS, same.live_status_index([record]))
+        return {row["모델"]: row["식약처 상태"] for row in view.rows}, view.hidden_inactive
+
+    shown, hidden = rows(None)
+    assert shown["A3"] == "상태 확인 필요" and hidden == 0
+    shown, hidden = rows("2024-05-01")
+    assert "A3" not in shown and hidden == 1
+
+
 def test_rows_group_by_company_with_current_first_and_default_filters() -> None:
     index = same.live_status_index([_record("A1", "제허 1"), _record("A3", "제허 3"), _record("C1", "제허 9", cancelled=True), _record("B1", "제허 2")])
     view = same.build_same_item_rows(LINKS, index)

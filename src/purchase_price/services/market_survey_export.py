@@ -50,7 +50,7 @@ def _price_summary_rows(result: PriceResult) -> list[tuple[str, str]]:
     if summary.excluded_count > 0:
         units = ", ".join(summary.other_units) if summary.other_units else "없음"
         priced += (
-            f" (제외 {summary.excluded_count}건: 입력 오류 의심 {summary.entry_error_count}"
+            f" (제외 {summary.excluded_count}건: 1대 가격 아님 {summary.entry_error_count}"
             f" · 다른 단위 {summary.other_unit_count}({units}))"
         )
     if summary.priced_count == 0 or summary.median is None:
@@ -175,7 +175,7 @@ def build_market_survey_workbook(
 
     price_result, when given, adds the contract's price statistics to the summary sheet
     (never recomputed here). direct_row_basis is filled by the caller, one entry per
-    direct_rows item ('포함' / '제외 (다른 단위)' / '제외 (입력 오류 의심)'); the extra
+    direct_rows item ('포함' / '제외 (다른 단위)' / '제외 (1대 가격 아님)'); the extra
     A_B column appears only when price_result is given and the lengths match.
     """
 
@@ -299,3 +299,6 @@ def build_quote_review_workbook(
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
+
+
+ONE_MARKET_PRICE_V1 = True

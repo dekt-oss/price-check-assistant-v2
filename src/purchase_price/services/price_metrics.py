@@ -10,7 +10,7 @@ Rules (``docs/metrics/price.md`` is the plain-language copy; keep both in step):
 
 * Input is same-model trades only: 식약처 identity exact or a verified alias (match grade A/B).
   Similar-item (C/D/X) trades are never priced here.
-* 입력 오류 의심 lines (``price_entry_check.entry_error``: unit price 10원 or less, swapped 단가/수량)
+* 1대 가격 아님 lines (``price_entry_check.entry_error``: unit price 10원 or less, swapped 단가/수량)
   are counted and listed, never priced.
 * Period: a trade is in the period when its date is on or after the cutoff; a trade without a
   readable date stays in every period (same as the screen).
@@ -153,7 +153,7 @@ class PriceTrade:
     @property
     def entry_error_reason(self) -> str | None:
         price = self.unit_price if self.unit_price is not None else Decimal("0")
-        found = entry_error(price, self.quantity, self.total_amount, self.unit)
+        found = entry_error(price, self.quantity, self.total_amount, self.unit, record_id=self.record_id)
         return found.reason if found is not None else None
 
 
@@ -292,7 +292,7 @@ def summarize_same_model(
     total_quantity = (
         sum(quantities, Decimal("0")) if priced and all(q is not None and q > 0 for q in quantities) else None
     )
-    dates = sorted(trade.trade_date[:10] for trade in in_scope if trade.date_value is not None)
+    dates = sorted(trade.trade_date[:10] for trade in valid if trade.date_value is not None)
     return SameModelSummary(
         cutoff=cutoff,
         main_unit=chosen,
@@ -656,3 +656,6 @@ def price_trend(summary: SameModelSummary, *, today: date) -> PriceTrend:
             )
             return PriceTrend(granularity, buckets, before, after, percent)
     return PriceTrend(None, _buckets(summary.priced_trades, "year", today), None, None, None)
+
+
+ONE_MARKET_PRICE_V1 = True

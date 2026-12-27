@@ -1,186 +1,89 @@
-"""병원 구매정보 도우미 홈.
+"""병원 구매정보 도우미 홈 — "오늘" 화면(C안 PR 3b).
 
-구매 업무(가격 조사 · 의료기기 허가·안전)와 병원 경영 정보(병원 뉴스 · 병원 경영 비교)로
-들어가는 한 화면. 숫자는 모두 이 세션에서 실제로 확인된 것만 보여 주고, 아직 연계되지 않은 자료는 그렇게 말한다.
+맨 위에서 바로 가격 조사를 시작하고, 이 창에서 최근 검토한 것을 이어서 보고, 참고 소식(병원 뉴스 · 신의료기술 고시)은
+눌러서 원문이나 상세 화면으로 갈 수 있는 목록으로 본다. 숫자는 모두 이 세션에서 실제로 확인된 것만 보여 주고, 자료를 못 읽으면 그렇게 말한다.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import importlib
+from datetime import UTC, date, datetime
 
 import streamlit as st
 from streamlit.errors import StreamlitPageNotFoundError
 
 from purchase_price.config import get_settings
-from purchase_price.services import hospital_benchmark, hospital_report
+from purchase_price.services import medtech
 from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
-from purchase_price.services.hospital_master import PEER_GROUP_LABELS, PEER_REGION
 from purchase_price.services.news_radar import NewsRadarState, seoul_time_text, summarize
-from purchase_price.ui.equipment_radar import enabled as radar_enabled
-from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
-from purchase_price.ui.theme import (
-    APP_NAME,
-    TONE_INFO,
-    TONE_MUTED,
-    TONE_OK,
-    TONE_WARN,
-    esc,
-    metric_card_html,
-    metric_row_html,
-    page_header_html,
+from purchase_price.ui import (
+    medtech_map,
+    news_board,
+    quote_input,
+    recent_reviews,
+    table_actions,
+    theme,
 )
+from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
+from purchase_price.ui.theme import APP_NAME, esc, page_header_html
 
 hydrate_streamlit_runtime_secrets()
 
+if not hasattr(recent_reviews, "RECENT_REVIEWS_STAGE_OPEN_V1"):  # 재시작 없이 배포되면 옛 사본이 남는다: 이 모듈만 다시 읽는다
+    try:
+        importlib.invalidate_caches()
+        importlib.reload(recent_reviews)
+    except Exception:  # noqa: BLE001 - 홈은 이 때문에 멈추지 않는다
+        pass
+
 NEWS_STATE_KEY = "news_radar_state"
-# Written by the 가격 조사 page (pages/1_대시보드.py _remember_search): [(검색어, "HH:MM"), ...], newest first.
-RECENT_SEARCHES_KEY = "home_recent_searches"
-RECENT_SHOWN = 3
-# Runtime marker (UX v1.1 I0-a): the price card shows this session's recent searches.
-HOME_RECENT_SEARCHES_V1 = True
-# Runtime marker (UX v1.1 I0-b): the news card counts the auto-collected 주요 이슈 (H1 index) and the
-# management card shows the newest 경영 브리핑 first line (H2) instead of session-only numbers.
-HOME_TRACK_H_CARDS_V1 = True
-HOME_SUBTITLE = "구매 업무와 병원 경영 정보를 한곳에서 확인합니다."
 # The stored news list is re-read at most this often (same as the 병원 뉴스 page).
 NEWS_INDEX_CACHE_SECONDS = 300
-# 우리 병원 for the home briefing; the 병원 경영 비교 page opens on the same hospital and peer group.
-BRIEFING_TARGET_ID = "H-BUSAN-PAIK"
-BRIEFING_PEER_KIND = PEER_REGION
-
-# (제목, 설명, 이동할 페이지, 아이콘). 사이드 메뉴의 이름과 같게 둔다.
-PURCHASE_CARDS = (
-    (
-        "가격 조사",
-        "제품명·모델명을 검색하거나 견적서를 올려 나라장터 거래가격과 비교합니다.",
-        "pages/1_대시보드.py",
-        "🔎",
-    ),
-    (
-        "의료기기 허가·안전",
-        "식약처 허가, 회수·판매중지, 공급업체, UDI-DI를 확인합니다.",
-        "pages/4_의료기기_조회.py",
-        "🏥",
-    ),
-    (
-        "의료장비 최신동향",
-        "대학병원 장비 공고·도입 동향과 식약처 허가·회수·UDI를 한곳에서 봅니다.",
-        "pages/22_주요장비_Radar.py",
-        "📡",
-    ),
-)
-MANAGEMENT_CARDS = (
-    (
-        "병원 뉴스",
-        "등록한 키워드로 병원·정책·경쟁기관 기사를 자동으로 확인합니다.",
-        "pages/20_병원_News_Radar.py",
-        "📰",
-    ),
-    (
-        "병원 경영 비교",
-        "공개 회계·병상 자료로 병원을 같은 기준에서 비교합니다.",
-        "pages/21_병원_경영_Benchmark.py",
-        "📈",
-    ),
-)
+PRICE_PAGE = "pages/1_대시보드.py"
+NEWS_PAGE = "pages/20_병원_News_Radar.py"
+MEDTECH_PAGE = "pages/23_의료기술_지도.py"
+RECENT_TABLE = "today_recent_table"
+HOME_LINES = 5  # 참고 소식 칸마다 보여 줄 줄 수
+SEARCH_PLACEHOLDER = "모델명 · 품목명 · 업체명 · 허가번호"
 
 HOME_CSS = """
 <style>
-.pc-home-metrics .pc-metrics {grid-template-columns:repeat(3,minmax(0,1fr));}
-.pc-home-group {font-size:17px; font-weight:700; color:var(--pc-navy); margin:26px 0 12px 0;}
-.pc-home-recent {font-size:13px; color:#5B6C82; margin:-4px 0 10px 0; line-height:1.8; word-break:keep-all;}
-.pc-home-recent a {color:#1D4ED8; font-weight:700; text-decoration:none; white-space:nowrap;}
-.pc-home-recent a:focus-visible {outline:2px solid #376FD0; outline-offset:2px; border-radius:3px;}
-.pc-home-card h4 {font-size:16px; font-weight:800; color:var(--pc-navy); margin:2px 0 6px 0;}
-.pc-home-card p {font-size:13px; color:#5B6C82; line-height:1.6; margin:0 0 6px 0; min-height:42px; word-break:keep-all;}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) {
-  position:relative;
-  transition:border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card):hover {
-  border-color:#7FA6E8;
-  box-shadow:0 8px 20px rgba(25, 62, 116, 0.10);
-  transform:translateY(-1px);
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card):focus-within {
-  border-color:#376FD0;
-  box-shadow:0 0 0 3px rgba(55, 111, 208, 0.18);
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stElementContainer"]:has(> [data-testid="stPageLink"]) {
-  position:absolute;
-  inset:0;
-  z-index:2;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stPageLink"] {
-  width:100%;
-  height:100%;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stPageLink"] > div,
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stPageLink"] a {
-  width:100%;
-  height:100%;
-  min-height:100%;
-  border:0;
-  background:transparent;
-  font-size:0;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stPageLink"] a > span {
-  position:absolute;
-  width:1px;
-  height:1px;
-  padding:0;
-  margin:-1px;
-  overflow:hidden;
-  clip:rect(0, 0, 0, 0);
-  white-space:nowrap;
-  border:0;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stPageLink"] a::after {
-  content:"→";
-  position:absolute;
-  right:16px;
-  bottom:13px;
-  color:#376FD0;
-  font-size:20px;
-  line-height:1;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.pc-home-card) [data-testid="stPageLink"] a:hover {
-  background:transparent;
+.pc-home-head {display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 16px; margin-bottom:6px;}
+.pc-home-date {font-size:15px; color:var(--pc-muted); margin:0 0 6px 0;}
+.pc-home-h {font-size:17px; font-weight:700; color:var(--pc-navy); margin:0 0 8px 0;}
+.pc-home-sub {font-size:14px; color:var(--pc-text-2); line-height:1.6; margin:0; word-break:keep-all;}
+.pc-home-sec {font-size:17px; font-weight:700; color:var(--pc-navy); margin:22px 0 6px 0;}
+.pc-home-ref {display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px;}
+.pc-home-ref h4 {margin:0; padding:0; font-size:18px; font-weight:750; letter-spacing:-0.4px; color:var(--pc-navy);}
+.pc-home-ref > span {font-size:14px; color:var(--pc-muted);}
+.pc-home-note {margin:8px 0 6px; font-size:13.5px; line-height:1.6; color:var(--pc-muted);}
+/* 고시 줄: 줄 전체가 상세 화면으로 가는 링크 */
+.st-key-pc_sheet_home_medtech [data-testid="stVerticalBlock"], .st-key-home_medtech_rows {gap:0;}
+.st-key-home_medtech_rows {margin:8px 0 6px;}
+.st-key-home_medtech_rows [data-testid="stPageLink-NavLink"] {padding:11px 0; border-radius:0; border-bottom:1px solid var(--pc-border);}
+.st-key-home_medtech_rows [data-testid="stElementContainer"]:last-child [data-testid="stPageLink-NavLink"] {border-bottom:0;}
+.st-key-home_medtech_rows [data-testid="stPageLink-NavLink"] p {font-size:16px; line-height:1.5; white-space:normal; word-break:keep-all; color:var(--pc-text);}
+.st-key-home_medtech_rows [data-testid="stPageLink-NavLink"]:hover {background:transparent;}
+.st-key-home_medtech_rows [data-testid="stPageLink-NavLink"]:hover p {color:var(--pc-primary); text-decoration:underline; text-underline-offset:3px;}
+@media (max-width: 1100px) {
+  .st-key-home_ref > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {flex-wrap:wrap;}
+  .st-key-home_ref > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 100%; min-width:100%;}
 }
 </style>
 """
 
 
-def recent_searches(state: object) -> list[tuple[str, str]]:
-    """(검색어, 시각) pairs the 가격 조사 page stored in this session; anything malformed is skipped."""
+def today_text(today: date) -> str:
+    """'2026년 12월 24일 목요일'"""
 
-    items = []
-    for item in state if isinstance(state, (list, tuple)) else ():
-        if isinstance(item, (list, tuple)) and len(item) == 2 and str(item[0]).strip():
-            items.append((str(item[0]).strip(), str(item[1] or "").strip()))
-    return items
-
-
-def recent_links_html(items: list[tuple[str, str]]) -> str:
-    """'최근 조사 · PNB-704 (14:05) · …' as links that reopen the result (root URL = 가격 조사)."""
-
-    from urllib.parse import quote
-
-    if not items:
-        return ""
-    links = " · ".join(
-        f'<a href="./?q={esc(quote(query))}" target="_self">{esc(query)}</a>'
-        + (f" ({esc(when)})" if when else "")
-        for query, when in items[:RECENT_SHOWN]
-    )
-    return f'<div class="pc-home-recent" id="home-recent-searches-v1">최근 조사 · {links}</div>'
+    return f"{medtech_map.date_text(today)} {'월화수목금토일'[today.weekday()]}요일"
 
 
 def news_overview(
     index: nri.NewsRadarIndex, groups: tuple[radar.KeywordGroup, ...], *, now: datetime
-) -> tuple[int, int, datetime | None]:
-    """(최근 3일 주요 이슈 수, 오늘 제목 일치 기사 수, 마지막 자동 확인 시각) from the stored list.
+) -> tuple[int, int, datetime | None, str]:
+    """(최근 3일 주요 이슈 수, 오늘 제목 일치 기사 수, 마지막 자동 확인 시각, 많이 보도된 이슈 목록 HTML) from the stored list.
 
     Same window as the 병원 뉴스 page (latest article within 72 hours). Only issues that more than one
     article reported count here — a single article is a cluster too, and counting those would show
@@ -189,9 +92,8 @@ def news_overview(
     """
 
     keywords = [keyword for group in groups for keyword in group.keywords]
-    issue_count = sum(
-        1 for issue in radar.recent_news_issues(index.issues, now=now) if issue.article_count >= 2
-    )
+    issues = [issue for issue in radar.recent_news_issues(index.issues, now=now) if issue.article_count >= 2]
+    top = sorted(issues, key=lambda issue: -issue.source_count)[:HOME_LINES]
     relevant = (
         ranked.entry
         for ranked in radar.rank_entries(index.items.values(), keywords, include_ignored=True)
@@ -199,18 +101,9 @@ def news_overview(
     )
     today_count = summarize(relevant, today=radar.to_seoul(now).date()).today
     last_run = index.last_run
-    return issue_count, today_count, last_run.finished_at if last_run is not None else None
-
-
-def briefing_line(briefing: object) -> str:
-    """The one sentence the home shows under the briefing heading: the hold/status text, else the
-    largest difference. Never a judgement — the briefing itself is built without them."""
-
-    status = getattr(briefing, "status", None)
-    if status:
-        return str(status)
-    differences = getattr(briefing, "differences", ())
-    return str(differences[0].text) if differences else "허용폭을 넘는 차이가 없습니다."
+    return len(issues), today_count, (
+        last_run.finished_at if last_run is not None else None
+    ), news_board.issue_list_html(top, index.items, keywords) if top else ""
 
 
 def _news_store() -> nri.NewsRadarStore | None:
@@ -221,7 +114,7 @@ def _news_store() -> nri.NewsRadarStore | None:
 
 
 @st.cache_data(ttl=NEWS_INDEX_CACHE_SECONDS, show_spinner=False)
-def _load_news_overview(source: str) -> tuple[int, int, datetime | None] | tuple[()] | None:
+def _load_news_overview(source: str) -> tuple[int, int, datetime | None, str] | tuple[()] | None:
     """Stored-list numbers; ``()`` when no list has been collected yet; None when it cannot be read.
     ``source`` only keys the cache."""
 
@@ -231,155 +124,191 @@ def _load_news_overview(source: str) -> tuple[int, int, datetime | None] | tuple
         return None
     try:
         index = store.read_index()
+        if index is None:
+            return ()
+        return news_overview(index, radar.load_keyword_groups(), now=datetime.now(UTC))
     except Exception:
         return None
-    if index is None:
-        return ()
-    return news_overview(index, radar.load_keyword_groups(), now=datetime.now(UTC))
 
 
 @st.cache_data(show_spinner=False)
-def _latest_briefing() -> tuple[str, int, int, str] | None:
-    """(병원 이름, 회계연도, 비교병원 수, 한 줄) for 우리 병원 vs 지역 비교군 on the newest 회계연도.
+def _load_medtech_recent(stamp: tuple[int | None, ...], today_iso: str) -> tuple[tuple[str, str, str], ...] | None:
+    """새로 시작한 순서의 (기술 번호, 시작일 글, 이름) — None when the notices cannot be read.
+    ``stamp`` (the data files' change marks) only keys the cache, so a monthly update shows up."""
 
-    None when the committed 회계정보 공시 data is missing. The sentence comes from the same
-    ``ManagementBriefing`` the 병원 경영 비교 page and its downloads use.
-    """
-
+    del stamp
     try:
-        data = hospital_benchmark.load_benchmark_data()
-        years = data.fiscal_years
-        target = data.master.get(BRIEFING_TARGET_ID) or next(
-            (hospital for hospital in data.master.hospitals if hospital.group == "core"), None
+        # the 신의료기술 고시 screen's own date shape
+        from purchase_price.ui.medtech_notices_view import date_dots
+
+        cards = medtech.recently_started(medtech.load_catalog(), date.fromisoformat(today_iso), limit=HOME_LINES)
+        return tuple(
+            (card.item.tech_id, date_dots(card.item.start), card.curation.easy_name if card.curation else card.item.title)
+            for card in cards
         )
-        if not years or target is None:
-            return None
-        report = hospital_report.build_report(data, target, BRIEFING_PEER_KIND, max(years))
     except Exception:
         return None
-    briefing = report.briefing
-    return target.short_name, briefing.fiscal_year, briefing.peer_count, briefing_line(briefing)
 
 
-def _page_link(path: str, label: str, icon: str) -> None:
+def _page_link(path: str, label: str, **query_params: str) -> None:
     """Link to a sibling page; when this file runs on its own (startup smoke) just say so."""
 
     try:
-        st.page_link(path, label=label, icon=icon, width="stretch")
+        st.page_link(path, label=label, width="stretch", query_params=query_params or None)
     except StreamlitPageNotFoundError:
         st.caption(f"{label} (홈 화면에서 열 수 있습니다)")
 
 
-def _card_row(cards: tuple[tuple[str, str, str, str], ...], per_row: int = 3) -> None:
-    columns = st.columns(per_row)
-    for column, (title, text, path, icon) in zip(columns, cards, strict=False):
-        with column, st.container(border=True, height=142):
-            st.markdown(
-                f'<div class="pc-home-card"><h4>{esc(title)}</h4><p>{esc(text)}</p></div>',
-                unsafe_allow_html=True,
-            )
-            _page_link(path, f"{title} 화면으로 이동", icon)
+def _open_price_page(query: str, *, quote_text: str = "", period_label: str = "") -> None:
+    """Leave for the 가격 조사 page on ``query``. The quote and period wait in the session (not the address)."""
+
+    target = recent_reviews.stage_open(st.session_state, query, quote_text=quote_text, period_label=period_label)
+    st.switch_page(PRICE_PAGE, query_params={"q": target})
 
 
-st.markdown(HOME_CSS, unsafe_allow_html=True)
-st.markdown(page_header_html(APP_NAME, subtitle=HOME_SUBTITLE), unsafe_allow_html=True)
+def _reference_html(title: str, sub: str, body_html: str = "", note: str = "") -> str:
+    return (
+        f'<div class="pc-home-ref"><h4>{esc(title)}</h4><span>{esc(sub)}</span></div>{body_html}'
+        + (f'<p class="pc-home-note">{esc(note)}</p>' if note else "")
+    )
 
-recent = recent_searches(st.session_state.get(RECENT_SEARCHES_KEY))
-naver_ready = get_settings().naver_configured
-news_store = _news_store()
 
-if news_store is not None:
-    # Auto-collected list (H1): the same 주요 이슈 the 병원 뉴스 page shows at the top.
-    overview = _load_news_overview(news_store.describe())
-    if overview is None:
-        news_card = metric_card_html(
-            "병원 뉴스 · 최근 3일 주요 이슈",
-            "확인 안 됨",
-            "자동 수집 자료를 불러오지 못했습니다. 병원 뉴스 화면에서 다시 확인해 주세요.",
-            TONE_WARN,
+def _news_html() -> str:
+    title, sub = "병원 뉴스", "최근 3일 주요 이슈"
+    news_store = _news_store()
+    if news_store is not None:
+        # Auto-collected list (H1): the same 주요 이슈 the 병원 뉴스 page shows at the top.
+        overview = _load_news_overview(news_store.describe())
+        if overview is None:
+            note = "자동 수집 자료를 불러오지 못했습니다. 병원 뉴스 화면에서 다시 확인해 주세요."
+            return _reference_html(title, f"{sub} 확인 안 됨", note=note)
+        if overview == ():
+            return _reference_html(title, f"{sub} 0건", note="아직 자동 수집 자료가 없습니다. 다음 자동 확인 뒤 표시됩니다.")
+        issue_count, today_count, last_checked, issues_html = overview
+        return _reference_html(
+            title,
+            f"{sub} {issue_count}건 가운데 많이 보도된 순",
+            issues_html,
+            f"오늘 기사 {today_count}건 · 자동 확인 {seoul_time_text(last_checked)}",
         )
-    elif overview == ():
-        news_card = metric_card_html(
-            "병원 뉴스 · 최근 3일 주요 이슈",
-            "0건",
-            "아직 자동 수집 자료가 없습니다. 다음 자동 확인 뒤 표시됩니다.",
-            TONE_MUTED,
-        )
-    else:
-        issue_count, today_count, last_checked = overview
-        news_card = metric_card_html(
-            "병원 뉴스 · 최근 3일 주요 이슈",
-            f"{issue_count}건",
-            f"기사 2건 이상 묶인 이슈 · 오늘 기사 {today_count}건 · 자동 확인 {seoul_time_text(last_checked)}",
-            TONE_OK if issue_count else TONE_MUTED,
-        )
-else:
     # No stored list (no R2 and no local file): fall back to what this session checked by hand.
     radar_state = st.session_state.get(NEWS_STATE_KEY)
     if not isinstance(radar_state, NewsRadarState):
         radar_state = NewsRadarState()
-    radar_summary = summarize(radar_state.entries.values())
     if radar_state.last_scan_at is None:
-        news_sub = (
+        note = (
             "이 세션에서 아직 기사를 확인하지 않았습니다."
-            if naver_ready
+            if get_settings().naver_configured
             else "뉴스 검색 연결 설정이 아직 없습니다."
         )
-        news_tone = TONE_MUTED if naver_ready else TONE_WARN
     else:
-        news_sub = f"마지막 확인 {seoul_time_text(radar_state.last_scan_at)}"
-        news_tone = TONE_OK
-    news_card = metric_card_html("병원 뉴스 · 새 관심기사", f"{radar_summary.unread}건", news_sub, news_tone)
+        note = f"마지막 확인 {seoul_time_text(radar_state.last_scan_at)}"
+    return _reference_html(title, f"새 관심기사 {summarize(radar_state.entries.values()).unread}건", note=note)
 
-latest = _latest_briefing()
-if latest is None:
-    management_card = metric_card_html(
-        "병원 경영 비교 · 최신 경영 브리핑",
-        "자료 없음",
-        "회계공시 자료가 아직 올라와 있지 않습니다.",
-        TONE_WARN,
-    )
-else:
-    target_name, fiscal_year, peer_count, line = latest
-    management_card = metric_card_html(
-        f"병원 경영 비교 · {target_name} 브리핑",
-        f"{fiscal_year}년 공시 기준",
-        f"{PEER_GROUP_LABELS.get(BRIEFING_PEER_KIND, BRIEFING_PEER_KIND)} {peer_count}곳 · {line}",
-        TONE_WARN if line.startswith("기준 병원") else TONE_INFO,
-    )
 
+def _render_medtech(today: date) -> None:
+    """새로 시작한 고시부터. 줄을 누르면 그 기술의 상세 화면이 열린다."""
+
+    recent = _load_medtech_recent(medtech_map.data_stamp(medtech.DEFAULT_DATA_DIR), today.isoformat())
+    note = ""
+    if recent is None:
+        note = "고시 자료를 읽지 못했습니다. 신의료기술 고시 화면에서 다시 확인해 주세요."
+    elif not recent:
+        note = "지금 고시 기간 중인 기술이 없습니다."
+    st.markdown(_reference_html("신의료기술 고시", "최근 시작한 순", note=note), unsafe_allow_html=True)
+    if recent:
+        with st.container(key="home_medtech_rows"):
+            for tech_id, start, name in recent:
+                _page_link(MEDTECH_PAGE, f":gray[{start}]  {name}", tech=tech_id)
+
+
+def _render_start_box() -> None:
+    """머리글 바로 아래 한 상자: 가격 조사 시작(왼쪽)과 견적서 올리기(오른쪽)."""
+
+    with theme.sheet("home_start"):
+        with st.container():
+            st.markdown('<div class="pc-home-h">가격 조사</div>', unsafe_allow_html=True)
+            with st.form("today_price_search", border=False):
+                query_col, quote_col, go_col = st.columns([5, 2.4, 1.4], gap="small", vertical_alignment="bottom")
+                query = query_col.text_input("검색어", placeholder=SEARCH_PLACEHOLDER)
+                quote_text = quote_col.text_input("견적 단가 (선택)", placeholder="예: 6,500,000 · 650만")
+                submitted = go_col.form_submit_button("가격 조사", type="primary", width="stretch")
+            if submitted:
+                parsed = quote_input.parse_quote_input(quote_text)  # 가격 조사 화면과 같은 읽기·같은 안내
+                if not query.strip():
+                    st.warning("검색어를 넣어 주세요. 모델명 · 품목명 · 업체명 · 허가번호 가운데 하나면 됩니다.")
+                elif parsed.error:
+                    st.warning(parsed.error)
+                else:
+                    _open_price_page(query, quote_text=quote_text.strip())
+        note_col, upload_col = st.columns([5, 1.4], gap="small", vertical_alignment="center")
+        with note_col:
+            st.markdown(
+                '<div class="pc-home-sub"><b>견적서로 여러 품목 한 번에</b> · PDF · Excel · 사진 견적서를 올리면 모든 품목을 한 번에 비교합니다.</div>',
+                unsafe_allow_html=True,
+            )
+        with upload_col:
+            if st.button("견적서 올리기", key="today_upload_quote", width="stretch"):
+                # 이전 검색 결과가 남아 있으면 올리는 칸이 접힌 결과 화면이 열린다: 지우고 시작 화면으로 보낸다.
+                recent_reviews.stage_open(st.session_state, "")
+                st.switch_page(PRICE_PAGE)
+
+
+def _render_recent() -> None:
+    """최근 검토: 가격 조사 시작 화면과 같은 기록·같은 칸 글. 행을 고르면 그 검색을 견적·거래 기간과 함께 다시 연다."""
+
+    st.markdown('<div class="pc-home-sec">최근 검토</div>', unsafe_allow_html=True)
+    items = recent_reviews.records(st.session_state.get(recent_reviews.SESSION_KEY))
+    if not items:
+        st.caption("이 창에서 조사한 것이 여기에 남습니다.")
+        return
+    st.caption("이 창에서 조사한 것 · 행을 누르면 이어서 봅니다")
+    event = st.dataframe(
+        recent_reviews.table_rows(items, datetime.now(recent_reviews.KST)),
+        use_container_width=True,
+        hide_index=True,
+        key=table_actions.table_key(RECENT_TABLE),
+        on_select="rerun",
+        selection_mode="single-row",
+    )
+    picked = table_actions.selected_row(event)
+    if picked is not None:
+        # 표의 key 판을 올려 선택을 비운다: 이동하지 못해 이 화면에 남아도 같은 행이 되풀이해 열리지 않는다.
+        st.session_state[f"{RECENT_TABLE}::version"] = int(st.session_state.get(f"{RECENT_TABLE}::version", 0)) + 1
+        if 0 <= picked < len(items):
+            _open_price_page(
+                items[picked]["query"],
+                quote_text=str(items[picked].get("quote") or ""),
+                period_label=str(items[picked].get("period") or ""),
+            )
+
+
+def _render_reference(today: date) -> None:
+    """참고 소식: 뉴스는 대표 기사로, 고시는 그 기술의 상세 화면으로 바로 간다(화면 이동은 세션을 지키는 page_link)."""
+
+    st.markdown('<div class="pc-home-sec">참고 소식</div>', unsafe_allow_html=True)
+    with st.container(key="home_ref"):
+        with_medtech = medtech_map.enabled()
+        columns = st.columns([1.25, 1] if with_medtech else 1, gap="small")
+        with columns[0], theme.sheet("home_news"):
+            st.markdown(_news_html(), unsafe_allow_html=True)
+            _page_link(NEWS_PAGE, "병원 뉴스 모두 보기")
+        if with_medtech:
+            with columns[1], theme.sheet("home_medtech"):
+                _render_medtech(today)
+                _page_link(MEDTECH_PAGE, "신의료기술 고시 모두 보기")
+
+
+_today = medtech_map.today_kst()
+# 모양 규칙을 제목과 한 덩어리로 넣는다: 따로 두면 빈 칸만큼 제목이 다른 메뉴보다 내려간다.
 st.markdown(
-    '<div class="pc-home-group">오늘의 현황</div>'
-    '<div class="pc-home-metrics">'
-    + metric_row_html(
-        [
-            news_card,
-            management_card,
-            (
-                metric_card_html(
-                    "가격 조사 · 이번 접속 최근 조사",
-                    recent[0][0],
-                    f"{recent[0][1]} 조사 · 모두 {len(recent)}건" if recent[0][1] else f"모두 {len(recent)}건",
-                    TONE_OK,
-                )
-                if recent
-                else metric_card_html(
-                    "가격 조사", "제품·견적 검색", "나라장터 거래가격과 식약처 자료로 확인합니다.", TONE_INFO
-                )
-            ),
-        ]
-    )
-    + "</div>",
+    f'{HOME_CSS}<div class="pc-home-head">{page_header_html(APP_NAME)}<div class="pc-home-date">{esc(today_text(_today))}</div></div>',
     unsafe_allow_html=True,
 )
-
-st.markdown('<div class="pc-home-group">구매 업무</div>', unsafe_allow_html=True)
-if recent:
-    st.markdown(recent_links_html(recent), unsafe_allow_html=True)
-# 의료장비 최신동향가 켜져 있으면 허가·안전은 그 안의 탭이라 카드 하나로, 꺼져 있으면 허가·안전 카드만
-_hidden_card = '4_의료기기_조회' if radar_enabled() else '22_주요장비'
-_purchase_cards = tuple(c for c in PURCHASE_CARDS if _hidden_card not in c[2])
-_card_row(_purchase_cards, per_row=len(_purchase_cards))
-
-st.markdown('<div class="pc-home-group">병원 경영 정보</div>', unsafe_allow_html=True)
-_card_row(MANAGEMENT_CARDS)
+_render_start_box()
+_render_recent()
+_render_reference(_today)
+st.caption(
+    "자료 안내 · 병원 뉴스는 자동 수집한 목록, 신의료기술 고시는 보건복지부 고시를 옮겨 담은 자료입니다. "
+    "최근 검토는 이 브라우저 창에만 남습니다."
+)

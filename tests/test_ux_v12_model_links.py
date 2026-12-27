@@ -49,6 +49,12 @@ def test_base_url_uses_the_local_origin_only_on_localhost() -> None:
     cloud = "https://paik-price.streamlit.app/~/+/?q=DFM100"
     assert links.app_base_url(env={}, context_url=cloud) == links.PRODUCTION_APP_URL
     assert links.app_base_url(env={}, context_url="") == links.PRODUCTION_APP_URL
+    assert links.app_base_url(env={}, context_url="https://evil.test/") == links.PRODUCTION_APP_URL
+
+
+def test_links_on_the_test_server_stay_on_the_test_server() -> None:
+    test_server = "https://paik-price-test.streamlit.app/news-radar?x=1"
+    assert links.app_base_url(env={}, context_url=test_server) == "https://paik-price-test.streamlit.app/"
 
 
 def test_no_url_ever_contains_the_inner_frame_path() -> None:
@@ -86,7 +92,7 @@ def test_model_table_is_shown_directly_with_a_link_column_and_no_selection() -> 
     assert "st.column_config.LinkColumn(LINK_COLUMN, display_text=LINK_TEXT" in body
     assert links.LINK_TEXT == "새 탭에서 보기"
     caption = ui.models_table_caption(cm.CategoryMarket(status="success", product_name="품목"))
-    assert "새 탭에서 열리고" in caption
+    assert "▶는 검색한 모델입니다" in caption and "성능·호환 여부는 판단하지 않습니다" in caption
 
 
 def _trade(model: str, institution: str) -> cm.CategoryTrade:

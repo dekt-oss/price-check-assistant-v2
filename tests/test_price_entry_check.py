@@ -1,4 +1,4 @@
-"""입력 오류 의심: unit prices that cannot be real stay out of every price statistic (2026-10-10).
+"""1대 가격 아님: unit prices that cannot be real stay out of every price statistic (2026-10-10).
 
 The real case: HeartOn A16-DS, 속초시, 2024-08-20, 단가 1원 x 수량 1,731,000대 = 총액 1,731,000원
 (the purchase was 1대 x 1,731,000원), which made the price rail say "최저 1원".
@@ -11,6 +11,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from purchase_price.services import category_market as cm
+from purchase_price.services import price_entry_check
 from purchase_price.services.price_entry_check import (
     KIND_SWAPPED,
     KIND_TINY_PRICE,
@@ -183,7 +184,7 @@ def test_flagged_rows_carry_the_reason_for_the_box() -> None:
     assert rows[0]["입력 오류 사유"] == SWAPPED_REASON
     assert rows[0]["거래일"] == "2024-08-20"
     assert rows[0]["구매처"] == "강원특별자치도 속초시"
-    assert rows[0]["비교수준"] == "입력 오류 의심"
+    assert rows[0]["비교수준"] == "1대 가격 아님"
 
 
 def test_heart_on_stats_no_longer_report_one_won_as_the_lowest_price() -> None:
@@ -223,8 +224,8 @@ def test_cards_and_headline_say_how_many_were_left_out() -> None:
     lead = result_layout.lead_view(stats, conclusion, quote=None, unit="대")
 
     assert "같은 제품 거래 4건" in card.note
-    assert "입력 오류 의심 1건 제외" in card.note
-    assert "입력 오류 의심 1건 제외" in lead.basis
+    assert "1대 가격 아님 1건 제외" in card.note
+    assert "1대 가격 아님 1건 제외" in lead.basis
     assert "1원" not in conclusion.headline
     assert "1,650,000원" in (conclusion.detail or "")
 
@@ -238,16 +239,20 @@ def test_a_product_with_only_flagged_trades_says_so_instead_of_showing_one_won()
     assert stats.direct_count == 0
     assert stats.min_price is None
     assert stats.entry_error_count == 1
-    assert "입력 오류 의심" in (conclusion.detail or "")
-    assert "입력 오류 의심 1건 제외" in workspace_header.price_card(stats).note
+    assert "1대 가격이 아닌 거래 1건은 가격 계산에서 뺐습니다" in (conclusion.detail or "")
+    assert "1대 가격 아님 1건 제외" in workspace_header.price_card(stats).note
 
 
 def test_check_panel_and_chip_mention_the_exclusion() -> None:
     points = result_layout.check_points([], direct_count=4, entry_error_count=1)
     chip = result_layout.entry_error_chip(1)
 
-    assert any("입력 오류 의심" in point.text and "1건" in point.text for point in points)
+    assert any("1대 가격이 아닌" in point.text and "1건" in point.text for point in points)
     assert chip is not None and "1건" in chip.text
+    assert chip.tone == result_layout.TONE_INFO
+    error_points = [point for point in points if "1대 가격이 아닌" in point.text]
+    assert len(error_points) == 1 and error_points[0].tone == result_layout.TONE_INFO
+    assert result_layout.check_panel_html(error_points) == ""
     assert result_layout.entry_error_chip(0) is None
     assert not any("입력 오류" in point.text for point in result_layout.check_points([], direct_count=4))
 
@@ -296,7 +301,7 @@ def test_quote_review_median_and_verdict_ignore_the_flagged_trade() -> None:
     assert comparison.median_price == Decimal("1750000")
     assert comparison.entry_error_count == 1
     assert comparison.verdict.kind == "확인 필요"
-    assert any("입력 오류 의심" in point for point in comparison.check_points)
+    assert any("1대 가격이 아닌 거래 1건은 가격 계산에서 뺐습니다" in point for point in comparison.check_points)
 
 
 def test_quote_review_without_flagged_trades_has_no_extra_point() -> None:
@@ -356,7 +361,7 @@ def test_category_market_leaves_flagged_trades_out_of_the_price_level_and_lists_
     assert market.years[0].low == Decimal("1650000")
     assert len(market.equipment) == 3
     exclusion = next(item for item in market.exclusions if item.kind == cm.KIND_ENTRY_ERROR)
-    assert exclusion.label == "입력 오류 의심"
+    assert exclusion.label == "1대 가격 아님"
     assert exclusion.count == 1
     assert exclusion.examples == (SWAPPED_REASON,)
 
@@ -372,3 +377,65 @@ def test_category_market_period_keeps_the_exclusion() -> None:
 
     assert inside.level.low == Decimal("1650000")
     assert any(item.kind == cm.KIND_ENTRY_ERROR for item in inside.exclusions)
+
+
+def test_reviewed_exclusion_id_propagates_to_every_price_path():
+    import csv
+    import gzip
+    from pathlib import Path
+
+    from purchase_price.services.category_market import (
+        KIND_ENTRY_ERROR,
+        CategoryTrade,
+        classify_trade,
+    )
+    from purchase_price.services.price_entry_check import excluded_reason
+    from purchase_price.services.price_metrics import PriceTrade, summarize_same_model
+    with gzip.open(Path(__file__).resolve().parents[1]/'data/price_exclusions.csv.gz', 'rt', encoding='utf-8') as source:
+        row = next(csv.DictReader(source))
+    record_id, reason = row['record_id'], row['reason']
+    assert excluded_reason(record_id) == reason
+    assert excluded_reason('new-record') is None
+    assert excluded_reason(None) is None
+    found = entry_error(9999999, record_id=record_id)
+    assert found.kind == 'not_unit_price' and found.reason == reason
+    assert entry_error(None, record_id=record_id) is None
+    assert entry_error(1, record_id=record_id).kind == 'tiny_price'
+    candidate = SimpleNamespace(source_record_id=record_id, price=Decimal(9999999), unit='대')
+    assert candidate_entry_error(candidate).reason == reason
+    trades = [PriceTrade(record_id=record_id, unit_price=Decimal(9999999), unit='대'),
+              PriceTrade(record_id='good-a', unit_price=Decimal(1000), unit='대'),
+              PriceTrade(record_id='good-b', unit_price=Decimal(2000), unit='대')]
+    summary = summarize_same_model(trades)
+    assert (summary.median, summary.priced_count, summary.confirmed_count, summary.entry_error_count) == (1500, 2, 3, 1)
+    assert summary.low == 1000 and summary.high == 2000
+    trade = CategoryTrade(source_record_id=record_id, raw_object_key='', transaction_date='',
+        institution='', manufacturer='', model_name='M', quantity=Decimal(1), unit='대',
+        unit_price=Decimal(9999999), total_amount=None, supplier='', business_name='', product_title='',
+        specification='', detail_code='')
+    classified = classify_trade(trade)
+    assert classified.kind == KIND_ENTRY_ERROR and classified.reason == reason
+
+
+def test_a_part_stays_excluded_after_an_amendment_but_a_corrected_amount_does_not() -> None:
+    by_reason: dict[str, str] = {}
+    for record_id, reason in price_entry_check._exclusions().items():
+        if "|change:" in record_id:
+            by_reason.setdefault(reason, record_id)
+
+    def amended(reason: str) -> str:
+        head, _, line = by_reason[reason].split("|")
+        return f"{head}|change:99|{line}"
+
+    assert price_entry_check.excluded_reason(amended("부품·소모품 값")) == "부품·소모품 값"
+    assert price_entry_check.excluded_reason(amended("여러 대 총액")) is None
+
+
+def test_latest_trade_date_ignores_excluded_trades() -> None:
+    from purchase_price.services import price_metrics as pm
+
+    excluded = next(key for key in price_entry_check._exclusions() if "|change:" in key)
+    rows = [dict(record_id=str(n), unit_price="1000000", unit="대", quantity="1", trade_date=f"2025-0{n}-01") for n in (1, 2, 3)]
+    rows.append(dict(record_id=excluded, unit_price="85000", unit="대", quantity="1", trade_date="2026-12-01"))
+    summary = pm.summarize_same_model([pm.PriceTrade.from_mapping(row) for row in rows])
+    assert (summary.priced_count, summary.latest_date) == (3, "2025-03-01")

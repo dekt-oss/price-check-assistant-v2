@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import html
 import json
 import os
 import tempfile
@@ -103,30 +102,12 @@ def summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, int | None]:
 def heading(rows: Sequence[Mapping[str, Any]], *, since: str) -> str:
     counts = summary(rows)
     period = f"{since} 이후" if since else "받은 기간 전체"
-    return f"이 품목의 공공 입찰 기록 — 공고 {counts['notices']:,}건 · 낙찰 {counts['awards']:,}건 ({period})"
+    return f"이 품목의 공공 입찰 기록 — 공고 {counts['notices']:,}건 · 낙찰 {counts['awards']:,}건 ({period}) · 공고 총액이며 제품 단가 아님"
 
 
-def reference_html(rows: Sequence[Mapping[str, Any]], *, since: str) -> str:
-    """Grey line inside the conclusion card: the same counts and range as the box, never as the answer."""
-
+def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str) -> None:
     counts = summary(rows)
-    period = f"{since} 이후" if since else "받은 기간 전체"
-    found = f"입찰공고 <b>{counts['notices']:,}건</b> · 낙찰 <b>{counts['awards']:,}건</b>"
-    if counts["low"] is None:
-        found += "이고 1만 원 이상 낙찰 금액은 없습니다"
-    else:
-        found += f", 낙찰총액 <b>{counts['low']:,}원 ~ {counts['high']:,}원</b>(1만 원 이상 기준)입니다"
-    return (
-        '<div class="rl-category-ref rl-keep" id="purchase-award-reference-v1">'
-        f"공공 입찰 기록(참고) · 같은 품목을 공공기관이 입찰로 산 기록은 {html.escape(period)} {found}. "
-        "공고 한 건의 총액(단가계약 공고는 단가)이라 같은 제품의 가격이 아니며 견적 판정에 쓰지 않습니다. "
-        "아래 '이 품목의 공공 입찰 기록' 표에서 공고를 확인하세요.</div>"
-    )
-
-
-def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str, expanded: bool) -> None:
-    counts = summary(rows)
-    with st.expander(heading(rows, since=since), expanded=expanded):
+    with st.expander(heading(rows, since=since)):
         st.caption(NOTE)
         if counts["low"] is not None:
             st.markdown(
@@ -138,7 +119,13 @@ def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str, ex
             "규격서": st.column_config.LinkColumn("규격서", display_text="열기"),
             "원문": st.column_config.LinkColumn("원문", display_text="나라장터"),
         }
-        st.dataframe(table, hide_index=True, column_config=number_column_config(table, links))
+        st.dataframe(
+            table,
+            hide_index=True,
+            row_height=36,
+            placeholder="—",
+            column_config=number_column_config(table, links),
+        )
     # Hidden marker: what the box showed (read by browser checks).
     st.markdown(
         f'<span id="award-history-v1" data-notices="{counts["notices"]}" data-awards="{counts["awards"]}" '

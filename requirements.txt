@@ -1,6 +1,22 @@
+# Revision 2026-12-27d: recall table keeps only filled columns; first section tab lights at the top.
+# Revision 2026-12-27c: Tidy result headings, inline safety details and separate other-model reference prices.
 -e .
 
 # Streamlit Community Cloud runtime parser manifest.
+# Revision 2026-12-27b: restart for bold keywords and smaller source lines in the news list.
+# Revision 2026-12-27a: restart for the lower summary boxes, narrower model tables and small news status boxes.
+# Revision 2026-12-26h: restart so recall report dates read as days.
+# Revision 2026-12-26i: restart for the text-only sidebar menu and hidden Cloud toolbar.
+# Revision 2026-12-26j: restart for the tidier list screens (shared title, filter box, sheets).
+# Revision 2026-12-26g: restart so recall checks never read an unreadable response as 0 and status 6 is not called cancelled.
+# Revision 2026-12-26f: restart so the clickable charts, the per-bed comparison tab and the recent permit changes load.
+# Revision 2026-12-26e: restart so partial model search and the hospital purchase screen load.
+# Revision 2026-12-26d: restart so bold hospital names and the link arrow fix load.
+# Revision 2026-12-26c: restart so the result screen loads the section bar and the trade plot.
+# Revision 2026-12-26b: restart so theme.py shows two-line names in the answer cells.
+# Revision 2026-12-26a: restart so the SUIT font and white table background in .streamlit/config.toml load.
+# Revision 2026-12-25a: restart so baseFontSize 15 in .streamlit/config.toml loads.
+# Revision 2026-12-24a: restart so the C-design green theme in .streamlit/config.toml loads.
 # Revision 2026-12-02a: zstandard for zstd-compressed R2 indexes (restart also loads #405's read-ahead).
 # Revision 2026-10-09i: restart so the index prefetch thread drops index page cache every 2 minutes.
 # Revision 2026-10-09h: restart so 견적서 검토 loads the shared live-trade lookup.

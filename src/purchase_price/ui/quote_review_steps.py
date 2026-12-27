@@ -45,11 +45,11 @@ from purchase_price.ui.quote_review_state import (
 _STEP_CSS = """
 <style>
 .quote-stepper{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 18px 0}
-.quote-step{display:flex;align-items:center;gap:7px;color:#8a877f;font-size:13px}
-.quote-step .n{width:24px;height:24px;border-radius:50%;border:2px solid #cfcbc2;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
-.quote-step.done{color:#1f5e42}.quote-step.done .n{background:#2e7d5b;border-color:#2e7d5b;color:white}
-.quote-step.now{color:#1c1b19;font-weight:700}.quote-step.now .n{border-color:#1f6f8b;color:#1f6f8b}
-.quote-muted{color:#6b6862;font-size:12px}.quote-title{font-size:20px;font-weight:700}
+.quote-step{display:flex;align-items:center;gap:7px;color:#667069;font-size:13px}
+.quote-step .n{width:24px;height:24px;border-radius:50%;border:2px solid #cfcfc7;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.quote-step.done{color:#16734b}.quote-step.done .n{background:#16734b;border-color:#16734b;color:white}
+.quote-step.now{color:#1b1f1c;font-weight:700}.quote-step.now .n{border-color:#0b6b55;color:#0b6b55}
+.quote-muted{color:#667069;font-size:12px}.quote-title{font-size:20px;font-weight:700}
 </style>
 """
 

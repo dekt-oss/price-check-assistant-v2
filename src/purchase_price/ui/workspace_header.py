@@ -31,7 +31,7 @@ PLAIN_WORDING_2026_10 = True
 PLAIN_WORDING_2026_10B = True
 # 2026-10-09 acceptance fixes: safety_card_checked (grey "확인 전" unless a lookup really ran).
 PLAIN_WORDING_2026_10C = True
-# 2026-10-10: the 거래가 card says how many 입력 오류 의심 trades were left out of the price.
+# 2026-10-10: the 거래가 card says how many 1대 가격 아님 trades were left out of the price.
 ENTRY_ERRORS_V1 = True
 
 # Safety codes stay internal; the header shows what they mean.
@@ -101,12 +101,6 @@ def safety_card_checked(
     return card
 
 
-def safety_needs_banner(status_value: str) -> bool:
-    """Only a matching or related recall interrupts the page above the cards."""
-
-    return str(status_value or "").upper() in {"RED", "AMBER"}
-
-
 def price_card(stats: Any, *, unavailable: bool = False) -> SummaryCard:
     direct_count = int(getattr(stats, "direct_count", 0) or 0)
     reference_count = int(getattr(stats, "reference_count", 0) or 0)
@@ -121,7 +115,7 @@ def price_card(stats: Any, *, unavailable: bool = False) -> SummaryCard:
             TONE_WARN,
         )
     excluded = int(getattr(stats, "entry_error_count", 0) or 0)
-    excluded_note = f"입력 오류 의심 {excluded}건 제외" if excluded else ""
+    excluded_note = f"1대 가격 아님 {excluded}건 제외" if excluded else ""
     if direct_count == 0 or min_price is None or max_price is None:
         note = (
             f"비슷한 품목 거래 {reference_count}건은 비교에서 제외"
@@ -322,10 +316,10 @@ HEADER_CSS = """
 .pw-card .pw-label {font-size:0.8rem; opacity:0.72;}
 .pw-card .pw-value {font-size:1.22rem; font-weight:700; line-height:1.35; margin:0.1rem 0; word-break:keep-all;}
 .pw-card .pw-note {font-size:0.8rem; opacity:0.8; line-height:1.35;}
-.pw-ok {border-left-color:#16a34a;}
-.pw-warn {border-left-color:#d97706;}
-.pw-danger {border-left-color:#dc2626;}
-.pw-neutral {border-left-color:#94a3b8;}
+.pw-ok {border-left-color:#16734b;}
+.pw-warn {border-left-color:#9a5b00;}
+.pw-danger {border-left-color:#b42318;}
+.pw-neutral {border-left-color:#cfcfc7;}
 </style>
 """
 
@@ -340,3 +334,6 @@ def render_cards_html(cards: Sequence[SummaryCard]) -> str:
         for card in cards
     )
     return f'<div class="pw-cards" id="purchase-workspace-header-v1">{items}</div>'
+
+
+ONE_MARKET_PRICE_V1 = True

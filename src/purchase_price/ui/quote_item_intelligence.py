@@ -11,7 +11,7 @@ from purchase_price.services.safety_support import build_manual_safety_check_sta
 from purchase_price.ui.quote_review_layout import comparable_trade_stats
 from purchase_price.ui.theme import metric_card_html
 
-# Runtime marker: re-imports comparable_trade_stats, which now leaves 입력 오류 의심 trades out.
+# Runtime marker: re-imports comparable_trade_stats, which now leaves 1대 가격 아님 trades out.
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # Runtime marker: the per-item status row is now wrapping cards with a short value (no "…" cut-off).
 QUOTE_REVIEW_ITEM_STATUS_V1 = True
@@ -291,14 +291,14 @@ _OVERVIEW_FIELDS = (
 STATUS_OVERVIEW_CSS = """
 <style>
 .qo-list {display:flex; flex-direction:column; gap:10px; margin:4px 0 12px 0;}
-.qo-item {border:1px solid var(--pc-border, #DCE5EF); border-radius:12px; background:#fff; padding:12px 16px 14px 16px;}
-.qo-head {display:flex; align-items:baseline; gap:10px; margin-bottom:10px; font-size:14px; color:var(--pc-navy, #14304F);}
-.qo-no {flex:none; min-width:22px; height:22px; line-height:22px; text-align:center; border-radius:11px; background:#EAF1FA; color:#2B5FA0; font-size:12px; font-weight:700;}
+.qo-item {border:1px solid var(--pc-border, #e3e3dd); border-radius:12px; background:#fff; padding:12px 16px 14px 16px;}
+.qo-head {display:flex; align-items:baseline; gap:10px; margin-bottom:10px; font-size:14px; color:var(--pc-navy, #1b1f1c);}
+.qo-no {flex:none; min-width:22px; height:22px; line-height:22px; text-align:center; border-radius:11px; background:#e7f2ee; color:#0b6b55; font-size:12px; font-weight:700;}
 .qo-name {font-weight:700; overflow-wrap:anywhere; word-break:keep-all;}
 .qo-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 18px; margin:0;}
 .qo-grid > div {min-width:0;}
 .qo-grid .qo-wide {grid-column:span 2;}
-.qo-grid dt {font-size:11px; font-weight:700; color:var(--pc-muted, #6B7C93); margin:0 0 2px 0;}
+.qo-grid dt {font-size:11px; font-weight:700; color:var(--pc-muted, #667069); margin:0 0 2px 0;}
 .qo-grid dd {font-size:13px; line-height:1.45; margin:0; overflow-wrap:anywhere; word-break:keep-all;}
 @media (max-width: 1200px) { .qo-grid {grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media (max-width: 560px) { .qo-grid {grid-template-columns:minmax(0,1fr);} .qo-grid .qo-wide {grid-column:auto;} }
@@ -322,3 +322,6 @@ def status_overview_html(summaries: list[tuple[int, str, QuoteItemIntelligenceSu
             f'<dl class="qo-grid">{fields}</dl></div>'
         )
     return STATUS_OVERVIEW_CSS + f'<div class="qo-list" id="quote-item-status-overview-v1">{"".join(cards)}</div>'
+
+
+ONE_MARKET_PRICE_V1 = True

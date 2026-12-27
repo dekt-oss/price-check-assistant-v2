@@ -1,4 +1,4 @@
-"""입력 오류 의심 거래: one rule for "the unit price in this 나라장터 line cannot be a real price".
+"""1대 가격 아님 거래: one rule for "the unit price in this 나라장터 line cannot be a real price".
 
 나라장터 납품요구 lines are typed in by the ordering institution. Some are entered with the 단가
 and 수량 swapped (HeartOn A16-DS, 2024-08-20, 속초시: 단가 1원 · 수량 1,731,000대 · 총액 1,731,000원,
@@ -16,13 +16,18 @@ the 단가 and 수량 look swapped (the real price was typed as the quantity).
 Why not also "unit price up to 100원 with a huge quantity": in the 2026-10 index that pattern
 (627 current lines at 11~100원) is almost all real bulk buying of cheap goods (봉투 24.75원 x 80,000,
 감응테이프 90원 x 14,000), indistinguishable from a swap by the numbers alone. A cheap consumable
-at 3,000원 is not flagged either. Pure functions over plain values; no I/O.
+at 3,000원 is not flagged either. The reviewed exclusion list is read once per process.
 """
 
 from __future__ import annotations
 
+import csv
+import gzip
+import re
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 # Runtime marker for callers that may hold an older copy of this module.
@@ -39,7 +44,7 @@ KIND_SWAPPED = "swapped"
 KIND_TINY_PRICE = "tiny_price"
 KIND_ZERO_PRICE = "zero_price"
 
-SHORT_LABEL = "입력 오류 의심"
+SHORT_LABEL = "1대 가격 아님"
 CHECK_SOURCE = "원문 확인"
 
 
@@ -65,9 +70,13 @@ def _number(value: Decimal) -> str:
     return f"{value:,.0f}" if value == value.to_integral_value() else f"{value.normalize():,}"
 
 
-def _unit_text(unit: object) -> str:
+def unit_text(unit: object) -> str:
+    """The unit name, or '' when unknown. A bare number ('166') is the source's unit code, not a name.
+
+    Every reader of the stored 나라장터 lines passes the unit through here."""
+
     text = " ".join(str(unit or "").split())
-    return "" if text == "미확인" else text
+    return "" if text == "미확인" or text.isdigit() else text
 
 
 # Digits read with a final consonant other than ㄹ: 영(0) 삼(3) 육(6) take 으로, the rest take 로.
@@ -101,11 +110,33 @@ def is_swap_pattern(unit_price: Decimal, quantity: Decimal | None, total_amount:
     return abs(quantity * unit_price - total_amount) <= allowed
 
 
+# What the line is for does not change when the contract is amended; an amount may be corrected.
+_KEPT_AFTER_AMENDMENT = {"부품·소모품 값", "다른 모델로 보임", "모델명이 아님", "임대"}
+_CHANGE = re.compile(r"\|change:[^|]*")
+
+
+@lru_cache(maxsize=1)
+def _exclusions() -> dict[str, str]:
+    path = Path(__file__).resolve().parents[3] / "data" / "price_exclusions.csv.gz"
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as source:
+        found = {row["record_id"]: row["reason"] for row in csv.DictReader(source)}
+    found.update({_CHANGE.sub("", key): why for key, why in found.items() if why in _KEPT_AFTER_AMENDMENT})
+    return found
+
+
+def excluded_reason(record_id: str | None) -> str | None:
+    if not record_id:
+        return None
+    return _exclusions().get(record_id) or _exclusions().get(_CHANGE.sub("", record_id))
+
+
 def entry_error(
     unit_price: object,
     quantity: object = None,
     total_amount: object = None,
     unit: object = None,
+    *,
+    record_id: str | None = None,
 ) -> EntryError | None:
     """The reason this line looks mistyped, or None. A missing unit price is not judged here."""
 
@@ -116,7 +147,7 @@ def entry_error(
     if qty is not None and qty <= 0:
         qty = None
     total = _decimal(total_amount)
-    unit_name = _unit_text(unit)
+    unit_name = unit_text(unit)
 
     if price <= 0:
         kind = KIND_ZERO_PRICE
@@ -125,7 +156,8 @@ def entry_error(
     elif price <= TINY_UNIT_PRICE:
         kind = KIND_TINY_PRICE
     else:
-        return None
+        reason = excluded_reason(record_id)
+        return EntryError("not_unit_price", reason, price, qty) if reason is not None else None
 
     parts = [f"단가 {_number(price)}원"]
     if qty is not None:
@@ -146,8 +178,12 @@ def candidate_entry_error(candidate: Any) -> EntryError | None:
         getattr(candidate, "quantity", None),
         getattr(candidate, "total_amount", None),
         getattr(candidate, "unit", None),
+        record_id=getattr(candidate, "source_record_id", None),
     )
 
 
 def is_entry_error(candidate: Any) -> bool:
     return candidate_entry_error(candidate) is not None
+
+
+ONE_MARKET_PRICE_V1 = True

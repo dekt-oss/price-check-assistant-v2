@@ -28,12 +28,13 @@ TRACK_H_FILES = (
     SRC / "services" / "hira_hospital_info.py",
     SRC / "clients" / "naver_news.py",
     SRC / "ui" / "benchmark_charts.py",
+    SRC / "ui" / "news_board.py",
     ROOT / "pages" / "20_병원_News_Radar.py",
     ROOT / "pages" / "21_병원_경영_Benchmark.py",
 )
 TRACK_H_MODULE = re.compile(
     r"^purchase_price\.(services\.(news_\w+|hospital_\w+|khidi_financials|alio_disclosure|hira_hospital_info)"
-    r"|clients\.naver_news|ui\.benchmark_charts)$"
+    r"|clients\.naver_news|ui\.(benchmark_charts|news_board))$"
 )
 # Track P (price) modules Track H must not import.
 TRACK_P_MODULE = re.compile(
@@ -108,24 +109,46 @@ def _html(app: AppTest) -> str:
     return "\n".join(str(block.value) for block in app.markdown)
 
 
-def test_home_without_searches_keeps_the_plain_price_card() -> None:
-    html = _html(_home())
-    assert "제품·견적 검색" in html
-    assert 'id="home-recent-searches-v1"' not in html
+def test_home_without_searches_shows_the_start_box_and_one_line_for_recent() -> None:
+    app = _home()
+    html = _html(app)
+    assert "견적서로 여러 품목 한 번에" in html  # 가격 조사 시작 칸이 맨 위에 있다
+    assert "pc-home-card" not in html  # 이동 카드 묶음은 없다
+    assert "이 창에서 조사한 것이 여기에 남습니다." in [str(c.value) for c in app.caption]
     assert "아직 자동 수집 자료가 없습니다" in html  # a store without a list yet is not an error
 
 
-def test_home_shows_this_sessions_recent_searches_as_links() -> None:
-    html = _html(_home([("PNB-704", "14:05"), ("HeartOn A16-DS", "13:50"), ("M40", "13:40"), ("X", "13:00")]))
-    assert "이번 접속 최근 조사" in html
-    assert "PNB-704" in html and "14:05 조사 · 모두 4건" in html
-    assert 'href="./?q=HeartOn%20A16-DS"' in html
-    assert ">X<" not in html  # only the three newest are linked
+def test_home_shows_this_sessions_recent_searches_as_a_table() -> None:
+    app = _home([("PNB-704", "14:05"), ("HeartOn A16-DS", "13:50"), ("M40", "13:40"), ("X", "13:00")])
+    html = _html(app)
+    assert "최근 검토" in html and "이번 접속 최근 조사" not in html
+    table = app.dataframe[0].value
+    assert table["검토 대상"].tolist() == ["PNB-704", "HeartOn A16-DS", "M40", "X"]
+    assert table["마지막 검토"].tolist()[0] == "14:05"
+    assert 'href="./?q=' not in html  # 링크로 다시 읽지 않는다: 행을 고르면 세션을 지키며 넘어간다
+
+
+def test_home_shows_new_shape_recent_records_like_the_old_pairs() -> None:
+    """C안 PR 3a: the 가격 조사 page now keeps one dict per search; the home table reads them the same way."""
+
+    from purchase_price.ui import recent_reviews
+
+    recent = [
+        {**recent_reviews.records([(query, clock)])[0], "status": "check", "label": "확인 필요", "quote": "6500000"}
+        for query, clock in [("PNB-704", "14:05"), ("HeartOn A16-DS", "13:50"), ("M40", "13:40"), ("X", "13:00")]
+    ]
+    app = _home(recent)
+    html = _html(app)
+    assert "최근 검토" in html and "이번 접속 최근 조사" not in html
+    table = app.dataframe[0].value
+    assert table.iloc[0].tolist() == ["PNB-704", "확인 필요", "6,500,000원", "14:05"]
+    assert table["검토 대상"].tolist()[1] == "HeartOn A16-DS"
+    assert len(table) == 4  # 3건 자르기는 없다
 
 
 def test_home_ignores_malformed_recent_state() -> None:
-    html = _html(_home(["oops", ("", "1"), None]))
-    assert "제품·견적 검색" in html
+    app = _home(["oops", ("", "1"), None])
+    assert "이 창에서 조사한 것이 여기에 남습니다." in [str(c.value) for c in app.caption]
 
 
 @pytest.fixture
@@ -159,9 +182,9 @@ def stored_news_list(tmp_path, monkeypatch):
 
 def test_home_counts_recent_issues_from_the_stored_list(stored_news_list) -> None:
     html = _html(_home())
-    assert "병원 뉴스 · 최근 3일 주요 이슈" in html
-    assert ">1건<" in html  # the two title variants are one issue
-    assert "기사 2건 이상 묶인 이슈 · 오늘 기사 2건" in html
+    assert "<h4>병원 뉴스</h4>" in html and "최근 3일 주요 이슈" in html
+    assert "최근 3일 주요 이슈 1건 가운데" in html  # the two title variants are one issue
+    assert html.count("<em>매체 ") == 1 and "오늘 기사 2건" in html
     assert "새 관심기사" not in html  # session-only numbers are gone once the stored list exists
 
 
@@ -177,13 +200,6 @@ def test_home_says_so_when_the_stored_list_cannot_be_read(tmp_path, monkeypatch)
     finally:
         get_settings.cache_clear()
     assert "확인 안 됨" in html and "불러오지 못했습니다" in html
-
-
-def test_home_shows_the_newest_management_briefing() -> None:
-    html = _html(_home())
-    assert "부산백병원 브리핑" in html
-    assert "공시 기준" in html
-    assert "지역 경쟁군" in html  # 비교병원 N곳 is written as the peer-group label + count
 
 
 def test_production_smoke_checks_the_news_and_management_pages() -> None:

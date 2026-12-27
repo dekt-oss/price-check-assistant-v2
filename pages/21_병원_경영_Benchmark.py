@@ -5,14 +5,27 @@ services/hospital_metrics.py가 계산하고, 자료가 없는 칸은 '자료 �
 넣지 않는다.
 """
 
+# ruff: noqa: E402  (imports follow the stale-theme refresh below)
+
 from __future__ import annotations
 
+import importlib
+import sys
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+# 재시작 없는 배포: 답 칸 부품(BoardCell·RankRow)이 없던 옛 ui.theme 이 남아 있으면 먼저 다시 읽는다.
+_stale_theme = sys.modules.get("purchase_price.ui.theme")
+if _stale_theme is not None and not hasattr(_stale_theme, "THEME_FILTER_BAR_V1"):
+    try:
+        importlib.invalidate_caches()
+        importlib.reload(_stale_theme)
+    except Exception:
+        pass
 
 from purchase_price.services import alio_disclosure
 from purchase_price.services import hospital_ai_explanation as ai_explanation
@@ -22,6 +35,7 @@ from purchase_price.services import hospital_metrics as metrics
 from purchase_price.services import hospital_report as report_service
 from purchase_price.services import khidi_financials as khidi
 from purchase_price.ui import benchmark_charts as charts
+from purchase_price.ui import theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 
 hydrate_streamlit_runtime_secrets()
@@ -32,14 +46,11 @@ def _reload_retained_modules() -> None:
     than a retained copy (e.g. Hospital without ``size_beds``), reload the services it uses in
     dependency order so the page never runs against an old object."""
 
-    import importlib
-    import sys
-
     markers = (
         (metrics, "BED_COUNT_KEY"),
         (master_service.Hospital, "size_beds"),
         (benchmark, "beds_for"),
-        (charts, "y_domain"),
+        (charts, "answer_board_cells"),
     )
     if all(hasattr(obj, name) for obj, name in markers) and getattr(
         benchmark, "MODULES_REVISION", ""
@@ -153,7 +164,9 @@ def _render_trend_charts(
         st.altair_chart(charts.trend_chart(frame, unit_label=unit), width="stretch")
         with st.expander(f"{title} 숫자로 보기"):
             st.markdown(f"**단위: {unit}** · 소수점 아래는 반올림했습니다.")
-            st.dataframe(charts.wide_table(frame, unit=unit), hide_index=True, width="stretch")
+            st.dataframe(
+                charts.wide_table(frame, unit=unit), hide_index=True, width="stretch", row_height=36, placeholder="—"
+            )
 
 source_revision = _benchmark_source_revision()
 data = _cached_benchmark_data(source_revision)
@@ -161,13 +174,16 @@ master = data.master
 hospitals = master.hospitals
 by_id = {hospital.hospital_id: hospital for hospital in hospitals}
 
-st.title("병원 경영 비교")
+st.markdown(theme.page_header_html("병원 경영 비교"), unsafe_allow_html=True)
 st.caption("공개 회계자료로 병원을 같은 기준에서 비교합니다. 숫자는 모두 프로그램이 계산합니다.")
+# 조건 한 줄(기준 병원 · 비교 방식 · 회계연도) 바로 아래에 답 칸이 온다.
+bar = theme.filter_bar("benchmark")
+target_col, peer_col, year_col = bar.columns([2.4, 2, 1], gap="small", vertical_alignment="bottom")
 
 target_options = [h.hospital_id for h in hospitals if h.group == "core"] + [
     h.hospital_id for h in sorted(hospitals, key=lambda h: h.short_name) if h.group != "core"
 ]
-target_id = st.selectbox(
+target_id = target_col.selectbox(
     "기준 병원",
     target_options,
     index=target_options.index(DEFAULT_TARGET_ID),
@@ -176,34 +192,34 @@ target_id = st.selectbox(
 )
 target = by_id[target_id]
 
-info_cols = st.columns(5)
-for column, (label, value) in zip(
-    info_cols,
-    (
-        ("법인", target.foundation or "확인 안 됨"),
-        ("의료원", target.network or "확인 안 됨"),
-        ("지역", target.region or "확인 안 됨"),
-        ("종별", target.hospital_type or "확인 안 됨"),
-        ("병상수", target.size_beds_text),
-    ),
-    strict=True,
-):
-    with column:
-        st.caption(label)
-        st.markdown(f"**{value}**")
+bar.markdown(
+    '<div class="pc-subtitle">'
+    + theme.esc(
+        " · ".join(
+            (
+                target.canonical_name,
+                target.foundation or "법인 확인 안 됨",
+                target.network or "의료원 확인 안 됨",
+                target.region or "지역 확인 안 됨",
+                target.hospital_type or "종별 확인 안 됨",
+                f"병상 {target.size_beds_text}",
+            )
+        )
+    )
+    + "</div>",
+    unsafe_allow_html=True,
+)
 if not target.type_verified or target.bed_count is None:
-    st.caption("종별과 병상수는 심평원 병원정보 연계 후 확정합니다. 지금 종별은 공개자료 기준 1차 입력입니다.")
+    bar.caption("종별과 병상수는 심평원 병원정보 연계 후 확정합니다. 지금 종별은 공개자료 기준 1차 입력입니다.")
 
-st.subheader("비교군")
-peer_kind = st.radio(
+peer_kind = peer_col.selectbox(
     "비교 방식",
     list(master_service.PEER_GROUP_LABELS),
     format_func=lambda value: master_service.PEER_GROUP_LABELS[value],
-    horizontal=True,
 )
 custom_ids: list[str] = []
 if peer_kind == master_service.PEER_CUSTOM:
-    custom_ids = st.multiselect(
+    custom_ids = bar.multiselect(
         "비교할 병원 (2~10개)",
         [h.hospital_id for h in hospitals if h.hospital_id != target_id],
         format_func=lambda value: by_id[value].canonical_name,
@@ -211,7 +227,7 @@ if peer_kind == master_service.PEER_CUSTOM:
     )
 bed_range: tuple[int, int] | None = None
 if peer_kind == master_service.PEER_SIMILAR_SIZE:
-    bed_range = st.slider(
+    bed_range = bar.slider(
         "병상수 범위",
         min_value=300,
         max_value=1500,
@@ -247,7 +263,9 @@ else:
             for peer in peers
         ]
     )
-    edited = st.data_editor(
+    peer_names = ", ".join(peer.short_name for peer in peers)
+    peers_box = bar.expander(f"비교 병원 {len(peers)}곳 · {peer_names}")
+    edited = peers_box.data_editor(
         peer_table,
         hide_index=True,
         width="stretch",
@@ -263,7 +281,7 @@ else:
     included = [peer for peer, keep in zip(peers, edited["평균에 포함"].tolist(), strict=True) if keep]
     excluded = len(peers) - len(included)
     if excluded:
-        st.caption(f"{excluded}곳을 뺀 {len(included)}곳으로 비교군 평균을 계산합니다.")
+        bar.caption(f"{excluded}곳을 뺀 {len(included)}곳으로 비교군 평균을 계산합니다.")
     if not included:
         st.info("평균에 넣을 병원을 1곳 이상 체크해 주세요.")
         peers_ready = False
@@ -276,16 +294,11 @@ if not fiscal_years:
     st.info("회계자료가 아직 적재되지 않았습니다. 아래 표는 모두 '자료 없음'으로 표시됩니다.")
     fiscal_year = None
 else:
-    fiscal_year = st.selectbox(
+    fiscal_year = year_col.selectbox(
         "회계연도",
         fiscal_years,
         index=0,
         help="공시 회계연도입니다. 학교법인 병원은 그해 3월부터 다음 해 2월까지가 한 회계연도입니다.",
-    )
-    st.caption(
-        f"회계정보 공시는 회계연도가 끝나고 약 10~12개월 뒤에 올라옵니다(2024년 자료는 2026년 1월 6일 공개). "
-        f"그래서 지금은 {fiscal_years[0]}년이 최신이고, {fiscal_years[0] + 1}년 자료는 "
-        f"{fiscal_years[0] + 3}년 1월 전후에 나올 예정입니다."
     )
 
 screen_report = None
@@ -304,14 +317,79 @@ else:
     screen_report.generated_at = datetime.now().astimezone()
     rows = screen_report.rows
 
-st.subheader("경영 브리핑")
-if screen_report is None:
-    st.caption("회계자료가 적재되면 선택한 회계연도 기준 브리핑이 표시됩니다.")
-else:
-    briefing = screen_report.briefing
-    with st.container(border=True):
+if fiscal_year is not None:
+    _target_year = data.get(target.hospital_id, fiscal_year)
+    st.markdown(
+        theme.board_html(
+            charts.answer_board_cells(
+                rows,
+                _target_year.accounts.get("medical_revenue") if _target_year else None,
+                fiscal_year,
+            )
+        ),
+        unsafe_allow_html=True,
+    )
+
+# 비교를 미룬 이유는 접힌 브리핑이 아니라 표 위에서 바로 보여야 한다.
+briefing_held = bool(screen_report and (screen_report.briefing.status or "").startswith("비교 보류"))
+if briefing_held:
+    st.markdown(screen_report.briefing.status)
+
+with theme.sheet("benchmark_metrics"):
+    st.markdown(theme.section_title_html("핵심 지표"), unsafe_allow_html=True)
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "지표": row.label,
+                    target.short_name: metrics.format_metric(row.value, row.unit),
+                    "비교군 평균": metrics.format_metric(row.peer_average, row.unit),
+                    "비교 병원 수": f"{row.peer_count}곳",
+                    "위치": row.position_text,
+                }
+                for row in rows
+            ]
+        ),
+        hide_index=True,
+        width="stretch",
+        row_height=36,
+        placeholder="—",
+        # 글자로 된 숫자 열도 오른쪽에 맞춘다.
+        column_config={
+            name: st.column_config.TextColumn(alignment="right")
+            for name in (target.short_name, "비교군 평균", "비교 병원 수")
+        },
+    )
+
+with theme.sheet("benchmark_trend"):
+    st.markdown(theme.section_title_html("의료수익·의료이익률 추이"), unsafe_allow_html=True)
+    if fiscal_year is None:
+        st.caption("회계자료가 적재되면 그래프가 표시됩니다.")
+    else:
+        trend_years = [y for y in range(fiscal_year - TREND_YEARS + 1, fiscal_year + 1)]
+        chart_hospitals = [target, *peers]
+        st.caption(
+            f"초록 = {target.short_name} · 점선 = 비교군 평균 · 회색 = 비교 병원 · 아주 크거나 작은 값의 선은 가장자리에서 잘림"
+        )
+        if data.get(target.hospital_id, fiscal_year) is None:
+            st.info(f"{target.short_name}의 {fiscal_year} 회계자료가 없습니다. 다른 회계연도를 선택해 주세요.")
+        _render_trend_charts(data, chart_hospitals, target.short_name, trend_years, PRIMARY_TREND_CHARTS)
+        st.caption("빈 칸은 그해 공시가 없다는 뜻입니다. 빈 해를 다른 값으로 채우지 않습니다.")
+
+with theme.sheet("benchmark_cost"):
+    st.markdown(theme.section_title_html("비용 구조"), unsafe_allow_html=True)
+    if fiscal_year is None:
+        st.caption("회계자료가 적재되면 인건비율과 재료비율 추이가 표시됩니다.")
+    else:
+        _render_trend_charts(data, chart_hospitals, target.short_name, trend_years, COST_TREND_CHARTS)
+
+with st.expander("경영 브리핑"):
+    if screen_report is None:
+        st.caption("회계자료가 적재되면 선택한 회계연도 기준 브리핑이 표시됩니다.")
+    else:
+        briefing = screen_report.briefing
         st.markdown(f"**{briefing.heading}**")
-        if briefing.status:
+        if briefing.status and not briefing_held:
             st.markdown(briefing.status)
         for finding in briefing.differences:
             st.markdown(f"- {finding.text}")
@@ -323,25 +401,7 @@ else:
             st.markdown("**추가 확인**")
             for text in briefing.followups:
                 st.markdown(f"- {text}")
-        st.caption("브리핑은 아래 표의 공시 수치만으로 프로그램이 만들며 원인을 확정하지 않습니다.")
-
-st.subheader("핵심 지표")
-st.dataframe(
-    pd.DataFrame(
-        [
-            {
-                "지표": row.label,
-                target.short_name: metrics.format_metric(row.value, row.unit),
-                "비교군 평균": metrics.format_metric(row.peer_average, row.unit),
-                "비교 병원 수": f"{row.peer_count}곳",
-                "위치": row.position_text,
-            }
-            for row in rows
-        ]
-    ),
-    hide_index=True,
-    width="stretch",
-)
+        st.caption("브리핑은 위 표의 공시 수치만으로 프로그램이 만들며 원인을 확정하지 않습니다.")
 
 if screen_report is not None and peers:
     findings = list(screen_report.briefing.differences)
@@ -375,28 +435,6 @@ if screen_report is not None and peers:
                     "대조했고, 계산 결과에 없는 숫자가 나오면 표시하지 않습니다."
                 )
 
-st.subheader("의료수익·의료이익률 추이")
-if fiscal_year is None:
-    st.caption("회계자료가 적재되면 그래프가 표시됩니다.")
-else:
-    trend_years = [y for y in range(fiscal_year - TREND_YEARS + 1, fiscal_year + 1)]
-    chart_hospitals = [target, *peers]
-    st.caption(
-        f"파란 선은 {target.short_name}, 검은 점선은 비교군 평균, 회색 선은 비교 병원 하나하나입니다. "
-        "선이나 점에 마우스를 올리면 병원 이름과 값이 보입니다. 세로축은 차이가 잘 보이도록 값의 범위에 맞췄고, "
-        "값이 아주 크거나 작은 비교 병원 선은 그래프 가장자리에서 잘립니다(정확한 값은 '숫자로 보기')."
-    )
-    if data.get(target.hospital_id, fiscal_year) is None:
-        st.info(f"{target.short_name}의 {fiscal_year} 회계자료가 없습니다. 다른 회계연도를 선택해 주세요.")
-    _render_trend_charts(data, chart_hospitals, target.short_name, trend_years, PRIMARY_TREND_CHARTS)
-    st.caption("빈 칸은 그해 공시가 없다는 뜻입니다. 빈 해를 다른 값으로 채우지 않습니다.")
-
-st.subheader("비용 구조")
-if fiscal_year is None:
-    st.caption("회계자료가 적재되면 인건비율과 재료비율 추이가 표시됩니다.")
-else:
-    _render_trend_charts(data, chart_hospitals, target.short_name, trend_years, COST_TREND_CHARTS)
-
 if fiscal_year is not None:
     with st.expander("병원별 전체 지표 보기"):
         compare_hospitals = [target, *peers]
@@ -407,7 +445,16 @@ if fiscal_year is not None:
                 values = benchmark.metrics_for(data, hospital, fiscal_year)
                 entry[hospital.short_name] = metrics.format_metric(values.get(key) if values else None, unit)
             table.append(entry)
-        st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
+        st.dataframe(
+            pd.DataFrame(table),
+            hide_index=True,
+            width="stretch",
+            row_height=36,
+            placeholder="—",
+            column_config={
+                hospital.short_name: st.column_config.TextColumn(alignment="right") for hospital in compare_hospitals
+            },
+        )
 
 with st.expander("지표 계산 방식"):
     st.dataframe(
@@ -440,15 +487,22 @@ with st.expander("지표 계산 방식"):
         ),
         hide_index=True,
         width="stretch",
+        row_height=36,
+        placeholder="—",
     )
 
-st.subheader("자료 상태")
+st.markdown(theme.section_title_html("자료 상태"), unsafe_allow_html=True)
 if fiscal_year is None:
     st.info("회계자료가 아직 없습니다. 모든 지표가 '자료 없음'입니다.")
 else:
     quality = benchmark.quality_report(data, target, peers, fiscal_year)
     target_period = benchmark.target_period(data, target.hospital_id, fiscal_year)
-    with st.container(border=True):
+    with theme.sheet("quality"):
+        st.caption(
+            f"회계정보 공시는 회계연도가 끝나고 약 10~12개월 뒤에 올라옵니다(2024년 자료는 2026년 1월 6일 공개). "
+            f"그래서 지금은 {fiscal_years[0]}년이 최신이고, {fiscal_years[0] + 1}년 자료는 "
+            f"{fiscal_years[0] + 3}년 1월 전후에 나올 예정입니다."
+        )
         st.markdown(
             f"**{target.short_name} {fiscal_year} 회계기간:** "
             + (f"{target_period[0]} ~ {target_period[1]}" if target_period else "확인 안 됨")
@@ -480,7 +534,7 @@ else:
 
 alio_hospitals = [h for h in (target, *peers) if alio_disclosure.alio_table_for(h.hospital_id)]
 if alio_hospitals:
-    st.subheader("공공기관 경영공시 (알리오) 보조 지표")
+    st.markdown(theme.section_title_html("공공기관 경영공시 (알리오) 보조 지표"), unsafe_allow_html=True)
     st.info(alio_disclosure.ALIO_SCOPE_NOTE)
     shown_entities: set[str] = set()
     for hospital in alio_hospitals:
@@ -507,12 +561,15 @@ if alio_hospitals:
                 ),
                 hide_index=True,
                 width="stretch",
+                row_height=36,
+                placeholder="—",
+                column_config={name: st.column_config.TextColumn(alignment="right") for name in year_columns},
             )
             st.caption(
                 "출처: 알리오(alio.go.kr) 공시 원문. 연말 결산 기준이며 '분기 중간' 열은 올해 공시된 분기 값입니다."
             )
 
-st.subheader("리포트 내려받기")
+st.markdown(theme.section_title_html("리포트 내려받기"), unsafe_allow_html=True)
 if fiscal_year is None or not peers or screen_report is None:
     st.caption("회계연도와 비교군이 정해지면 리포트를 내려받을 수 있습니다.")
 else:

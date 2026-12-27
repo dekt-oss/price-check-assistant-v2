@@ -52,6 +52,11 @@ def test_short_evidence_shows_the_pill_even_without_a_quote() -> None:
     assert "제한적" in html
 
 
+def test_zero_trades_hides_status_pill_and_evidence_line() -> None:
+    assert rl.comparison_status_html(result_for("zero_trades"), quote_entered=False) == ""
+    assert rl.comparison_status_html(result_for("zero_trades", quote="1000000"), quote_entered=True) == ""
+
+
 def test_in_range_pill_keeps_the_condition_caveat() -> None:
     html = rl.comparison_status_html(result_for("many_single_unit", quote="12000000"), quote_entered=True)
     assert "거래 범위 안 (조건 미확인)" in html
@@ -59,7 +64,7 @@ def test_in_range_pill_keeps_the_condition_caveat() -> None:
 
 def test_excluded_note_names_every_reason() -> None:
     assert rl.excluded_note(result_for("many_mixed_units").summary) == " (제외 2건: 다른 단위 2(set))"
-    assert rl.excluded_note(result_for("entry_errors_and_outlier").summary) == " (제외 2건: 입력 오류 의심 2)"
+    assert rl.excluded_note(result_for("entry_errors_and_outlier").summary) == " (제외 2건: 1대 가격 아님 2)"
     assert rl.excluded_note(result_for("many_single_unit").summary) == ""
 
 
@@ -79,10 +84,10 @@ def test_headline_carries_the_difference_in_won() -> None:
     )
     conclusion = SimpleNamespace(headline="", detail=None, quote_line=None)
     lead = rl.lead_view(
-        stats, conclusion, quote=Decimal("2100000"), unit="대", excluded_text=" (제외 2건: 입력 오류 의심 2)"
+        stats, conclusion, quote=Decimal("2100000"), unit="대", excluded_text=" (제외 2건: 1대 가격 아님 2)"
     )
     assert "(+120,000원)" in lead.headline_html
-    assert "8건 기준 (제외 2건: 입력 오류 의심 2)" in lead.basis
+    assert "8건 기준 (제외 2건: 1대 가격 아님 2)" in lead.basis
 
 
 def test_recent_sources_link_the_three_latest_trades() -> None:

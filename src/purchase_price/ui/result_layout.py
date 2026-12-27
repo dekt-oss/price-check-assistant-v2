@@ -29,13 +29,15 @@ from purchase_price.ui.theme import (
 )
 
 RESULT_LAYOUT_V1 = True
+# C안 PR 2b: 이상 거래 안내가 '거래 내역' 탭을 가리킨다(옛 프로세스가 옛 글을 쥐지 않게 다시 읽는 표식).
+RESULT_LAYOUT_TABS_V1 = True
 # Runtime marker (2026-10-09 acceptance fixes): top-aligned conclusion with the chip row inside,
 # narrow-width settings card, empty state, record table. The dashboard reloads a retained copy.
 RESULT_LAYOUT_V2 = True
 # The 판매 가능 확인 line names its list and explains a different registered-model count.
 RESULT_LAYOUT_V3 = True
-# Runtime marker (2026-10-10): 입력 오류 의심 trades are counted in the check panel, the headline basis
-# and the chip row; they get their own box (rl_entry_errors).
+# Runtime marker (2026-10-10): 1대 가격 아님 trades are counted in the check panel, the headline basis
+# and the chip row; they are listed in a closed box.
 RESULT_LAYOUT_ENTRY_ERRORS_V1 = True
 # Runtime marker (2026-10-10 search fixes): quote differences via quote_input, permit hint in the
 # empty state, outliers only with 3+ comparable trades.
@@ -50,6 +52,8 @@ RESULT_LAYOUT_COMPARISON_V1 = True
 # ±20%) and the bar (highest trade) read differently, or when a low quote needs a unit check.
 RESULT_LAYOUT_QUOTE_RULE_V1 = True
 RESULT_LAYOUT_REFRESH_FAILED_V1 = True
+# Runtime marker (2026-12): compact warning lines, no GENERAL_CHECK, hidden 0-trade status, one-line award note.
+RESULT_LAYOUT_COMPACT_TEXT_V1 = True
 
 RESULT_CSS = """
 <style>
@@ -59,14 +63,19 @@ RESULT_CSS = """
   clip:rect(0,0,0,0); white-space:nowrap; border:0;}
 /* Width-aware blocks: the main column is ~1040px at 1440 but ~620px at 1024 (sidebar open). */
 .rl-cq {container-type:inline-size;}
-.rl-lead {display:grid; grid-template-columns:minmax(0,1fr) 265px; gap:13px; margin:0 0 13px 0;}
+.rl-lead {display:grid; grid-template-columns:1fr; gap:10px; margin:0 0 13px 0;}
 .rl-lead > .pc-card {padding:22px 24px;}
+.rl-lead > .pc-card.rl-slim {padding:16px 24px;}
+.rl-slim .rl-headline {margin-bottom:6px;}
+.rl-slim .rl-status {margin-bottom:6px;}
+.rl-slim .rl-foot {padding-top:8px;}
+.rl-slim .rl-foot .rl-chiprow {margin:0; padding-top:8px;}
 /* Top-aligned with the panel title: rail right under the basis line, the basis chips at the
    card bottom, so a taller panel leaves no blank band above or below the conclusion. */
 .rl-lead > .pc-card:first-child {display:flex; flex-direction:column; justify-content:flex-start;}
 .rl-lead .rl-price {margin-top:0;}
 .rl-foot {margin-top:auto; padding-top:16px;}
-.rl-foot .rl-chiprow {margin:0; padding-top:12px; border-top:1px solid #EDF1F6;}
+.rl-foot .rl-chiprow {margin:0; padding-top:12px; border-top:1px solid #e3e3dd;}
 #purchase-workspace-header-v1 .pc-value {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 @container (max-width: 760px) {
   .rl-lead {grid-template-columns:1fr;}
@@ -75,97 +84,101 @@ RESULT_CSS = """
 @container (max-width: 420px) {
   .rl-cq .pc-metrics {grid-template-columns:1fr;}
 }
-.rl-done {display:flex; align-items:center; gap:7px; font-size:12px; color:#2F5A43; margin:-4px 0 12px 2px;}
-.rl-done::before {content:'✓'; font-weight:800; color:#047857;}
-.rl-done.rl-warn {color:#825510;} .rl-done.rl-warn::before {content:'!'; color:#B45309;}
+.rl-done {display:flex; align-items:center; gap:7px; font-size:12px; color:#16734b; margin:-4px 0 12px 2px;}
+.rl-done::before {content:'✓'; font-weight:800; color:#16734b;}
+.rl-done.rl-warn {color:#9a5b00;} .rl-done.rl-warn::before {content:'!'; color:#9a5b00;}
 .rl-empty {padding:26px 28px !important; margin:4px 0 14px 0;}
 .rl-empty ul {margin:14px 0 0 0; padding:0 0 0 18px;}
-.rl-empty li {font-size:13px; color:#3E536C; line-height:1.7;}
+.rl-empty li {font-size:13px; color:#4a524c; line-height:1.7;}
 .rl-empty .rl-basis {margin-top:2px;}
 .rl-suggest {padding:16px 20px !important; margin:4px 0 14px 0;}
 .rl-suggest table {width:100%; border-collapse:collapse; font-size:13px; margin-top:8px;}
-.rl-suggest td {padding:6px 8px; border-bottom:1px solid #E9EEF4; color:#3E536C;}
+.rl-suggest td {padding:6px 8px; border-bottom:1px solid #e3e3dd; color:#4a524c;}
 .rl-suggest td.rl-num {text-align:right; white-space:nowrap;}
 .rl-record {width:100%; border-collapse:collapse; font-size:12.5px; margin:4px 0 8px 0;}
-.rl-record th, .rl-record td {padding:7px 10px; border-bottom:1px solid #E9EEF4; text-align:left; vertical-align:top;}
-.rl-record th {width:28%; color:#5B6C82; font-weight:600; background:#F7FAFD; white-space:nowrap;}
-.rl-record td {color:#172B4D; word-break:break-all;}
-.rl-quote-hint {font-size:12px; color:#7A899B;}
+.rl-record th, .rl-record td {padding:7px 10px; border-bottom:1px solid #e3e3dd; text-align:left; vertical-align:top;}
+.rl-record th {width:28%; color:#667069; font-weight:600; background:#f7f7f4; white-space:nowrap;}
+.rl-record td {color:#1b1f1c; word-break:break-all;}
+.rl-quote-hint {font-size:12px; color:#667069;}
 .rl-quote-hint b {font-size:13px; color:var(--pc-navy); font-weight:800;}
-.rl-quote-strip {font-size:13px; color:#3E536C; line-height:1.6;}
+.rl-quote-strip {font-size:13px; color:#4a524c; line-height:1.6;}
 .rl-quote-strip b {color:var(--pc-navy);}
-.st-key-rl_quote_strip {background:#F3F8FD; border:1px solid #D2E0F0; border-radius:11px; padding:8px 16px;}
+.st-key-rl_quote_strip {background:#f7f7f4; border:1px solid #e3e3dd; border-radius:11px; padding:8px 16px;}
 .st-key-rl_quote_strip [data-testid="stPageLink"] a {justify-content:flex-end;}
-.st-key-rl_quote_strip [data-testid="stPageLink"] p {font-weight:700; color:#1D4ED8;}
+.st-key-rl_quote_strip [data-testid="stPageLink"] p {font-weight:700; color:#0b6b55;}
 .rl-eyebrow {display:flex; align-items:center; gap:6px; color:var(--pc-teal); font-weight:800;
   font-size:12px; margin-bottom:11px;}
 .rl-eyebrow::before {content:''; width:8px; height:8px; border-radius:50%; background:currentColor;}
-.rl-eyebrow.rl-warn {color:#9A5D0A;}
+.rl-eyebrow.rl-warn {color:#9a5b00;}
 .rl-eyebrow.rl-muted {color:var(--pc-muted);}
 .rl-headline {font-size:22px; font-weight:800; line-height:1.5; letter-spacing:-0.6px;
   color:var(--pc-navy); margin:0 0 9px 0; word-break:keep-all;}
 .rl-headline em {font-style:normal;}
-.rl-headline em.rl-up {color:#B42318;}
-.rl-headline em.rl-down {color:#1D4ED8;}
-.rl-basis {font-size:12.5px; color:#5B6C82; line-height:1.6; word-break:keep-all;}
+.rl-headline em.rl-up {color:#b42318;}
+.rl-headline em.rl-down {color:#0b6b55;}
+.rl-basis {font-size:12.5px; color:#667069; line-height:1.6; word-break:keep-all;}
 .rl-status {display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 10px 0;}
-.rl-status .pc-pill {font-size:12.5px; font-weight:800;}
-.rl-evidence {font-size:12px; color:#5B6C82; word-break:keep-all;}
-.rl-status-note {flex-basis:100%; font-size:12.5px; color:#5B6C82; line-height:1.6; word-break:keep-all;}
+.pc-judge .rl-status {margin:2px 0;}
+.rl-status .pc-pill {font-size:13px; font-weight:600;}
+.rl-evidence {font-size:14px; color:#667069; word-break:keep-all;}
+.rl-status-note {flex-basis:100%; font-size:12.5px; color:#667069; line-height:1.6; word-break:keep-all;}
 .rl-evidence b {color:var(--pc-navy);}
-.rl-diff {font-size:15px; font-weight:700; color:#5B6C82; white-space:nowrap;}
-.rl-sources {font-size:12px; color:#5B6C82; margin-top:8px; line-height:1.7; word-break:keep-all;}
-.rl-sources a {color:#1D4ED8; text-decoration:none; white-space:nowrap;}
-.rl-category-ref {font-size:12.5px; color:#5B6C82; background:#F4F6F9; border:1px dashed #C9D3DF;
+.rl-diff {font-size:15px; font-weight:700; color:#667069; white-space:nowrap;}
+.rl-sources {font-size:12px; color:#667069; margin-top:8px; line-height:1.7; word-break:keep-all;}
+.rl-sources a {color:#0b6b55; text-decoration:none; white-space:nowrap;}
+.rl-category-ref {font-size:12.5px; color:#667069; background:#f7f7f4; border:1px dashed #cfcfc7;
   border-radius:9px; padding:8px 12px; margin-top:10px; line-height:1.6; word-break:keep-all;}
 .rl-rail-wrap {position:relative; margin:24px 22px 4px 22px;}
 .rl-rail {position:relative; height:11px; border-radius:9px;
-  background:linear-gradient(90deg,#E3EBF5 0%,#A9C3EE 50%,#E3EBF5 100%);}
+  background:linear-gradient(90deg,#e3e3dd 0%,#cfcfc7 50%,#e3e3dd 100%);}
 .rl-tick {position:absolute; top:-6px; width:3px; height:23px; margin-left:-1.5px; border-radius:2px;}
-.rl-tick.rl-mid, .rl-key.rl-mid {background:#0F766E;}
-.rl-tick.rl-quote, .rl-key.rl-quote {background:#B42318;}
-.rl-tick.rl-quote.rl-down, .rl-key.rl-quote.rl-down {background:#1D4ED8;}
-.rl-out {position:absolute; top:-5px; font-size:15px; line-height:21px; font-weight:800; color:#B42318;}
-.rl-out.rl-down {color:#1D4ED8;}
+.rl-tick.rl-mid, .rl-key.rl-mid {background:#1b1f1c;}
+.rl-tick.rl-quote, .rl-key.rl-quote {background:#b42318;}
+.rl-tick.rl-quote.rl-down, .rl-key.rl-quote.rl-down {background:#0b6b55;}
+.rl-out {position:absolute; top:-5px; font-size:15px; line-height:21px; font-weight:800; color:#b42318;}
+.rl-out.rl-down {color:#0b6b55;}
 .rl-out.rl-right {right:-20px;} .rl-out.rl-left {left:-20px;}
 .rl-rail-labels {display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 18px;
-  margin:16px 0 0 0; font-size:11.5px; color:#62748C; line-height:1.6;}
-.rl-rail-labels b {color:#253D56; font-weight:700;}
+  margin:16px 0 0 0; font-size:11.5px; color:#667069; line-height:1.6;}
+.rl-rail-labels b {color:#1b1f1c; font-weight:700;}
 .rl-rail-labels > span:last-child {text-align:right; margin-left:auto;}
 .rl-key {display:inline-block; width:3px; height:11px; border-radius:2px; margin:0 5px -1px 0;}
-.rl-sep {color:#B5C0CE; margin:0 6px;}
+.rl-sep {color:#cfcfc7; margin:0 6px;}
 .rl-points {display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 2px 0;}
-.rl-point {background:#F6F9FC; border:1px solid #E3EAF3; border-radius:10px; padding:12px 16px; min-width:170px;}
-.rl-point .rl-point-label {font-size:11.5px; color:#6A7D90;}
+.rl-point {background:#f7f7f4; border:1px solid #e3e3dd; border-radius:10px; padding:12px 16px; min-width:170px;}
+.rl-point .rl-point-label {font-size:11.5px; color:#667069;}
 .rl-point .rl-point-value {font-size:18px; font-weight:800; color:var(--pc-navy); margin-top:4px;}
-.rl-point.rl-quote-point {background:#FFF7F6; border-color:#F5D3CE;}
-.rl-panel {background:#F7FAFD !important; padding:20px !important;}
-.rl-panel h3 {font-size:15px; font-weight:800; color:var(--pc-navy); margin:0 0 10px 0; padding:0; letter-spacing:-0.3px;}
-.rl-panel ul {list-style:none; padding:0; margin:12px 0 0 0;}
-.rl-panel li {position:relative; font-size:11.5px; line-height:1.6; color:#4E6178; padding:0 0 0 14px; margin:0 0 7px 0;
-  word-break:keep-all;}
-.rl-panel li::before {content:''; position:absolute; left:0; top:7px; width:6px; height:6px; border-radius:50%;
-  background:#A3AFBF;}
-.rl-panel li.rl-warn::before {background:#D97706;} .rl-panel li.rl-danger::before {background:#B42318;}
-.rl-panel li.rl-info::before {background:#1D4ED8;} .rl-panel li.rl-ok::before {background:#047857;}
-.rl-panel li.rl-general {color:#7A899B; font-size:11.5px;}
+.rl-point.rl-quote-point {background:#fdeeec; border-color:#f3c7c1;}
+.rl-panel-lines {display:grid; gap:4px; margin:2px 0 0 2px; font-size:14px; line-height:1.55; color:var(--pc-text);}
+.rl-warn-line {display:flex; gap:7px; align-items:baseline; word-break:keep-all;}
+.rl-warn-mark {font-weight:800; color:var(--pc-warning); flex:none;}
+.rl-warn-line.rl-danger .rl-warn-mark {color:var(--pc-danger);}
+.rl-award-line {font-size:13px; color:var(--pc-muted); margin-top:8px; line-height:1.5; word-break:keep-all;}
+.rl-reading-note {font-size:13px; color:var(--pc-muted); margin:6px 0 4px 0; line-height:1.55; word-break:keep-all;}
+.rl-basis-fold {margin-top:8px;}
+.rl-basis-fold > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
+.rl-basis-fold[open] > summary {margin-bottom:4px;}
+.rl-basis-fold .pc-basis {margin:4px 0 0 0;}
+.cm-basis-fold {margin-top:8px;}
+.cm-basis-fold > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
+.cm-basis-fold[open] > summary {margin-bottom:4px;}
+.cm-basis-fold .cm-basis {font-size:12.5px; color:var(--pc-muted); line-height:1.6; word-break:keep-all;}
 .rl-chiprow {display:flex; flex-wrap:wrap; gap:7px; margin:0 0 6px 0;}
 .rl-chiprow .pc-chip {font-size:11.5px;}
-.rl-chiprow .pc-chip.rl-warn {background:#FFF3DF; color:#8A5207;}
-.rl-chiprow .pc-chip.rl-warn b {color:#7A4806;}
-.rl-chiprow .pc-chip.rl-danger {background:#FFF3F1; color:#912018;}
+.rl-chiprow .pc-chip.rl-warn {background:#fff6dd; color:#9a5b00;}
+.rl-chiprow .pc-chip.rl-warn b {color:#9a5b00;}
+.rl-chiprow .pc-chip.rl-danger {background:#fdeeec; color:#b42318;}
 .rl-bignums {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:2px 0 14px 0;}
-.rl-bignum {background:#F6F9FC; border:1px solid #E3EAF3; border-radius:10px; padding:14px 16px;}
+.rl-bignum {background:#f7f7f4; border:1px solid #e3e3dd; border-radius:10px; padding:14px 16px;}
 .rl-bignum .rl-bignum-label {font-size:12px; color:var(--pc-muted);}
 .rl-bignum .rl-bignum-value {font-size:22px; font-weight:800; color:var(--pc-navy); margin-top:4px; word-break:keep-all;}
-.rl-bignum.rl-main {background:#EEF4FF; border-color:#CFDDF7;}
-.rl-outlier-head {font-size:13px; font-weight:800; color:#825510;}
-.rl-section-note {font-size:12px; color:#7A899B; margin:-6px 0 8px 0;}
+.rl-bignum.rl-main {background:#e7f2ee; border-color:#cfcfc7;}
+.rl-section-note {font-size:12px; color:#667069; margin:-6px 0 8px 0;}
 /* Streamlit pieces on the result screen */
-.st-key-rl_settings {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:13px;
-  box-shadow:0 2px 11px rgba(23,52,89,.035); padding:10px 18px; margin:0 0 2px 0;}
-.st-key-rl_settings .rl-setting-label {font-size:12px; font-weight:700; color:#62748C; white-space:nowrap;}
-.st-key-rl_settings .rl-setting-unit {font-size:12px; color:#7A899B; white-space:nowrap;}
+.st-key-rl_settings {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;
+  padding:14px 24px; gap:10px;}
+.st-key-rl_settings .rl-setting-label {font-size:14px; font-weight:600; color:#1b1f1c; white-space:nowrap;}
+.st-key-rl_settings .rl-setting-unit {font-size:12px; color:#667069; white-space:nowrap;}
 .st-key-rl_settings input {font-weight:800; font-size:15px;}
 .st-key-rl_settings input::placeholder {font-weight:400; font-size:13px;}
 .st-key-rl_settings [data-testid="stColumn"]:nth-child(4) [data-testid="stMarkdownContainer"] {text-align:right;}
@@ -191,15 +204,10 @@ RESULT_CSS = """
   .st-key-rl_settings [data-testid="stColumn"]:nth-child(3) {order:1; flex:0 0 100% !important; width:100% !important;}
 }
 .st-key-rl_mfds_action {margin-top:-10px;}
-.st-key-rl_mfds_action button p {font-size:12px; color:#1D4ED8; font-weight:700; white-space:normal;}
+.st-key-rl_mfds_action button p {font-size:12px; color:#0b6b55; font-weight:700; white-space:normal;}
 .st-key-rl_mfds_action button {height:auto; min-height:2rem;}
 .st-key-rl_result h4 {margin-top:18px;}
-.st-key-rl_outliers, .st-key-rl_entry_errors {background:#FFF9EA; border:1px solid #F8E2B5; border-radius:10px; padding:12px 16px;}
-.st-key-rl_entry_errors {margin:0 0 12px 0;}
-.st-key-rl_outliers [data-testid="stMarkdownContainer"] p, .st-key-rl_entry_errors [data-testid="stMarkdownContainer"] p {font-size:12.5px; color:#5A4210;}
-.st-key-rl_outliers button [data-testid="stMarkdownContainer"] p, .st-key-rl_entry_errors button [data-testid="stMarkdownContainer"] p {color:#1D4ED8; font-weight:700; font-size:12.5px;}
-.st-key-rl_outliers button:hover [data-testid="stMarkdownContainer"] p, .st-key-rl_entry_errors button:hover [data-testid="stMarkdownContainer"] p {text-decoration:underline;}
-.rl-entry-reason {color:#8A5207; font-weight:700;}
+.rl-entry-reason {color:#9a5b00; font-weight:700;}
 .st-key-rl_result h4 {font-size:17px; font-weight:700; color:var(--pc-navy); letter-spacing:-0.4px; padding:0;}
 .st-key-rl_result [data-baseweb="tab-list"] {gap:20px;}
 .st-key-rl_result [data-baseweb="tab"] p {font-size:13px;}
@@ -301,7 +309,6 @@ def check_points(
     other_unit_count: int = 0,
     other_units: Sequence[str] = (),
     main_unit: str | None = None,
-    outlier_count: int = 0,
     live_failed: bool = False,
     widened_note: str | None = None,
     partial: bool = False,
@@ -344,17 +351,8 @@ def check_points(
     if entry_error_count:
         points.append(
             CheckPoint(
-                TONE_WARN,
-                f"단가가 10원 이하로 적힌 거래 {entry_error_count}건"
-                "(입력 오류 의심)은 가격 계산에서 뺐습니다. 아래 '입력 오류 의심' 상자에서 원문을 확인하세요.",
-            )
-        )
-    if outlier_count:
-        points.append(
-            CheckPoint(
-                TONE_WARN,
-                f"가운데 값과 3배 넘게 다른 거래가 {outlier_count}건 있습니다. "
-                "'거래 전체' 탭에서 원문을 확인하세요.",
+                TONE_INFO,
+                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '거래 내역' 탭 아래 '시장단가에서 뺀 거래'에서 원문을 볼 수 있습니다.",
             )
         )
     if other_unit_count:
@@ -417,34 +415,52 @@ def trade_count_note(
     return text
 
 
-def other_unit_suffix(other_unit_count: int, other_units: Sequence[str] = ()) -> str:
-    """For '거래 전체 N건': ' · 단위 다른 1건(식) 포함' so the tab and the conclusion add up."""
-
-    if not other_unit_count:
-        return ""
-    units = "·".join(other_units)
-    return f" · 단위 다른 {other_unit_count:,}건" + (f"({units})" if units else "") + " 포함"
-
-
-GENERAL_CHECK = "VAT·설치·옵션 조건이 같은지는 원문에서 확인하세요."
-
-
 def check_panel_html(points: Sequence[CheckPoint]) -> str:
+    """Only warn/danger items as compact 14px lines without a card, title or pill."""
+
     warn = [p for p in points if p.tone in {TONE_WARN, TONE_DANGER}]
-    if warn:
-        pill = pill_html(f"확인할 점 {len(warn)}가지", TONE_WARN)
-    elif points:
-        pill = pill_html("참고할 점 있음", TONE_INFO)
-    else:
-        pill = pill_html("눈에 띄는 점 없음", TONE_OK)
-    items = [f'<li class="rl-{esc(p.tone)}">{esc(p.text)}</li>' for p in points]
-    if not points:
-        items.append('<li class="rl-ok">거래 자료에서 따로 확인할 점을 찾지 못했습니다.</li>')
-    items.append(f'<li class="rl-general">{esc(GENERAL_CHECK)}</li>')
-    return (
-        '<div class="pc-card rl-panel" id="purchase-check-points-v1">'
-        f"<h3>최종 판단 전에 확인하세요</h3>{pill}<ul>{''.join(items)}</ul></div>"
+    if not warn:
+        return ""
+    items = "".join(
+        f'<div class="rl-warn-line rl-{esc(p.tone)}">'
+        f'<span class="rl-warn-mark" aria-hidden="true">!</span>'
+        f"<span>{esc(p.text)}</span></div>"
+        for p in warn
     )
+    return f'<div class="rl-panel-lines rl-keep" id="purchase-check-points-v1">{items}</div>'
+
+
+def award_reference_html(counts: Mapping[str, int | None]) -> str:
+    """One-line 공공 입찰 summary inside the result: 공고 총액, and that a 단가계약 records its 단가 there (price.md 8절)."""
+
+    notices = int(counts.get("notices") or 0)
+    awards = int(counts.get("awards") or 0)
+    low = counts.get("low")
+    high = counts.get("high")
+    if awards > 0 and low is not None and high is not None:
+        amount = f"{low:,}원" if low == high else f"{low:,}~{high:,}원"
+        text = f"공공 입찰 낙찰 {awards:,}건 · 공고 총액 {amount}(단가계약은 단가)"
+    elif awards > 0:
+        text = f"공공 입찰 낙찰 {awards:,}건 (공고 {notices:,}건 · 1만 원 이상 공고 총액 없음)"
+    elif notices > 0:
+        text = f"공공 입찰 공고 {notices:,}건 · 낙찰 0건"
+    else:
+        return ""
+    return f'<div class="rl-award-line rl-keep" id="purchase-award-reference-v1">{esc(text)}</div>'
+
+
+def reading_notes_html(notes: Sequence[str]) -> str:
+    """Small grey lines for notes that change how numbers are read (e.g. unit change by period)."""
+
+    return "".join(f'<div class="rl-reading-note rl-keep">{esc(note)}</div>' for note in notes if note)
+
+
+def basis_fold_html(body_html: str, *, summary: str = "계산 기준") -> str:
+    """Fold verbose basis/metadata under <details><summary>...</summary>...</details>."""
+
+    if not body_html:
+        return ""
+    return f'<details class="rl-basis-fold rl-keep"><summary>{esc(summary)}</summary>{body_html}</details>'
 
 
 # ── Conclusion card ──
@@ -512,6 +528,9 @@ def comparison_status_html(result: Any, *, quote_entered: bool, quote: Decimal |
 
     comparison = result.comparison
     summary = result.summary
+    # 0건일 때는 제목이 이미 거래 없음을 말하므로 '비교 근거 부족'·'근거 수준 제한적' 줄을 중복 표시하지 않는다.
+    if summary.priced_count == 0 and comparison.status != STATUS_IDENTITY_NEEDED:
+        return ""
     parts: list[str] = []
     if (
         quote_entered
@@ -533,11 +552,11 @@ def comparison_status_html(result: Any, *, quote_entered: bool, quote: Decimal |
 
 
 def excluded_note(summary: Any) -> str:
-    """' (제외 3건: 입력 오류 의심 1 · 다른 단위 2(set))', or '' when every line entered the price."""
+    """' (제외 3건: 1대 가격 아님 1 · 다른 단위 2(set))', or '' when every line entered the price."""
 
     parts: list[str] = []
     if summary.entry_error_count:
-        parts.append(f"입력 오류 의심 {summary.entry_error_count}")
+        parts.append(f"1대 가격 아님 {summary.entry_error_count}")
     if summary.other_unit_count:
         units = "·".join(summary.other_units)
         parts.append(f"다른 단위 {summary.other_unit_count}" + (f"({units})" if units else ""))
@@ -635,7 +654,7 @@ def lead_view(
     quote = quote if quote is not None and quote > 0 else None
     if excluded_text is None:
         excluded = int(getattr(stats, "entry_error_count", 0) or 0)
-        excluded_text = f" (입력 오류 의심 {excluded}건 제외)" if excluded else ""
+        excluded_text = f" (1대 가격 아님 {excluded}건 제외)" if excluded else ""
     eyebrow = "나라장터 같은 제품 거래 비교"
     tone = TONE_OK
     if warn_count:
@@ -786,8 +805,10 @@ def lead_row_html(
     basis = f'<div class="rl-basis">{esc(lead.basis)}</div>' if lead.basis else ""
     return (
         '<div class="rl-cq rl-keep"><div class="rl-lead rl-keep">'
-        '<div class="pc-card" id="purchase-conclusion-v1">'
-        f'<div class="rl-eyebrow{eyebrow_class}">{esc(lead.eyebrow)}</div>{status_html}'
+        # 머리글이 없는 상자(같은 모델 거래 0건)는 낮게 그린다.
+        f'<div class="pc-card{"" if lead.eyebrow else " rl-slim"}" id="purchase-conclusion-v1">'
+        + (f'<div class="rl-eyebrow{eyebrow_class}">{esc(lead.eyebrow)}</div>' if lead.eyebrow else "")
+        + f"{status_html}"
         f'<div class="rl-headline">{lead.headline_html}</div>{basis}'
         + (f'<div class="rl-price">{price_html}</div>' if price_html else "")
         + after_price_html
@@ -878,11 +899,19 @@ def nothing_found(
     )
 
 
-def not_found_html(query: str, *, basis: str = "") -> str:
-    """Empty state: what was searched, where we looked, and what to try next."""
+def not_found_html(query: str, *, basis: str = "", has_suggestions: bool = False) -> str:
+    """Empty state: what was searched, where we looked, and what to try next.
+
+    With models to offer (drawn right above), one short line instead of the "nothing found" card."""
 
     shown = " ".join(str(query or "").split()) or "검색어"
     basis_html = f'<div class="rl-basis">{esc(basis)}</div>' if basis else ""
+    if has_suggestions:
+        return (
+            '<div class="rl-basis rl-keep" id="purchase-not-found-v1">'
+            f"이름이 정확히 ‘{esc(shown)}’인 제품은 없습니다. 찾는 모델이 위에 없으면 모델명을 더 길게 넣거나 "
+            f"업체명·품목명으로 찾아보세요.</div>{basis_html}"
+        )
     return (
         '<div class="pc-card rl-empty rl-keep" id="purchase-not-found-v1">'
         '<div class="rl-eyebrow rl-muted">검색 결과 없음</div>'
@@ -912,7 +941,7 @@ def quote_hint_html(
         per = f" · {phrase} 기준" if phrase else ""
         return f'<span class="rl-quote-hint"><b>= {esc(_won(quote))}</b>{esc(per)}</span>'
     base = f"원 / {phrase} 기준" if phrase else "원"
-    return f'<span class="rl-setting-unit">{esc(base)} · 넣으면 결론과 막대에 위치가 표시됩니다</span>'
+    return f'<span class="rl-setting-unit">{esc(base)} · 넣으면 판정과 그림 속 위치가 나옵니다</span>'
 
 
 def record_fields_html(fields: Iterable[tuple[str, object]]) -> str:
@@ -963,7 +992,7 @@ def unit_chip(split: Any) -> Chip | None:
         return Chip(
             "단위",
             f"{unit_phrase(main)} 기준 · 단위 다른 거래 {len(split.other)}건({others}) 따로 표시",
-            TONE_WARN,
+            TONE_INFO,
         )
     if main:
         return Chip("단위", f"모두 {main} 단위")
@@ -971,19 +1000,11 @@ def unit_chip(split: Any) -> Chip | None:
 
 
 def entry_error_chip(count: int) -> Chip | None:
-    """Only shown when something was left out: 입력 오류 의심 trades never enter a price."""
+    """Only shown when something was left out: 1대 가격 아님 trades never enter a price."""
 
     if not count:
         return None
-    return Chip("입력 오류 의심", f"{count}건 가격 계산에서 뺌 · 원문 확인", TONE_WARN)
-
-
-def outlier_chip(count: int, *, has_median: bool) -> Chip | None:
-    if not has_median:
-        return None
-    if count:
-        return Chip("이상 거래", f"가운데 값과 3배 넘게 다른 거래 {count}건", TONE_WARN)
-    return Chip("이상 거래", "없음")
+    return Chip("1대 가격 아님", f"{count}건 가격 계산에서 뺌 · 원문 확인", TONE_INFO)
 
 
 def basis_chip(
@@ -1024,7 +1045,11 @@ def basis_chip(
     return Chip("자료 기준", text, tone)
 
 
-def chip_row_html(chips: Iterable[Chip | None]) -> str:
+def chip_row_html(
+    chips: Iterable[Chip | None],
+    *,
+    element_id: str | None = "purchase-result-chips-v1",
+) -> str:
     items = [
         f'<span class="pc-chip rl-{esc(chip.tone)}">{esc(chip.label)} · <b>{esc(chip.text)}</b></span>'
         for chip in chips
@@ -1032,7 +1057,8 @@ def chip_row_html(chips: Iterable[Chip | None]) -> str:
     ]
     if not items:
         return ""
-    return '<div class="rl-chiprow rl-keep" id="purchase-result-chips-v1">' + "".join(items) + "</div>"
+    id_attr = f' id="{esc(element_id)}"' if element_id else ""
+    return f'<div class="rl-chiprow rl-keep"{id_attr}>' + "".join(items) + "</div>"
 
 
 # ── Trade dialog ──
@@ -1076,6 +1102,7 @@ RESULT_LAYOUT_SUGGESTIONS_V1 = True
 
 RESULT_LAYOUT_PEERS_V1 = True
 RESULT_LAYOUT_BARE_MODEL_V1 = True
+RESULT_LAYOUT_PARTIAL_V1 = True
 SUGGESTION_BASIS = (
     "철자가 비슷하거나 앞에 이름이 더 붙은 나라장터 거래 모델입니다. 다른 모델일 수 있어 가격 계산과 견적 판정에는 쓰지 않습니다. "
     "모델명을 누르면 새 탭에서 그 모델의 가격 조회가 열립니다."
@@ -1108,6 +1135,8 @@ def model_suggestions_html(
         maker = esc(item.main_maker) if item.main_maker else "제조사 미기재"
         if item.makers > 1:
             maker += f" 외 {item.makers - 1}곳"
+        if item.product_class:
+            maker += f" · {esc(item.product_class)}"
         rows.append(
             f"<tr><td>{name_html}</td><td>{maker}</td>"
             f'<td class="rl-num">나라장터 거래 약 {item.trades:,}건</td></tr>'
@@ -1121,3 +1150,6 @@ def model_suggestions_html(
         f'<div class="rl-basis">{esc(basis)}</div>'
         f"<table>{''.join(rows)}</table></div>"
     )
+
+
+ONE_MARKET_PRICE_V1 = True

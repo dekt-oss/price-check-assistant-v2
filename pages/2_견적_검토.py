@@ -8,16 +8,34 @@ import streamlit as st
 # page file updates, its imports do not). Reload the ones whose wording or table changed, in
 # dependency order, before this page imports names from them.
 _UI_RUNTIME_MARKERS = (
+
     # 2026-12-23 원산지 표시 (JP)·(DE)…: 이름으로 가져다 쓰는 순서대로, 다른 줄보다 먼저 다시 읽는다.
     ("purchase_price.services.product_matching", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_db_quote_comparison", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_live_gap_fill", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_quote_with_live", "ORIGIN_COUNTRIES_V1"),
+    ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.theme", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.track_b_transactions", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.result_board", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.purchase_workspace", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.workspace_header", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.category_market", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.device_page", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.services.market_survey_export", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_review_layout", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_review_summary", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.quote_market_research", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.quote_upload_security", "QUOTE_UPLOAD_IMAGES_V1"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     # 인자가 바뀐 모듈: 아래 어느 줄이 quote_market_research 를 다시 읽든 그보다 먼저 새 판이어야 한다.
-    ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
     ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     ("purchase_price.ui.quote_review_summary", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     ("purchase_price.ui.quote_review_steps", "QUOTE_REVIEW_ACCEPTANCE_V3"),
@@ -27,7 +45,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.quote_market_research", "HANDOFF_SOURCE_V1"),
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_IDENTITY_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_IDENTITY_V1"),
-    # 입력 오류 의심 trades are left out of the median: reload in dependency order.
+    # 1대 가격 아님 trades are left out of the median: reload in dependency order.
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_ENTRY_ERRORS_V1"),
     ("purchase_price.ui.quote_item_intelligence", "QUOTE_REVIEW_ENTRY_ERRORS_V1"),
     ("purchase_price.ui.quote_review_summary", "QUOTE_REVIEW_ENTRY_ERRORS_V1"),
@@ -60,6 +78,19 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.hira_report", "HIRA_REPORT_SHORT_V1"),
     ("purchase_price.services.market_survey_export", "QUOTE_REVIEW_HIRA_NOTE_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_HIRA_REPORT_V1"),
+    # C안 PR 4a: 결론 문장·금액 비중 띠·견적 금액 칸·비교 보류(layout 먼저, 그것을 가져오는 화면 모듈 나중).
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_AMOUNT_SHARE_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_AMOUNT_SHARE_V1"),
+    # C안 PR 4b: 판정으로 거르기·고른 품목 유지(layout 먼저, 그것을 가져오는 화면 모듈 나중).
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_VERDICT_FILTER_V1"),
+    # C안 PR 4c: 오른쪽 칸 정리. 이 화면이 result_board·purchase_workspace 를 모듈째 쓰므로 그 표식도 함께 확인하고
+    # (theme → result_board → purchase_workspace → layout → 화면 모듈 순), 옛 사본이 남아 있으면 다시 읽는다.
+    ("purchase_price.ui.theme", "THEME_RESULT_BOARD_V1"),
+    ("purchase_price.ui.result_board", "RESULT_BOARD_SECTIONS_V1"),
+    ("purchase_price.ui.purchase_workspace", "LIVE_RAW_KEY_V2"),
+    ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_DETAIL_CARD_V2"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_DETAIL_CARD_V2"),
     # 2026-12-23: 느린 식약처 형명 API 를 자동으로 부르지 않는다.
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
     ("purchase_price.ui.quote_market_research", "ORIGIN_COUNTRIES_V1"),
@@ -105,7 +136,7 @@ PAGE_TITLE = "견적서 검토"
 DETAIL_EXPANDER_LABEL = "상세 검증 (선택) · 원문 확인 · 조건 대조 · 승인"
 DETAIL_SYNCED_ITEM_KEY = "quote_review_detail_synced_item_v1"
 
-st.set_page_config(page_title=PAGE_TITLE, page_icon="📋", layout="wide")
+st.set_page_config(page_title=PAGE_TITLE, page_icon=":material/receipt_long:", layout="wide")
 
 if QUOTE_REVIEW_STATE_SESSION_KEY not in st.session_state:
     st.session_state[QUOTE_REVIEW_STATE_SESSION_KEY] = QuoteReviewState()
@@ -128,7 +159,12 @@ if state.extraction is not None and state.items:
 
     # Open the step-by-step review on the item chosen in the table above.
     main_selected = st.session_state.get(SELECTED_ITEM_SESSION_KEY, 0)
-    if st.session_state.get(DETAIL_SYNCED_ITEM_KEY) != main_selected and 0 <= main_selected < len(state.items):
+    # 다른 화면에 다녀오면 위젯 값(고르기 칸)만 지워지고 DETAIL_SYNCED_ITEM_KEY 는 남으므로, 칸이 비었을 때도 다시 맞춘다.
+    needs_sync = (
+        st.session_state.get(DETAIL_SYNCED_ITEM_KEY) != main_selected
+        or "quote_review_item_selector" not in st.session_state
+    )
+    if needs_sync and 0 <= main_selected < len(state.items):
         st.session_state["quote_review_item_selector"] = main_selected
         st.session_state[DETAIL_SYNCED_ITEM_KEY] = main_selected
 

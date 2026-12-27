@@ -192,10 +192,10 @@ def test_html_adds_an_extra_line_when_the_searched_model_is_outside_the_top_five
     assert "검색한 모델" not in ui.top_models_html(_wide_market())
 
 
-def test_html_omits_the_price_part_without_a_median_and_escapes_text() -> None:
+def test_html_prices_a_model_without_a_unit_and_escapes_text() -> None:
     market = _market([_trade("<b>X</b>", maker="A&B", unit="")])
     html = ui.top_models_html(market, searched_model="")
-    assert "가운데 값" not in html
+    assert "가운데 값" in html
     assert "&lt;b&gt;X&lt;/b&gt;" in html and "<b>X</b>" not in html and "A&amp;B" in html
 
 

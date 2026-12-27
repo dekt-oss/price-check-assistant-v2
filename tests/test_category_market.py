@@ -288,12 +288,27 @@ def test_summary_shows_price_level_rules_and_exclusions() -> None:
 
 def test_no_trade_conclusion_points_at_the_category_market() -> None:
     market = _market()
-    assert ui.no_trade_headline(market, "Flow-c") == (
-        "Flow-c의 나라장터 거래는 없습니다 · 같은 품목(가스 마취기) 장비 구매 3건으로 시세를 보여 드립니다"
-    )
-    assert "같은 제품의 가격이 아니니" in ui.no_trade_basis(market)
+    assert ui.no_trade_headline(market, "Flow-c") == "Flow-c는 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "DFM100") == "DFM100은 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "HR-503") == "HR-503은 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "모델") == "모델은 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_headline(market, "마취기") == "마취기는 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_basis(market) == "이 모델의 가격은 확인되지 않았습니다. 아래 금액은 같은 품목 다른 모델의 참고 시세입니다."
+    details = ui.basis_details_html(market)
+    assert "<details" in details and "<summary>계산 기준</summary>" in details
+    assert "가스마취기(4227250101) 거래 4건 중 부품·수리·동물용 1건을 뺀 수" in details
     # Without a headline the block starts with the price cards (the conclusion already says it).
     assert "category-market-head-v1" not in ui.summary_html(market, show_headline=False)
+
+
+def test_topic_particle_matches_korean_digits_and_letters() -> None:
+    assert ui.topic_particle("모델") == "은"
+    assert ui.topic_particle("장비") == "는"
+    assert ui.topic_particle("DFM100") == "은"
+    assert ui.topic_particle("CS2") == "는"
+    assert ui.topic_particle("A16-DS") == "는"
+    assert ui.topic_particle("Model-M") == "은"
+    assert ui.topic_particle("") == "은"
 
 
 def test_market_follows_the_chosen_trade_period() -> None:
@@ -316,9 +331,8 @@ def test_market_follows_the_chosen_trade_period() -> None:
     assert ui.basis_text(recent).startswith("거래 기간 최근 3년(2023-10-10 이후)")
     assert "최근 3년" in ui.headline_html(recent)
     assert "장비 구매 · 최근 3년" in ui.metric_cards_html(recent)
-    assert ui.no_trade_headline(recent, "Flow-c") == (
-        "Flow-c의 나라장터 거래는 없습니다 · 같은 품목(가스 마취기) 최근 3년 장비 구매 2건으로 시세를 보여 드립니다"
-    )
+    assert ui.no_trade_headline(recent, "Flow-c") == "Flow-c는 모델명이 적힌 나라장터 거래가 없습니다"
+    assert ui.no_trade_basis(recent) == "이 모델의 가격은 확인되지 않았습니다. 아래 금액은 같은 품목 다른 모델의 참고 시세입니다."
 
     everything = cm.within_period(market, None, label="전체")
     assert len(everything.equipment) == 4 and ui.period_text(everything) == "전체"
@@ -326,7 +340,7 @@ def test_market_follows_the_chosen_trade_period() -> None:
     empty = cm.within_period(market, date(2026, 6, 1), label="최근 3년")
     assert not empty.equipment and empty.outside_period == 4
     assert "거래 기간을 넓히면 4건이 있습니다" in ui.headline_text(empty)
-    assert "거래 기간을 넓히면 4건" in ui.no_trade_headline(empty, "Flow-c")
+    assert "거래 기간을 넓히면 4건" in ui.no_trade_basis(empty)
 
 
 def test_status_strip_keeps_a_word_next_to_every_dot() -> None:
@@ -340,7 +354,7 @@ def test_status_strip_keeps_a_word_next_to_every_dot() -> None:
     html = ui.status_strip_html(
         [Card("식약처 허가", "허가 확인", "수허 21-193 호", "ok"), Card("안전·회수", "확인된 회수 없음", "모델명 검색", "ok")]
     )
-    assert html.count("cm-strip-item") == 2
+    assert "수허 21-193 호" not in html and "모델명 검색" not in html  # 설명은 허가·회수 확인 탭에만
     assert "pc-pill pc-ok" in html and "허가 확인" in html and "확인된 회수 없음" in html
 
 
@@ -430,7 +444,6 @@ def test_block_fits_a_390px_phone_without_cutting_text():
     assert ".cm-grid > .pc-card {padding" in narrow and "grid-template-columns:minmax(0,1fr)" in css
     assert "overflow-x:auto" in css
     assert ".cm-recent-row .cm-who {order:3; flex:1 1 100%; white-space:normal" in narrow
-    assert ".cm-strip-note {white-space:normal" in narrow
     assert "overflow-wrap:anywhere" in css
 
 
@@ -551,3 +564,26 @@ def test_same_item_cache_never_keeps_or_serves_an_empty_market() -> None:
     # Also a market built before services.category_market was reloaded (another class object).
     assert "if cached is not None and isinstance(cached[1], category_market_service.CategoryMarket):" in source
     assert "if market is not None:  # shortcut" in source
+
+
+def test_model_table_hides_permit_status_only_when_every_model_is_sellable(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ui.st, "dataframe", lambda rows, **kwargs: seen.append(kwargs["column_order"]))
+    ok = {"모델": "A", "가운데 값(원)": 1, "허가 상태": "판매 가능(허가 기준)", "참고": ""}
+
+    ui._model_table([ok], key="a")
+    ui._model_table([ok, {**ok, "허가 상태": "취소됨(허가 기준)", "참고": "동물용"}], key="b")
+
+    assert "허가 상태" not in seen[0] and "참고" not in seen[0]
+    assert seen[1][-2:] == ["참고", "허가 상태"]
+
+
+def test_reference_heading_names_another_models_price_and_preserves_fallback_uncertainty() -> None:
+    market = _market()
+    html = ui.reference_heading_html(market, "Vida <1>")
+    assert "같은 품목 다른 모델의 시세" in html and "가스 마취기" in html
+    assert "Vida &lt;1&gt;의 가격이 아닙니다" in html
+    fallback = ui.reference_heading_html(market, "Vida", fallback=True)
+    assert "철자가 비슷한 모델이 속한 품목의 시세" in fallback and "같은 품목" not in fallback
+    assert "다른 모델 1대 가운데 값" in ui.summary_html(market, show_headline=False)
+    assert "다른 모델 1대 가운데 값" not in ui.summary_html(market, has_direct=True)

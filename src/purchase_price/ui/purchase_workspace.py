@@ -13,7 +13,7 @@ from purchase_price.ui.track_b_transactions import (
     strict_comparison_candidates,
 )
 
-# Runtime marker: re-imports strict_comparison_candidates, which now leaves 입력 오류 의심 trades out.
+# Runtime marker: re-imports strict_comparison_candidates, which now leaves 1대 가격 아님 trades out.
 ENTRY_ERRORS_EXCLUDED_V1 = True
 LIVE_RAW_KEY_V2 = True
 
@@ -30,7 +30,7 @@ class PurchaseWorkspaceStats:
     max_price: Decimal | None
     latest_transaction_date: str | None
     quote_vs_median_percent: Decimal | None
-    # A/B trades left out of every figure above as 입력 오류 의심 (unit price 0~10원, swapped 단가/수량).
+    # A/B trades left out of every figure above as 1대 가격 아님 (unit price 0~10원, swapped 단가/수량).
     entry_error_count: int = 0
 
 
@@ -200,3 +200,6 @@ def supplier_rows(track_b: Any) -> list[dict[str, object]]:
             }
         )
     return sorted(rows, key=lambda row: (-int(row["직접거래건수"]), str(row["공급업체"])))
+
+
+ONE_MARKET_PRICE_V1 = True

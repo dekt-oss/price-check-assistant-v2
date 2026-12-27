@@ -57,7 +57,7 @@ def _context_url() -> str:
 
 
 def app_base_url(*, env: Mapping[str, str] | None = None, context_url: str | None = None) -> str:
-    """``PUBLIC_APP_URL`` when set; the local dev origin on localhost; else the Production URL."""
+    """``PUBLIC_APP_URL`` when set; the app the reader is on (localhost or *.streamlit.app); else the Production URL."""
 
     environ = os.environ if env is None else env
     configured = _clean_base(str(environ.get(PUBLIC_APP_URL_ENV) or ""))
@@ -69,6 +69,8 @@ def app_base_url(*, env: Mapping[str, str] | None = None, context_url: str | Non
         local = _origin(current)
         if local:
             return local
+    if host.endswith(".streamlit.app"):  # 시험 서버에서 누른 링크가 운영 화면으로 넘어가지 않게
+        return _origin(current) or PRODUCTION_APP_URL
     return PRODUCTION_APP_URL
 
 

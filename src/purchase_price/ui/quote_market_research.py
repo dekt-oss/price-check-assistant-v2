@@ -36,6 +36,7 @@ from purchase_price.services.unified_search_intent import lookup_identity_with_m
 
 # 금액검증 wording shared with the 가격 조사 tables (one definition, re-exported here).
 from purchase_price.ui import hira_report as hira_report_ui
+from purchase_price.ui import purchase_workspace, result_board
 from purchase_price.ui.amount_check import AMOUNT_CHECK_LABELS, amount_check_label  # noqa: F401
 from purchase_price.ui.market_research import (
     render_external_research_links,
@@ -67,6 +68,7 @@ from purchase_price.ui.quote_review_layout import (
 from purchase_price.ui.quote_review_layout import LAYOUT_CSS as QUOTE_REVIEW_LAYOUT_CSS
 from purchase_price.ui.quote_review_layout import TABLE_COLUMNS as QUOTE_TABLE_COLUMNS
 from purchase_price.ui.quote_review_layout import (
+    VERDICT_FILTER_ALL,
     VERDICT_ORDER,
     VERDICT_TABLE_COLORS,
     QuoteItemComparison,
@@ -74,9 +76,17 @@ from purchase_price.ui.quote_review_layout import (
     condition_rows,
     condition_table_html,
     detail_card_html,
+    filter_comparisons,
+    item_after_filter,
+    item_for_row,
+    neighbor_items,
+    overview_html,
+    resolve_verdict_filter,
+    row_for_item,
     rule_sentence,
-    summary_cards_html,
-    verdict_counts,
+    screen_table_rows,
+    verdict_filter_label,
+    verdict_filter_options,
 )
 from purchase_price.ui.quote_review_layout import table_rows as quote_review_table_rows
 from purchase_price.ui.quote_review_state import QuoteReviewState
@@ -87,7 +97,7 @@ from purchase_price.ui.quote_review_steps import (
     needs_extraction,
 )
 from purchase_price.ui.quote_review_summary import render_purchase_review_summary
-from purchase_price.ui.theme import TONE_WARN, notice_html
+from purchase_price.ui.theme import TONE_WARN, notice_html, sheet
 from purchase_price.ui.track_b_transactions import (
     model_price_group_rows,
     strict_comparison_candidates,
@@ -106,7 +116,7 @@ HANDOFF_SOURCE_V1 = True
 QUOTE_REVIEW_IDENTITY_V1 = True
 # 2026-12-22: 심평원 신고 사례 line per item and the last two columns of the Excel summary.
 QUOTE_REVIEW_HIRA_REPORT_V1 = True
-# Runtime marker: re-imports track_b_transactions / quote_review_layout (입력 오류 의심 trades left out).
+# Runtime marker: re-imports track_b_transactions / quote_review_layout (1대 가격 아님 trades left out).
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # The per-item status row is wrapping cards with a short value instead of cut-off st.metric text.
 QUOTE_REVIEW_ITEM_STATUS_V1 = True
@@ -122,6 +132,13 @@ NEGOTIATION_CARD_V1 = True
 QUOTE_REVIEW_EXCEL_V1 = True
 # 판정 기준 문장을 쉬운 말로 (rule_sentence 를 다시 가져오게 하는 표지)
 QUOTE_REVIEW_PLAIN_RULE_V1 = True
+# 2026-12-25: 결론 문장·금액 비중 띠·견적 금액 칸·비교 보류 (imports overview_html / screen_table_rows).
+QUOTE_REVIEW_AMOUNT_SHARE_V1 = True
+# 2026-12-25: 판정으로 거르기, 고른 품목·거르기를 다른 화면에 다녀와도 유지 (imports the filter helpers from the layout).
+QUOTE_REVIEW_VERDICT_FILTER_V1 = True
+# 2026-12-25: the right-hand card has its buttons on top, 비교 보류, the 판정 기준 띠 and a 납품업체 line
+# (imports detail_card_html; also reads result_board / purchase_workspace as modules).
+QUOTE_REVIEW_DETAIL_CARD_V2 = True
 # 2026-12-23: 식약처 형명 API(쪽당 28~60초)를 자동으로 부르지 않는다. 허가 대조는 R2 허가 목록으로 하고, 그 API 는 가격 조사의 버튼으로만 부른다.
 QUOTE_REVIEW_NO_MODEL_INFO_V1 = True
 # 2026-12-23: 원산지 표시. lookup_track_b_quote_with_live 를 다시 가져오게 하는 표지
@@ -395,10 +412,17 @@ def _render_inline_manual_item_form(state: QuoteReviewState) -> None:
     st.rerun()
 
 
+def _render_extraction_warnings(state: QuoteReviewState) -> None:
+    if state.extraction is not None and state.extraction.warnings:
+        with st.expander(f"견적서를 읽을 때 확인할 점 {len(state.extraction.warnings)}건", expanded=False):
+            for warning in state.extraction.warnings:
+                st.warning(warning)
+
+
 def _render_compact_item_editor(state: QuoteReviewState) -> None:
     if not state.items:
         return
-    with st.expander("추출 내용 확인·수정", expanded=False):
+    with st.expander(f"견적서에서 읽은 품목 {len(state.items)}개 · 잘못 읽은 값 고치기", expanded=False):
         st.caption(
             "자동 추출이 틀린 경우 품명·제조사·모델·규격·견적 단가만 수정하세요."
         )
@@ -589,7 +613,7 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
         safety_lookup=safety_lookup,
     )
 
-    with st.container(border=True):
+    with sheet(f"quote_item_{index}"):
         title = item.product_name or item.model_name or f"품목 {index + 1}"
         st.subheader(f"{index + 1}. {title}")
         identity_text = " · ".join(
@@ -744,6 +768,15 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
 
 SELECTED_ITEM_SESSION_KEY = "quote_review_selected_item_v1"
 TABLE_VERSION_SESSION_KEY = "quote_review_table_version_v1"
+# The filter lives in a plain session value; the widget key is only a copy that Streamlit drops when the
+# reader visits another screen, so the widget is redrawn from this value every run.
+VERDICT_FILTER_SESSION_KEY = "quote_review_verdict_filter_v1"
+VERDICT_FILTER_WIDGET_KEY = "quote_review_verdict_filter_widget_v1"
+# Which quote the chosen item / filter belong to (its file_fingerprint), and what the table was last drawn from.
+VIEW_OWNER_SESSION_KEY = "quote_review_view_owner_v1"
+TABLE_SIGNATURE_SESSION_KEY = "quote_review_table_signature_v1"
+# 상세 검증 접기의 품목 고르기 칸(quote_review_steps.render_item_list). A new quote must not keep its old value.
+DETAIL_ITEM_SELECTOR_KEY = "quote_review_item_selector"
 TABLE_ROW_HEIGHT = 44
 
 
@@ -755,12 +788,77 @@ def _selected_index(total: int) -> int:
     return min(max(value, 0), max(total - 1, 0))
 
 
+def _bump_table_version() -> None:
+    """A new table key is the only way st.dataframe takes a new selection_default (same key keeps the old mark)."""
+
+    st.session_state[TABLE_VERSION_SESSION_KEY] = int(st.session_state.get(TABLE_VERSION_SESSION_KEY, 0)) + 1
+
+
 def _select_item(index: int) -> None:
     """Button callback: runs before the page script, so the table redraws with the new row."""
 
     st.session_state[SELECTED_ITEM_SESSION_KEY] = index
-    st.session_state[TABLE_VERSION_SESSION_KEY] = (
-        int(st.session_state.get(TABLE_VERSION_SESSION_KEY, 0)) + 1
+    _bump_table_version()
+
+
+def _reset_quote_view(state: QuoteReviewState) -> None:
+    """A new quote came in: item 0, filter 전체, a fresh table."""
+
+    st.session_state[SELECTED_ITEM_SESSION_KEY] = 0
+    st.session_state[VERDICT_FILTER_SESSION_KEY] = VERDICT_FILTER_ALL
+    st.session_state.pop(TABLE_SIGNATURE_SESSION_KEY, None)
+    # pages/2 refills this from the chosen item; without this it keeps the old quote's number when both are 0.
+    st.session_state.pop(DETAIL_ITEM_SELECTOR_KEY, None)
+    st.session_state[VIEW_OWNER_SESSION_KEY] = str(state.file_fingerprint or "")
+    _bump_table_version()
+
+
+def _sync_view_owner(state: QuoteReviewState) -> None:
+    """Notice a different quote in one place, however it got here (read here, or uploaded on 가격 조사)."""
+
+    owner = str(state.file_fingerprint or "")
+    known = st.session_state.get(VIEW_OWNER_SESSION_KEY)
+    if known is None:
+        st.session_state[VIEW_OWNER_SESSION_KEY] = owner  # a window opened before this existed: just record it
+    elif known != owner:
+        _reset_quote_view(state)
+
+
+def _resolve_quote_view(
+    comparisons: list[QuoteItemComparison],
+) -> tuple[str, list[QuoteItemComparison], int]:
+    """(filter, filtered list, chosen item number) with the session values made consistent."""
+
+    verdict_filter = resolve_verdict_filter(comparisons, st.session_state.get(VERDICT_FILTER_SESSION_KEY))
+    st.session_state[VERDICT_FILTER_SESSION_KEY] = verdict_filter
+    filtered = filter_comparisons(comparisons, verdict_filter)
+    selected = item_after_filter(filtered, _selected_index(len(comparisons)))
+    st.session_state[SELECTED_ITEM_SESSION_KEY] = selected
+    # The marked row is a row position: when the filter or the filtered list changes, redraw the table.
+    signature = (verdict_filter, tuple(c.index for c in filtered))
+    previous = st.session_state.get(TABLE_SIGNATURE_SESSION_KEY)
+    if previous is not None and previous != signature:
+        _bump_table_version()
+    st.session_state[TABLE_SIGNATURE_SESSION_KEY] = signature
+    return verdict_filter, filtered, selected
+
+
+def _on_verdict_filter_change() -> None:
+    # Clicking the chosen button again clears the widget (None): that means 전체.
+    st.session_state[VERDICT_FILTER_SESSION_KEY] = st.session_state.get(VERDICT_FILTER_WIDGET_KEY) or VERDICT_FILTER_ALL
+
+
+def _render_verdict_filter(comparisons: list[QuoteItemComparison], current: str) -> None:
+    if st.session_state.get(VERDICT_FILTER_WIDGET_KEY) != current:
+        st.session_state[VERDICT_FILTER_WIDGET_KEY] = current
+    st.pills(
+        "판정으로 거르기",
+        verdict_filter_options(comparisons),
+        selection_mode="single",
+        format_func=lambda value: verdict_filter_label(comparisons, value),
+        key=VERDICT_FILTER_WIDGET_KEY,
+        on_change=_on_verdict_filter_change,
+        label_visibility="collapsed",
     )
 
 
@@ -789,36 +887,45 @@ def _item_comparisons(state: QuoteReviewState) -> list[QuoteItemComparison]:
     return comparisons
 
 
-def _verdict_column():
+def _verdict_column(width: int = 86):
     return st.column_config.MultiselectColumn(
         "판정",
         options=list(VERDICT_ORDER),
         color=[VERDICT_TABLE_COLORS[kind] for kind in VERDICT_ORDER],
-        width=86,
+        width=width,
     )
 
 
+def _difference_column(width: int):
+    # shortcut: 비교 보류 is text, so clicking this header sorts by text, not by number. A numeric
+    # column can only show one grid-wide placeholder for an empty cell (Streamlit 1.69), so it cannot say
+    # 비교 보류; upgrade when a column can show a per-cell placeholder.
+    return st.column_config.TextColumn("차이 %", width=width, alignment="right")
+
+
+# Fixed widths add up to 578px so 판정 stays on screen; 품명 takes what is left.
 def _wide_column_config() -> dict[str, object]:
     return {
         "번호": st.column_config.NumberColumn("번호", width=34, format="%d"),
-        "모델": st.column_config.TextColumn("모델", width=110),
+        "모델": st.column_config.TextColumn("모델", width=100),
         "품명": st.column_config.TextColumn("품명"),
         "수량": st.column_config.TextColumn("수량", width=44),
         "견적 단가": st.column_config.NumberColumn("견적 단가", format="localized", width=78),
-        "거래 가운데 값": st.column_config.NumberColumn("거래 가운데 값", format="localized", width=88),
-        "차이 %": st.column_config.NumberColumn("차이 %", format="%+.1f%%", width=54),
+        "견적 금액": st.column_config.NumberColumn("견적 금액", format="localized", width=84),
+        "거래 가운데 값": st.column_config.NumberColumn("거래 가운데 값", format="localized", width=84),
+        "차이 %": _difference_column(68),
         "판정": _verdict_column(),
     }
 
 
 def _compact_column_config() -> dict[str, object]:
     return {
-        "모델": st.column_config.TextColumn("모델", width=108),
-        "품명": st.column_config.TextColumn("품명"),
+        "모델": st.column_config.TextColumn("모델", width=90),
+        "품명": st.column_config.TextColumn("품명", width=84),
         "견적 단가": st.column_config.NumberColumn("견적 단가", format="localized", width=76),
         "거래 가운데 값": st.column_config.NumberColumn("거래 가운데 값", format="localized", width=90),
-        "차이 %": st.column_config.NumberColumn("차이 %", format="%+.1f%%", width=58),
-        "판정": _verdict_column(),
+        "차이 %": _difference_column(68),
+        "판정": _verdict_column(150),  # 「거래 범위 안 (조건 미확인)」이 잘리지 않는 폭
     }
 
 
@@ -856,25 +963,36 @@ def _item_grid(
     return current if current != previous and 0 <= current < len(rows) else None
 
 
+def _comparison_of(comparisons: list[QuoteItemComparison], item: int) -> QuoteItemComparison:
+    return next(c for c in comparisons if c.index == item)
+
+
 def _render_item_table(
     state: QuoteReviewState,
     comparisons: list[QuoteItemComparison],
+    filtered: list[QuoteItemComparison],
     selected: int,
+    verdict_filter: str,
 ) -> int:
     st.markdown(
         '<div class="qr-section-title">품목별 비교표</div>'
         '<div class="qr-section-sub">행을 누르면 그 품목의 비교 결과가 나옵니다.</div>',
         unsafe_allow_html=True,
     )
+    _render_verdict_filter(comparisons, verdict_filter)
     version = int(st.session_state.get(TABLE_VERSION_SESSION_KEY, 0))
-    rows = quote_review_table_rows(comparisons, state.items)
+    # 차이 % is text on the screen only (비교 보류); the numeric rows stay for the Excel.
+    rows = screen_table_rows(quote_review_table_rows(filtered, state.items))
+    # The grids show the filtered items, so a row position is not an item number: `selected_row` / `picked_row`
+    # are positions in `filtered`, `selected` is the item number that is saved.
+    selected_row = row_for_item(filtered, selected)
     # Two grids, one shown at a time by CSS: the full one on wide windows, a shorter one when the
     # side menu leaves little room (a 1024px window), so 판정 never scrolls out of sight.
     wide_pick = _item_grid(
         rows,
         name="wide",
         version=version,
-        selected=selected,
+        selected=selected_row,
         columns=QUOTE_TABLE_COLUMNS,
         config=_wide_column_config(),
     )
@@ -882,24 +1000,28 @@ def _render_item_table(
         rows,
         name="compact",
         version=version,
-        selected=selected,
+        selected=selected_row,
         columns=QUOTE_COMPACT_TABLE_COLUMNS,
         config=_compact_column_config(),
     )
-    picked = wide_pick if wide_pick is not None else compact_pick
+    picked_row = wide_pick if wide_pick is not None else compact_pick
+    picked = item_for_row(filtered, picked_row) if picked_row is not None else None
     if picked is not None and picked != selected:
-        selected = picked
-        st.session_state[SELECTED_ITEM_SESSION_KEY] = selected
+        st.session_state[SELECTED_ITEM_SESSION_KEY] = picked
+        # The other grid still marks its own old row; new keys make both take this item's row as their default.
+        _bump_table_version()
+        st.rerun()
     st.markdown(
         '<div class="qr-foot">금액 단위는 원이고, 견적 단가와 거래 가운데 값은 1단위 가격입니다. 거래 가운데 값은 같은 제품으로 확인된 '
-        "나라장터 거래만, 가장 많이 쓰인 단위 하나로 계산합니다. 차이 %가 있어도 거래가 3건 미만이면 판정하지 않습니다.</div>",
+        "나라장터 거래만, 가장 많이 쓰인 단위 하나로 계산합니다. 같은 제품 거래가 3건 미만이면 차이를 적지 않고 비교 보류로 둡니다.</div>",
         unsafe_allow_html=True,
     )
 
     item = state.items[selected]
+    main_unit = _comparison_of(comparisons, selected).main_unit
     st.markdown(
         f'<div class="qr-subhead">{selected + 1}번 품목 견적 조건</div>'
-        + condition_table_html(condition_rows(item, main_unit=comparisons[selected].main_unit)),
+        + condition_table_html(condition_rows(item, main_unit=main_unit)),
         unsafe_allow_html=True,
     )
     return selected
@@ -919,7 +1041,14 @@ def _identity_pair_html(state: QuoteReviewState, index: int) -> str:
     return identity_pair_html(quote_identity_fields(item), matched)
 
 
-def _render_detail_card(state: QuoteReviewState, comparison: QuoteItemComparison) -> None:
+def _render_detail_card(
+    state: QuoteReviewState,
+    comparison: QuoteItemComparison,
+    previous_item: int | None,
+    next_item: int | None,
+) -> None:
+    """previous_item / next_item are item numbers inside the filtered list (None at its ends)."""
+
     total = len(state.items)
     index = comparison.index
     try:
@@ -927,8 +1056,6 @@ def _render_detail_card(state: QuoteReviewState, comparison: QuoteItemComparison
     except Exception:
         # An older cached result shape must never hide the comparison itself.
         identity = ""
-    st.markdown(detail_card_html(comparison, total=total, identity_html=identity), unsafe_allow_html=True)
-
     item = state.items[index]
     handoff = build_purchase_workspace_handoff(
         product_name=item.product_name,
@@ -937,34 +1064,43 @@ def _render_detail_card(state: QuoteReviewState, comparison: QuoteItemComparison
         specification=item.specification,
         quote_unit_price=item.unit_price,
     )
+    # The buttons sit above the card so a long card never pushes them out of sight.
+    columns = st.columns([1, 1, 1.8] if handoff is not None else 2, gap="small")
+    columns[0].button(
+        "← 이전",
+        key="quote_review_previous_item",
+        disabled=previous_item is None,
+        on_click=_select_item,
+        args=(previous_item,),
+        width="stretch",
+    )
+    columns[1].button(
+        "다음 →",
+        key="quote_review_next_item",
+        disabled=next_item is None,
+        on_click=_select_item,
+        args=(next_item,),
+        width="stretch",
+    )
     if handoff is not None:
-        if st.button(
-            "가격 조사에서 이 품목 자세히 보기 →",
+        if columns[2].button(
+            "품목 상세 조사",
             key=f"quote_open_purchase_workspace_{index}",
             type="primary",
-            use_container_width=True,
+            help="가격 조사에서 이 품목 자세히 보기",
+            width="stretch",
         ):
             st.session_state[PURCHASE_WORKSPACE_HANDOFF_SESSION_KEY] = {**handoff.to_session_payload(), "source": "quote_review"}
             st.switch_page("pages/1_대시보드.py")
     else:
         st.caption("품명이나 모델명이 없어 가격 조사 화면으로 넘길 수 없습니다.")
 
-    previous_col, next_col = st.columns(2)
-    previous_col.button(
-        "← 이전 품목",
-        key="quote_review_previous_item",
-        disabled=index <= 0,
-        on_click=_select_item,
-        args=(index - 1,),
-        use_container_width=True,
-    )
-    next_col.button(
-        "다음 품목 →",
-        key="quote_review_next_item",
-        disabled=index >= total - 1,
-        on_click=_select_item,
-        args=(index + 1,),
-        use_container_width=True,
+    # Same count as the 가격 조사 result's 누가 파는가 (all 나라장터 납품 이력); nothing is looked up here.
+    track_b = state.track_b_db.get(index)
+    suppliers = result_board.supplier_ranking(purchase_workspace.supplier_rows(track_b)) if track_b is not None else []
+    st.markdown(
+        detail_card_html(comparison, total=total, identity_html=identity, suppliers=suppliers),
+        unsafe_allow_html=True,
     )
 
 
@@ -1188,28 +1324,32 @@ def _render_excel_download(state: QuoteReviewState, comparisons: list[QuoteItemC
         file_name=f"견적검토_{stem or 'quote'}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         key="quote_review_excel_download",
+        width="stretch",
         help="품목 요약·품목별 거래·협상 카드(고른 업체) 시트. 품의서 첨부용입니다.",
     )
 
 
 def render_quote_market_research(state: QuoteReviewState) -> None:
-    """견적서 검토: upload, summary cards, item table + selected item, then folded details.
+    """견적서 검토: upload, reading checks, conclusion + amount share, item table + selected item, then folded details.
 
     The table is a summary of several items; each item's full research opens in the 가격 조사
     screen (the same search as a typed model name) through the purchase-workspace handoff.
     """
 
     st.markdown(QUOTE_REVIEW_LAYOUT_CSS, unsafe_allow_html=True)
-    uploaded = st.file_uploader(
+    loaded = state.extraction is not None
+    if loaded:  # 견적서를 읽은 뒤에는 결과가 첫 화면에 오게, 올리는 칸을 단추 안에 접는다
+        name_col, upload_col, excel_col = st.columns([4, 1.4, 1.6], vertical_alignment="center")
+        upload_box = upload_col.popover("다른 견적서 올리기", icon=":material/upload:", width="stretch")
+    else:
+        name_col = excel_col = upload_box = st.container()
+    uploaded = upload_box.file_uploader(
         "견적서 파일",
         type=["pdf", "xlsx", "xls", "png", "jpg", "jpeg"],
         key="quote_auto_market_upload",
         help="PDF · Excel(.xlsx/.xls) · PNG · JPG/JPEG 견적서를 올릴 수 있습니다.",
     )
-    if uploaded is None and state.extraction is not None and state.file_name:
-        # 가격 조사에서 올렸거나 다른 화면에 다녀오면 칸은 비어 보여도 견적서는 그대로 있다
-        st.caption(f"지금 보는 견적서: {state.file_name} · 다른 견적서를 보려면 위 칸에 올리세요.")
-    st.caption(
+    upload_box.caption(
         "올린 파일은 품목을 읽은 뒤 바로 지우고, 원문을 외부 AI 서비스로 보내지 않습니다."
     )
     newly_extracted = bool(uploaded is not None and needs_extraction(uploaded, state))
@@ -1219,8 +1359,12 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         state.lookback_days = G2B_DEFAULT_LOOKBACK_DAYS
         # This page shows every item side by side; it no longer jumps to 가격 조사 with item 1.
         st.session_state.pop(QUOTE_AUTO_ROUTE_FILE_SESSION_KEY, None)
-        _select_item(0)
+        _reset_quote_view(state)
+        if not loaded and state.extraction is not None:
+            st.rerun()  # 올리는 칸을 접은 결과 화면으로 바로 넘어간다
 
+    if loaded and state.extraction is not None and state.file_name:  # 새 파일을 못 읽으면 옛 이름을 적지 않는다
+        name_col.markdown(f"지금 보는 견적서: {state.file_name} · 품목 {len(state.items)}개".replace("*", "\\*"))
     if state.extraction is None:
         _render_empty_state(uploaded)
         st.caption(
@@ -1231,6 +1375,10 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
     if not state.items:
         _render_inline_manual_item_form(state)
         return
+
+    # A wrongly read value would skew every verdict below, so the checks on the reading come first.
+    _render_extraction_warnings(state)
+    _render_compact_item_editor(state)
 
     if any(index not in state.track_b_db for index in range(len(state.items))):
         with st.spinner(f"품목 {len(state.items)}개의 나라장터 거래가와 허가정보를 찾고 있습니다..."):
@@ -1243,31 +1391,30 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
         _ensure_safety_lookup(state)
 
     comparisons = _item_comparisons(state)
-    st.markdown(
-        summary_cards_html(verdict_counts(comparisons), file_name=state.file_name or ""),
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        f'<div class="qr-rule"><b>판정 기준</b> · {html.escape(rule_sentence())}</div>',
-        unsafe_allow_html=True,
-    )
-    _render_excel_download(state, comparisons)
+    with sheet("qr_overview"):
+        st.markdown(overview_html(comparisons, file_name=state.file_name or ""), unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="qr-rule"><b>판정 기준</b> · {html.escape(rule_sentence())}</div>',
+            unsafe_allow_html=True,
+        )
+    with excel_col:
+        _render_excel_download(state, comparisons)
 
-    selected = _selected_index(len(comparisons))
+    _sync_view_owner(state)
+    verdict_filter, filtered, selected = _resolve_quote_view(comparisons)
     table_col, detail_col = st.columns([67, 33], gap="small")
     with table_col:
         with st.container(border=True, key="qr_table_card"):
-            selected = _render_item_table(state, comparisons, selected)
+            selected = _render_item_table(state, comparisons, filtered, selected, verdict_filter)
     with detail_col:
         with st.container(border=True, key="qr_detail_card"):
-            _render_detail_card(state, comparisons[selected])
+            previous_item, next_item = neighbor_items(filtered, selected)
+            _render_detail_card(state, _comparison_of(comparisons, selected), previous_item, next_item)
 
-    if state.extraction.warnings:
-        with st.expander(f"견적서를 읽을 때 확인할 점 {len(state.extraction.warnings)}건", expanded=False):
-            for warning in state.extraction.warnings:
-                st.warning(warning)
-    _render_compact_item_editor(state)
     _render_failure_retry(state)
     _render_research_details(state, selected)
     _render_search_settings(state)
     _run_external_research_for_empty_items(state)
+
+
+ONE_MARKET_PRICE_V1 = True

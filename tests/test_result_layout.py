@@ -42,21 +42,19 @@ def test_bundle_words_in_business_names_are_counted_once_per_trade():
     assert words[0] == "구급차" and "구급" not in words
 
 
-def test_check_points_flag_bundles_few_trades_outliers_units_and_live_failure():
+def test_check_points_flag_bundles_few_trades_units_and_live_failure():
     points = rl.check_points(
         _rows(["구급차 장비 보강 사업", "응급의료 지원사업"]),
         direct_count=2,
         other_unit_count=1,
         other_units=("set",),
         main_unit="대",
-        outlier_count=1,
         live_failed=True,
     )
     texts = [point.text for point in points]
     assert any("2건뿐이라 가격대를 판단하기에는 부족" in text for text in texts)
     bundle = next(point for point in points if "사업명" in point.text)
     assert "비교 거래 2건 중 2건(100%)" in bundle.text and bundle.tone == rl.TONE_WARN
-    assert any("3배 넘게 다른 거래가 1건" in text for text in texts)
     assert any("단위가 다른 거래 1건(set)은 대 단위 가격에 섞지 않고" in text for text in texts)
     live = next(text for text in texts if "실시간 확인에 실패" in text)
     # A failed live check is never reported as zero trades.
@@ -70,19 +68,62 @@ def test_a_small_bundle_share_is_information_not_a_warning():
     assert points[0].tone == rl.TONE_INFO and "10건 중 1건(10%)" in points[0].text
 
 
-def test_nothing_to_flag_is_said_plainly():
+def test_nothing_to_flag_renders_empty_and_general_check_is_removed():
     points = rl.check_points(_rows(["보건소 구입"] * 5), direct_count=5)
     assert points == []
-    panel = _text(rl.check_panel_html(points))
-    assert "최종 판단 전에 확인하세요" in panel
-    assert "눈에 띄는 점 없음" in panel
-    assert "따로 확인할 점을 찾지 못했습니다" in panel
-    assert rl.GENERAL_CHECK in panel
+    assert rl.check_panel_html(points) == ""
+    assert not hasattr(rl, "GENERAL_CHECK")
+    # 안내(info/muted) 항목만 있을 때도 경고 패널은 그리지 않는다.
+    info_only = [rl.CheckPoint(rl.TONE_INFO, "안내"), rl.CheckPoint(rl.TONE_MUTED, "없음")]
+    assert rl.check_panel_html(info_only) == ""
 
 
-def test_panel_counts_only_warnings_in_its_pill():
-    points = [rl.CheckPoint(rl.TONE_WARN, "a"), rl.CheckPoint(rl.TONE_INFO, "b")]
-    assert "확인할 점 1가지" in rl.check_panel_html(points)
+def test_panel_shows_only_warnings_as_compact_lines_with_id():
+    points = [
+        rl.CheckPoint(rl.TONE_WARN, "경고 항목"),
+        rl.CheckPoint(rl.TONE_DANGER, "위험 항목"),
+        rl.CheckPoint(rl.TONE_INFO, "안내 항목"),
+    ]
+    markup = rl.check_panel_html(points)
+    assert 'id="purchase-check-points-v1"' in markup
+    assert "최종 판단 전에 확인하세요" not in markup
+    assert "pc-card" not in markup and "pc-pill" not in markup
+    assert "경고 항목" in markup and "위험 항목" in markup
+    assert "안내 항목" not in markup
+    assert markup.count(">!<") == 2
+
+
+def test_award_reference_html_is_one_line_with_notice_total():
+    markup = rl.award_reference_html({"notices": 4, "awards": 3, "low": 60_000_000, "high": 140_000_000})
+    assert 'id="purchase-award-reference-v1"' in markup
+    assert _text(markup) == "공공 입찰 낙찰 3건 · 공고 총액 60,000,000~140,000,000원(단가계약은 단가)"
+    same = rl.award_reference_html({"notices": 1, "awards": 1, "low": 50_000_000, "high": 50_000_000})
+    assert _text(same) == "공공 입찰 낙찰 1건 · 공고 총액 50,000,000원(단가계약은 단가)"
+    no_amount = rl.award_reference_html({"notices": 2, "awards": 1, "low": None, "high": None})
+    assert "공고 총액 없음" in _text(no_amount)
+    no_award = rl.award_reference_html({"notices": 2, "awards": 0, "low": None, "high": None})
+    assert _text(no_award) == "공공 입찰 공고 2건 · 낙찰 0건"
+    assert rl.award_reference_html({"notices": 0, "awards": 0, "low": None, "high": None}) == ""
+
+
+def test_reading_notes_and_basis_fold_escape_and_skip_empty():
+    assert rl.reading_notes_html([]) == ""
+    assert "&lt;단위&gt;" in rl.reading_notes_html(["<단위> 변경"])
+    assert rl.basis_fold_html("") == ""
+    folded = rl.basis_fold_html("<div>내용</div>")
+    assert folded.startswith('<details class="rl-basis-fold') and "<summary>계산 기준</summary>" in folded
+
+
+def test_dashboard_removes_general_check_and_keeps_required_markers():
+    from pathlib import Path
+
+    page = (Path(__file__).resolve().parents[1] / "pages" / "1_대시보드.py").read_text(encoding="utf-8")
+    assert "GENERAL_CHECK" not in page
+    assert 'id="purchase-workspace-runtime-v43"' in page
+    assert '("purchase_price.ui.result_layout", "RESULT_LAYOUT_COMPACT_TEXT_V1")' in page
+    assert '("purchase_price.ui.category_market", "CATEGORY_MARKET_COMPACT_TEXT_V1")' in page
+    assert '("purchase_price.ui.theme", "THEME_COMPACT_CHECKS_V1")' in page
+    assert rl.RESULT_LAYOUT_COMPACT_TEXT_V1 is True
 
 
 def test_unavailable_and_zero_trade_states():
@@ -228,13 +269,11 @@ def test_chip_row_replaces_the_caption_lines():
     chips = [
         rl.period_chip(period),
         rl.unit_chip(split),
-        rl.outlier_chip(1, has_median=True),
         rl.basis_chip(track_b_data_as_of="2026-10-05", live_failed=True, mfds_coverage_percent=53.0),
     ]
     text = _text(rl.chip_row_html(chips))
     assert "기간 · 최근 3년 (2023-10-10 이후 거래)" in text
     assert "단위 · 1대 기준 · 단위 다른 거래 1건(SET) 따로 표시" in text
-    assert "이상 거래 · 가운데 값과 3배 넘게 다른 거래 1건" in text
     assert "자료 기준 · 나라장터 2026-10-05 수집분 · 최근 며칠 실시간 확인 실패" in text
     assert "식약처 자료 53% 수집 중" in text
     assert "0건" not in text
@@ -247,8 +286,6 @@ def test_widened_period_and_live_success_chips():
     live = rl.basis_chip(track_b_data_as_of="2026-10-05", live_checked_until="2026-10-09", mfds_complete=True)
     assert live.text == "나라장터 2026-10-05 수집분 + 2026-10-09까지 실시간 확인" and live.tone == rl.TONE_MUTED
     assert rl.basis_chip(track_b_data_as_of=None) is None
-    assert rl.outlier_chip(0, has_median=True).text == "없음"
-    assert rl.outlier_chip(3, has_median=False) is None
 
 
 def test_trade_numbers_show_total_quantity_and_unit_price():
@@ -263,7 +300,7 @@ def test_trade_numbers_show_total_quantity_and_unit_price():
 def test_screen_wording_has_no_developer_terms():
     stats = _stats(16, "4389000", "4400000", "6585500", latest="2026-08-05")
     pieces = [
-        rl.check_panel_html(rl.check_points(_rows(["구급차"]), direct_count=2, live_failed=True, outlier_count=1)),
+        rl.check_panel_html(rl.check_points(_rows(["구급차"]), direct_count=2, live_failed=True)),
         rl.lead_row_html(
             rl.lead_view(stats, _conclusion(stats, Decimal("1")), quote=Decimal("1"), unit="대"),
             price_html=rl.price_rail_html(low=Decimal("1"), high=Decimal("3"), median=Decimal("2")),

@@ -164,6 +164,15 @@ def _raise_for_header(container: Mapping[str, Any]) -> None:
         )
 
 
+# Runtime marker: rows sent as [{"item": {...}}, ...] are opened.
+MFDS_PAGE_ITEM_ROWS_V1 = True
+
+
+def _open_item_row(row: Mapping[str, Any]) -> Mapping[str, Any]:
+    inner = row.get("item")
+    return inner if len(row) == 1 and isinstance(inner, Mapping) else row
+
+
 def unwrap_mfds_page(payload: Mapping[str, Any]) -> MfdsPage:
     """Normalize the common data.go.kr response/body/items envelope used by MFDS APIs."""
 
@@ -186,7 +195,7 @@ def unwrap_mfds_page(payload: Mapping[str, Any]) -> MfdsPage:
     if not isinstance(raw_items, list):
         raise PublicDataClientError("MFDS response items must be a list or item object")
 
-    items = tuple(dict(item) for item in raw_items if isinstance(item, Mapping))
+    items = tuple(dict(_open_item_row(item)) for item in raw_items if isinstance(item, Mapping))
     return MfdsPage(
         items=items,
         total_count=_int_or_none(body.get("totalCount")),

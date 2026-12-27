@@ -20,11 +20,11 @@ PRICE_TREND_UI_V1 = True
 # under the chart sorts by value; the page formats them with a NumberColumn.
 NUMERIC_TABLES_V1 = True
 
-ENOUGH_COLOR = "#1D4ED8"
-THIN_COLOR = "#A9B4C2"
-QUOTE_COLOR = "#B42318"
-MUTED = "#7A899B"
-GRID = "#E9EEF4"
+ENOUGH_COLOR = "#0b6b55"
+THIN_COLOR = "#cfcfc7"
+QUOTE_COLOR = "#b42318"
+MUTED = "#667069"
+GRID = "#e3e3dd"
 ENOUGH_LABEL = "비교에 사용"
 THIN_LABEL = "거래가 적어 비교 안 함"
 

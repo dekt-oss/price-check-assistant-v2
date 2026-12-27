@@ -12,7 +12,7 @@ from purchase_price.services.quote_comparable_approval import quote_evidence_pai
 from purchase_price.ui.quote_review_layout import comparable_trade_stats
 from purchase_price.ui.quote_review_state import QuoteReviewState
 
-# Runtime marker: re-imports comparable_trade_stats, which now leaves 입력 오류 의심 trades out.
+# Runtime marker: re-imports comparable_trade_stats, which now leaves 1대 가격 아님 trades out.
 QUOTE_REVIEW_ENTRY_ERRORS_V1 = True
 # Runtime marker: 구매 검토 요약 is a wrapping card per item (no sideways-scrolling table).
 QUOTE_REVIEW_SUMMARY_CARDS_V1 = True
@@ -167,12 +167,12 @@ def purchase_summary_fields(row: PurchaseReviewSummaryRow) -> list[tuple[str, st
 PURCHASE_SUMMARY_CSS = """
 <style>
 .qs-list {display:flex; flex-direction:column; gap:10px; margin:6px 0 10px 0;}
-.qs-item {border:1px solid var(--pc-border, #DCE5EF); border-radius:12px; background:#fff; padding:12px 16px 14px 16px;}
-.qs-name {font-size:14px; font-weight:700; color:var(--pc-navy, #14304F); margin-bottom:10px; overflow-wrap:anywhere; word-break:keep-all;}
+.qs-item {border:1px solid var(--pc-border, #e3e3dd); border-radius:12px; background:#fff; padding:12px 16px 14px 16px;}
+.qs-name {font-size:14px; font-weight:700; color:var(--pc-navy, #1b1f1c); margin-bottom:10px; overflow-wrap:anywhere; word-break:keep-all;}
 .qs-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 18px; margin:0;}
 .qs-grid > div {min-width:0;}
 .qs-grid .qs-span2 {grid-column:span 2;}
-.qs-grid dt {font-size:11px; font-weight:700; color:var(--pc-muted, #6B7C93); margin:0 0 2px 0;}
+.qs-grid dt {font-size:11px; font-weight:700; color:var(--pc-muted, #667069); margin:0 0 2px 0;}
 .qs-grid dd {font-size:13px; line-height:1.45; margin:0; overflow-wrap:anywhere; word-break:keep-all;}
 @media (max-width: 1200px) { .qs-grid {grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media (max-width: 560px) { .qs-grid {grid-template-columns:minmax(0,1fr);} .qs-grid .qs-span2 {grid-column:auto;} }
@@ -216,3 +216,6 @@ def render_purchase_review_summary(state: QuoteReviewState) -> None:
 
         st.markdown(purchase_summary_html(rows), unsafe_allow_html=True)
         st.caption(DETAIL_VERIFY_NOTE)
+
+
+ONE_MARKET_PRICE_V1 = True

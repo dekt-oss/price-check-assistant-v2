@@ -67,7 +67,8 @@ def test_home_is_unified_search_and_upload_entrypoint() -> None:
     page_text = Path("pages/1_대시보드.py").read_text()
     transaction_text = Path("src/purchase_price/ui/track_b_transactions.py").read_text()
 
-    assert "무엇을 조사할까요?" in page_text
+    assert 'page_header_html("가격 조사", subtitle="나라장터 거래가와 견적을 비교합니다.")' in page_text
+    assert "제품 하나 조사" in page_text
     assert "조건 직접 입력" in page_text
     assert "home_quote_upload" in page_text
     assert 'st.switch_page("pages/2_견적_검토.py")' in page_text  # 견적서를 올리면 견적서 검토로

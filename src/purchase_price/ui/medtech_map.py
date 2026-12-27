@@ -46,8 +46,10 @@ SWITCH = "PRICE_CHECK_MEDTECH_MAP"
 MEDTECH_MAP_DEFAULT_ON_V1 = True
 # 2026-12-22: 의료기기 화면으로 제품을 넘길 때 「심평원 신고 사례」 탭의 옛 결과도 지운다.
 MEDTECH_MAP_HIRA_REPORT_SLOT_V1 = True
+# 2026-12-26: 상세 머리의 제도 이름 중복을 뺐다. 이 표식이 없는 옛 모듈은 pages/23 이 다시 읽는다.
+MEDTECH_MAP_DETAIL_V2 = True
 HANDOFF_SOURCE = "신의료기술 고시"
-LOAD_ERROR_TEXT = "자료를 읽지 못했습니다"
+LOAD_ERROR_TEXT = "고시 자료를 불러오지 못했습니다"
 OFF_TEXT = "신의료기술 고시 화면은 아직 공개되지 않았습니다."
 UNCLASSIFIED = "분류 전"
 ALL_KINDS = "전체"
@@ -58,8 +60,6 @@ PERIOD_TEXT: dict[PeriodStatus, tuple[str, str]] = {
     "upcoming": ("시작 전", "info"),
 }
 NO_PRODUCT_TEXT = "고시에 제품명이 없습니다. 해당 여부는 업체에 고시번호를 확인해 주세요."
-NO_MODEL_TEXT = "모델명을 입력해 조회해 주세요."
-LOOKUP_GUIDE_TEXT = "허가 조회는 품목명을 넣어야 하고, 회수 확인은 '안전·공급사' 탭에서 합니다."
 FOOTER_TEXTS = (
     "고시에 실린 기술 기준이며 국내 전체 목록이 아닙니다.",
     "공개 자료를 모은 화면입니다. 성능 비교나 도입 판단 자료가 아닙니다.",
@@ -212,11 +212,6 @@ def stage_handoff(session_state: MutableMapping, handoff: MedicalLookupHandoff) 
     session_state[MEDICAL_LOOKUP_HANDOFF_KEY] = handoff.to_state()
 
 
-def handoff_note(product: NoticeProduct) -> str:
-    """단추 옆 안내. 「확인했다」로 읽히는 말은 쓰지 않는다."""
-    return f"{NO_MODEL_TEXT} {LOOKUP_GUIDE_TEXT}" if not product.model_name else LOOKUP_GUIDE_TEXT
-
-
 # ---------------------------------------------------------------- HTML 조각 (모든 글자는 esc)
 
 
@@ -259,9 +254,8 @@ def row_html(card: TechCard, today: date, matched_on: str = "") -> str:
 
 
 def card_head_html(card: TechCard) -> str:
-    """① 이름, 분야, 종류, 고시 기술명 원문."""
+    """① 이름, 제도·종류·분야 조각, 고시 기술명 원문."""
     return (
-        f'<div class="pc-eyebrow">{esc(TRACK_LABELS[card.item.track])}</div>'
         f'<div class="pc-title">{esc(display_name(card))}</div>'
         f'<div class="pc-chips">{_tags(card)}</div>'
         f'<div class="pc-subtitle">고시 기술명 원문 · {esc(card.item.title)}</div>'
@@ -307,10 +301,6 @@ def product_html(product: NoticeProduct) -> str:
         f'<div class="pc-card"><div>{_multiline(product.raw_text)}</div>'
         f'<div class="pc-chips">{permit}{model}</div></div>'
     )
-
-
-def handoff_note_html(product: NoticeProduct) -> str:
-    return f'<div class="pc-subtitle">{esc(handoff_note(product))}</div>'
 
 
 def card_period_html(card: TechCard, today: date) -> str:

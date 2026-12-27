@@ -14,7 +14,7 @@ Screen-specific CSS uses the ``pc-dev-`` prefix; the shared look comes from ui/t
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -23,20 +23,49 @@ from types import SimpleNamespace
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import altair as alt
+import pandas as pd
+
 from purchase_price.evidence_domain import IdentityEvidenceStatus
 from purchase_price.services.matching import exact_model_match
-from purchase_price.ui import product_identity, result_layout, result_summary
+from purchase_price.services.medical_lookup_handoff import (
+    MEDICAL_LOOKUP_APPLIED_KEY,
+    MEDICAL_LOOKUP_HANDOFF_KEY,
+    MedicalLookupHandoff,
+    apply_handoff,
+)
+from purchase_price.services.mfds_item_status_index import STATUS_TO_CHECK, cancellation_unconfirmed
+from purchase_price.services.mfds_recent_changes import (
+    MfdsChangeItem,
+    WeeklyBucket,
+    recall_date_iso,
+)
+from purchase_price.ui import (
+    hira_report,
+    medtech_map,
+    product_identity,
+    result_layout,
+    result_summary,
+)
 from purchase_price.ui.theme import (
+    MUTED,
+    PRIMARY,
+    SUBTLE,
+    SURFACE,
+    TEXT,
     TONE_DANGER,
     TONE_INFO,
     TONE_MUTED,
     TONE_OK,
     TONE_WARN,
+    BoardCell,
+    RankRow,
     chips_html,
     esc,
     metric_card_html,
     metric_row_html,
     notice_html,
+    rank_html,
 )
 from purchase_price.ui.track_b_transactions import (
     category_reference_candidates,
@@ -49,7 +78,7 @@ DEVICE_PAGE_LAYOUT_V1 = True
 DEVICE_PAGE_UDI_INPUT_V1 = True
 # 2026-10-10: the result header is the shared labelled product block (ui/product_identity.py).
 DEVICE_PAGE_IDENTITY_V1 = True
-# 2026-10-10: the trade summary counts 입력 오류 의심 lines out and says so (same rule as 가격 조사).
+# 2026-10-10: the trade summary counts 1대 가격 아님 lines out and says so (same rule as 가격 조사).
 DEVICE_PAGE_ENTRY_ERRORS_V1 = True
 # 2026-10-10: the identity block and the trade card state the same period and count
 # ("같은 제품 거래 390건 (전체 기간) · 최근 3년 267건").
@@ -58,6 +87,30 @@ DEVICE_PAGE_TRADE_PERIOD_V1 = True
 DEVICE_PAGE_HANDOFF_WORDING_V1 = True
 # 2026-12-22: fourth tab 「심평원 신고 사례」. The page unpacks TAB_NAMES, so a stale module would break it.
 DEVICE_PAGE_HIRA_REPORT_V1 = True
+# 2026-12-26: recent MFDS cancellations/new-permits/recalls feed above tabs + compact wording.
+DEVICE_PAGE_RECENT_CHANGES_V1 = True
+# 2026-12-26: 그림 아래 전체 폭 표, 주 선택·해제, 품목 이름이 제목인 상세 창.
+DEVICE_PAGE_RECENT_CHANGES_V2 = True
+# 2026-12-26: 조회칸 채우기가 앞 제품 값을 비우고, 회수 목록에 「다시 불러오기」가 있다.
+DEVICE_PAGE_FILL_RESET_V1 = True
+# 2026-12-26: 취소일 없는 코드 6 은 「효력 없음」이 아니라 「상태 확인 필요」.
+DEVICE_PAGE_STATUS_TO_CHECK_V1 = True
+
+RECENT_TAB_CANCELLED = "취소·취하"
+RECENT_TAB_NEW = "새 허가"
+RECENT_TAB_RECALL = "회수·판매중지"
+RECENT_TABS = (RECENT_TAB_CANCELLED, RECENT_TAB_NEW, RECENT_TAB_RECALL)
+RECENT_WEEK_KEY = "device_recent_week_v2"
+RECENT_CHART_NO_KEY = "device_recent_chart_no_v2"
+RECENT_TABLE_NO_KEY = "device_recent_table_no_v2"
+UNKNOWN_TEXT = "미확인"
+PENDING_FILL_KEY = "device_pending_lookup_fill_v1"
+DATA_NOTES_POPOVER_LABEL = "자료 설명"
+UNVERIFIED_CANCELLED_TEXT = (
+    "전체 허가 상태 확인이 끝나기 전이라 취소·취하 목록을 표시하지 않습니다. "
+    "아직 읽지 못한 자료에 활성 모델이 남아 있을 수 있습니다."
+)
+RECALL_FEED_FAILED_TITLE = "회수·판매중지 목록을 확인하지 못했습니다."
 
 PAGE_TITLE = "의료기기 허가·안전"
 PAGE_SUBTITLE = (
@@ -75,6 +128,7 @@ RECALL_BUTTON = "회수·판매중지 확인"
 COMPANY_BUTTON = "업체 허가·신고 확인"
 UDI_BUTTON = "UDI-DI 조회"
 RETRY_BUTTON = "다시 시도"
+RELOAD_BUTTON = "다시 불러오기"
 
 RECALL_TITLE = "관련 회수·판매중지 정보가 있습니다."
 RECALL_ACTION = "대상 모델·제조번호·조치일을 원문에서 확인한 뒤 구매를 진행하세요."
@@ -125,20 +179,26 @@ def won_text(value: object) -> str:
 DEVICE_CSS = """
 <style>
 [data-testid="stForm"] {background:var(--pc-surface); border:1px solid var(--pc-border);
-  border-radius:13px; padding:18px 20px 14px; box-shadow:0 2px 11px rgba(23,52,89,.035);}
-[data-testid="stTabs"] [data-baseweb="tab-list"] {gap:6px; border-bottom:1px solid var(--pc-border);}
-[data-testid="stTabs"] button[data-baseweb="tab"] {padding:10px 14px; height:auto;}
-[data-testid="stTabs"] button[data-baseweb="tab"] p {font-size:13px; font-weight:700;}
-[data-testid="stTabs"] [data-baseweb="tab-highlight"] {height:3px;}
+  border-radius:8px; padding:18px 20px 14px;}
 .pc-dev-lead {font-size:13px; color:var(--pc-muted); margin:6px 0 14px 0; line-height:1.6;}
 .pc-dev-section {margin:22px 0 4px 0;}
 .pc-dev-section .pc-section-title {margin:0 0 4px 0;}
 .pc-dev-section .pc-subtitle {margin:0 0 10px 0;}
 .pc-dev-hint {font-size:12px; color:var(--pc-muted); line-height:1.6; margin:6px 0 0 0;}
-.pc-notice.pc-ok {background:#EFFAF5; border-color:#BDE5D3; color:#0F5F46;}
+.pc-notice.pc-ok {background:#e8f4ee; border-color:#cfcfc7; color:#16734b;}
 .pc-dev-trades .pc-metric .pc-value {font-size:18px; overflow-wrap:anywhere;}
 .pc-dev-one {max-width:280px; margin:0 0 14px 0;}
+.pc-dev-count {margin-left:8px; font-size:13px; font-weight:400; color:var(--pc-muted);}
+.pc-dev-fields {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 16px; margin:0 0 12px 0;}
+.pc-dev-fields > div {font-size:15px; font-weight:700; line-height:1.4; color:var(--pc-text); overflow-wrap:anywhere;}
+.pc-dev-fields > div.pc-wide {grid-column:1 / -1;}
+.pc-dev-fields span {display:block; font-size:13px; font-weight:400; color:var(--pc-muted);}
 .pc-dev-detail {display:block; margin-top:4px; font-size:11.5px; opacity:.85;}
+@media (min-width:1101px) {
+  div.pc-board {grid-template-columns:repeat(4,minmax(0,1fr));}
+  div.pc-board > div {padding:20px 16px 18px;}
+  div.pc-board .pc-big {font-size:22px;}
+}
 </style>
 """
 
@@ -179,6 +239,8 @@ def safe_error_text(error: object) -> str:
     text = _URL_PATTERN.sub("", text)
     text = _KEY_PATTERN.sub("", text)
     text = " ".join(text.split())
+    if "받은 항목:" in text:  # 못 읽은 회수 응답: 항목 이름 목록이 곧 원인이라 줄이지 않는다
+        return text
     if len(text) > _MAX_ERROR_CHARS:
         text = text[: _MAX_ERROR_CHARS - 1] + "…"
     return text
@@ -215,16 +277,20 @@ def connection_chips_html(
     g2b_ready: bool,
     service_states: Mapping[str, str] | None = None,
 ) -> str:
-    """One chip per data service. ``service_states`` holds what the last call of each one showed:
-    ``pending`` (the service is not approved yet, so the chip says 연결 전), ``ready``."""
+    """Chips for the services that cannot be used now; empty string when every service is ready."""
 
     states = dict(service_states or {})
-    chips: list[str] = []
+    resolved: list[tuple[str, str]] = []
     for service, label in SERVICE_LABELS.items():
         configured = g2b_ready if service == SERVICE_G2B else mfds_ready
         state = STATE_OFF if not configured else states.get(service, STATE_READY)
-        chips.append(f"{esc(label)} <b>{_STATE_WORDS.get(state, _STATE_WORDS[STATE_READY])}</b>")
-    return chips_html(chips)
+        resolved.append((label, state))
+    chips = [
+        f"{esc(label)} <b>{_STATE_WORDS[state]}</b>"
+        for label, state in resolved
+        if state in (STATE_PENDING, STATE_OFF)
+    ]
+    return chips_html(chips) if chips else ""
 
 
 def missing_key_notice_html(what: str) -> str:
@@ -235,14 +301,15 @@ def missing_key_notice_html(what: str) -> str:
     )
 
 
-def handoff_notice_html(source: str, filled: str) -> str:
-    where = source or "가격 조사"
-    return notice_html(
-        f"<b>{esc(where)}에서 가져온 제품 정보를 입력칸에 채웠습니다.</b> {esc(filled)}"
-        f"<br>내용을 확인한 뒤 각 탭의 ‘{esc(SEARCH_BUTTON)}’ 같은 버튼을 눌러야 조회가 시작됩니다.",
-        TONE_INFO,
-        icon="i",
-    )
+def handoff_caption_text(source: str) -> str:
+    """One quiet line under the lookup form when another screen passed a product."""
+
+    cleaned = " ".join(str(source or "").split())
+    if cleaned == "신의료기술 고시":
+        return "신의료기술 화면에서 가져온 제품입니다."
+    if cleaned in {"", "식약처 제품정보", "식약처 형명정보", "검색어", "가격 조사"}:
+        return "가격 조사 화면에서 가져온 제품입니다."
+    return f"{cleaned}에서 가져온 제품입니다."
 
 
 def lookup_failed_html(what: str, detail: str = "") -> str:
@@ -353,7 +420,7 @@ def recall_view(lookup: object | None, *, searched: str = "") -> RecallView:
         key = f"‘{searched}’ " if searched else ""
         return RecallView(
             "none",
-            "확인된 회수 없음",
+            "검색 0건",
             "조회한 식약처 자료 기준",
             TONE_OK,
             notice=notice_html(
@@ -442,11 +509,31 @@ class MarketResult:
 
 
 def sale_status_text(record: Any) -> str:
+    if cancellation_unconfirmed(
+        getattr(record, "cancellation_status", None), getattr(record, "cancellation_date", None)
+    ):
+        return STATUS_TO_CHECK
     if str(getattr(record, "cancellation_status", "") or "").strip():
         return "효력 없음"
     if getattr(record, "export_only", None) is True:
         return "수출 전용"
     return "유효"
+
+
+def no_active_permit_html(records: Sequence[Any]) -> str:
+    """Shown when no registration found is known to be in force."""
+
+    if any(sale_status_text(item) == STATUS_TO_CHECK for item in records):
+        return idle_html(
+            "효력이 확인된 국내용 등록이 없습니다.",
+            "「상태 확인 필요」인 등록은 취소인지 정상인지 자료만으로 알 수 없으니 식약처 사이트에서 확인하세요.",
+            TONE_WARN,
+        )
+    return idle_html(
+        "효력 있는 국내용 등록이 없습니다.",
+        "찾은 등록은 모두 취소됐거나 수출 전용입니다. 다른 품목명으로 다시 찾아 보세요.",
+        TONE_WARN,
+    )
 
 
 def permit_rows(records: Sequence[Any], query_model: str = "") -> list[dict[str, str]]:
@@ -542,48 +629,107 @@ def identity_notice_html(model_name: str, exact: Any, index_permits: Sequence[st
     )
 
 
-def permit_summary_cards(result: MarketResult) -> str:
-    """Four equal-height cards: 등록 수, 효력 있는 등록, 입력 모델 확인, 회수·판매중지."""
+def _euro(word: str) -> str:
+    """으로/로 for the last syllable of ``word`` (ㄹ받침 and vowels take 로)."""
 
+    for char in reversed(word.strip()):
+        code = ord(char)
+        if 0xAC00 <= code <= 0xD7A3:
+            final = (code - 0xAC00) % 28
+            return "로" if final in (0, 8) else "으로"
+        if char.isalnum():
+            break
+    return "로"
+
+
+def _permit_answer(result: MarketResult) -> BoardCell:
+    """첫 칸: 허가가 살아 있나. 갈래는 예전 카드 세 장이 가르던 그대로다."""
+
+    question = "허가가 살아 있나"
     params = result.params
     if result.records_failed:
-        registered = metric_card_html("식약처 등록", "확인하지 못함", f"{RETRY_BUTTON}해 주세요", TONE_WARN)
-        active = metric_card_html("효력 있는 등록", "확인하지 못함", "취소·수출 전용 제외", TONE_WARN)
-    else:
-        count = len(result.records)
-        registered = metric_card_html(
-            "식약처 등록",
-            f"{count}건",
-            f"품목명 ‘{params.product_name}’으로 찾은 등록",
-            TONE_OK if count else TONE_MUTED,
-        )
-        active_count = result.active_count
-        active = metric_card_html(
-            "효력 있는 등록",
-            f"{active_count}건",
-            "취소·수출 전용 제외",
-            TONE_OK if active_count else TONE_MUTED,
+        return BoardCell(question, "확인하지 못함", note=f"허가정보를 읽지 못했습니다 · {RETRY_BUTTON}해 주세요")
+    found = f"품목명 ‘{params.product_name}’으로 찾은 등록 {len(result.records)}건"
+    active = f"효력 있는 등록 {result.active_count}건"
+    if not params.model_name.strip():
+        return BoardCell(
+            question, f"{result.active_count}건", big_note="효력 있는 등록",
+            note=f"{found} · 모델명을 넣으면 같은 제품을 확인합니다",
         )
     exact = result.exact
-    if result.records_failed or not params.model_name.strip():
-        same = metric_card_html("입력한 모델과 같은 등록", "—", "모델명을 넣으면 확인합니다", TONE_MUTED)
-    elif getattr(exact, "ambiguous", False):
-        same = metric_card_html("입력한 모델과 같은 등록", "여러 허가번호", "하나로 정하지 못함", TONE_WARN)
-    elif getattr(exact, "confirmed", False):
-        count = len(exact.exact_matches)
-        same = metric_card_html("입력한 모델과 같은 등록", f"{count}건", "모델명이 정확히 같음", TONE_OK)
-    elif index_exact_permits(result):
-        same = metric_card_html(
-            "입력한 모델과 같은 등록",
-            f"{len(index_exact_permits(result))}건",
-            "식약처 전체 허가 목록에서 확인",
-            TONE_OK,
+    if getattr(exact, "ambiguous", False):
+        same = len(getattr(exact, "exact_matches", ()) or ())
+        return BoardCell(
+            question, "여러 허가번호",
+            note=f"{found} · {active} · 모델명이 같은 등록 {same}건 · 여러 허가번호에 걸려 있음",
         )
-    else:
-        same = metric_card_html("입력한 모델과 같은 등록", "찾지 못함", "품목 결과 안에 같은 모델명 없음", TONE_WARN)
-    recall = recall_view(result.recall, searched=params.model_name or params.product_name)
-    recall_card = metric_card_html("회수·판매중지", recall.card_value, recall.card_sub, recall.card_tone)
-    return metric_row_html([registered, active, same, recall_card])
+    matches = tuple(getattr(exact, "exact_matches", ()) or ()) if getattr(exact, "confirmed", False) else ()
+    if matches:
+        if any(getattr(item, "active_for_domestic_candidate", False) for item in matches):
+            big = "허가 유효"
+        else:
+            words = [sale_status_text(item) for item in matches]
+            big = STATUS_TO_CHECK if STATUS_TO_CHECK in words else words[0]
+        return BoardCell(question, big, note=f"{found} · {active} · 모델명이 같은 등록 {len(matches)}건")
+    permits = index_exact_permits(result)
+    if permits:
+        words = [
+            product_identity.permit_status(
+                permit=permit, status_label=result.status_labels.get("".join(permit.split()), ""), found=False
+            )[0]
+            for permit in permits
+        ]
+        known = [word for word in words if word]
+        big = "허가 유효" if "판매 가능" in known else (known[0] if known else "등록 확인")
+        return BoardCell(
+            question, big, note=f"{found} · {active} · 모델명이 같은 등록 {len(permits)}건 (식약처 전체 허가 목록에서 확인)"
+        )
+    return BoardCell(question, "찾지 못함", note=f"{found} · {active} · 모델명이 같은 등록 0건")
+
+
+def _recall_answer(result: MarketResult) -> BoardCell:
+    params = result.params
+    searched = params.model_name or params.product_name
+    view = recall_view(result.recall, searched=searched)
+    if view.state == "none":
+        name = f"‘{searched}’{_euro(searched.rstrip('’'))}" if searched else "입력한 말로"
+        return BoardCell("회수된 적 있나", view.card_value, note=f"{name} 찾은 자료 0건 · 회수가 없다는 뜻이 아님")
+    return BoardCell("회수된 적 있나", view.card_value, note=view.card_sub)
+
+
+def _maker_answer(result: MarketResult) -> BoardCell:
+    company = next((f for f in identity_header_fields(result) if f.key == "company"), None)
+    value = (company.value if company else "") or ""
+    note = company.note if company and value else ""
+    big = value if len(value) <= 14 else value[:13] + "…"
+    parts = [part for part in (value if big != value else "", note, "납품 실적이 있다고 공식 총판이라는 뜻은 아님") if part]
+    body = ""
+    if result.trades is not None:
+        groups = _supplier_groups(result.trades)[:3]
+        top = len(groups[0][1]) if groups else 1
+        body = rank_html([RankRow(name, len(items) / top * 100, f"{len(items)}건") for name, items in groups])
+    return BoardCell("누가 만드는가", big or "—", body_html=body, note=" · ".join(parts))
+
+
+def _hira_answer(result: MarketResult) -> BoardCell:
+    question = "같은 장비 분류 신고"
+    if not result.params.model_name.strip():
+        return BoardCell(question, hira_report.PENDING_TEXT, note="모델명을 넣으면 허가번호를 확인해 신고 사례를 찾습니다.")
+    short = hira_report.short_report(result.identity)
+    big, _, tail = short.status.partition(" · ")  # 큰 글자는 앞부분만, 나머지는 옆 작은 글로
+    note = short.note
+    if short.status == hira_report.DATA_ERROR_TEXT:
+        big, note = "확인하지 못함", f"{short.status} {short.note}".strip()
+    elif short.status == hira_report.STATUS_TEXT[hira_report.ReportStatus.UNSUPPORTED]:
+        # 심평원에서 찾아볼 번호를 못 정했다는 뜻이다. 제품에 번호가 없다는 뜻으로 읽히면 머리글의 허가번호와 어긋난다.
+        big, tail, note = "번호 미확인", "심평원에서 찾아볼 번호", f"{short.status} · {short.note}"
+    return BoardCell(question, big, big_note=" · ".join(part for part in (tail, short.classes) if part), note=note)
+
+
+def permit_board_cells(result: MarketResult) -> list[BoardCell]:
+    """결과 맨 위 답 네 칸. MarketResult 에 이미 있는 값과 읽어 둔 심평원 자료만 쓴다(새 조회·새 계산 없음)."""
+
+    return [_permit_answer(result), _recall_answer(result), _maker_answer(result), _hira_answer(result)]
 
 
 def searched_chips_html(params: MarketParams, checked_at: str) -> str:
@@ -770,13 +916,13 @@ def track_b_unavailable(track_b: Any) -> bool:
 
 
 def entry_error_note_html(summary: TradeSummary) -> str:
-    """Says how many lines were left out of the price as 입력 오류 의심 (same wording as 가격 조사)."""
+    """Says how many lines were left out of the price as 1대 가격 아님 (same wording as 가격 조사)."""
 
     if not summary.entry_error_count:
         return ""
     return (
-        '<div class="pc-dev-hint">입력 오류 의심 '
-        f"{summary.entry_error_count:,}건은 단가가 10원 이하로 적혀 있어 가격 계산에서 뺐습니다. "
+        '<div class="pc-dev-hint">1대 가격 아님 '
+        f"{summary.entry_error_count:,}건은 부품 값이나 여러 대 총액 등이라 가격 계산에서 뺐습니다. "
         "가격 조사 화면에서 원문을 확인하세요.</div>"
     )
 
@@ -847,15 +993,21 @@ def trade_rows(summary: TradeSummary, limit: int = TRADE_TABLE_LIMIT) -> list[di
     return rows
 
 
-def trade_supplier_rows(summary: TradeSummary, limit: int = 10) -> list[dict[str, str]]:
-    """Suppliers named on the same-product trades, most trades first."""
+def _supplier_groups(summary: TradeSummary) -> list[tuple[str, list[Any]]]:
+    """Same-product trades grouped by supplier, most trades first."""
 
     groups: dict[str, list[Any]] = {}
     for candidate in summary.trades:
         name = str(getattr(candidate, "supplier", "") or "").strip()
         if name:
             groups.setdefault(name, []).append(candidate)
-    ordered = sorted(groups.items(), key=lambda pair: (-len(pair[1]), pair[0].casefold()))
+    return sorted(groups.items(), key=lambda pair: (-len(pair[1]), pair[0].casefold()))
+
+
+def trade_supplier_rows(summary: TradeSummary, limit: int = 10) -> list[dict[str, str]]:
+    """Suppliers named on the same-product trades, most trades first."""
+
+    ordered = _supplier_groups(summary)
     rows: list[dict[str, str]] = []
     for name, trades in ordered[:limit]:
         latest = max(str(getattr(trade, "transaction_date", "") or "") for trade in trades)
@@ -1036,3 +1188,303 @@ def udi_not_found_html(udi_di: str) -> str:
         ),
     )
 
+
+# ---------------------------------------------------------------- 최근 허가·회수 소식
+
+
+def safe_http_url(url: str | None) -> str:
+    text = str(url or "").strip()
+    return text if text.startswith(("https://", "http://")) else ""
+
+
+def grade_text(grade: str | None) -> str:
+    text = str(grade or "").strip()
+    if not text:
+        return "—"
+    return f"{text}등급" if text.isdigit() else text
+
+
+def recent_change_rows(items: Sequence[MfdsChangeItem]) -> list[dict[str, str]]:
+    """Latest-first rows for 취소·취하 and 새 허가 tables."""
+
+    return [
+        {
+            "날짜": item.change_date,
+            "품목": item.product_name,
+            "모델": item.model_summary or UNKNOWN_TEXT,
+            "업체": item.company or UNKNOWN_TEXT,
+        }
+        for item in items
+    ]
+
+
+def recent_recall_rows(records: Sequence[Any]) -> list[dict[str, str]]:
+    """Latest-first rows for 회수·판매중지 feed."""
+
+    return [
+        {
+            "날짜": recall_date_iso(getattr(item, "report_submit_date", None))
+            or str(getattr(item, "report_submit_date", "") or ""),
+            "품목": str(
+                getattr(item, "product_name", None)
+                or getattr(item, "classification_name", None)
+                or ""
+            ),
+            "모델": str(getattr(item, "model_name", "") or UNKNOWN_TEXT),
+            "업체": str(getattr(item, "manufacturer_name", "") or UNKNOWN_TEXT),
+        }
+        for item in records
+    ]
+
+
+def week_is_unread(bucket: WeeklyBucket, known_until: str | None) -> bool:
+    """True when the source data ends before this week, so its zero is not a real zero."""
+
+    return known_until is not None and bucket.week_start > known_until
+
+
+def week_title(bucket: WeeklyBucket) -> str:
+    start = date.fromisoformat(bucket.week_start)
+    return f"{start.month}월 {start.day}일 주"
+
+
+def build_recent_weekly_chart(
+    buckets: Sequence[WeeklyBucket],
+    *,
+    count_label: str = "품목 수",
+    selected_week: str | None = None,
+    known_until: str | None = None,
+) -> alt.LayerChart:
+    """12-week bars; the count, the bar and the date under it are one click target per week."""
+
+    frame = pd.DataFrame(
+        [
+            {
+                "주": b.label,
+                "기간": b.range_text,
+                "품목 수": int(b.count),
+                "표시": "확인 전" if week_is_unread(b, known_until) else f"{b.count:,}",
+                "week_start": b.week_start,
+            }
+            for b in buckets
+        ],
+        columns=["주", "기간", "품목 수", "표시", "week_start"],
+    )
+    top = max([int(b.count) for b in buckets] + [1])
+    low, high = -0.2 * top, 1.2 * top  # 0 아래는 날짜, 막대 위는 건수 자리
+    base = alt.Chart(frame).encode(x=alt.X("주:O", sort=[b.label for b in buckets], axis=None))
+    unread = base.transform_filter("datum['표시'] === '확인 전'")
+    y = alt.Y("품목 수:Q", axis=None, scale=alt.Scale(domain=[low, high], nice=False))
+    picked = alt.datum["week_start"] == selected_week
+    bars = base.mark_bar(size=14, cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+        y=y,
+        color=alt.condition(picked, alt.value(PRIMARY), alt.value(MUTED)) if selected_week else alt.value(PRIMARY),
+        opacity=alt.condition(picked, alt.value(1.0), alt.value(0.35)) if selected_week else alt.value(1.0),
+    )
+    counts = base.transform_filter("datum['표시'] !== '확인 전'").mark_text(fontSize=13, dy=-10, color=TEXT).encode(y=y, text="표시:N")
+    # 0건과 헷갈리지 않게, 자료가 아직 없는 주는 막대가 아니라 점선 빈 칸이다.
+    unread_box = unread.mark_bar(width=alt.RelativeBandSize(0.8), fill=SUBTLE, stroke=MUTED, strokeDash=[4, 3], strokeOpacity=0.6).encode(
+        y=alt.YDatum(0, axis=None), y2=alt.Y2Datum(top)
+    )
+    unread_text = unread.mark_text(fontSize=13, color=MUTED).encode(y=alt.YDatum(top / 2, axis=None), text="표시:N")
+    dates = base.mark_text(fontSize=13, color=MUTED).encode(y=alt.YDatum(low / 2), text="주:N")
+    hit = (
+        base.mark_bar(width=alt.RelativeBandSize(1), color=SURFACE, opacity=0.001, cursor="pointer")
+        .encode(
+            y=alt.YDatum(low),
+            y2=alt.Y2Datum(high),
+            tooltip=[alt.Tooltip("기간:N", title="기간"), alt.Tooltip("표시:N", title=count_label)],
+        )
+        .add_params(alt.selection_point(name="week_pick", fields=["week_start"], on="click"))
+    )
+    return (
+        alt.layer(bars, unread_box, unread_text, counts, dates, hit)
+        .properties(height=160)
+        .configure_view(stroke=None)
+        .configure_scale(bandPaddingInner=0, bandPaddingOuter=0)
+    )
+
+
+def extract_selected_week(event: Any) -> str | None:
+    """Read the clicked week start from a Streamlit altair_chart selection event."""
+
+    selection = getattr(event, "selection", None)
+    if selection is None and isinstance(event, Mapping):
+        selection = event.get("selection")
+    if not isinstance(selection, Mapping):
+        return None
+    picked = selection.get("week_pick")
+    if isinstance(picked, list) and picked:
+        first = picked[0]
+        if isinstance(first, Mapping):
+            value = first.get("week_start")
+            return str(value) if value else None
+    return None
+
+
+def extract_selected_row_index(event: Any) -> int | None:
+    """Read the first selected row index from a Streamlit dataframe selection event."""
+
+    selection = getattr(event, "selection", None)
+    if selection is None and isinstance(event, Mapping):
+        selection = event.get("selection")
+    if not isinstance(selection, Mapping):
+        return None
+    rows = selection.get("rows")
+    if isinstance(rows, list) and rows:
+        try:
+            return int(rows[0])
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def reset_widget(state: MutableMapping[str, Any], number_key: str) -> None:
+    """Give a chart or table a new key so its old selection is dropped and can be clicked again."""
+
+    state[number_key] = int(state.get(number_key) or 0) + 1
+
+
+def select_week(state: MutableMapping[str, Any], week_start: str | None) -> None:
+    """Show one week; the same week again, or None, goes back to all weeks."""
+
+    state[RECENT_WEEK_KEY] = None if state.get(RECENT_WEEK_KEY) == week_start else week_start
+    reset_widget(state, RECENT_CHART_NO_KEY)
+    reset_widget(state, RECENT_TABLE_NO_KEY)
+
+
+def dialog_title(*names: str | None) -> str:
+    """First filled name as a dialog title; Streamlit reads titles as Markdown, so escape it."""
+
+    name = next((text for value in names if (text := " ".join(str(value or "").split()))), "품목명 미확인")
+    return re.sub(r"([\\`*_\[\]~$:<>#])", r"\\\1", name)
+
+
+def detail_fields_html(fields: Sequence[tuple[str, str | None]], *, wide: Sequence[str] = ()) -> str:
+    """Small gray label over a strong value, two columns; ``wide`` labels take the whole row."""
+
+    return (
+        '<div class="pc-dev-fields">'
+        + "".join(
+            f'<div class="{"pc-wide" if label in wide else ""}"><span>{esc(label)}</span>'
+            f"{esc(value or UNKNOWN_TEXT)}</div>"
+            for label, value in fields
+        )
+        + "</div>"
+    )
+
+
+def stage_lookup_fill(
+    state: MutableMapping[str, Any],
+    *,
+    product_name: str = "",
+    model_name: str = "",
+    company: str = "",
+    permit_number: str = "",
+) -> None:
+    """Queue values to fill into the lookup widgets on the next rerun (safe from inside dialogs)."""
+
+    state[PENDING_FILL_KEY] = {
+        "product_name": str(product_name or "").strip(),
+        "model_name": str(model_name or "").strip(),
+        "company": str(company or "").strip(),
+        "permit_number": str(permit_number or "").strip(),
+    }
+
+
+def apply_pending_fill(state: MutableMapping[str, Any]) -> bool:
+    """Replace every lookup input with the queued values before widgets are instantiated."""
+
+    pending = state.pop(PENDING_FILL_KEY, None)
+    if not isinstance(pending, Mapping):
+        return False
+    # stage_handoff 가 앞 제품의 입력값과 조회 결과를 모두 비운다.
+    medtech_map.stage_handoff(
+        state,
+        MedicalLookupHandoff(
+            product_name=pending["product_name"],
+            model_name=pending["model_name"],
+            company=pending["company"],
+            permit_numbers=(pending["permit_number"],),
+        ),
+    )
+    apply_handoff(state)
+    state["medical_safety_product"] = pending["product_name"]
+    # 이 화면에서 고른 제품이다: 「…에서 가져온 제품입니다」 안내가 남지 않게 넘김 기록을 지운다.
+    state.pop(MEDICAL_LOOKUP_HANDOFF_KEY, None)
+    state.pop(MEDICAL_LOOKUP_APPLIED_KEY, None)
+    return True
+
+
+def recent_changes_unavailable_html() -> str:
+    """Failed load of recent MFDS change data: distinct from an empty result."""
+
+    return notice_html(
+        "<b>최근 허가 변경 자료를 불러오지 못했습니다.</b> "
+        "자료가 없다는 뜻이 아닙니다. 잠시 뒤 다시 열어 주세요.",
+        TONE_WARN,
+    )
+
+
+def recall_feed_error_html(status: str, detail: str = "") -> str:
+    """Failed or unauthorized recall list: never reads as 0 or 없음."""
+
+    if status == "not_authorized":
+        body = (
+            f"<b>{esc(RECALL_FEED_FAILED_TITLE)}</b> "
+            "조회 승인이 아직 확인되지 않아 아래 식약처 사이트에서 직접 확인하세요."
+        )
+    elif status == "not_configured":
+        body = (
+            f"<b>{esc(RECALL_FEED_FAILED_TITLE)}</b> "
+            "식약처 자료 연결 설정을 확인하거나 아래 식약처 사이트에서 직접 확인하세요."
+        )
+    else:
+        reason = safe_error_text(detail)
+        detail_html = f'<span class="pc-dev-detail">원인: {esc(reason)}</span>' if reason else ""
+        body = (
+            f"<b>{esc(RECALL_FEED_FAILED_TITLE)}</b> "
+            "잠시 뒤 다시 시도하거나 아래 식약처 사이트에서 직접 확인하세요."
+            f"{detail_html}"
+        )
+    return notice_html(body, TONE_WARN)
+
+
+def recall_feed_partial_html(fetched: int, total: int | None) -> str:
+    """Partial recall list: explicitly says 일부만 확인 and never calls the list 최근."""
+
+    if total is not None and total > 0:
+        count_text = f"전체 {total:,}건 중 {fetched:,}건만 받았습니다."
+    else:
+        count_text = f"{fetched:,}건만 받았습니다."
+    return notice_html(
+        f"<b>일부만 확인</b> · {esc(count_text)} "
+        "다 받지 못한 목록이라 빠진 건이 있을 수 있습니다. 전체 목록은 아래 식약처 사이트에서 확인하세요.",
+        TONE_WARN,
+    )
+
+
+def data_notes_markdown() -> str:
+    """All explanatory/methodology notes gathered into one popover."""
+
+    return "\n\n".join(
+        (
+            "**최근 허가 취소·취하 · 새 허가**\n"
+            "- 식약처 허가·상태 자료에서 최근 12주(84일) 변경된 품목을 모아 보여 줍니다. "
+            "미래 예정일은 뺍니다.\n"
+            "- 취소·취하는 세부 코드를 나누지 않고 합쳐 표시합니다.\n"
+            "- 모델·업체·등급은 식약처 제품정보 색인과 허가번호로 연결하며, 연결되지 않은 품목은 「미확인」으로 적습니다.\n"
+            "- 기본은 의료장비 품목만 보여 주며, 「모두 보기」를 켜면 전체 품목을 볼 수 있습니다.",
+            "**회수·판매중지**\n"
+            "- 전환 버튼을 눌렀을 때 식약처 공개 자료를 불러옵니다. 전체 건수를 다 받지 못하면 「일부만 확인」으로 표시합니다.\n"
+            "- 안전 정보라서 처음부터 모든 품목을 보여 주며, 「의료장비만」을 켜면 거릅니다.",
+            "**아래 조회 탭**\n"
+            "- 허가·시장조사는 식약처 등록·회수, 나라장터 같은 제품 거래, 심평원 신고 사례를 함께 보여 줍니다.\n"
+            "- 회수 조회 결과 0건은 전체 이력이 없다는 뜻이 아니므로 중요한 구매는 식약처 사이트에서 한 번 더 확인하세요.",
+        )
+    )
+
+
+
+
+ONE_MARKET_PRICE_V1 = True

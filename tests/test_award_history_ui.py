@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from streamlit.testing.v1 import AppTest
 
 from purchase_price.ui import award_history as view
@@ -26,8 +28,8 @@ ROWS = [
 def test_summary_counts_and_range_use_only_awards_of_ten_thousand_won_or_more() -> None:
     assert view.summary(ROWS) == {"notices": 4, "awards": 3, "low": 60_000_000, "high": 140_000_000}
     assert view.summary(ROWS[2:3]) == {"notices": 1, "awards": 0, "low": None, "high": None}
-    assert view.heading(ROWS, since="2023-12-24") == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후)"
-    assert view.heading(ROWS[:1], since="").endswith("(받은 기간 전체)")
+    assert view.heading(ROWS, since="2023-12-24") == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후) · 공고 총액이며 제품 단가 아님"
+    assert "(받은 기간 전체)" in view.heading(ROWS[:1], since="")
 
 
 def test_table_shows_totals_as_numbers_and_says_what_each_row_is() -> None:
@@ -48,25 +50,26 @@ def test_switch_turns_the_box_off(monkeypatch) -> None:
 def _box(rows) -> None:  # runs as its own script: only what it imports and is handed exists (CI has no `tests` package)
     from purchase_price.ui import award_history
 
-    award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23", expanded=True)
+    award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23")
 
 
 def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
     app = AppTest.from_function(_box, args=(ROWS,)).run(timeout=60)
     assert not app.exception
-    assert app.expander[0].label == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후)"
+    assert app.expander[0].label == "이 품목의 공공 입찰 기록 — 공고 4건 · 낙찰 3건 (2023-12-24 이후) · 공고 총액이며 제품 단가 아님"
     assert "견적 판정에 쓰지 않음" in app.caption[0].value
     assert "60,000,000원 ~ 140,000,000원" in app.markdown[0].value
     assert len(app.dataframe[0].value) == 4
     assert 'id="award-history-v1" data-notices="4" data-awards="3"' in app.markdown[-1].value
 
 
-def test_card_line_says_the_same_numbers_as_the_box_and_that_it_is_not_the_price() -> None:
-    line = view.reference_html(ROWS, since="2023-12-24")
-    assert 'id="purchase-award-reference-v1"' in line
-    assert "2023-12-24 이후 입찰공고 <b>4건</b> · 낙찰 <b>3건</b>, 낙찰총액 <b>60,000,000원 ~ 140,000,000원</b>" in line
-    assert "같은 제품의 가격이 아니며 견적 판정에 쓰지 않습니다" in line
-    # 낙찰은 있는데 전부 1만 원 미만(단가)일 때도 상자 제목과 같은 건수를 말한다
-    assert "입찰공고 <b>1건</b> · 낙찰 <b>1건</b>이고 1만 원 이상 낙찰 금액은 없습니다" in view.reference_html(
-        ROWS[3:], since=""
-    )
+def test_price_screen_adds_the_award_line_on_both_layouts() -> None:
+    # 답 칸 화면(같은 제품 거래 1건 이상)에는 결론 카드가 없어, 참고 줄 자리에 같은 한 줄을 잇는다.
+    page = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
+    body = page[page.index("def draw_lead(award_html") : page.index("    draw_lead()\n")]
+    assert "lead_slot.markdown(after_price_html + award_html, unsafe_allow_html=True)" in body
+    assert "after_price_html=after_price_html + award_html" in body
+    assert "award_line = result_layout_ui.award_reference_html(award_summary)" in page
+    assert "draw_lead(award_line)" in page
+    # 거래 없는 모델은 결론 상자가 아니라 참고 구역의 입찰 기록 바로 위에 같은 한 줄을 둔다.
+    assert "'<div id=\"cm-reference-awards\"></div>' + award_line" in page

@@ -14,6 +14,7 @@ from purchase_price.services.g2b_product_mapping import (
     resolve_verified_g2b_mapping,
 )
 from purchase_price.services.matching import normalize_text
+from purchase_price.services.price_entry_check import unit_text
 from purchase_price.services.product_matching import (
     ManufacturerAliasError,
     canonical_manufacturer,
@@ -137,7 +138,7 @@ def _to_references(
                 supplier=row.supplier,
                 demand_institution=row.demand_institution,
                 quantity=row.quantity,
-                unit=row.unit,
+                unit=unit_text(row.unit) or None,
                 model_name=row.model_name,
                 product_id=row.product_id,
                 detail_code=row.detail_code,

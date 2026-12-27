@@ -4,7 +4,7 @@ from pathlib import Path
 def test_production_unified_search_smoke_uses_user_visible_result_contract() -> None:
     script = Path("scripts/production_unified_search_smoke.py").read_text(encoding="utf-8")
 
-    assert 'DEPLOYMENT_MARKER = "#purchase-workspace-runtime-v42"' in script
+    assert 'DEPLOYMENT_MARKER = "#purchase-workspace-runtime-v43"' in script
     assert 'fill("DFM100")' in script
     assert 'WORKSPACE_DIRECT_PATTERN = re.compile(r"같은 제품 거래\s*(\d+)건")' in script
     assert 'REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")' in script
@@ -12,7 +12,7 @@ def test_production_unified_search_smoke_uses_user_visible_result_contract() -> 
     assert "strict_count < 1" in script
     assert "DFM100 one-line search did not recover direct A/B evidence" in script
     # One scrolling result: sections are checked in place and a quote-price rerun must keep it.
-    assert 'RESULT_SECTIONS = ("얼마에 거래됐나", "누가 파는가")' in script
+    assert 'RESULT_SECTIONS = ("시장단가", "누가 파는가")' in script
     assert "get_by_text(\"업체·조달\"" not in script
     assert 'get_by_label("내 견적 단가", exact=True)' in script
     assert '"내 견적가 12,000,000원은" in body' in script
@@ -30,6 +30,24 @@ def test_production_unified_search_smoke_uses_user_visible_result_contract() -> 
         assert f'report["{key}"] = {{' in script and f'report["{key}"] = {{"status": "skipped"' in script
     assert '"/~/+/" in href' in script and '"?q=" not in href' in script
     assert "raise RuntimeError(f\"Trade window did not open on pick" in script
+
+
+def test_smoke_follows_the_evidence_tabs_of_the_result() -> None:
+    """C안 PR 2b: 근거 구역이 탭이 되어, 고르지 않은 탭의 글·표는 보이는 글과 보이는 표에서 빠진다."""
+
+    script = Path("scripts/production_unified_search_smoke.py").read_text(encoding="utf-8")
+
+    assert 'TRADE_TAB_PATTERN = re.compile(r"^거래 내역")' in script
+    assert 'MODELS_TAB_PATTERN = re.compile(r"^다른 모델\\s+\\d+개")' in script
+    # 다른 모델 섹션은 보이는 글 또는 건수가 붙은 탭으로 판정한다(0개일 때의 '다른 모델' 탭은 세지 않는다).
+    assert 'app.get_by_role("tab", name=MODELS_TAB_PATTERN).count() > 0' in script
+    # 옛 모델 표는 다른 모델 탭 안이라, 표를 찾기 전에 그 탭을 누르고, 탭이 있는데 표가 없으면 조용히 넘기지 않는다.
+    legacy = script[script.index("No 같은 품목 market: the result keeps"):]
+    assert legacy.index("models_tab.first.click(") < legacy.index("found = _find_grid(app, lambda headers: headers[0] == MODEL_LINK_HEADER)")
+    assert '"같은 품목의 다른 모델" in _body_text(page) or models_tab.count() > 0' in script
+    # 그 밖은 그대로: 표식과 접힌 블록 검사.
+    assert 'DEPLOYMENT_MARKER = "#purchase-workspace-runtime-v43"' in script
+    assert 'block = app.locator("#category-market-compact-v1")' in script
 
 
 def test_quote_upload_smoke_looks_for_text_the_quote_review_page_really_shows() -> None:

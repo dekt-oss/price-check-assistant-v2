@@ -93,7 +93,8 @@ def test_dashboard_reopens_trade_windows_and_filters_by_supplier_and_year() -> N
     assert "picked_record = table_actions_ui.take_dialog(record_base)" in DASHBOARD
     assert "table_actions_ui.filter_rows(direct_rows, trade_filter)" in DASHBOARD
     assert "trade_rows = result_summary_ui.trade_table_rows(shown_rows)" in DASHBOARD
-    assert DASHBOARD.count("_render_supplier_table(supplier_table, quote_key=quote_key)") == 2
+    # The supplier table has one body now (_render_suppliers_body) that both the tab and the plain page use.
+    assert DASHBOARD.count("_render_supplier_table(supplier_table, quote_key=quote_key)") == 1
     assert '[str(row.get("연도") or "") for row in year_rows], "year"' in DASHBOARD
     assert "table_actions_ui.result_tabs(" in DASHBOARD
     assert DASHBOARD.count("table_actions_ui.clear_all_filters()") == 3
@@ -134,8 +135,8 @@ def test_new_visible_strings_use_no_judgement_words() -> None:
     texts = [
         ta.CLEAR_LABEL,
         ta.filter_line(ta.TradeFilter(supplier="가 상사", year="2025"), 3),
-        "연도 행을 고르면 '거래 전체' 탭이 그 연도 거래만 보여줍니다.",
-        "업체 행을 고르면 위 '거래 전체' 탭이 그 업체 거래만 보여줍니다.",
+        "연도를 누르면 위 표가 그 연도 거래만 보여줍니다.",
+        "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다.",
         "이 기간에는 고른 조건의 거래가 없습니다. '전체 보기'로 되돌리거나 기간을 넓히세요.",
     ]
     for text in texts:
@@ -145,6 +146,8 @@ def test_new_visible_strings_use_no_judgement_words() -> None:
 
 
 def test_category_block_renders_with_tabs_links_and_selectable_tables() -> None:
+    import json
+
     from streamlit.testing.v1 import AppTest
 
     def app() -> None:
@@ -184,4 +187,7 @@ def test_category_block_renders_with_tabs_links_and_selectable_tables() -> None:
     keys = [frame.key or "" for frame in frames]
     assert any(key.startswith("cm_buyers::probe::0::v") for key in keys)
     assert any(key.startswith("cm_suppliers::probe::v") for key in keys)
-    assert "새 탭에서 열리고" in " ".join(caption.value for caption in at.caption)
+    assert "새 탭에서 보기" in json.loads(frames[0].proto.columns)["가격 조사"]["type_config"]["display_text"]
+    captions = " ".join(caption.value for caption in at.caption)
+    assert "▶는 검색한 모델입니다" in captions
+    assert "납품 실적은 공식 총판 여부와 무관합니다" in captions
