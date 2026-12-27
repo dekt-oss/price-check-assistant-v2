@@ -14,6 +14,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, timezone
+from functools import cached_property, lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -21,7 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from purchase_price.clients.naver_news import NaverNewsClientError, NaverNewsItem
 
 DEFAULT_KEYWORD_FILE = Path(__file__).resolve().parents[3] / "data" / "news_keywords.json"
-MODULES_REVISION = "2026-10-13-h1-review2"
+MODULES_REVISION = "2026-12-27-all-keywords"
 ISSUE_WINDOW = timedelta(hours=96)
 ISSUE_RECENT_WINDOW = timedelta(hours=72)
 ISSUE_SIMILARITY_THRESHOLD = 0.18
@@ -83,6 +84,15 @@ class Keyword:
     def required_terms(self) -> tuple[tuple[str, ...], ...]:
         return self.title_terms or tuple((word,) for word in self.text.split() if word)
 
+    # Prepared once: every keyword is checked against every stored title.
+    @cached_property
+    def squashed_required(self) -> tuple[tuple[str, ...], ...]:
+        return tuple(tuple(_squash(term) for term in group) for group in self.required_terms)
+
+    @cached_property
+    def squashed_excluded(self) -> tuple[str, ...]:
+        return tuple(_squash(term) for term in self.exclude_terms)
+
     @property
     def alert_label(self) -> str:
         return ALERT_LABELS.get(self.alert, ALERT_LABELS["none"])
@@ -143,13 +153,29 @@ def _squash(text: str) -> str:
     return re.sub(r"\s+", "", text or "").casefold()
 
 
+# "상계·부산·일산·해운대백병원" names four hospitals but spells out only the last one.
+_PAIK_SITE = "(?:상계|부산|일산|해운대|서울)"
+_PAIK_LIST_RE = re.compile(rf"(?:{_PAIK_SITE}[·ㆍ・‧])+(?={_PAIK_SITE}백병원)")
+
+
+@lru_cache(maxsize=16384)  # every keyword checks the same title
+def _title_text(title: str) -> str:
+    return _PAIK_LIST_RE.sub(
+        lambda m: re.sub(f"({_PAIK_SITE})", r"\1백", m.group()), re.sub(r"\s+", "", title or "").casefold()
+    )
+
+
 def title_matches(title: str, keyword: Keyword) -> bool:
     """True when the title contains the keyword's required words (spaces and case ignored)."""
 
-    squashed = _squash(title)
-    if any(_squash(term) in squashed for term in keyword.exclude_terms):
-        return False
-    return all(any(_squash(term) in squashed for term in group) for group in keyword.required_terms)
+    squashed = _title_text(title)
+    for group in keyword.squashed_required:
+        for term in group:
+            if term in squashed:
+                break
+        else:
+            return False
+    return not any(term in squashed for term in keyword.squashed_excluded)
 
 
 DEFAULT_SOURCE_FILE = Path(__file__).resolve().parents[3] / "data" / "news_sources.json"
@@ -216,7 +242,8 @@ def rank_entries(
     ranked: list[RankedEntry] = []
     for entry in sorted_entries(entries, include_ignored=include_ignored):
         matched = tuple(
-            text for text in entry.keywords if (k := by_text.get(text)) is not None and title_matches(entry.title, k)
+            # Every keyword, not only the ones whose search returned the article.
+            text for text, k in by_text.items() if title_matches(entry.title, k)
         )
         tier = source_tier(entry.source_domain, tier_list)
         group_weight = max(

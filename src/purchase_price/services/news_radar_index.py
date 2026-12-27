@@ -638,7 +638,7 @@ def daily_digest_markdown(
     for entry in radar.sorted_entries(index.items.values(), include_ignored=True):
         if _aware(entry.detected_at) < since:
             continue
-        for keyword in entry.keywords:
+        for keyword in dict.fromkeys((*entry.keywords, *by_text)):
             # Only titles that actually match the keyword; body-only mentions stay out of the digest.
             if keyword in daily and (keyword not in by_text or radar.title_matches(entry.title, by_text[keyword])):
                 by_keyword.setdefault(keyword, []).append(entry)
