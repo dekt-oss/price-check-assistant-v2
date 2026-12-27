@@ -420,7 +420,7 @@ def run_loop(
 def run_digest(args: argparse.Namespace, store: nri.NewsRadarStore, *, now: datetime | None = None) -> dict[str, Any]:
     current = now or datetime.now(UTC)
     index = store.read_index() or nri.NewsRadarIndex()
-    digest_keywords = [k for g in radar.load_keyword_groups(args.keywords_file) for k in g.keywords]
+    digest_keywords = radar.active_keywords(radar.load_keyword_groups(args.keywords_file))
     text = nri.daily_digest_markdown(
         index, now=current, keywords=digest_keywords, tiers=radar.load_source_tiers())
     day = current.astimezone(nri.KST).date()
