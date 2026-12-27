@@ -258,8 +258,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.market_survey_export", "MACHINE_UNITS_V1"),
     ("purchase_price.services.model_trace", "MACHINE_UNITS_V1"),
     ("purchase_price.ui.model_trace", "MACHINE_UNITS_V1"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V3"),
-    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V3"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
 
     ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
@@ -416,11 +416,11 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
-    ("purchase_price.ui.theme", "PRICE_BINS_V3"),
-    ("purchase_price.ui.result_layout", "PRICE_BINS_V3"),
-    ("purchase_price.ui.result_board", "PRICE_BINS_V3"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V3"),
-    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V3"),
+    ("purchase_price.ui.theme", "PRICE_BINS_V4"),
+    ("purchase_price.ui.result_layout", "PRICE_BINS_V4"),
+    ("purchase_price.ui.result_board", "PRICE_BINS_V4"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
 )
 
 
@@ -4925,7 +4925,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         label=comparison.label,
                         median=summary.median,
                         suppliers=len(board_suppliers),
-                        models=board_others(market),
+                        models=None if pending and market is None else board_others(market),
                         trades=strict_count,
                     )
                 ),
@@ -4952,6 +4952,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         market,
                         pending=pending,
                         **board_model,
+                        own_count=len(summary.priced_trades),
                         url=model_links_ui.model_search_url,
                     ),
                     basis_markup=basis_markup,
@@ -5103,11 +5104,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 unsafe_allow_html=True,
             )
         # Under the third card, or under the start of the small 허가·회수 line.
+        mfds_status_known = mfds.status != "failure" and bool(identity_status_label)
         mfds_button_col = st.columns(4, gap="small")[0 if safety_line else 2]
         if mfds_button_col.container(key="rl_mfds_action").button(
             (
                 "식약처 다시 확인 (약 30초)"
                 if mfds.status == "failure"
+                else "같은 품목의 다른 모델 불러오기 (약 30초)"
+                if mfds_status_known
                 else "판매 가능·취소 여부 확인 (약 30초)"
                 if isinstance(indexed_identity, MfdsIdentityLookup)
                 and indexed_identity.status == "success"
@@ -5115,7 +5119,11 @@ def _render_search_result(state: dict[str, Any]) -> None:
             ),
             key=f"workspace_header_mfds_model_info::{quote_key}",
             type="tertiary",
-            help="식약처 모델 목록에서 판매 가능·취소 상태와 같은 품목의 다른 모델을 불러옵니다. 가격 결과는 그대로입니다.",
+            help=(
+                "식약처 모델 목록에서 같은 품목의 다른 모델을 불러옵니다. 가격 결과는 그대로입니다."
+                if mfds_status_known
+                else "식약처 모델 목록에서 판매 가능·취소 상태와 같은 품목의 다른 모델을 불러옵니다. 가격 결과는 그대로입니다."
+            ),
         ):
             with st.status(
                 "식약처 모델 목록을 확인하고 있습니다. 가격 결과는 그대로 유지됩니다...",
@@ -5541,7 +5549,7 @@ def _render_mfds_raw_details(indexed_identity: object, mfds: object) -> None:
     if not isinstance(mfds, MfdsWorkspaceResult):
         return
     if mfds.status == "deferred":
-        st.caption("판매 가능·취소 여부는 카드 아래 '식약처에서 확인' 버튼으로 불러옵니다 (약 30초).")
+        st.caption("판매 가능·취소 여부는 카드 아래 식약처 확인 버튼으로 불러옵니다 (약 30초).")
     elif mfds.status == "not_applicable":
         st.caption("나라장터 분류상 의료기기 조회 대상이 아닙니다.")
     elif mfds.status == "not_configured":

@@ -23,7 +23,7 @@ THEME_RESULT_BOARD_V1 = True
 THEME_SHEET_V1 = True
 # 표식: 화면 안 위치 띠(spy_html)와 넓은 답 구역(.pc-ans) CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
 THEME_SECTIONS_V1 = True
-PRICE_BINS_V3 = True
+PRICE_BINS_V4 = True
 # 표식: 확인할 점 띠(.pc-checks)를 배경 상자 없는 작은 경고 줄로 바꿨다.
 THEME_COMPACT_CHECKS_V1 = True
 # 표식: filter_bar()·switch_links()·section_title_html() 이 있다. Home.py 는 이 값으로 옛 사본을 가린다.
@@ -50,10 +50,10 @@ TONE_DANGER = "danger"
 TONE_MUTED = "muted"
 TONES = (TONE_OK, TONE_INFO, TONE_WARN, TONE_DANGER, TONE_MUTED)
 
-TRADE_LEDGER_V3 = True
+TRADE_LEDGER_V4 = True
 LEDGER_CSS = """
 <style>
-.pc-ledger {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border:1px solid var(--pc-border);border-radius:8px;margin-bottom:12px;background:var(--pc-surface);font-size:13px;line-height:1.5;color:var(--pc-text)}
+.pc-ledger {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border:1px solid var(--pc-border);border-radius:8px;margin-bottom:12px;background:var(--pc-surface);font-size:13px;line-height:1.5;color:var(--pc-text);word-break:keep-all;overflow-wrap:anywhere}
 .pc-ledger-list {min-width:0;container-type:inline-size}
 .pc-ledger-row,.pc-ledger-head {position:relative;display:grid;grid-template-columns:82px minmax(120px,1fr) 46px 100px 112px;gap:12px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--pc-border)}
 .pc-ledger-head {background:var(--pc-subtle);border-radius:8px 0 0 0;color:var(--pc-muted);font-weight:600}
@@ -81,6 +81,7 @@ LEDGER_CSS = """
 .pc-ledger-more {position:relative;display:inline-block;margin:8px;padding:4px 12px;border:1px solid var(--pc-border-strong);border-radius:8px;cursor:pointer;font-size:13px}
 .pc-ledger-more b,.pc-ledger-more:has(input:checked) span {display:none}
 .pc-ledger-more:has(input:checked) b {display:inline;font-weight:400}
+.pc-ledger-limit {display:inline-block;margin:0 8px 8px;font-size:13px;color:var(--pc-muted)}
 @media(max-width:1100px) {
 .pc-ledger {grid-template-columns:minmax(0,1fr)}
 .pc-ledger-details {border-left:0;border-top:1px solid var(--pc-border)}
@@ -291,7 +292,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .cm-reference-heading b.pc-pill {{margin:0; font-size:14px;}} .cm-reference-product {{flex-basis:100%; font-size:14px;}}
 .st-key-rl_reference .pc-metrics > :first-child .pc-value {{color:var(--pc-text-2); font-size:20px; font-weight:500;}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
-.pc-ans {{display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:16px; margin:0 0 16px;}}
+.pc-ans {{display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:16px; margin:0 0 16px; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-ans:has(.pc-answer-side:empty) {{grid-template-columns:1fr;}}
 .pc-price-col, .pc-answer-side {{display:flex; flex-direction:column; gap:12px; min-width:0;}}
 .pc-ans section {{min-width:0; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:20px 22px;}}
@@ -345,7 +346,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-plot .pc-out {{position:absolute; left:22px; top:2px; font-size:12px; line-height:20px; font-weight:700; color:var(--pc-text); text-decoration:none; white-space:nowrap;}}
 .pc-plot .pc-left .pc-out {{left:auto; right:22px;}}
 @container (max-width: 480px) {{
-  .pc-bin-tick.pc-tick-1:not(.pc-tick-edge), .pc-bin-tick.pc-tick-before-edge {{visibility:hidden;}}
+  .pc-bin-tick.pc-tick-1 {{visibility:hidden;}}
   .pc-bin-tag.pc-bin-quote {{top:18px !important;}}
   .pc-bin-line.pc-bin-quote {{top:36px !important;}}
 }}
@@ -392,7 +393,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   .pc-ans {{grid-template-columns:1fr;}}
   .pc-price {{grid-template-columns:200px minmax(0,1fr); gap:20px;}} .pc-market-price .pc-big {{font-size:28px;}}
 }}
-@media (max-width: 800px) {{.pc-price {{grid-template-columns:1fr;}} .pc-spy span {{display:none;}} .pc-spy a {{padding:10px 8px;}}}}
+@media (max-width: 800px) {{.pc-price {{grid-template-columns:1fr;}} .pc-spy a {{flex:1 1 auto; flex-direction:column; align-items:center; gap:0; padding:8px 4px; text-align:center;}} .pc-spy a span {{font-size:12px; white-space:nowrap;}} .pc-spy a b {{font-size:13px; white-space:nowrap;}}}}
 .pc-hist {{position:relative; display:flex; align-items:flex-end; gap:3px; height:66px; margin:22px 2px 0 2px;
   border-bottom:2px solid var(--pc-border-strong);}}
 .pc-hist i {{position:relative; flex:1 1 0; min-width:0; background:var(--pc-border-strong); border-radius:2px 2px 0 0;}}

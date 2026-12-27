@@ -38,7 +38,9 @@ def test_stable_sort_missing_prices_dates_and_limit_after_sort():
     html = ledger.ledger_html(rows, priced_ids=set(), key='x', order='비싼 순')
     assert html.count('type="radio"') == 300
     assert 'project-0304' in html and 'project-0004' not in html
-    assert '더 보기 (290줄)' in html and '단가가 높은 순 300건만' in html
+    assert '더 보기 (290줄)</span><b>접기</b></label><span class="pc-ledger-limit">단가가 높은 순 300건만' in html
+    assert html.index('class="pc-ledger-limit"') < html.index('class="pc-ledger-details"')
+    assert 'display:inline-block' in theme.LEDGER_CSS and 'margin:0 8px 8px' in theme.LEDGER_CSS
 
 
 def test_combined_filters_and_bins_use_only_priced_record_ids():

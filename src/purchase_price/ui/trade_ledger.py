@@ -12,7 +12,7 @@ from typing import Any
 
 from purchase_price.ui import result_board, result_summary, table_actions, theme
 
-TRADE_LEDGER_V3 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
+TRADE_LEDGER_V4 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
 MAX_ROWS = 300
 FIRST_ROWS = 10
 SORTS = ("최신순", "싼 순", "비싼 순")
@@ -203,7 +203,7 @@ def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None) -> 
     limit = ""
     if len(rows) > MAX_ROWS:
         wording = {"최신순": "최근 300건만", "싼 순": "단가가 낮은 순 300건만", "비싼 순": "단가가 높은 순 300건만"}[order]
-        limit = f'<p>{wording} 표시합니다. 나머지는 아래 표와 Excel에 있습니다.</p>'
+        limit = f'<span class="pc-ledger-limit">{wording} 표시합니다. 나머지는 아래 표와 Excel에 있습니다.</span>'
     return (theme.LEDGER_CSS + f'<style>{rules}</style><div class="pc-ledger" id="{token}"><div class="pc-ledger-list">'
             '<div class="pc-ledger-head"><span>거래일</span><span>구매 기관 · 사업명</span><span>수량</span><span>1단위당 단가</span><span>납품업체</span></div>'
-            + "".join(lines) + more + '</div><div class="pc-ledger-details">' + "".join(details) + '</div></div>' + limit)
+            + "".join(lines) + more + limit + '</div><div class="pc-ledger-details">' + "".join(details) + '</div></div>')
