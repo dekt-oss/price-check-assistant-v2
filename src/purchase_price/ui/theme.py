@@ -211,8 +211,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   .pc-spy-reference a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s5, --pc-s0;}}
   .pc-spy-reference a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s1;}}
   .pc-spy-reference a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
-  .pc-spy-reference a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
-  .pc-spy-reference a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
+  .pc-spy-reference a[href="#cm-reference-awards"] {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
+  .pc-spy-reference a[href="#cm-reference-safety"] {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
   #cm-model-trades, .st-key-cm_reference_price, .st-key-cm_reference_models,
   .st-key-rl_reference_safety, .st-key-rl_reference_awards {{view-timeline-inset:26% 73%;}}
   [data-testid="stApp"]:has(.pc-spy-reference) [data-testid="stElementContainer"]:has(.pi-title) {{view-timeline-name:--pc-s5; view-timeline-inset:15% 73%;}}
