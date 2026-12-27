@@ -87,7 +87,7 @@ def test_page_shows_stored_articles_and_collection_status_in_korean_time(stored_
     assert [w.value for w in app.warning if "확인 못 한 키워드: 병원 AI 도입" in w.value]
     assert "읽음·중요 표시의 저장 연결 상태는 표시를 처음 바꿀 때 확인됩니다." in captions
     assert len(app.selectbox) == 3
-    assert any(f"<b>NEW</b> · {radar.seoul_time_text(FINISHED)} · a.kr" in str(item.value) for item in app.markdown)
+    assert any("<div><b>NEW</b> · a.kr</div>" in str(item.value) for item in app.markdown)
     assert all("HTTP 500" not in warning.value for warning in app.warning)
     assert all("HTTP 500" not in caption for caption in captions)
 
@@ -230,8 +230,9 @@ def test_issue_table_and_article_rows_escape_text_and_link_only_http() -> None:
         article_id="a", title="<script>제목", url="javascript:alert(1)", naver_link="", source_domain="a.kr",
         published_at=FINISHED, keywords=("병원",), detected_at=FINISHED,
     )
-    row = news_board.article_row_html(entry, None)
-    assert "<script>" not in row and "&lt;script&gt;제목" in row and "javascript:" not in row
+    keyword = radar.Keyword("k", "g", "분류", title_terms=((("제목",)),))
+    row = news_board.article_row_html(entry, None, [keyword])
+    assert "<script>" not in row and "&lt;script&gt;<b>제목</b>" in row and "javascript:" not in row
     issue = radar.NewsIssue(
         issue_id="i", title="<i>이슈", representative_article_id="a", article_ids=("a",), article_count=1,
         source_count=1, first_published_at=FINISHED, latest_published_at=FINISHED, group_keys=(), group_names=(), score=0,

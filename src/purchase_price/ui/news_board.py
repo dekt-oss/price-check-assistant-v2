@@ -130,7 +130,7 @@ NEWS_LIST_CSS = """
 .nb-num {text-align:right; white-space:nowrap;}
 .nb-row a, .nb-art a {color:var(--pc-text); font-weight:600; font-size:15px; text-decoration:underline;
   text-decoration-color:var(--pc-border-strong); text-underline-offset:3px;}
-.nb-row > div > a {font-weight:400; font-size:16px;} .nb-row > div > a b {font-weight:750;}
+:is(.nb-row > div, .nb-art) > a {font-weight:400; font-size:16px;} :is(.nb-row > div, .nb-art) > a b {font-weight:750;}
 .nb-row a:hover, .nb-art a:hover {color:var(--pc-primary);}
 .nb-bar {display:flex; align-items:center; justify-content:flex-end; gap:8px;}
 .nb-bar i {display:block; height:8px; border-radius:4px; background:var(--pc-border-strong);}
@@ -138,14 +138,14 @@ NEWS_LIST_CSS = """
 .nb-row ul {margin:6px 0 0; padding:0; list-style:none; max-height:320px; overflow:auto;}
 .nb-row li {margin:0; padding:3px 0; font-size:13.5px;}
 .nb-row li a {font-size:13.5px; font-weight:400;}
-.nb-art {font-size:13px; line-height:1.6; color:var(--pc-muted); padding-bottom:8px;}
-.nb-art.nb-read a {font-weight:400;}
-.nb-art a.nb-small {font-size:13px; font-weight:400; color:var(--pc-muted);}
+.nb-art {font-size:12px; line-height:1.6; color:var(--pc-muted); padding-bottom:8px;}
+.nb-art.nb-read > a:not(:hover) {color:var(--pc-muted);}
+.nb-art a.nb-small {font-size:12px; font-weight:400; color:var(--pc-muted);}
 .st-key-pc_sheet_news_list {gap:6px;}
 /* Streamlit 의 markdown 음수 여백이 아래 padding 을 먹어 글이 구분선에 붙는다. */
 .st-key-pc_sheet_news_list [data-testid="stMarkdownContainer"]:has(> .nb-art) {margin-bottom:0;}
 /* 상태 선택: 작게, 오른쪽 끝, 제목 첫 줄과 가운데 맞춤. */
-.st-key-pc_sheet_news_list [data-testid="stSelectbox"] {width:120px; margin:-4px 0 0 auto;}
+.st-key-pc_sheet_news_list [data-testid="stSelectbox"] {width:120px; max-width:100%; margin:-4px 0 0 auto;}
 .st-key-pc_sheet_news_list [data-testid="stElementContainer"]:has(> [data-testid="stSelectbox"]) {width:100%;}
 .st-key-pc_sheet_news_list [data-testid="stSelectbox"] [role="group"],
 .st-key-pc_sheet_news_list [data-testid="stSelectbox"] [data-baseweb="select"] > div {height:32px; min-height:32px;}
@@ -189,15 +189,14 @@ def issues_table_html(
     return f'<div class="nb-sheet">{head}{"".join(rows)}</div>'
 
 
-def article_row_html(entry: radar.NewsEntry, info: radar.RankedEntry | None) -> str:
-    """최신 기사 한 줄: 제목(원문 링크)과 그 아래 시각 · 출처 · 키워드. 읽지 않은 기사만 굵다."""
+def article_row_html(
+    entry: radar.NewsEntry, info: radar.RankedEntry | None, keywords: Iterable[radar.Keyword] = ()
+) -> str:
+    """최신 기사 한 줄: 제목(원문 링크, 관심 키워드만 굵게)과 그 아래 작은 출처. 보도 시각은 마우스를 올리면 보인다."""
 
-    facts = [radar.seoul_time_text(entry.published_at), entry.source_domain or NO_SOURCE]
-    if info and info.tier:
-        facts.append(info.tier.label)
+    facts = [entry.source_domain or NO_SOURCE]
     if info and not info.relevant:
         facts.append("제목에 키워드 없음")
-    facts.append("키워드 " + ", ".join(info.matched_keywords if info and info.matched_keywords else entry.keywords))
     new = entry.status == radar.STATUS_NEW
     naver = ""
     if entry.naver_link and entry.naver_link != entry.url and entry.naver_link.startswith(("http://", "https://")):
@@ -205,6 +204,7 @@ def article_row_html(entry: radar.NewsEntry, info: radar.RankedEntry | None) -> 
             f' · <a class="nb-small" href="{esc(entry.naver_link)}" target="_blank" rel="noopener noreferrer">네이버에서 보기</a>'
         )
     return (
-        f'<div class="nb-art{"" if new else " nb-read"}">{_link(entry.title, entry.url)}'
+        f'<div class="nb-art{"" if new else " nb-read"}" title="보도 {esc(radar.seoul_time_text(entry.published_at))}">'
+        f'{_link(entry.title, entry.url, keywords)}'
         f'<div>{"<b>NEW</b> · " if new else ""}{esc(" · ".join(facts))}{naver}</div></div>'
     )

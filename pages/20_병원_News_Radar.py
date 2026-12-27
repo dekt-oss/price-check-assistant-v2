@@ -454,7 +454,8 @@ with theme.sheet("news_list"):
     for entry in visible_entries:
         body_col, status_col = st.columns([6, 1.2])
         body_col.markdown(
-            news_board.article_row_html(entry, rank_by_id.get(entry.article_id)), unsafe_allow_html=True
+            news_board.article_row_html(entry, rank_by_id.get(entry.article_id), keywords),
+            unsafe_allow_html=True,
         )
         widget_key = STATUS_WIDGET_PREFIX + entry.article_id
         if widget_key not in st.session_state:
