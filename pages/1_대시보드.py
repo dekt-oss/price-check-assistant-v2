@@ -399,6 +399,11 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
+    ("purchase_price.ui.theme", "PRICE_BINS_V3"),
+    ("purchase_price.ui.result_layout", "PRICE_BINS_V3"),
+    ("purchase_price.ui.result_board", "PRICE_BINS_V3"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V2"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V2"),
 )
 
 
@@ -3338,7 +3343,7 @@ def _render_entry_error_box(
     """1대 가격 아님 trades: left out of every price, listed here with the reason and the 원문."""
 
     shown = list(rows)[:ENTRY_ERROR_SHOWN]
-    with st.expander(f"시장단가에서 뺀 거래 {len(rows)}건"):
+    with st.expander(f"1대 가격이 아니라 뺀 거래 {len(rows)}건"):
         st.caption(
             "패드·배터리 같은 부품 값, 여러 대를 합친 총액, 잘못 적힌 금액이라 1대 가격으로 볼 수 없는 거래입니다. 시장단가에 넣지 않았습니다."
         )
@@ -3414,7 +3419,7 @@ def _render_price_sections(
     in_tab: bool = False,
     count_line: str = "",
 ) -> None:
-    """얼마에 거래됐나: 건수 한 줄 · 거래 표 · 기간별 · 연도별 · 단위·조건별을 세로로 (a row opens its record).
+    """거래 탭은 조건·장부·접힌 표, 탭 밖은 기존 거래 표와 요약을 표시한다.
 
     ``in_tab``: the 거래 내역 tab of the evidence tabs holds this; the tab names it, so the heading and
     the ``rl-trades`` marker (placed before the tabs) are left out, and ``count_line`` leads.
@@ -3442,8 +3447,16 @@ def _render_price_sections(
         st.caption(" ".join(notes))
 
     if direct_rows:
-        if in_tab and count_line:
-            st.caption("행을 누르면 조달청 공개 원문이 열립니다.")
+        if in_tab:
+            from purchase_price.ui import trade_ledger
+
+            shown_rows, priced_ids, ledger_order = trade_ledger.render_conditions(
+                direct_rows, summary=price_result.summary if price_result is not None else None,
+                quote=quote, quote_key=quote_key, period_label=period_label,
+            )
+            st.markdown(trade_ledger.ledger_html(
+                shown_rows, priced_ids=priced_ids, key=f"{quote_key}::{period_label}", order=ledger_order,
+            ), unsafe_allow_html=True)
         else:
             st.caption(
                 f"같은 제품 거래 {strict_count}건"
@@ -3455,90 +3468,92 @@ def _render_price_sections(
                 )
                 + " · 행을 누르면 조달청 공개 원문이 열립니다."
             )
-        # A supplier (누가 파는가) or year (연도별) pick narrows this table; '전체 보기' clears it.
-        trade_filter = table_actions_ui.get_filter(quote_key)
-        shown_rows = (
-            table_actions_ui.filter_rows(direct_rows, trade_filter) if trade_filter.active else list(direct_rows)
-        )
-        if trade_filter.active:
-            line_col, clear_col = st.columns([5, 1.1], vertical_alignment="center")
-            line_col.markdown(
-                notice_html(
-                    result_layout_ui.esc(table_actions_ui.filter_line(trade_filter, len(shown_rows))),
-                    tone="info",
-                    icon="i",
-                ),
-                unsafe_allow_html=True,
+            # A supplier (누가 파는가) or year (연도별) pick narrows this table; '전체 보기' clears it.
+            trade_filter = table_actions_ui.get_filter(quote_key)
+            shown_rows = (
+                table_actions_ui.filter_rows(direct_rows, trade_filter) if trade_filter.active else list(direct_rows)
             )
-            if clear_col.button(
-                table_actions_ui.CLEAR_LABEL,
-                key=f"workspace_trade_filter_clear::{quote_key}",
-                use_container_width=True,
-            ):
-                table_actions_ui.clear_filter(quote_key)
-                st.rerun()
-            if not shown_rows:
-                st.info("이 기간에는 고른 조건의 거래가 없습니다. '전체 보기'로 되돌리거나 기간을 넓히세요.")
+            if trade_filter.active:
+                line_col, clear_col = st.columns([5, 1.1], vertical_alignment="center")
+                line_col.markdown(
+                    notice_html(
+                        result_layout_ui.esc(table_actions_ui.filter_line(trade_filter, len(shown_rows))),
+                        tone="info",
+                        icon="i",
+                    ),
+                    unsafe_allow_html=True,
+                )
+                if clear_col.button(
+                    table_actions_ui.CLEAR_LABEL,
+                    key=f"workspace_trade_filter_clear::{quote_key}",
+                    use_container_width=True,
+                ):
+                    table_actions_ui.clear_filter(quote_key)
+                    st.rerun()
+                if not shown_rows:
+                    st.info("이 기간에는 고른 조건의 거래가 없습니다. '전체 보기'로 되돌리거나 기간을 넓히세요.")
         # The period is part of the key: a narrower period must not keep an old row index. The key
         # also changes after every pick, so the same row can be picked again (Q3).
         record_base = f"workspace_direct_table::{quote_key}::{period_label}"
         record_table_key = table_actions_ui.table_key(record_base)
         # 거래 총액 → 수량 → 1단위 가격 순서라 세트 거래도 헷갈리지 않습니다.
         trade_rows = result_summary_ui.trade_table_rows(shown_rows)
-        st.dataframe(
-            trade_rows,
-            use_container_width=True,
-            hide_index=True,
-            on_select=_trade_pick_callback(record_base, shown_rows),
-            selection_mode="single-row",
-            key=record_table_key,
-            column_config=number_columns_ui.number_column_config(
+        with st.expander("표로 보기 · 줄을 누르면 조달청 공개 원문", expanded=False) if in_tab else nullcontext():
+            st.dataframe(
                 trade_rows,
-                {"나라장터": st.column_config.LinkColumn("나라장터", display_text="열기")},
-            ),
-        )
-        picked_record = table_actions_ui.take_dialog(record_base)
-        if picked_record is not None:
-            _open_trade_dialog(picked_record)
-        if price_result is not None:
-            _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
-        year_rows = result_summary_ui.year_summary_rows(direct_rows, main_unit=unit_split.main_unit)
-        if year_rows:
-            st.markdown("##### 연도별")
-            year_base = f"workspace_year_table::{quote_key}::{period_label}"
-            st.dataframe(
-                year_rows,
                 use_container_width=True,
                 hide_index=True,
-                key=table_actions_ui.table_key(year_base),
-                on_select=_filter_pick_callback(
-                    year_base, quote_key, [str(row.get("연도") or "") for row in year_rows], "year"
-                ),
+                on_select=_trade_pick_callback(record_base, shown_rows),
                 selection_mode="single-row",
-                column_config=number_columns_ui.number_column_config(year_rows),
+                key=record_table_key,
+                column_config=number_columns_ui.number_column_config(
+                    trade_rows,
+                    {"나라장터": st.column_config.LinkColumn("나라장터", display_text="열기")},
+                ),
             )
-        st.caption(
-            "연도를 누르면 위 표가 그 연도 거래만 보여줍니다."
-            + (" 기준 단위만 가격에 넣었습니다." if unit_split.mixed else "")
-        )
-        st.markdown("##### 단위·조건별")
-        all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
-        if all_groups:
-            shown_groups = all_groups[: result_summary_ui.SUMMARY_ROW_LIMIT]
-            st.dataframe(
-                shown_groups,
-                use_container_width=True,
-                hide_index=True,
-                column_config=number_columns_ui.number_column_config(shown_groups),
+            picked_record = table_actions_ui.take_dialog(record_base)
+            if picked_record is not None:
+                _open_trade_dialog(picked_record)
+        with st.expander("연도별·단위별 표", expanded=False) if in_tab else nullcontext():
+            if price_result is not None:
+                _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
+            year_rows = result_summary_ui.year_summary_rows(direct_rows, main_unit=unit_split.main_unit)
+            if year_rows:
+                st.markdown("##### 연도별")
+                year_base = f"workspace_year_table::{quote_key}::{period_label}"
+                st.dataframe(
+                    year_rows,
+                    use_container_width=True,
+                    hide_index=True,
+                    key=table_actions_ui.table_key(year_base),
+                    on_select=_filter_pick_callback(
+                        year_base, quote_key, [str(row.get("연도") or "") for row in year_rows], "year"
+                    ),
+                    selection_mode="single-row",
+                    column_config=number_columns_ui.number_column_config(year_rows),
+                )
+            st.caption(
+                "연도를 누르면 위 표가 그 연도 거래만 보여줍니다."
+                + (" 기준 단위만 가격에 넣었습니다." if unit_split.mixed else "")
             )
-        st.caption(
-            "1단위 가격 기준(총액 합계 ÷ 총수량과 다를 수 있음)."
-            + (
-                f" {len(all_groups)}가지 중 거래가 많은 {result_summary_ui.SUMMARY_ROW_LIMIT}가지만 표시합니다."
-                if len(all_groups) > result_summary_ui.SUMMARY_ROW_LIMIT
-                else ""
+            st.markdown("##### 단위·조건별")
+            all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
+            if all_groups:
+                shown_groups = all_groups[: result_summary_ui.SUMMARY_ROW_LIMIT]
+                st.dataframe(
+                    shown_groups,
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config=number_columns_ui.number_column_config(shown_groups),
+                )
+            st.caption(
+                "1단위 가격 기준(총액 합계 ÷ 총수량과 다를 수 있음)."
+                + (
+                    f" {len(all_groups)}가지 중 거래가 많은 {result_summary_ui.SUMMARY_ROW_LIMIT}가지만 표시합니다."
+                    if len(all_groups) > result_summary_ui.SUMMARY_ROW_LIMIT
+                    else ""
+                )
             )
-        )
     elif market_shown:
         pass
     elif track_b.status == "unavailable":
@@ -4852,6 +4867,37 @@ def _render_search_result(state: dict[str, Any]) -> None:
         def board_others(market: category_market_service.CategoryMarket | None) -> int:
             return len(result_board_ui.similar_models(market, **board_model)[1]) if market is not None else 0
 
+        # 경고(warn/danger)만 작은 줄로 표시한다. 안내 항목과 일반 문구(VAT 등)는 빼서 글을 줄인다.
+        warn_checks = [
+            (point.tone, point.text)
+            for point in points
+            if point.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+        ]
+        # 숫자를 읽는 법이 달라지는 경고 칩·참고 값은 바로 보이고, 되풀이되는 기준·기간·수집분은 접어 둔다.
+        warn_chips_html = result_layout_ui.chip_row_html(
+            [
+                c
+                for c in chips_list
+                if c is not None and c.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+            ]
+        )
+        quiet_chips_html = result_layout_ui.chip_row_html(
+            [
+                c
+                for c in chips_list
+                if c is not None and c.tone not in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+            ],
+            element_id=None if warn_chips_html else "purchase-result-chips-v1",
+        )
+        folded_inner = (
+            f'<div class="rl-basis">{result_layout_ui.esc(judge_basis)}</div>' if judge_basis else ""
+        ) + quiet_chips_html
+        folded_basis = result_layout_ui.basis_fold_html(folded_inner)
+        basis_markup = result_board_ui.basis_html(
+            ref_line=ref_line,
+            chips_html=reading_notes_markup + warn_chips_html + folded_basis,
+        )
+
         def draw_board(market: category_market_service.CategoryMarket | None, *, pending: bool) -> None:
             spy_slot.markdown(
                 theme_ui.spy_html(
@@ -4877,6 +4923,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         quote=workspace_quote,
                         verdict_ok=verdict_made and comparison.status == price_metrics_service.STATUS_IN_RANGE,
                         url=delivery_record_service.g2b_url_for_source_record,
+                        warnings_html=theme_ui.checks_html(warn_checks) if warn_checks else "",
                     ),
                     result_board_ui.suppliers_section_html(
                         board_suppliers,
@@ -4889,54 +4936,22 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         **board_model,
                         url=model_links_ui.model_search_url,
                     ),
+                    basis_markup=basis_markup,
+                    after_price_html=after_price_html,
                 ),
                 unsafe_allow_html=True,
             )
 
         board_slot = st.empty()
         draw_board(category_market, pending=bool(state.get("same_item_pending")))
-        # 경고(warn/danger)만 작은 줄로 표시한다. 안내 항목과 일반 문구(VAT 등)는 빼서 글을 줄인다.
-        warn_checks = [
-            (point.tone, point.text)
-            for point in points
-            if point.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
-        ]
-        if warn_checks:
-            st.markdown(theme_ui.checks_html(warn_checks), unsafe_allow_html=True)
-        # 숫자를 읽는 법이 달라지는 경고 칩·참고 값은 바로 보이고, 되풀이되는 기준·기간·수집분은 접어 둔다.
-        warn_chips_html = result_layout_ui.chip_row_html(
-            [
-                c
-                for c in chips_list
-                if c is not None and c.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
-            ]
-        )
-        quiet_chips_html = result_layout_ui.chip_row_html(
-            [
-                c
-                for c in chips_list
-                if c is not None and c.tone not in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
-            ],
-            element_id=None if warn_chips_html else "purchase-result-chips-v1",
-        )
-        folded_inner = (
-            f'<div class="rl-basis">{result_layout_ui.esc(judge_basis)}</div>' if judge_basis else ""
-        ) + quiet_chips_html
-        folded_basis = result_layout_ui.basis_fold_html(folded_inner)
-        basis_markup = result_board_ui.basis_html(
-            ref_line=ref_line,
-            chips_html=reading_notes_markup + warn_chips_html + folded_basis,
-        )
-        if basis_markup:
-            st.markdown(basis_markup, unsafe_allow_html=True)
     # 직접 거래가 0건이면 시세 카드가 없어도 결론 상자가 견적 칸보다 먼저다(조회 실패는 0건이 아니다).
     lead_slot = no_trade_slot if not any_direct and not track_b_unavailable else st.empty()
 
     def draw_lead(award_html: str = "") -> None:
         if use_board:
-            # 답 칸 화면에는 결론 카드가 없다: 참고 줄(최근 출처·품목 참고) 자리에 공공 입찰 한 줄을 잇는다.
-            if after_price_html or award_html:
-                lead_slot.markdown(after_price_html + award_html, unsafe_allow_html=True)
+            # 최근 원문·계산 기준은 답 칸 안에 있고, 공공 입찰 줄만 아래의 별도 슬롯에 둔다.
+            if award_html:
+                lead_slot.markdown(award_html, unsafe_allow_html=True)
             return
         markup = result_layout_ui.lead_row_html(
             lead,
@@ -5778,7 +5793,7 @@ default_query = (
 
 uploaded = None
 if result_mode:
-    form_pane, upload_pane = st.columns([7, 1.9], gap="small")
+    form_pane, upload_pane = st.container(key="pc_result_search").columns([7, 1.9], gap="small")
     with form_pane, st.form("home_unified_search_compact", border=False):
         search_col, button_col, reset_col = st.columns([6.2, 1.2, 1.6], gap="small")
         search_text = search_col.text_input(

@@ -23,6 +23,7 @@ THEME_RESULT_BOARD_V1 = True
 THEME_SHEET_V1 = True
 # 표식: 화면 안 위치 띠(spy_html)와 넓은 답 구역(.pc-ans) CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
 THEME_SECTIONS_V1 = True
+PRICE_BINS_V3 = True
 # 표식: 확인할 점 띠(.pc-checks)를 배경 상자 없는 작은 경고 줄로 바꿨다.
 THEME_COMPACT_CHECKS_V1 = True
 # 표식: filter_bar()·switch_links()·section_title_html() 이 있다. Home.py 는 이 값으로 옛 사본을 가린다.
@@ -49,6 +50,52 @@ TONE_DANGER = "danger"
 TONE_MUTED = "muted"
 TONES = (TONE_OK, TONE_INFO, TONE_WARN, TONE_DANGER, TONE_MUTED)
 
+TRADE_LEDGER_V2 = True
+LEDGER_CSS = """
+<style>
+.pc-ledger {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border:1px solid var(--pc-border);border-radius:8px;margin-bottom:12px;background:var(--pc-surface);font-size:13px;line-height:1.5;color:var(--pc-text)}
+.pc-ledger-list {min-width:0;container-type:inline-size}
+.pc-ledger-row,.pc-ledger-head {position:relative;display:grid;grid-template-columns:82px minmax(120px,1fr) 46px 100px 112px;gap:12px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--pc-border)}
+.pc-ledger-head {background:var(--pc-subtle);border-radius:8px 0 0 0;color:var(--pc-muted);font-weight:600}
+.pc-ledger-row>span:nth-of-type(3),.pc-ledger-row>span:nth-of-type(4),.pc-ledger-head>span:nth-of-type(3),.pc-ledger-head>span:nth-of-type(4) {text-align:right}
+.pc-ledger-row {cursor:pointer}
+.pc-ledger-row:hover {background:var(--pc-subtle)}
+.pc-ledger-row>span:first-of-type {color:var(--pc-primary);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.pc-ledger-row b {font-weight:650}
+.pc-ledger input {position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%)}
+.pc-ledger-row small {display:block;font-size:12px;color:var(--pc-muted);overflow-wrap:anywhere}
+.pc-ledger-row:has(input:checked),.pc-ledger:not(:has(input[type=radio]:checked)) .pc-ledger-row[data-index="0"] {background:var(--pc-primary-bg)}
+.pc-ledger-row:has(input:focus-visible),.pc-ledger-more:has(input:focus-visible) {outline:2px solid var(--pc-primary);outline-offset:-2px}
+.pc-ledger-details {border-left:1px solid var(--pc-border);padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+.pc-ledger-detail {display:none;position:sticky;top:8rem}
+.pc-ledger:not(:has(input[type=radio]:checked)) .pc-ledger-detail[data-index="0"] {display:block}
+.pc-ledger-detail>strong {font-size:24px;font-weight:750;letter-spacing:-.5px;color:var(--pc-navy)}
+.pc-ledger-detail p {margin:0 0 6px;font-size:13px;color:var(--pc-muted)}
+.pc-ledger-detail dl {margin:0 0 8px}
+.pc-ledger-detail dl>div {display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;margin:0;padding:5px 0;border-bottom:1px solid var(--pc-border)}
+.pc-ledger-detail dt {font-size:13px;font-weight:400;color:var(--pc-muted)}
+.pc-ledger-detail dd {margin:0;font-size:13px}
+.pc-ledger-detail a {font-size:14px;color:var(--pc-primary)}
+.pc-ledger small.pc-ledger-out {display:block;font-size:12px;font-weight:700;color:var(--pc-warning)}
+.pc-ledger:not(:has(.pc-ledger-more input:checked)) .pc-ledger-extra:not(:has(input:checked)) {display:none}
+.pc-ledger-more {position:relative;display:inline-block;margin:8px;padding:4px 12px;border:1px solid var(--pc-border-strong);border-radius:8px;cursor:pointer;font-size:13px}
+.pc-ledger-more b,.pc-ledger-more:has(input:checked) span {display:none}
+.pc-ledger-more:has(input:checked) b {display:inline;font-weight:400}
+@media(max-width:1100px) {
+.pc-ledger {grid-template-columns:minmax(0,1fr)}
+.pc-ledger-details {border-left:0;border-top:1px solid var(--pc-border)}
+}
+@container (max-width:540px) {
+.pc-ledger-row,.pc-ledger-head {grid-template-columns:82px minmax(0,1fr) auto;column-gap:10px;row-gap:2px}
+.pc-ledger-head>span:nth-of-type(3),.pc-ledger-head>span:nth-of-type(5) {display:none}
+.pc-ledger-row>span:nth-of-type(4) {grid-column:3;grid-row:1}
+.pc-ledger-row>span:nth-of-type(3) {grid-column:1;grid-row:2;text-align:left;font-size:12px;color:var(--pc-muted)}
+.pc-ledger-row>span:nth-of-type(5) {grid-column:2/4;grid-row:2;font-size:12px;color:var(--pc-muted);overflow-wrap:anywhere}
+.pc-ledger-row>span:nth-of-type(3)::before {content:"수량 "}
+.pc-ledger-row>span:nth-of-type(5)::before {content:"납품 "}
+}
+</style>
+"""
 THEME_CSS = f"""
 <style>
 :root {{
@@ -86,6 +133,17 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 [data-testid="stTabs"] [data-baseweb="tab-highlight"] {{height:2px; background:var(--pc-primary);}}
 /* 두 화면 전환: 붙어 있는 두 칸 버튼 */
 .st-key-pc_switch {{gap:0;}}
+@media (max-width:1100px) {{
+  .st-key-pc_ledger_filters [data-testid="stHorizontalBlock"] {{flex-wrap:wrap;}}
+  .st-key-pc_ledger_filters [data-testid="stColumn"] {{flex:1 1 140px; min-width:140px;}}
+  .st-key-pc_ledger_filters [data-testid="stColumn"]:first-child {{flex-basis:100%;}}
+}}
+@media (max-width:900px) {{
+  .st-key-pc_result_search [data-testid="stHorizontalBlock"] {{flex-wrap:wrap;}}
+  .st-key-pc_result_search [data-testid="stColumn"] {{flex:1 1 140px; min-width:140px;}}
+  .st-key-pc_result_search [data-testid="stColumn"]:first-child {{flex-basis:100%;}}
+  [data-testid="stColumn"]:has([class*="st-key-workspace_market_survey_export"]) {{min-width:150px;}}
+}}
 .st-key-pc_switch [data-testid="stPageLink-NavLink"] {{margin:0; padding:7px 18px; border:1px solid var(--pc-border); background:var(--pc-surface); border-radius:0;}}
 .st-key-pc_switch_0 [data-testid="stPageLink-NavLink"], .st-key-pc_switch_0_on [data-testid="stPageLink-NavLink"] {{border-radius:6px 0 0 6px;}}
 .st-key-pc_switch_1 [data-testid="stPageLink-NavLink"], .st-key-pc_switch_1_on [data-testid="stPageLink-NavLink"] {{border-radius:0 6px 6px 0; margin-left:-1px;}}
@@ -233,10 +291,13 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .cm-reference-heading b.pc-pill {{margin:0; font-size:14px;}} .cm-reference-product {{flex-basis:100%; font-size:14px;}}
 .st-key-rl_reference .pc-metrics > :first-child .pc-value {{color:var(--pc-text-2); font-size:20px; font-weight:500;}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
-.pc-ans {{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:0 0 16px;}}
-.pc-ans > section {{min-width:0; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:20px 22px;}}
-.pc-ans > #rl-price {{grid-column:1 / -1;}}
-.pc-ans h4 {{margin:0 0 14px; padding:0; font-size:18px; font-weight:750; letter-spacing:-0.4px; color:var(--pc-navy);}}
+.pc-ans {{display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:16px; margin:0 0 16px;}}
+.pc-ans:has(.pc-answer-side:empty) {{grid-template-columns:1fr;}}
+.pc-price-col, .pc-answer-side {{display:flex; flex-direction:column; gap:12px; min-width:0;}}
+.pc-ans section {{min-width:0; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:20px 22px;}}
+.pc-answer-side > section {{padding:14px 20px 10px;}}
+.pc-answer-side > section:last-child {{flex:1;}}
+.pc-ans h4 {{margin:0 0 8px; padding:0; font-size:18px; font-weight:750; letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-ans h4 small {{margin-left:8px; font-size:14px; font-weight:400; letter-spacing:0; color:var(--pc-muted);}}
 .pc-ans .pc-one {{margin:14px 0 0; font-size:13.5px; line-height:1.6; color:var(--pc-muted);}}
 .pc-ans a {{color:var(--pc-primary); text-underline-offset:3px;}}
@@ -245,6 +306,49 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-price {{display:grid; grid-template-columns:230px minmax(0,1fr); gap:32px; align-items:center;}}
 .pc-market-price .pc-big {{margin:0; font-size:32px; font-weight:750; letter-spacing:-1px; line-height:1.25; color:var(--pc-navy); white-space:nowrap;}}
 .pc-market-price .pc-unit {{margin:2px 0 16px; font-size:13.5px; color:var(--pc-muted);}}
+.pc-price-col .pc-unit {{margin-bottom:0;}}
+.pc-ans .pc-explain {{margin:4px 0; font-size:14px; color:var(--pc-text-2);}}
+.pc-price-col .pc-checks {{font-size:13.5px; margin:4px 0;}}
+.pc-chart {{container-type:inline-size;}}
+.pc-chart-tools {{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:12px 0 10px;}}
+.pc-view-switch {{display:flex;}}
+.pc-chart-tools label {{position:relative; cursor:pointer; font-size:13px; padding:4px 12px; border:1px solid var(--pc-border-strong); border-radius:6px; color:var(--pc-text-2);}}
+.pc-view-switch label:first-child {{border-radius:6px 0 0 6px;}}
+.pc-view-switch label:last-child {{border-radius:0 6px 6px 0; margin-left:-1px;}}
+.pc-chart input {{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}}
+.pc-chart-tools label:has(input:focus-visible) {{outline:2px solid var(--pc-primary); outline-offset:2px;}}
+.pc-view-switch:not(:has(input:checked)) .pc-view-bins, .pc-view-switch label:has(input:checked) {{background:var(--pc-primary-bg); border-color:var(--pc-primary); color:var(--pc-primary); font-weight:700; z-index:1;}}
+.pc-chart-fold {{margin-left:auto;}}
+.pc-fold-open, .pc-chart-period {{display:none;}}
+.pc-chart-period.pc-only {{display:block;}}
+.pc-chart:has(.pc-view-period input:checked) .pc-chart-bins {{display:none;}}
+.pc-chart:has(.pc-view-period input:checked) .pc-chart-period {{display:block;}}
+.pc-chart:has(.pc-chart-fold input:checked) .pc-chart-body, .pc-chart:has(.pc-chart-fold input:checked) .pc-view-switch, .pc-chart:has(.pc-chart-fold input:checked) .pc-fold-close {{display:none;}}
+.pc-chart:has(.pc-chart-fold input:checked) .pc-fold-open {{display:inline;}}
+.pc-bins {{position:relative; height:210px;}}
+.pc-bin-base, .pc-bin-band, .pc-bin-bar, .pc-bin-count, .pc-bin-tick, .pc-bin-line, .pc-bin-tag {{position:absolute;}}
+.pc-bin-base {{bottom:24px; border-top:1px solid var(--pc-border-strong);}}
+.pc-bin-band {{top:36px; bottom:24px; background:var(--pc-primary-bg);}}
+.pc-bin-bar {{bottom:24px; background:var(--pc-primary); opacity:.35; border-radius:3px 3px 0 0;}}
+.pc-bin-bar::before {{content:""; position:absolute; inset:-22px 0 0;}}
+.pc-bin-bar:hover, .pc-bin-bar:focus-visible {{opacity:.65; outline:2px solid var(--pc-primary); outline-offset:2px;}}
+.pc-bin-count {{z-index:3; transform:translateX(-50%); font-size:12px; line-height:16px; font-weight:700; background:var(--pc-surface); padding:0 2px; white-space:nowrap; pointer-events:none;}}
+.pc-bin-tick {{bottom:2px; transform:translateX(-50%); font-size:12px; line-height:16px; color:var(--pc-muted); white-space:nowrap;}}
+.pc-tail-tick {{text-align:center; white-space:nowrap;}}
+.pc-bins:has(.pc-tail-low) .pc-tick-start, .pc-bins:has(.pc-tail-high) .pc-tick-end {{visibility:hidden;}}
+.pc-bin-line {{bottom:24px; border-left:2px solid var(--pc-primary); z-index:2; pointer-events:none;}}
+.pc-bin-line.pc-bin-quote {{border-left:2px dashed var(--pc-warning);}}
+.pc-bin-tag {{left:clamp(100px,var(--bin-at),calc(100% - 100px)); transform:translateX(-50%); z-index:4; font-size:13px; line-height:17px; font-weight:700; white-space:nowrap; background:var(--pc-surface); padding:0 3px; color:var(--pc-primary);}}
+.pc-bin-tag.pc-bin-quote {{color:var(--pc-warning);}}
+.pc-ans .pc-bin-note {{margin:10px 0 0; font-size:13.5px; line-height:1.6; color:var(--pc-text-2);}}
+.pc-chart .pc-plot {{height:180px; margin-top:20px;}}
+.pc-plot .pc-out {{position:absolute; left:22px; top:2px; font-size:12px; line-height:20px; font-weight:700; color:var(--pc-text); text-decoration:none; white-space:nowrap;}}
+.pc-plot .pc-left .pc-out {{left:auto; right:22px;}}
+@container (max-width: 480px) {{
+  .pc-bin-tick.pc-tick-1:not(.pc-tick-edge), .pc-bin-tick.pc-tick-before-edge {{visibility:hidden;}}
+  .pc-bin-tag.pc-bin-quote {{top:18px !important;}}
+  .pc-bin-line.pc-bin-quote {{top:36px !important;}}
+}}
 .pc-facts {{margin:0; border-top:1px solid var(--pc-border); font-size:15px;}}
 .pc-facts div {{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--pc-border);}}
 .pc-facts dt {{color:var(--pc-text-2); font-weight:400;}} .pc-facts dd {{margin:0; font-weight:650; color:var(--pc-text);}}
@@ -279,6 +383,10 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-ans td a {{font-weight:650;}}
 .pc-ans td small {{display:block; font-size:13px; line-height:1.5; font-weight:400; color:var(--pc-muted);}}
 .pc-ans td b {{font-weight:700;}}
+.pc-answer-side th, .pc-answer-side td {{padding:3px 0 3px 10px; font-size:14px; line-height:1.35;}}
+.pc-answer-side th {{font-size:12.5px;}}
+.pc-answer-side td small {{font-size:12px; line-height:1.35;}}
+.pc-answer-side .pc-one {{margin-top:6px; font-size:12.5px;}}
 .pc-ans tr.pc-mine td {{background:var(--pc-subtle);}} .pc-ans tr.pc-mine td:first-child {{padding-left:10px;}}
 @media (max-width: 1100px) {{
   .pc-ans {{grid-template-columns:1fr;}}

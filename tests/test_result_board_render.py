@@ -5,7 +5,10 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import pathlib
+from concurrent.futures import Future
 from decimal import Decimal
+
+import pytest
 
 from purchase_price.domain import MatchGrade
 from purchase_price.evidence_domain import UnitPriceBasis
@@ -106,6 +109,45 @@ def test_result_top_without_a_quote_gives_the_guide_sentence() -> None:
     assert "판정 기준 3,520,000" not in html
 
 
+@pytest.mark.parametrize('pending', [False, True])
+def test_warning_is_once_in_price_card_and_sources_once_in_left_column_even_after_redraw(monkeypatch, pending):
+    from purchase_price.ui import result_board, same_item_cache
+
+    state = _state('6500000')
+    state['track_b'] = dataclasses.replace(state['track_b'], candidates=tuple(
+        dataclasses.replace(c, business_name='소방 구급차 구매',
+                            source_record_id=f'delivery:TEST{i:08}|change:00|line:1')
+        for i, c in enumerate(state['track_b'].candidates)
+    ))
+    if pending:
+        state['same_item_pending'] = {'ready': True}
+        future = Future()
+        future.set_result({'crosslinks': [], 'market': None, 'cache': 'hit'})
+        monkeypatch.setattr(same_item_cache, 'take', lambda _: future)
+    calls = []
+    original = result_board.answer_html
+
+    def capture(*args, **kwargs):
+        html = original(*args, **kwargs)
+        calls.append(html)
+        return html
+
+    monkeypatch.setattr(result_board, 'answer_html', capture)
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state['home_unified_search_result'] = state
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert len(calls) == (2 if pending else 1)
+    for board in calls:
+        price = board[board.index('<section id="rl-price">'):board.index('</section>')]
+        warning = "비교 거래 6건 중 6건(100%)의 사업명에 &#x27;구급차&#x27;·&#x27;소방&#x27; 관련 말이 있습니다. 묶음 구매인지 원문을 확인하세요."
+        assert price.count(warning) == board.count(warning) == 1
+        assert board.count('최근 거래 원문') == 1
+        assert board.index('</section>') < board.index('purchase-basis-v1') < board.index('최근 거래 원문') < board.index('pc-answer-side')
+    html = _html(app)
+    assert html.count('최근 거래 원문') == 1 and html.count('묶음 구매인지 원문을 확인하세요.') == 1
+
+
 def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> None:
     """원문 단가 100/110/120만 + 계산 단가 180~210만: 판정 줄·답 구역 어디에도 계산 단가가 가운데 값으로 나오지 않는다."""
 
@@ -122,7 +164,9 @@ def test_judge_uses_the_priced_median_not_the_mixed_in_calculated_prices() -> No
     assert "가격 계산에 쓴 거래 3건" in html
     judge = next(str(m.value) for m in app.markdown if 'id="purchase-judge-v1"' in str(m.value))
     board = next(str(m.value) for m in app.markdown if "purchase-answer-board-v1" in str(m.value))
-    assert "1,800,000" not in judge + board and "1,100,000원" in board
+    price = board[board.index('<section id="rl-price">'):board.index('</section>')]
+    assert "1,800,000" not in judge + price and "1,100,000원" in price
+    assert board.count("1,800,000원 (판정에는 쓰지 않음)") == 1  # 참고 줄도 이제 왼쪽 열 안에 있다
 
 
 def test_judge_line_names_amount_percent_and_keeps_basis_and_general_check() -> None:
@@ -229,9 +273,12 @@ def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
     assert [t.label for t in app.tabs] == ["거래 내역 6건", "납품업체 2곳", "다른 모델", "허가·회수 확인"]
     trades, suppliers, models, safety = (_tab_texts(t) for t in app.tabs)
     assert trades.startswith("전체 6건 모두 가격 계산에 썼습니다")
-    # 지금 안쪽 탭 세 개의 내용이 한 탭에 세로로: 거래 표 → 기간별 → 연도별 → 단위·조건별
-    positions = [trades.index(m) for m in ("행을 누르면 조달청 공개 원문이 열립니다", "##### 기간별", "##### 연도별", "##### 단위·조건별")]
+    # 조건·장부 다음에 접힌 원본 표와 기간별·연도별·단위별 자료가 이어진다.
+    positions = [trades.index(m) for m in ("이 조건은 거래 내역에만 적용됩니다", 'class="pc-ledger"', "##### 기간별", "##### 연도별", "##### 단위·조건별")]
     assert positions == sorted(positions)
+    expanders = {e.label: e for e in app.tabs[0].expander}
+    assert not expanders['표로 보기 · 줄을 누르면 조달청 공개 원문'].proto.expanded
+    assert not expanders['연도별·단위별 표'].proto.expanded
     assert "'거래 전체'" not in trades and "연도를 누르면 위 표가 그 연도 거래만 보여줍니다" in trades
     assert "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다" in suppliers
     assert "납품 실적은 공식 총판 여부와 무관합니다" in suppliers
@@ -243,6 +290,62 @@ def test_trade_count_line_in_the_tab_adds_up_with_calculated_prices() -> None:
     app = _render("1100000", source=["1000000", "1100000", "1200000"], calculated=["1800000", "1900000"])
     assert not app.exception, [str(e.value) for e in app.exception]
     assert "전체 5건 − 계산 단가 2건 = 가격 계산에 쓴 거래 3건" in _tab_texts(app.tabs[0])
+
+
+def test_ledger_buyer_filter_keeps_real_page_market_and_graph_unchanged() -> None:
+    state = _state('6500000')
+    state['track_b'] = dataclasses.replace(state['track_b'], candidates=tuple(
+        dataclasses.replace(c, demand_institution='서울의료원' if i % 2 else '구례소방서')
+        for i, c in enumerate(state['track_b'].candidates)
+    ))
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state['home_unified_search_result'] = state
+    app.run()
+    assert not app.exception
+    board = next(m.value for m in app.markdown if 'purchase-answer-board-v1' in m.value)
+    buyer = next(s for s in app.get('button_group') if s.label == '구매 기관')
+    buyer.set_value('병원·보건').run()
+    assert not app.exception
+    assert next(m.value for m in app.markdown if 'purchase-answer-board-v1' in m.value) == board
+    html = next(m.value for m in app.markdown if 'class="pc-ledger"' in m.value)
+    assert html.count('type="radio"') == 3
+    assert '4,400,000원' in html
+    assert '서울의료원' in html and '구례소방서' not in html
+    assert next(s for s in app.get('button_group') if s.label == '구매 기관').value == '병원·보건'
+
+
+def test_ledger_supplier_row_and_selectbox_share_filter_and_year_clear() -> None:
+    import json
+
+    from streamlit.proto.WidgetStates_pb2 import WidgetState
+
+    from purchase_price.ui import table_actions
+
+    app = _render('6500000')
+
+    def pick(frame, index):
+        # AppTest has no dataframe row-selection helper: send the frontend's selection event.
+        widgets = app._tree.get_widget_states()
+        widgets.widgets.append(WidgetState(id=frame.proto.id, string_value=json.dumps(
+            {'selection': {'rows': [index], 'columns': [], 'cells': []}})))
+        app._run(widget_state=widgets)
+        assert not app.exception
+
+    supplier = next(f for f in app.dataframe if (f.key or '').startswith('workspace_supplier_table::'))
+    pick(supplier, 0)
+    supplier_box = next(s for s in app.selectbox if s.label == '납품업체')
+    assert supplier_box.value == supplier.value.iloc[0]['납품업체']
+    result_key = supplier_box.key.split('::ledger::')[0].removeprefix('trade_filter::')
+    supplier_box.select('나업체' if supplier_box.value == '가업체' else '가업체').run()
+    supplier_box = next(s for s in app.selectbox if s.label == '납품업체')
+    assert table_actions.get_filter(result_key, app.session_state).supplier == supplier_box.value
+    years = next(f for f in app.dataframe if (f.key or '').startswith('workspace_year_table::'))
+    pick(years, 0)
+    assert table_actions.get_filter(result_key, app.session_state).year == str(years.value.iloc[0]['연도'])
+    next(b for b in app.button if b.label == '전체 보기').click().run()
+    assert not app.exception
+    assert not table_actions.get_filter(result_key, app.session_state).active
+    assert next(s for s in app.selectbox if s.label == '납품업체').value == ''
 
 
 def test_answer_texts_the_ops_check_reads_come_from_outside_the_tabs() -> None:

@@ -180,7 +180,7 @@ def test_price_section_says_why_there_is_no_plot() -> None:
         median=D(1100000), low=D(1000000), high=D(1200000), priced_count=2, latest_date="", priced_trades=TRADES[:2]
     )
     html = rb.price_section_html(summary, unit_label="", period_label="최근 3년", count_note="", quote=None, verdict_ok=False, url=lambda _id: None)
-    assert "거래일이 있는 거래가 3건 이상일 때 그림을 그립니다." in html and "pc-pt" not in html
+    assert "거래가 3건 이상일 때 그림을 그립니다." in html and "pc-pt" not in html
 
 
 def test_plot_survives_equal_prices_on_one_day() -> None:
@@ -217,7 +217,7 @@ def test_suppliers_are_linked_most_frequent_first_with_their_own_price_range() -
     html = _suppliers(rows, _priced((1000000, "2025-03-01", "가"), (1200000, "2025-04-01", "가"), (900000, "2025-05-01", "나")))
     assert html.index(">가&nbsp;↗") < html.index(">나&nbsp;↗")
     assert html.count('target="_blank"') == rb.SUPPLIERS_SHOWN and 'href="https://app/?q=가&amp;exact=1"' in html
-    assert "1,000,000<br>~ 1,200,000원" in html and "<td>900,000원</td>" in html
+    assert "1,000,000<br>~ 1,200,000원" in html and "<td>900,000원<small>단가는 1건 기준</small></td>" in html  # 납품 3건 가운데 1건만 가격 계산에 썼다
     assert "<td>—</td>" in html  # 가격 계산에 쓴 거래가 없는 업체
     assert '<a href="#rl-trades">전체 6곳 보기</a>' in html
 
@@ -338,6 +338,7 @@ def _summary(**kw: object) -> SimpleNamespace:
         "other_unit_count": 0,
         "other_units": (),
         "calculated_price_count": 0,
+        "main_unit": "대",
     }
     base.update(kw)
     ns = SimpleNamespace(**base)
@@ -365,6 +366,12 @@ def test_trade_count_line_one_term_and_three_terms_are_an_equation() -> None:
     assert three == (
         "전체 20건 − 1대 가격 아님 2건 − 단위가 다른 4건(set·식) − 계산 단가 2건 = 가격 계산에 쓴 거래 12건"
     )
+
+
+def test_trade_count_line_says_when_a_trade_without_a_unit_was_counted() -> None:
+    trades = [SimpleNamespace(unit="대"), SimpleNamespace(unit=""), SimpleNamespace(unit="미확인")]
+    line = rb.trade_count_line(_summary(confirmed_count=3, priced_count=3, priced_trades=trades))
+    assert line == "전체 3건 모두 가격 계산에 썼습니다 (단위가 안 적힌 2건은 1대로 봄)"
 
 
 def test_trade_count_line_other_unit_without_names_has_no_parentheses() -> None:
@@ -398,7 +405,7 @@ def test_reference_spy_answers_and_optional_bids() -> None:
     assert len(empty) == 4 and empty[1].value == "없음"
 
 
-def test_market_price_keeps_range_and_plot_inside_closed_details_and_nests_bulk():
+def test_market_price_keeps_facts_in_closed_details_and_plot_visible_and_nests_bulk():
     from html.parser import HTMLParser
 
     from purchase_price.services.price_metrics import summarize_same_model
@@ -431,6 +438,8 @@ def test_market_price_keeps_range_and_plot_inside_closed_details_and_nests_bulk(
     assert '시장단가' in outside and '1,100,000원' in outside and '1대당 · 최근 3년 거래 3건' in outside
     assert all(word not in outside for word in ('최저', '최고', '전체 기준', '계산에 쓴 거래', '최근 거래'))
     assert '최저' in html and '최고' in html and 'pc-pt' in html
+    assert html.index('class="pc-chart"') < html.index('<details><summary>자세히 보기')
+    assert '거래를 싼 순서로 세웠을 때 한가운데 값입니다' in outside
     assert parser.bulk_depth == 2 and all('open' not in attrs for attrs in parser.opens)
     assert '대량 구매 2건 (50대 이상)' in html and '1,000대' in html
     assert '&lt;기관&gt;' in html and '<기관>' not in html

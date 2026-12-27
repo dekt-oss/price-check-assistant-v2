@@ -11,7 +11,7 @@ import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from typing import Any
 
 from purchase_price.services.price_metrics import (
@@ -19,6 +19,7 @@ from purchase_price.services.price_metrics import (
     QUOTE_CHECK_THRESHOLD_PERCENT,
     STATUS_CHECK,
     STATUS_IN_RANGE,
+    unit_key,
 )
 
 # theme 는 모듈째로 쓴다: 배포 전부터 떠 있던 프로세스의 옛 theme 에는 새 이름이 없어, 갱신(reload) 뒤인 호출 시점에 읽는다.
@@ -29,6 +30,7 @@ RESULT_BOARD_V1 = True
 RESULT_BOARD_TABS_V1 = True
 # 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
 RESULT_BOARD_SECTIONS_V1 = True
+PRICE_BINS_V3 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -123,6 +125,9 @@ def trade_count_line(summary: Any) -> str:
             f"전체 {confirmed}건 가운데 가격 계산에 쓴 거래 {priced}건"
             + theme.esc(excluded_note(summary))
         )
+    # 계산은 단위가 안 적힌 거래를 주 단위로 본다(price_metrics). 그 사실을 숨기지 않는다.
+    blank = sum(1 for trade in getattr(summary, "priced_trades", ()) if not unit_key(trade.unit)) if summary.main_unit else 0
+    note = f" (단위가 안 적힌 {blank}건은 1{theme.esc(summary.main_unit)}로 봄)" if blank else ""
     terms: list[str] = []
     if errors:
         terms.append(f"1대 가격 아님 {errors}건")
@@ -132,8 +137,8 @@ def trade_count_line(summary: Any) -> str:
     if calculated:
         terms.append(f"계산 단가 {calculated}건")
     if not terms:
-        return f"전체 {confirmed}건 모두 가격 계산에 썼습니다"
-    return f"전체 {confirmed}건 − " + " − ".join(terms) + f" = 가격 계산에 쓴 거래 {priced}건"
+        return f"전체 {confirmed}건 모두 가격 계산에 썼습니다{note}"
+    return f"전체 {confirmed}건 − " + " − ".join(terms) + f" = 가격 계산에 쓴 거래 {priced}건{note}"
 
 
 def reference_line(*, direct_count: int, priced_count: int, all_median: Decimal | None) -> str:
@@ -316,7 +321,9 @@ def trade_plot_html(
     middle = float(median)
     share = float(QUOTE_CHECK_THRESHOLD_PERCENT) / 100
     band_low, band_high = middle * (1 - share), middle * (1 + share)
-    low, high = min(*prices, band_low), max(*prices, band_high)
+    # 동떨어진 거래 하나가 그림을 납작하게 만들지 않게, 막대 그림과 같은 범위(가운데 값의 0.4~1.6배)로 축을 잡는다.
+    core = [price for price in prices if middle * 0.4 <= price <= middle * 1.6]
+    low, high = min(*core, band_low, band_high), max(*core, band_low, band_high)
     asked = float(quote) if quote is not None and quote > 0 else None
     # 견적이 거래 범위에서 아주 멀면(자릿수 오타 등) 축을 늘리지 않고 끝에 붙여 그림 밖이라고 적는다.
     off = asked is not None and not low * 0.4 <= asked <= high * 1.8
@@ -343,7 +350,7 @@ def trade_plot_html(
         marks = [(day, f"{day:%Y-%m}") for day in dict.fromkeys((first, last))]
     parts += [f'<span class="pc-gx" style="left:{x(day):.1f}%"><u>{label}</u></span>' for day, label in marks]
     parts.append(f'<span class="pc-mid" style="bottom:{y(middle):.1f}%"></span>')
-    tags = [(y(middle), "", "시장단가", _short_won(middle))]
+    tags = [(y(middle), "", "시장단가", _bin_money(Decimal(str(median))))]
     if asked is not None:
         tone = " pc-ok" if verdict_ok else ""
         at = y(asked)
@@ -357,6 +364,7 @@ def trade_plot_html(
     ]
     for day, trade in drawn:
         left, bottom = x(day), y(float(trade.unit_price))
+        outside = not floor <= float(trade.unit_price) <= top
         css = "pc-pt" + (" pc-left" if left > 55 else "") + (" pc-low" if bottom > 60 else "")
         link = url(trade.record_id)
         who = " · ".join(theme.esc(text) for text in (trade.institution, trade.supplier) if text)
@@ -365,6 +373,8 @@ def trade_plot_html(
             + ("<br>누르면 나라장터 원문" if link else "")
             + "</span>"
         )
+        if outside:
+            tip = f'<u class="pc-out">{_short_won(float(trade.unit_price))}</u>' + tip
         label = theme.esc(f"{day:%Y-%m-%d} {_won(trade.unit_price)} {trade.institution}")
         where = f'class="{css}" style="left:{left:.1f}%;bottom:{bottom:.1f}%" aria-label="{label}"'
         parts.append(
@@ -373,6 +383,8 @@ def trade_plot_html(
             else f'<span {where} role="img" tabindex="0">{tip}</span>'
         )
     notes = [f"점 하나가 거래 한 건 · 옅은 띠는 판정 기준(시장단가 ±{QUOTE_CHECK_THRESHOLD_PERCENT:g}%)"]
+    if any(not floor <= price <= top for price in prices):
+        notes.append("그림 범위를 벗어난 거래는 끝에 붙여 금액을 적음")
     if len(dated) > len(drawn):
         notes.append(f"최근 {len(drawn)}건만 그림")
     if len(trades) > len(dated):
@@ -383,13 +395,193 @@ def trade_plot_html(
     )
 
 
+@dataclass(frozen=True)
+class PriceBins:
+    start: Decimal
+    end: Decimal
+    step: Decimal
+    counts: tuple[int, ...]
+    below: int
+    above: int
+    q1: Decimal
+    q3: Decimal
+
+
+def _nice_step(raw: Decimal) -> Decimal:
+    size = Decimal(10) ** raw.adjusted()
+    return next(size * unit for unit in map(Decimal, ("1", "2", "2.5", "5", "10")) if size * unit >= raw)
+
+
+def build_price_bins(summary: Any, *, quote: Decimal | None = None) -> PriceBins | None:
+    """표시용 가격 구간. 판정 값은 바꾸지 않고 모든 거래를 반열린 구간 하나에 센다."""
+    prices = sorted(trade.unit_price for trade in summary.priced_trades if trade.unit_price is not None)
+    median = summary.median
+    if len(prices) < MIN_COMPARABLE_TRADES or median is None or median <= 0:
+        return None
+    core = [p for p in prices if median * Decimal("0.4") <= p <= median * Decimal("1.6")]
+    if quote is not None and median * Decimal("0.4") <= quote <= median * Decimal("1.6"):
+        core.append(quote)
+    lo, hi = (min(core), max(core)) if core else (median, median)
+    step = max(Decimal(1), _nice_step((hi - lo) / 9 if hi != lo else median * Decimal("0.1")))  # 1원보다 잘면 구간 이름이 같아진다
+    start = (lo / step).to_integral_value(rounding=ROUND_FLOOR) * step
+    end = ((hi / step).to_integral_value(rounding=ROUND_FLOOR) + 1) * step
+    counts = [0] * int((end - start) / step)
+    below = above = 0
+    for price in prices:
+        if price < start:
+            below += 1
+        elif price >= end:
+            above += 1
+        else:
+            counts[int((price - start) / step)] += 1
+
+    def quartile(fraction: Decimal) -> Decimal:
+        rank = (len(prices) - 1) * fraction
+        index = int(rank)
+        return prices[index] + (prices[min(index + 1, len(prices) - 1)] - prices[index]) * (rank - index)
+
+    return PriceBins(start, end, step, tuple(counts), below, above, quartile(Decimal(".25")), quartile(Decimal(".75")))
+
+
+def _bin_money(value: Decimal) -> str:
+    if abs(value) >= 10000:
+        return f"{value / 10000:,.4f}".rstrip("0").rstrip(".") + "만"
+    return f"{value:,.4f}".rstrip("0").rstrip(".")
+
+
+def price_bins_html(summary: Any, *, quote: Decimal | None = None) -> str:
+    quote = quote if quote is not None and quote > 0 else None
+    bins = build_price_bins(summary, quote=quote)
+    if bins is None:
+        return ""
+    show_low = bins.below > 0 or (quote is not None and quote < bins.start)
+    show_high = bins.above > 0 or (quote is not None and quote >= bins.end)
+    # 떨어진 꼬리 칸과 본 축 사이에는 0.35칸의 여백을 둔다. 모든 위치 계산도 Decimal.
+    gap = Decimal(".35")
+    slots = Decimal(len(bins.counts)) + (1 + gap) * (int(show_low) + int(show_high))
+    width = Decimal(96) / slots
+    left = Decimal(2) + (1 + gap) * width * int(show_low)
+    right = left + len(bins.counts) * width
+    low_center, high_center = Decimal(2) + width / 2, right + (gap + Decimal(".5")) * width
+
+    def at(price: Decimal) -> Decimal:
+        if price < bins.start:
+            return low_center if show_low else left
+        if price >= bins.end:
+            return high_center if show_high else right
+        return left + (price - bins.start) / bins.step * width
+
+    def interval(index: int) -> str:
+        a = bins.start + index * bins.step
+        return f"{_bin_money(a)}~{_bin_money(a + bins.step)} 원"
+
+    bars = [(left + (Decimal(i) + Decimal(".5")) * width, count, interval(i)) for i, count in enumerate(bins.counts)]
+    tails = []
+    if show_low:
+        tails.append((low_center, bins.below, f"{_bin_money(bins.start)} 미만"))
+    if show_high:
+        tails.append((high_center, bins.above, f"{_bin_money(bins.end)} 이상"))
+    maximum = max(bins.below, bins.above, *bins.counts)
+    marks = [at(summary.median)] + ([at(quote)] if quote is not None else [])
+    parts = [f'<span class="pc-bin-base" style="left:{left:.4f}%;width:{right-left:.4f}%"></span>']
+    if bins.q1 != bins.q3:
+        parts.append(
+            f'<span class="pc-bin-band" style="left:{at(bins.q1):.4f}%;width:{at(bins.q3)-at(bins.q1):.4f}%"></span>'
+        )
+    for center, count, label in bars + tails:
+        if not count:
+            continue
+        height = max(Decimal(3), Decimal(count) / maximum * 130)
+        parts.append(
+            f'<a class="pc-bin-bar" href="#rl-trades" aria-label="{theme.esc(f"{label} · {count}건")}" '
+            f'style="left:{center-width*Decimal(".4"):.4f}%;width:{width*Decimal(".8"):.4f}%;height:{height:.4f}px"></a>'
+        )
+        hit = next((mark for mark in marks if abs(mark - center) < Decimal("3.5")), None)
+        count_at = center if hit is None else hit + (Decimal(-4) if center <= hit else Decimal(4))
+        count_at = min(Decimal(96), max(Decimal(4), count_at))
+        parts.append(
+            f'<span class="pc-bin-count" aria-hidden="true" style="left:{count_at:.4f}%;bottom:{height+27:.4f}px">'
+            f'{theme.esc(f"{count}건")}</span>'
+        )
+    for i in range(len(bins.counts) + 1):
+        value = bins.start + i * bins.step
+        edge = " pc-tick-edge" if i in {0, len(bins.counts)} else ""
+        if i == 0:
+            edge += " pc-tick-start"
+        elif i == len(bins.counts):
+            edge += " pc-tick-end"
+        if len(bins.counts) > 1 and len(bins.counts) % 2 and i == len(bins.counts) - 1:
+            edge += " pc-tick-before-edge"
+        parts.append(
+            f'<span class="pc-bin-tick pc-tick-{i % 2}{edge}" style="left:{left+i*width:.4f}%">{theme.esc(_bin_money(value))}</span>'
+        )
+    for center, _, label in tails:
+        side = "pc-tail-low" if center == low_center else "pc-tail-high"
+        parts.append(
+            f'<span class="pc-bin-base" style="left:{center-width/2:.4f}%;width:{width:.4f}%"></span>'
+            f'<span class="pc-bin-tick pc-tail-tick {side}" style="left:{center:.4f}%;width:{width:.4f}%">{theme.esc(label)}</span>'
+        )
+    labels = [("시장단가", summary.median, "")]
+    if quote is not None:
+        labels.append(("내 견적", quote, " pc-bin-quote"))
+    for name, price, css in labels:
+        position = at(price)
+        row = 18 if css and abs(position - marks[0]) < 34 else 0
+        off = " (그림 밖)" if css and (price < bins.start or price >= bins.end) else ""
+        parts.append(
+            f'<span class="pc-bin-line{css}" style="left:{position:.4f}%;top:{row+18}px"></span>'
+            f'<span class="pc-bin-tag{css}" style="--bin-at:{position:.4f}%;top:{row}px">'
+            f'{theme.esc(f"{name} {_bin_money(price)}{off}")}</span>'
+        )
+    prices = [trade.unit_price for trade in summary.priced_trades if trade.unit_price is not None]
+    if bins.q1 == bins.q3:
+        value = bins.q1
+        index = int((value - bins.start) / bins.step)
+        if value < bins.start or value >= bins.end:
+            label = f"{_bin_money(bins.start)} 미만" if value < bins.start else f"{_bin_money(bins.end)} 이상"
+            count = bins.below if value < bins.start else bins.above
+        else:
+            label, count = interval(index), bins.counts[index]
+        note = f"{label} 구간 {count}건 가운데 {prices.count(value)}건이 정확히 {_bin_money(value)} 원입니다"
+    else:
+        note = f"거래의 가운데 절반은 {_bin_money(bins.q1)}~{_bin_money(bins.q3)}원입니다"
+    if quote is not None:
+        note += (
+            f" · 견적보다 싼 거래 {sum(p < quote for p in prices)}건"
+            f" · 같은 가격 {prices.count(quote)}건 · 비싼 거래 {sum(p > quote for p in prices)}건"
+        )
+    return (
+        f'<div class="pc-bins" role="group" aria-label="가격대별 거래 건수">{"".join(parts)}</div>'
+        f'<p class="pc-bin-note">{theme.esc(note)}</p>'
+    )
+
+
+def chart_views_html(*, bins: str, period: str) -> str:
+    if not bins and not period:
+        return f'<p class="pc-one">거래가 {MIN_COMPARABLE_TRADES}건 이상일 때 그림을 그립니다.</p>'
+    switch = (
+        '<div class="pc-view-switch" role="group" aria-label="그래프 보기 방식">'
+        '<label class="pc-view-bins"><input type="radio" name="pc-view" value="bins" aria-label="가격대별 그래프">가격대별</label>'
+        '<label class="pc-view-period"><input type="radio" name="pc-view" value="period" aria-label="기간별 그래프">기간별</label></div>'
+    ) if bins and period else ""
+    return (
+        '<div class="pc-chart">' + '<div class="pc-chart-tools">' + switch
+        + '<label class="pc-chart-fold"><input type="checkbox" aria-label="그래프 접기 또는 보기">'
+        '<span class="pc-fold-close">그래프 접기</span><span class="pc-fold-open">그래프 보기</span></label></div>'
+        + '<div class="pc-chart-body">'
+        + (f'<div class="pc-chart-bins">{bins}</div>' if bins else "")
+        + (f'<div class="pc-chart-period{" pc-only" if not bins else ""}">{period}</div>' if period else "")
+        + '</div></div>'
+    )
+
+
 def market_price_html(summary: Any, *, unit_label: str, period_label: str) -> str:
     """두 화면이 함께 쓰는 시장단가 숫자와 거래 기준 한 줄."""
     note = " · ".join(part for part in (unit_label.strip(), f"{period_label} 거래 {summary.priced_count:,}건") if part)
     if summary.priced_count < MIN_COMPARABLE_TRADES:
         note += " · 거래가 적어 참고만 하세요"
     return (
-        f'<div class="pc-market-price"><p class="pc-big">{_won(summary.median)}</p>'
+        f'<div class="pc-market-price"><p class="pc-big">{theme.esc(_won(summary.median))}</p>'
         f'<p class="pc-unit">{theme.esc(note)}</p></div>'
     )
 
@@ -403,16 +595,22 @@ def price_section_html(
     quote: Decimal | None,
     verdict_ok: bool,
     url: Callable[[str], str | None],
+    warnings_html: str = "",
 ) -> str:
     head = '<section id="rl-price"><h4>시장단가</h4>'
     if summary.median is None:
-        return f'{head}<p class="pc-big">미확인</p><p class="pc-one">{theme.esc(count_note)}</p></section>'
+        return (
+            f'{head}<p class="pc-big">미확인</p>{warnings_html}'
+            f'<p class="pc-one">{theme.esc(count_note)}</p>'
+            + chart_views_html(bins="", period="") + '</section>'
+        )
     facts = [("최저", _won(summary.low)), ("최고", _won(summary.high)), ("계산에 쓴 거래", f"{summary.priced_count}건")]
     if summary.latest_date:
         facts.append(("최근 거래", summary.latest_date))
     rows = "".join(f"<div><dt>{name}</dt><dd>{theme.esc(value)}</dd></div>" for name, value in facts)
-    plot = trade_plot_html(summary.priced_trades, median=summary.median, quote=quote, verdict_ok=verdict_ok, url=url) or (
-        f'<p class="pc-one">거래일이 있는 거래가 {MIN_COMPARABLE_TRADES}건 이상일 때 그림을 그립니다.</p>'
+    plot = chart_views_html(
+        bins=price_bins_html(summary, quote=quote),
+        period=trade_plot_html(summary.priced_trades, median=summary.median, quote=quote, verdict_ok=verdict_ok, url=url),
     )
     bulk = [trade for trade in summary.priced_trades if trade.quantity is not None and trade.quantity >= 50]
     bulk_html = ""
@@ -432,9 +630,11 @@ def price_section_html(
         )
     return (
         head + market_price_html(summary, unit_label=unit_label, period_label=period_label)
+        + '<p class="pc-explain">거래를 싼 순서로 세웠을 때 한가운데 값입니다</p>'
+        + warnings_html + plot
         + '<details><summary>자세히 보기</summary>'
+        + f'<dl class="pc-facts">{rows}</dl>'
         + f'<p class="pc-one">{theme.esc(count_note)}</p>'
-        + f'<div class="pc-price"><dl class="pc-facts">{rows}</dl>{plot}</div>'
         + bulk_html + '</details></section>'
     )
 
@@ -484,6 +684,8 @@ def suppliers_section_html(
         name = str(row["납품업체"])
         paid = prices.get(" ".join(name.split()), [])
         price = "—" if not paid else _won(min(paid)) if min(paid) == max(paid) else f"{min(paid):,.0f}<br>~ {_won(max(paid))}"
+        if 0 < len(paid) < int(row["거래 건수"] or 0):  # 납품 건수에는 단가 계산에서 뺀 거래도 들어 있다
+            price += f"<small>단가는 {len(paid)}건 기준</small>"
         if not paid:
             unpriced = " · 단가 —는 가격 계산에 쓸 거래가 없는 업체(단위가 다르거나 계산 단가)"
         latest = f"최근 납품 {row['최근 거래']}" if row["최근 거래"] else "납품일 미확인"
@@ -521,7 +723,6 @@ def similar_models(
     이 제품 = 검색 모델과 이름이 같은 행 중 제조사(maker)로 하나로 가려지는 행. 같은 이름 행은 다른 모델로 세지 않는다."""
 
     from purchase_price.services.category_market import searched_model_key, top_models, upper_tier
-    from purchase_price.ui.result_summary import unit_key
 
     def usable(model: Any) -> bool:
         return model.median is not None and (
@@ -596,8 +797,13 @@ def models_section_html(
     )
 
 
-def answer_html(*sections: str) -> str:
-    return f'<div class="pc-ans" id="purchase-answer-board-v1">{"".join(sections)}</div>'
+def answer_html(*sections: str, basis_markup: str = "", after_price_html: str = "") -> str:
+    price = sections[0] if sections else ""
+    return (
+        '<div class="pc-ans" id="purchase-answer-board-v1">'
+        f'<div class="pc-price-col">{price}{basis_markup}{after_price_html}</div>'
+        f'<div class="pc-answer-side">{"".join(sections[1:])}</div></div>'
+    )
 
 
 def spy_items(
