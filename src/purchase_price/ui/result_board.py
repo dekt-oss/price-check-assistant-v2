@@ -30,7 +30,7 @@ RESULT_BOARD_V1 = True
 RESULT_BOARD_TABS_V1 = True
 # 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
 RESULT_BOARD_SECTIONS_V1 = True
-PRICE_BINS_V2 = True
+PRICE_BINS_V3 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -684,6 +684,8 @@ def suppliers_section_html(
         name = str(row["납품업체"])
         paid = prices.get(" ".join(name.split()), [])
         price = "—" if not paid else _won(min(paid)) if min(paid) == max(paid) else f"{min(paid):,.0f}<br>~ {_won(max(paid))}"
+        if 0 < len(paid) < int(row["거래 건수"] or 0):  # 납품 건수에는 단가 계산에서 뺀 거래도 들어 있다
+            price += f"<small>단가는 {len(paid)}건 기준</small>"
         if not paid:
             unpriced = " · 단가 —는 가격 계산에 쓸 거래가 없는 업체(단위가 다르거나 계산 단가)"
         latest = f"최근 납품 {row['최근 거래']}" if row["최근 거래"] else "납품일 미확인"

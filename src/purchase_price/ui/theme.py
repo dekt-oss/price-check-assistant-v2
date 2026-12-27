@@ -23,7 +23,7 @@ THEME_RESULT_BOARD_V1 = True
 THEME_SHEET_V1 = True
 # 표식: 화면 안 위치 띠(spy_html)와 넓은 답 구역(.pc-ans) CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
 THEME_SECTIONS_V1 = True
-PRICE_BINS_V2 = True
+PRICE_BINS_V3 = True
 # 표식: 확인할 점 띠(.pc-checks)를 배경 상자 없는 작은 경고 줄로 바꿨다.
 THEME_COMPACT_CHECKS_V1 = True
 # 표식: filter_bar()·switch_links()·section_title_html() 이 있다. Home.py 는 이 값으로 옛 사본을 가린다.
