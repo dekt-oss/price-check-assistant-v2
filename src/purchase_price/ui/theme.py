@@ -54,7 +54,7 @@ TRADE_LEDGER_V1 = True
 LEDGER_CSS = """
 <style>
 .pc-ledger {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border:1px solid var(--pc-border);border-radius:8px;margin-bottom:12px;background:var(--pc-surface);font-size:13px;line-height:1.5;color:var(--pc-text)}
-.pc-ledger-list {min-width:0}
+.pc-ledger-list {min-width:0;container-type:inline-size}
 .pc-ledger-row,.pc-ledger-head {position:relative;display:grid;grid-template-columns:82px minmax(120px,1fr) 46px 100px 112px;gap:12px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--pc-border)}
 .pc-ledger-head {background:var(--pc-subtle);border-radius:8px 0 0 0;color:var(--pc-muted);font-weight:600}
 .pc-ledger-row>span:nth-of-type(3),.pc-ledger-row>span:nth-of-type(4),.pc-ledger-head>span:nth-of-type(3),.pc-ledger-head>span:nth-of-type(4) {text-align:right}
@@ -85,9 +85,14 @@ LEDGER_CSS = """
 .pc-ledger {grid-template-columns:minmax(0,1fr)}
 .pc-ledger-details {border-left:0;border-top:1px solid var(--pc-border)}
 }
-@media(max-width:650px) {
-.pc-ledger-list {overflow-x:auto}
-.pc-ledger-row,.pc-ledger-head {min-width:600px}
+@container (max-width:540px) {
+.pc-ledger-row,.pc-ledger-head {grid-template-columns:82px minmax(0,1fr) auto;column-gap:10px;row-gap:2px}
+.pc-ledger-head>span:nth-of-type(3),.pc-ledger-head>span:nth-of-type(5) {display:none}
+.pc-ledger-row>span:nth-of-type(4) {grid-column:3;grid-row:1}
+.pc-ledger-row>span:nth-of-type(3) {grid-column:1;grid-row:2;text-align:left;font-size:12px;color:var(--pc-muted)}
+.pc-ledger-row>span:nth-of-type(5) {grid-column:2/4;grid-row:2;font-size:12px;color:var(--pc-muted);overflow-wrap:anywhere}
+.pc-ledger-row>span:nth-of-type(3)::before {content:"수량 "}
+.pc-ledger-row>span:nth-of-type(5)::before {content:"납품 "}
 }
 </style>
 """
@@ -128,6 +133,17 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 [data-testid="stTabs"] [data-baseweb="tab-highlight"] {{height:2px; background:var(--pc-primary);}}
 /* 두 화면 전환: 붙어 있는 두 칸 버튼 */
 .st-key-pc_switch {{gap:0;}}
+@media (max-width:1100px) {{
+  .st-key-pc_ledger_filters [data-testid="stHorizontalBlock"] {{flex-wrap:wrap;}}
+  .st-key-pc_ledger_filters [data-testid="stColumn"] {{flex:1 1 140px; min-width:140px;}}
+  .st-key-pc_ledger_filters [data-testid="stColumn"]:first-child {{flex-basis:100%;}}
+}}
+@media (max-width:900px) {{
+  .st-key-pc_result_search [data-testid="stHorizontalBlock"] {{flex-wrap:wrap;}}
+  .st-key-pc_result_search [data-testid="stColumn"] {{flex:1 1 140px; min-width:140px;}}
+  .st-key-pc_result_search [data-testid="stColumn"]:first-child {{flex-basis:100%;}}
+  [data-testid="stColumn"]:has([class*="st-key-workspace_market_survey_export"]) {{min-width:150px;}}
+}}
 .st-key-pc_switch [data-testid="stPageLink-NavLink"] {{margin:0; padding:7px 18px; border:1px solid var(--pc-border); background:var(--pc-surface); border-radius:0;}}
 .st-key-pc_switch_0 [data-testid="stPageLink-NavLink"], .st-key-pc_switch_0_on [data-testid="stPageLink-NavLink"] {{border-radius:6px 0 0 6px;}}
 .st-key-pc_switch_1 [data-testid="stPageLink-NavLink"], .st-key-pc_switch_1_on [data-testid="stPageLink-NavLink"] {{border-radius:0 6px 6px 0; margin-left:-1px;}}

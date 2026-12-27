@@ -338,6 +338,7 @@ def _summary(**kw: object) -> SimpleNamespace:
         "other_unit_count": 0,
         "other_units": (),
         "calculated_price_count": 0,
+        "main_unit": "대",
     }
     base.update(kw)
     ns = SimpleNamespace(**base)
@@ -365,6 +366,12 @@ def test_trade_count_line_one_term_and_three_terms_are_an_equation() -> None:
     assert three == (
         "전체 20건 − 1대 가격 아님 2건 − 단위가 다른 4건(set·식) − 계산 단가 2건 = 가격 계산에 쓴 거래 12건"
     )
+
+
+def test_trade_count_line_says_when_a_trade_without_a_unit_was_counted() -> None:
+    trades = [SimpleNamespace(unit="대"), SimpleNamespace(unit=""), SimpleNamespace(unit="미확인")]
+    line = rb.trade_count_line(_summary(confirmed_count=3, priced_count=3, priced_trades=trades))
+    assert line == "전체 3건 모두 가격 계산에 썼습니다 (단위가 안 적힌 2건은 1대로 봄)"
 
 
 def test_trade_count_line_other_unit_without_names_has_no_parentheses() -> None:
