@@ -28,8 +28,8 @@ TRACK_H_PAGES = (
     ("news-radar", "병원 뉴스", "주요 이슈"),
     ("hospital-benchmark", "병원 경영 비교", "경영 브리핑"),
 )
-# The simplified result screen (2026-10) states counts in plain words on the price card.
-WORKSPACE_DIRECT_PATTERN = re.compile(r"같은 제품 거래\s*(\d+)건")
+# The simplified result screen (2026-10) states counts in plain words in the section bar at the top.
+WORKSPACE_DIRECT_PATTERN = re.compile(r"거래 내역\s*(\d+)건")
 REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")
 RESULT_SECTIONS = ("시장단가", "누가 파는가")
 QUOTE_REVIEW_TEXTS = ("견적서 검토", "품목별 비교표", "DFM100")
@@ -249,18 +249,18 @@ def _verify_workspace_sections_persist_result(page: Any, report: dict[str, objec
     started = time.monotonic()
     app = _app(page)
 
-    # The page streams in: the conclusion and 얼마에 거래됐나 appear before the same-품목 market and
+    # The page streams in: the conclusion and 시장단가 appear before the same-품목 market and
     # the 입찰·계약 section at the bottom, which Production can draw seconds later.
     body = ""
     sections_deadline = time.monotonic() + SECTIONS_RENDER_SECONDS
     while time.monotonic() < sections_deadline:
         body = _body_text(page)
         _assert_no_error_text(body)
-        if "얼마에 거래됐나" in body and "입찰·계약 참고자료" in body:
+        if "시장단가" in body and "입찰·계약 참고자료" in body:
             break
         page.wait_for_timeout(1_000)
     report["sections_render_seconds"] = round(time.monotonic() - started, 2)
-    if "얼마에 거래됐나" not in body or "입찰·계약 참고자료" not in body:
+    if "시장단가" not in body or "입찰·계약 참고자료" not in body:
         raise RuntimeError("Default price result did not render after DFM100 search")
     report["price_section_rendered"] = True
     if "누가 파는가" not in body:
@@ -283,7 +283,7 @@ def _verify_workspace_sections_persist_result(page: Any, report: dict[str, objec
         if (
             "내 견적가 12,000,000원은" in body
             and WORKSPACE_DIRECT_PATTERN.search(body) is not None
-            and "얼마에 거래됐나" in body
+            and "시장단가" in body
         ):
             report["quote_position_rendered"] = True
             report["direct_workspace_sections_seconds"] = round(

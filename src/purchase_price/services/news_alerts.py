@@ -60,21 +60,21 @@ def immediate_items(
     groups: Iterable[radar.KeywordGroup],
     tiers: Iterable[radar.SourceTier] = (),
 ) -> list[AlertItem]:
-    """New articles for 즉시 keywords whose title matches; one item per article (first keyword wins).
+    """New articles whose title matches a 즉시 keyword, whichever search found them; one item per
+    article (the keyword that found it wins, then file order).
 
     Ordered 우리병원 first, then trade press, then newest.
     """
 
-    by_text = {k.text: k for g in groups for k in g.keywords}
+    immediate = [k for g in groups if g.enabled for k in g.keywords if k.alert == "immediate"]
     tier_list = tuple(tiers)
     seen: set[str] = set()
     items: list[AlertItem] = []
     for keyword_text, entries in new_by_keyword.items():
-        keyword = by_text.get(keyword_text)
-        if keyword is None or keyword.alert != "immediate":
-            continue
+        candidates = sorted(immediate, key=lambda k: k.text != keyword_text)
         for entry in entries:
-            if entry.article_id in seen or not radar.title_matches(entry.title, keyword):
+            keyword = next((k for k in candidates if radar.title_matches(entry.title, k)), None)
+            if keyword is None or entry.article_id in seen:
                 continue
             seen.add(entry.article_id)
             tier = radar.source_tier(entry.source_domain, tier_list)

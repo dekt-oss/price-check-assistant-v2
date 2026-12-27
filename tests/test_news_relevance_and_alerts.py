@@ -10,6 +10,7 @@ import httpx
 
 from purchase_price.services import news_alerts as alerts
 from purchase_price.services import news_radar as radar
+from purchase_price.services import news_radar_index as nri
 
 NOW = datetime(2026, 10, 9, 1, 0, tzinfo=UTC)
 
@@ -221,3 +222,27 @@ def test_kakao_helper_builds_consent_url_and_exchanges_code() -> None:
     payload = helper.exchange_code("rest", "https://localhost/cb", "CODE", transport=httpx.MockTransport(handler))
     assert payload["refresh_token"] == "RT"
     assert parse_qs(seen[0].content.decode())["grant_type"] == ["authorization_code"]
+
+
+def test_joined_hospital_list_counts_for_every_hospital_in_it() -> None:
+    title = "한국신용카드결제 뚫리면서 상계·부산·일산·해운대백병원 카드번호 ..."
+    matched = {k.text for g in _groups() for k in g.keywords if radar.title_matches(title, k)}
+    assert matched == {"부산백병원", "상계백병원", "일산백병원", "해운대백병원"}
+    paik = _kw("부산백병원")
+    assert not radar.title_matches("부산·해운대백화점 세일", paik)
+    assert not radar.title_matches("부산·해운대 관광객 증가", paik)
+    assert not radar.title_matches("부산·해운대백사장 개장", paik)
+    assert not radar.title_matches("폭우 피해 부산, 해운대백병원 응급실 침수", paik)  # 부산 is the city here
+    assert not radar.title_matches("일산·해운대백병원 협약", paik)
+
+
+def test_title_is_checked_against_keywords_whose_search_missed_it() -> None:
+    groups = _groups()
+    keywords = [k for g in groups for k in g.keywords]
+    entry = _entry("k", "신용카드 결제사 보안 사고…지역 백병원 환자정보 유출", ("해운대백병원",))
+    assert radar.rank_entries([entry], keywords)[0].matched_keywords == ("인제대 백병원",)
+    assert [i.keyword for i in alerts.immediate_items({"해운대백병원": [entry]}, groups)] == ["인제대 백병원"]
+
+    peer = _entry("p", "양산부산대병원 의료기기 공모전 대상", ("의료기기 회수",))
+    index = nri.NewsRadarIndex(items={"p": peer}, keywords=nri.keyword_snapshot(groups, keywords))
+    assert "## 양산부산대학교병원 (1건)" in nri.daily_digest_markdown(index, now=NOW, keywords=keywords)

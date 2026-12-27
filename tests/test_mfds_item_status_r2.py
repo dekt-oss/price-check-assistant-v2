@@ -11,7 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 from purchase_price import config
 from purchase_price.scripts import sync_mfds_item_status_index as sync_module
-from purchase_price.services import mfds_api_keys, mfds_device_intelligence
+from purchase_price.services import mfds_api_keys, mfds_device_intelligence, mfds_recall
 from purchase_price.services import mfds_item_status_r2 as r2
 from purchase_price.services.mfds_item_status_index import MfdsItemStatus
 from purchase_price.ui import category_market, product_identity, result_summary
@@ -154,6 +154,7 @@ def test_lookup_pages_do_not_call_code_6_cancelled(monkeypatch, page, cancelled_
     monkeypatch.setattr(config, "get_settings", lambda: settings)
     monkeypatch.setattr(mfds_api_keys, "mfds_service_key_candidates", lambda _s: ("k",))
     monkeypatch.setattr(mfds_device_intelligence.MfdsModelInfoClient, "search_models", lambda *_a, **_k: (record,))
+    monkeypatch.setattr(mfds_recall.MfdsRecallClient, "search_model", lambda *_a, **_k: ())  # no live call
 
     app = AppTest.from_file(str(Path(page).resolve()), default_timeout=60).run()
     app.text_input[0].input("자기공명전산화단층촬영장치")
