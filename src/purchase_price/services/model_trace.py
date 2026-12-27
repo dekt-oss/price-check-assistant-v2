@@ -117,3 +117,5 @@ def top_winners(rows, n=5) -> list[tuple[str, int]]:
 
 
 ONE_MARKET_PRICE_V1 = True
+
+MACHINE_UNITS_V1 = True

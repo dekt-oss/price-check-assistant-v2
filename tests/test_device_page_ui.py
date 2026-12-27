@@ -440,7 +440,7 @@ def test_trade_summary_counts_only_same_product_trades_in_the_main_unit() -> Non
         _trade(MatchGrade.A, "1980000", "2026-09-29"),
         _trade(MatchGrade.B, "2000000", "2026-09-17"),
         _trade(MatchGrade.A, "1900000", "2026-08-01"),
-        _trade(MatchGrade.A, "5000000", "2026-08-01", unit="set"),
+        _trade(MatchGrade.A, "5000000", "2026-08-01", unit="개"),
         _trade(MatchGrade.C, "100", "2026-08-01"),
     )
     summary = dev.build_trade_summary(track_b, TODAY)

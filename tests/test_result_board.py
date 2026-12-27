@@ -125,8 +125,10 @@ def test_spy_items_name_each_section_with_its_answer_and_colour_only_a_judged_qu
     kw = {"label": "확인 필요", "median": D(4400000), "suppliers": 2, "models": 0, "trades": 6}
     items = rb.spy_items(quote_entered=True, status=STATUS_CHECK, **kw)
     assert [(i.name, i.value) for i in items] == [
-        ("판정", "확인 필요"), ("시장단가", "4,400,000원"), ("납품업체", "2곳"), ("비슷한 모델", ""), ("거래 내역", "6건"),
+        ("판정", "확인 필요"), ("시장단가", "4,400,000원"), ("납품업체", "2곳"), ("비슷한 모델", "없음"), ("거래 내역", "6건"),
     ]
+    assert rb.spy_items(quote_entered=True, status=STATUS_CHECK, **{**kw, "models": None})[3].value == "확인 중"
+    assert rb.spy_items(quote_entered=True, status=STATUS_CHECK, **{**kw, "models": 5})[3].value == "5개"
     assert items[0].tone == "warn"
     assert rb.spy_items(quote_entered=True, status=STATUS_IN_RANGE, **kw)[0].tone == "ok"
     assert rb.spy_items(quote_entered=True, status="insufficient", **kw)[0].tone == ""
@@ -159,7 +161,16 @@ def test_plot_draws_one_point_per_trade_and_escapes_names() -> None:
     html = _plot()
     assert html.count('class="pc-pt') == 3
     assert "&lt;기관&gt;" in html and "<기관>" not in html
-    assert "2026년" in html and "시장단가 ±20%" in html and "내 견적" not in html
+    assert "26년 1월" in html and "2026년" not in html and "시장단가 ±20%" in html and "내 견적" not in html
+
+
+def test_plot_month_ticks_for_year_and_a_half_and_one_month() -> None:
+    import re
+
+    half = _plot(_priced((1000000, "2024-07-15"), (1100000, "2025-04-01"), (1200000, "2026-01-15")))
+    assert re.findall(r'class="pc-gx"[^>]*><u>([^<]+)</u>', half) == ["25년 1월", "25년 7월", "26년 1월"]
+    month = _plot(_priced((1000000, "2026-01-01"), (1100000, "2026-01-15"), (1200000, "2026-01-31")))
+    assert re.findall(r'class="pc-gx"[^>]*><u>([^<]+)</u>', month) == ["26년 1월 1일", "26년 1월 31일"]
 
 
 def test_plot_points_open_the_source_only_when_there_is_one() -> None:
@@ -217,7 +228,8 @@ def test_suppliers_are_linked_most_frequent_first_with_their_own_price_range() -
     html = _suppliers(rows, _priced((1000000, "2025-03-01", "가"), (1200000, "2025-04-01", "가"), (900000, "2025-05-01", "나")))
     assert html.index(">가&nbsp;↗") < html.index(">나&nbsp;↗")
     assert html.count('target="_blank"') == rb.SUPPLIERS_SHOWN and 'href="https://app/?q=가&amp;exact=1"' in html
-    assert "1,000,000<br>~ 1,200,000원" in html and "<td>900,000원<small>단가는 1건 기준</small></td>" in html  # 납품 3건 가운데 1건만 가격 계산에 썼다
+    assert "1,000,000<br>~ 1,200,000원" in html and "<td>900,000원<small>3건 중 1건의 단가</small></td>" in html  # 납품 3건 가운데 1건만 가격 계산에 썼다
+    assert "납품 건수보다 단가 건수가 적은 것은 1대 가격이 아니거나 단위가 다르거나 계산한 단가인 거래를 뺐기 때문입니다" in html
     assert "<td>—</td>" in html  # 가격 계산에 쓴 거래가 없는 업체
     assert '<a href="#rl-trades">전체 6곳 보기</a>' in html
 
@@ -225,6 +237,7 @@ def test_suppliers_are_linked_most_frequent_first_with_their_own_price_range() -
 def test_supplier_price_is_found_when_spaces_differ() -> None:
     html = _suppliers([{"공급업체": "주식회사  가나", "직접거래건수": 1}], _priced((1000000, "2025-03-01", "주식회사 가나")))
     assert "<td>1,000,000원</td>" in html and "단가 —" not in html
+    assert "납품 건수보다 단가 건수가 적은 것은" not in html
 
 
 def test_suppliers_section_says_so_without_data() -> None:
@@ -273,6 +286,21 @@ def test_this_products_row_shows_the_same_market_price_as_the_top() -> None:
     html = _models(_real_market(("M40", "", 4000000, 9), ("IP-3010", "", 3000000, 8)), price=D(6000000))
     assert "<b>6,000,000원</b>" in html and "4,000,000" not in html and "9건" not in html
     assert "이 제품보다 −50%" in html
+    counted = _models(_real_market(("M40", "", 4000000, 9), ("IP-3010", "", 3000000, 8)), price=D(6000000), own_count=12)
+    assert "<td>12건</td>" in counted and "<td>9건</td>" not in counted
+
+
+def test_models_near_zero_percent_difference_says_almost_equal() -> None:
+    market = _real_market(
+        ("M40", "", 4000000, 9),
+        ("UpTiny", "", 4010000, 8),
+        ("DownTiny", "", 3990000, 7),
+        ("Higher", "", 4060000, 6),
+    )
+    html = _models(market, price=D(4000000))
+    assert html.count("<small>이 제품과 거의 같음</small>") == 2
+    assert "+0%" not in html and "−0%" not in html
+    assert "<small>이 제품보다 +2%</small>" in html
 
 
 def test_models_section_shows_no_percent_without_this_product() -> None:

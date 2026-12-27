@@ -302,3 +302,5 @@ def build_quote_review_workbook(
 
 
 ONE_MARKET_PRICE_V1 = True
+
+MACHINE_UNITS_V1 = True

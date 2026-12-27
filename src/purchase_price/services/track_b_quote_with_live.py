@@ -114,3 +114,5 @@ def lookup_track_b_quote_with_live(
         quote_unit_price=quote_unit_price,
     )
     return merge_live_gap(indexed, live), live
+
+ONE_PRODUCT_V1 = True

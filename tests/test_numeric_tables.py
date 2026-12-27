@@ -79,14 +79,14 @@ def test_trade_table_sorts_the_total_by_value() -> None:
 
 
 def test_year_and_unit_group_tables_are_numeric() -> None:
-    trades = [_trade(SMALL, SMALL, day="2025-03-01"), _trade(BIG, BIG, day="2026-03-01"), _trade(None, 10, "", "set", "2024-01-01")]
+    trades = [_trade(SMALL, SMALL, day="2025-03-01"), _trade(BIG, BIG, day="2026-03-01"), _trade(None, 10, "", "개", "2024-01-01")]
     years = rs.year_summary_rows(trades, main_unit="대")
     _assert_numeric(years, ["거래 건수", "총수량(대)", "1대당 중앙값(원)", "1대당 최저(원)", "1대당 최고(원)", "다른 단위 거래(건)"])
     assert _sorted_desc(years, "1대당 중앙값(원)") == [BIG, SMALL, None]
     assert years[-1]["다른 단위 거래(건)"] == 1
 
     groups = rs.unit_group_rows(
-        [_trade(SMALL, SMALL), _trade(BIG, BIG), _trade(None, MID, ""), _trade(SMALL, SMALL, unit="set")], limit=10
+        [_trade(SMALL, SMALL), _trade(BIG, BIG), _trade(None, MID, ""), _trade(SMALL, SMALL, unit="개")], limit=10
     )
     numeric = ["건수", "총수량", "거래 총액 합계(원)", "1단위 중앙값(원)", "1단위 최저(원)", "1단위 최고(원)"]
     _assert_numeric(groups, numeric)

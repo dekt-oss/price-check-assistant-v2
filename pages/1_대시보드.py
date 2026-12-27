@@ -208,6 +208,7 @@ _TRACK_B_RUNTIME_MARKERS = (
     # 2026-12-23 원산지 표시 (JP)·(DE)…: the mark list, then the lookup that imports it.
     (product_matching_service, "ORIGIN_COUNTRIES_V1"),
     (track_b_comparison_service, "ORIGIN_COUNTRIES_V1"),
+    (track_b_comparison_service, "ONE_PRODUCT_V1"),
     (track_b_comparison_service, "SEARCH_INDEX_V1"),
     (track_b_reference_quality_service, "SEARCH_INDEX_V1"),
     (supplier_summary_service, "SEARCH_INDEX_V1"),
@@ -224,6 +225,7 @@ _TRACK_B_RUNTIME_MARKERS = (
     (delivery_record_service, "LIVE_RAW_KEY_V2"),
     (track_b_live_service, "LIVE_RAW_KEY_V2"),
     (track_b_live_service, "ORIGIN_COUNTRIES_V1"),
+    (track_b_live_service, "ONE_PRODUCT_V1"),
     (track_b_transactions_ui, "AMOUNT_CHECK_WORDS"),
     (same_item_ui, "ITEM_STATUS_AWARE"),
     # UX v1.1 P2b: one SELECT per lookup (no per-row lazy loads), grading cached per 품명.
@@ -244,6 +246,21 @@ _TRACK_B_RUNTIME_MARKERS = (
 # was started before the deploy keeps the old copies (the page updates, its imports do not), so the
 # cards would show the new layout with the old developer words.
 _UI_RUNTIME_MARKERS = (
+    # 2026-12-27: 단위 규칙을 가져다 쓰는 모듈은 의존 순서대로 다시 읽는다.
+    ("purchase_price.services.price_entry_check", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.category_market", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.price_metrics", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_summary", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_board", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.result_layout", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.quote_review_layout", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.quote_item_intelligence", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.market_survey_export", "MACHINE_UNITS_V1"),
+    ("purchase_price.services.model_trace", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.model_trace", "MACHINE_UNITS_V1"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
+
     ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.category_market", "ONE_MARKET_PRICE_V1"),
@@ -399,11 +416,11 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
-    ("purchase_price.ui.theme", "PRICE_BINS_V3"),
-    ("purchase_price.ui.result_layout", "PRICE_BINS_V3"),
-    ("purchase_price.ui.result_board", "PRICE_BINS_V3"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V2"),
-    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V2"),
+    ("purchase_price.ui.theme", "PRICE_BINS_V4"),
+    ("purchase_price.ui.result_layout", "PRICE_BINS_V4"),
+    ("purchase_price.ui.result_board", "PRICE_BINS_V4"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
 )
 
 
@@ -2367,7 +2384,7 @@ def _render_identity_candidate_selection(state: dict[str, Any]) -> None:
             f"{candidates[index].permit_number or '품목번호 미확인'} · "
             f"{candidates[index].registered_company or '업체 미확인'}"
         ),
-        key="workspace_v3_identity_candidate",
+        key=f"workspace_v3_identity_candidate::{state['search_text']}",
     )
     st.caption(
         "제품을 고르기 전에는 나라장터 거래가를 어느 제품의 가격으로도 보여주지 않습니다."
@@ -3456,6 +3473,7 @@ def _render_price_sections(
             )
             st.markdown(trade_ledger.ledger_html(
                 shown_rows, priced_ids=priced_ids, key=f"{quote_key}::{period_label}", order=ledger_order,
+                main_unit=unit_split.main_unit,
             ), unsafe_allow_html=True)
         else:
             st.caption(
@@ -4907,7 +4925,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         label=comparison.label,
                         median=summary.median,
                         suppliers=len(board_suppliers),
-                        models=board_others(market),
+                        models=None if pending and market is None else board_others(market),
                         trades=strict_count,
                     )
                 ),
@@ -4934,6 +4952,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         market,
                         pending=pending,
                         **board_model,
+                        own_count=len(summary.priced_trades),
                         url=model_links_ui.model_search_url,
                     ),
                     basis_markup=basis_markup,
@@ -5085,11 +5104,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 unsafe_allow_html=True,
             )
         # Under the third card, or under the start of the small 허가·회수 line.
+        mfds_status_known = mfds.status != "failure" and bool(identity_status_label)
         mfds_button_col = st.columns(4, gap="small")[0 if safety_line else 2]
         if mfds_button_col.container(key="rl_mfds_action").button(
             (
                 "식약처 다시 확인 (약 30초)"
                 if mfds.status == "failure"
+                else "같은 품목의 다른 모델 불러오기 (약 30초)"
+                if mfds_status_known
                 else "판매 가능·취소 여부 확인 (약 30초)"
                 if isinstance(indexed_identity, MfdsIdentityLookup)
                 and indexed_identity.status == "success"
@@ -5097,7 +5119,11 @@ def _render_search_result(state: dict[str, Any]) -> None:
             ),
             key=f"workspace_header_mfds_model_info::{quote_key}",
             type="tertiary",
-            help="식약처 모델 목록에서 판매 가능·취소 상태와 같은 품목의 다른 모델을 불러옵니다. 가격 결과는 그대로입니다.",
+            help=(
+                "식약처 모델 목록에서 같은 품목의 다른 모델을 불러옵니다. 가격 결과는 그대로입니다."
+                if mfds_status_known
+                else "식약처 모델 목록에서 판매 가능·취소 상태와 같은 품목의 다른 모델을 불러옵니다. 가격 결과는 그대로입니다."
+            ),
         ):
             with st.status(
                 "식약처 모델 목록을 확인하고 있습니다. 가격 결과는 그대로 유지됩니다...",
@@ -5523,7 +5549,7 @@ def _render_mfds_raw_details(indexed_identity: object, mfds: object) -> None:
     if not isinstance(mfds, MfdsWorkspaceResult):
         return
     if mfds.status == "deferred":
-        st.caption("판매 가능·취소 여부는 카드 아래 '식약처에서 확인' 버튼으로 불러옵니다 (약 30초).")
+        st.caption("판매 가능·취소 여부는 카드 아래 식약처 확인 버튼으로 불러옵니다 (약 30초).")
     elif mfds.status == "not_applicable":
         st.caption("나라장터 분류상 의료기기 조회 대상이 아닙니다.")
     elif mfds.status == "not_configured":

@@ -509,6 +509,32 @@ def _append_match_note(note: str | None, marker: str) -> str:
     return f"{note}; {marker}" if note else marker
 
 
+def _same_manufacturer(left: str | None, right: str | None) -> bool:
+    a, b = normalize_text(left), normalize_text(right)
+    if not a or not b:
+        return False
+    if a in b or b in a:
+        return True
+    first_a, first_b = str(left).split()[0], str(right).split()[0]
+    return len(first_a) >= 3 and len(first_b) >= 3 and normalize_text(first_a) == normalize_text(first_b)
+
+
+def rows_matching_product_class(rows: Iterable[Any], query: ProductQuery) -> list[Any]:
+    """Drop another maker's 품목 that shares the model name (메디아나 환자감시장치 M40, ISC 가스분석기 M40).
+
+    Without a row of the asked 품목 nothing is dropped: 식약처 and 나라장터 may name it differently."""
+
+    rows = list(rows)
+    asked = normalize_text(query.product_name)
+    makers = {row.manufacturer for row in rows if asked and row.class_key == asked}
+    if not makers:
+        return rows
+    others = {row.manufacturer for row in rows} - makers
+    known = {*makers, query.manufacturer}  # the maker asked for counts even without a row of the asked 품목
+    makers |= {name for name in others if any(_same_manufacturer(name, maker) for maker in known)}
+    return [row for row in rows if row.class_key == asked or (row.manufacturer and row.manufacturer in makers)]
+
+
 def rows_of_one_product(
     rows: Iterable[TrackBDeliveryLine], query: ProductQuery, *, several_classes: bool = False
 ) -> list[TrackBDeliveryLine]:
@@ -520,7 +546,7 @@ def rows_of_one_product(
     ``several_classes``: the caller already knows the name spans several 품목.
     """
 
-    rows = list(rows)
+    rows = rows_matching_product_class(rows, query)
 
     def later(row: TrackBDeliveryLine) -> bool:
         return (row.model_qualifier or "").strip().upper() in LATER_VERIFIED_G2B_ORIGINS
@@ -1035,3 +1061,6 @@ def compare_track_b_models_batch(
         results.append(comparison)
 
     return tuple(results)
+
+
+ONE_PRODUCT_V1 = True

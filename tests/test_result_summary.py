@@ -175,13 +175,14 @@ def _cand(unit, price):
     return SimpleNamespace(unit=unit, price=Decimal(price))
 
 
-def test_split_by_main_unit_keeps_unknown_units_and_separates_sets():
-    candidates = [_cand("대", "4400000")] * 15 + [_cand(None, "4389000"), _cand("set", "36513000"), _cand("SET", "30000000")]
+def test_split_by_main_unit_keeps_unknown_units_and_separates_boxes():
+    candidates = [_cand("대", "4400000")] * 15 + [_cand(None, "4389000"), _cand("box", "36513000"), _cand("BOX", "30000000")]
     split = rs.split_by_main_unit(candidates)
     assert split.main_unit == "대"
     assert len(split.kept) == 16 and len(split.other) == 2
-    assert split.other_units == ("set",)
-    assert "1세트가 몇 대인지는 원문에 없어" in rs.unit_note(split)
+    assert split.other_units == ("box",)
+    assert "단위가 다른 거래 2건(box)" in rs.unit_note(split)
+    assert "1세트가 몇 대인지는" not in rs.unit_note(split)
 
     single = rs.split_by_main_unit([_cand("대", "1"), _cand(None, "2")])
     assert not single.mixed and single.main_unit == "대" and rs.unit_note(single) is None
@@ -210,10 +211,10 @@ def test_unit_groups_never_mix_units():
     rows = [
         {"모델": "M40", "가격": "4,400,000원", "총액": "8,800,000원", "수량": "2", "단위": "대", "거래조건": "납품요구", "거래일": "2026-09-21"},
         {"모델": "M40", "가격": "4,400,000원", "총액": "4,400,000원", "수량": "1", "단위": "대", "거래조건": "납품요구", "거래일": "2026-09-01"},
-        {"모델": "M40", "가격": "36,513,000원", "총액": "73,026,000원", "수량": "2", "단위": "set", "거래조건": "총액계약", "거래일": "2026-09-28"},
+        {"모델": "M40", "가격": "36,513,000원", "총액": "73,026,000원", "수량": "2", "단위": "개", "거래조건": "총액계약", "거래일": "2026-09-28"},
     ]
     groups = rs.unit_group_rows(rows)
-    assert [g["단위"] for g in groups] == ["대", "set"]
+    assert [g["단위"] for g in groups] == ["대", "개"]
     assert groups[0]["총수량"] == 3
     assert groups[0]["거래 총액 합계(원)"] == 13200000
     assert groups[0]["1단위 중앙값(원)"] == 4400000

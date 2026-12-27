@@ -1418,3 +1418,5 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
 
 
 ONE_MARKET_PRICE_V1 = True
+
+ONE_PRODUCT_V1 = True

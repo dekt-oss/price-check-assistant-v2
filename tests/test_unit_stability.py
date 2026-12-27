@@ -1,4 +1,4 @@
-"""9100c NXT (production check 2026-10-10): 2 trades in 대 (2021, 2023) and 1 in 식 (2026)."""
+"""9100c NXT (production check 2026-10-10): 2 trades in 대 (2021, 2023) and 1 in another unit (2026)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ def _cand(unit: str, price: str, when: str):
 ALL = [
     _cand("대", "27500000", "2021-12-01"),
     _cand("대", "32000000", "2023-11-24"),
-    _cand("식", "108300000", "2026-07-31"),
+    _cand("개", "108300000", "2026-07-31"),
 ]
 RECENT_3Y = ALL[1:]
 
@@ -25,7 +25,7 @@ RECENT_3Y = ALL[1:]
 def test_main_unit_over_all_periods_is_the_most_common_one() -> None:
     assert rs.main_unit_of(ALL) == "대"
     # On a tie the most recent trade's unit decides, never the unit's spelling.
-    assert rs.main_unit_of(RECENT_3Y) == "식"
+    assert rs.main_unit_of(RECENT_3Y) == "개"
     assert rs.main_unit_of([]) is None
 
 
@@ -34,30 +34,30 @@ def test_preferred_unit_keeps_every_period_on_the_same_unit() -> None:
     recent = rs.split_by_main_unit(RECENT_3Y, preferred=preferred)
     assert recent.main_unit == "대"
     assert [c.price for c in recent.kept] == [Decimal("32000000")]
-    assert recent.other_units == ("식",)
+    assert recent.other_units == ("개",)
     assert recent.unit_changed is False
     whole = rs.split_by_main_unit(ALL, preferred=preferred)
     assert whole.main_unit == "대" and len(whole.other) == 1
 
 
 def test_period_without_the_preferred_unit_says_the_basis_moved() -> None:
-    only_set = [_cand("식", "108300000", "2026-07-31")]
+    only_set = [_cand("개", "108300000", "2026-07-31")]
     split = rs.split_by_main_unit(only_set, preferred="대")
-    assert split.main_unit == "식"
+    assert split.main_unit == "개"
     assert split.unit_changed is True
     note = rl.unit_change_note(split, "대", "최근 1년")
     assert note.startswith("기간에 따라 기준 단위가 바뀝니다.")
-    assert "최근 1년에는 대 단위 거래가 없어 식 단위로 셉니다" in note
+    assert "최근 1년에는 대 단위 거래가 없어 개 단위로 셉니다" in note
     assert rl.unit_change_note(rs.split_by_main_unit(ALL, preferred="대"), "대", "전체") == ""
 
 
 def test_counts_add_up_between_header_period_and_other_units() -> None:
     assert rl.trade_count_note(
-        all_period_count=3, period_count=2, period_label="최근 3년", other_unit_count=1, other_units=("식",)
-    ) == "같은 제품 거래 3건 (전체 기간) · 최근 3년 2건, 그중 단위 다른 1건(식)"
+        all_period_count=3, period_count=2, period_label="최근 3년", other_unit_count=1, other_units=("개",)
+    ) == "같은 제품 거래 3건 (전체 기간) · 최근 3년 2건, 그중 단위 다른 1건(개)"
     assert rl.trade_count_note(
-        all_period_count=3, period_count=3, period_label="전체", other_unit_count=1, other_units=("식",)
-    ) == "같은 제품 거래 3건 (전체 기간) · 그중 단위 다른 1건(식)"
+        all_period_count=3, period_count=3, period_label="전체", other_unit_count=1, other_units=("개",)
+    ) == "같은 제품 거래 3건 (전체 기간) · 그중 단위 다른 1건(개)"
     assert rl.trade_count_note(all_period_count=267, period_count=267, period_label="최근 3년") == (
         "같은 제품 거래 267건 (전체 기간)"
     )
