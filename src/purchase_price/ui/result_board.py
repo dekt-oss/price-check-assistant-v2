@@ -32,6 +32,8 @@ RESULT_BOARD_TABS_V1 = True
 # 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
 RESULT_BOARD_SECTIONS_V1 = True
 PRICE_BINS_V5 = True
+# 「전체 N곳 보기」가 납품업체 탭을 연다(data-tab 을 대시보드의 탭 링크 스크립트가 읽는다).
+SUPPLIER_TAB_LINK_V1 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -705,7 +707,7 @@ def suppliers_section_html(
             f"<tr><td>{_link(name, url(name))}<small>{theme.esc(latest)}</small></td>"
             f"<td><b>{count}건</b></td><td>{price}</td></tr>"
         )
-    more = f' · <a href="#rl-trades">전체 {len(ranked)}곳 보기</a>' if len(ranked) > SUPPLIERS_SHOWN else ""
+    more = f' · <a href="#rl-trades" data-tab="납품업체">전체 {len(ranked)}곳 보기</a>' if len(ranked) > SUPPLIERS_SHOWN else ""
     return (
         f'<section id="rl-who"><h4>누가 파는가<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
         f"<table><tr><th>업체</th><th>납품</th><th>단가</th></tr>{body}</table>"

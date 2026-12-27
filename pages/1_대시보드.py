@@ -416,12 +416,28 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.product_identity", "PRODUCT_HEADER_SAFETY_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
+    ("purchase_price.ui.result_board", "SUPPLIER_TAB_LINK_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
     ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
     ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
 )
+
+# 탭 묶음으로 가는 링크(위치 띠·그래프 막대·「전체 N곳 보기」)는 스크롤만 하므로, 맞는 탭도 함께 연다.
+_TAB_LINK_SCRIPT = """<script>
+if (!window.pcTabLinks) {
+  window.pcTabLinks = true;
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest && event.target.closest('a[href="#rl-trades"]');
+    if (!link) return;
+    const name = link.dataset.tab || "거래 내역";
+    const tabs = document.querySelectorAll('.st-key-rl_result [role="tab"]');
+    const tab = [...tabs].find((item) => item.textContent.trim().startsWith(name));
+    if (tab && tab.getAttribute("aria-selected") !== "true") tab.click();
+  });
+}
+</script>"""
 
 
 def _refresh_ui_modules() -> None:
@@ -5279,6 +5295,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
             trade_tab, supplier_tab, models_tab, safety_tab = table_actions_ui.result_tabs(
                 tab_labels, result_key=quote_key, tabs_key=tabs_key
             )
+            st.html(_TAB_LINK_SCRIPT, unsafe_allow_javascript=True)
         else:
             trade_tab = supplier_tab = models_tab = safety_tab = nullcontext()
         with trade_tab:
