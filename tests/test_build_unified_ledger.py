@@ -209,7 +209,8 @@ def test_spec_text_is_redacted_and_rescan_is_clean(built):
     for kept in ('02-1055', '3,040 x 3,036', '1588-2048-300', '담당자:'):
         assert kept in text
     m = meta(built['out'])
-    assert m['pii_remaining'] == '0' and m['pii_suspects'] == '0' and m['redacted_docs'] == '2' and m['integrity_check'] == 'ok'
+    assert m['pii_remaining'] == '0' and (m['pii_suspect_phones'], m['pii_suspect_emails'], m['pii_suspect_ids']) == ('0', '0', '0')
+    assert 'pii_suspects' not in m and m['redacted_docs'] == '2' and m['integrity_check'] == 'ok'
     readings = rows(built['out'], 'SELECT * FROM spec_readings')
     assert len(readings) == 2 and '010-1234' not in readings[0]['key_specs'] and 'user@' not in readings[0]['evidence']
     assert m['spec_readings_note'] == 'AI 추정' and m['spec_readings'] == '2'
@@ -351,12 +352,22 @@ def test_bad_inputs_stop_before_building(inputs, tmp_path):
     ('산학기획팀 홍길동 (02-000-0000)', ['홍길동']), ('통합구매파트 홍길동 ☎ 02-000-0000', ['홍길동']),
     ('홍길동 주임 (☎ 02-000-0000', ['홍길동']), ('작성자: 홍길동', ['홍길동']), ('문의: 홍길동', ['홍길동']),
     ('문의처: 홍길동', ['홍길동']),
+    # 구분자는 한 곳에서 정한다: 붙임표·`)` 가 하나라도 끼면 나머지가 빈칸이어도 가린다
+    ('031-000 0000', ['000 0000']), ('031 000-0000', ['000-0000']), ('(031)000 0000', ['000 0000']),
+    ('031－000 0000', ['000 0000']), ('010 0000 0000', ['0000 0000']), ('010.0000.0000', ['0000.0000']),
+    ('전화 031/000/0000', ['031/000']), ('문의 031·000·0000', ['031·000']), ('연락처 031~000~0000', ['031~000']),
+    ('02 000.0000', ['000.0000']),
+    # 이름: 쉼표·줄바꿈·표 칸·탭·전화 표시를 사이에 둔 이름, 가린 전화 뒤에 쉼표로 이어진 직함 붙은 이름
+    ('장비구매팀, 홍길동, ☎ 02-000-0000', ['홍길동']), ('의공학과\n\n홍길동\n\n02-000-0000', ['홍길동']),
+    ('팀장 홍길동\n\n☎ 02-000-0000', ['홍길동']), ('담당자[홍길동, ☎02-000-0000]', ['홍길동']),
+    ('(☎ 02-000-0000, 홍길동 차장)', ['홍길동']), ('김철수\n(02-000-0000)', ['김철수']),
+    ('| 김철수 | 02-000-0000 |', ['김철수']), ('김철수\t02-000-0000', ['김철수']),
 ])
 def test_redact_f1_masks_and_is_stable(raw, gone):
     out = build.redact(raw)
     assert build.MASK in out and not any(g in out for g in gone), out
     assert build.redact(out) == out  # 한 번 더 가려도 같다(첫 번호를 가린 뒤에야 걸리는 번호도 한 번에 가린다)
-    assert build.suspects(out) == 0
+    assert build.suspects(out) == (0, 0, 0)
 
 
 @pytest.mark.parametrize('raw,expected', [
@@ -367,14 +378,23 @@ def test_redact_f1_masks_and_is_stable(raw, gone):
     ('문의 가능', '문의 가능'),
     ('회계과(☎02-000-0000)', '회계과(☎[가림])'), ('감사실(02-000-0000)', '감사실([가림])'),
     ('의공팀 (☎02-000-0000)', '의공팀 (☎[가림])'), ('연락처 02-000-0000', '연락처 [가림]'),
+    # 빗금만으로 나뉘거나 표시 없는 번호, 부품번호·규격·날짜·제품코드는 그대로
+    ('031/000/0000', '031/000/0000'), ('031·000·0000', '031·000·0000'), ('02-1055', '02-1055'),
+    ('1588-2048-300', '1588-2048-300'), ('3,040 x 3,036', '3,040 x 3,036'), ('06-512104', '06-512104'),
+    ('2026-12-27 2026.12.27', '2026-12-27 2026.12.27'), ('8801234567890', '8801234567890'), ('000-000-0000', '000-000-0000'),
+    # 줄바꿈·표 칸으로 이어진 이름표(끝 글자 소·원·자·호·화·처·과…)와 4줄을 넘게 떨어진 이름은 그대로
+    ('연락처\n\n02-000-0000', '연락처\n\n[가림]'), ('정보소\n\n02-000-0000', '정보소\n\n[가림]'),
+    ('| 담당자 | 02-000-0000 |', '| 담당자 | [가림] |'), ('의공과\n02-000-0000', '의공과\n[가림]'),
+    ('홍길동\n\n\n\n\n02-000-0000', '홍길동\n\n\n\n\n[가림]'), ('(☎ 02-000-0000, 홍길동)', '(☎ [가림], 홍길동)'),
 ])
 def test_redact_f1_keeps_table_numbers_and_organisations(raw, expected):
     assert build.redact(raw) == expected
 
 
 def test_suspects_counts_loose_shapes_and_ignores_voltage():
-    assert build.suspects('표 02 100 2000 / 12Vdc @ 0.25A / a@b.co') == 2
-    assert build.suspects('12Vdc @ 0.25A 24Vdc@0.5A') == 0
+    assert build.suspects('표 02 100 2000 / 12Vdc @ 0.25A / a@b.co') == (1, 1, 0)
+    assert build.suspects('12Vdc @ 0.25A 24Vdc@0.5A') == (0, 0, 0)
+    assert build.suspects('바코드 8801234567890 / 000-000-0000') == (0, 0, 1)  # 유효 국번이 아닌 빈 양식은 전화로 세지 않는다
 
 
 # ---------------------------------------------------------------- 코드 리뷰 지적(F2~F6)
@@ -405,7 +425,8 @@ def test_only_records_with_chars_get_text_and_suspects_are_only_counted(inputs, 
     assert docs['02_오류.pdf']['status'] == 'error' and docs['02_오류.pdf']['text'] is None
     assert zlib.decompress(docs['01_규격서2.pdf']['text']).decode() == '표 02 100 2000'
     m = meta(inputs['out'])
-    assert m['pii_remaining'] == '0' and m['pii_suspects'] == '1'
+    assert m['pii_remaining'] == '0'
+    assert (m['pii_suspect_phones'], m['pii_suspect_emails'], m['pii_suspect_ids']) == ('1', '0', '0')
 
 
 def test_broken_middle_lines_and_nameless_files_fail_the_check(inputs, capsys):
@@ -489,3 +510,81 @@ def test_redacted_text_is_clean_in_the_stored_blob_and_the_app_copy(inputs):
         (row,) = rows(path, "SELECT text FROM spec_docs WHERE notice_no = 'N3'")
         text = zlib.decompress(row['text']).decode()
         assert text == '문의 FAX[가림] / 기획부 주임 [가림] (☎ [가림],[가림])', text
+
+
+PHONE_DOC = """연락 031-000 0000 / 031 000-0000 / (031)000 0000
+휴대 010 0000 0000
+장비구매팀, 홍길동, ☎ 02-000-0000
+의공학과
+
+김철수
+
+02-000-0000
+팀장 홍길동
+
+☎ 02-000-0000
+담당자[홍길동, ☎02-000-0000]
+(☎ 02-000-0000, 홍길동 차장)
+| 김철수 | 02-000-0000 |
+연락처
+
+02-000-0000
+031/000/0000 / 02 100 2000 / 02-1055 / 1588-2048-300 / 3,040 x 3,036 / 06-512104 / 2026-12-27 / 8801234567890
+"""
+PHONE_DOC_MASKED = """연락 [가림] / [가림] / [가림]
+휴대 [가림]
+장비구매팀, [가림], ☎ [가림]
+의공학과
+
+[가림]
+
+[가림]
+팀장 [가림]
+
+☎ [가림]
+담당자[[가림], ☎[가림]]
+(☎ [가림], [가림] 차장)
+| [가림] | [가림] |
+연락처
+
+[가림]
+031/000/0000 / 02 100 2000 / 02-1055 / 1588-2048-300 / 3,040 x 3,036 / 06-512104 / 2026-12-27 / 8801234567890
+"""
+
+
+def test_f1_shapes_are_masked_in_the_stored_blob_and_the_app_copy_and_the_gate_numbers_are_split(inputs):
+    add_notice_n3(inputs, [{'name': '00_규격서.pdf', 'ext': '.pdf', 'status': 'ok', 'chars': len(PHONE_DOC)}],
+                  {'00_규격서.pdf': PHONE_DOC})
+    json.dump([{'contract_no': 'C1', 'notice_no': 'N3'}], (inputs['work'] / 'freelink.json').open('w', encoding='utf-8'))
+    assert build.main(argv(inputs)) == 0
+    for path in (inputs['out'], inputs['app']):
+        (row,) = rows(path, "SELECT text FROM spec_docs WHERE notice_no = 'N3'")
+        assert zlib.decompress(row['text']).decode().replace('\r\n', '\n') == PHONE_DOC_MASKED  # 글 파일은 \r\n 으로 쓰였다
+    m = meta(inputs['out'])
+    # 남은 느슨한 모양: 표시 없는 `031/000/0000`·`02 100 2000`(전화 둘)과 13자리 제품코드 하나. 하나로 뭉친 pii_suspects 는 없다
+    assert (m['pii_suspect_phones'], m['pii_suspect_emails'], m['pii_suspect_ids']) == ('2', '0', '1')
+    assert 'pii_suspects' not in m and m['pii_remaining'] == '0'
+
+
+@pytest.mark.parametrize('clash', ['same', 'app_is_ledger_building', 'app_is_ledger_previous', 'ledger_is_app_building',
+                                   'ledger_is_app_previous', 'same_but_upper_case'])
+def test_f5_output_paths_that_collide_are_refused_before_anything_changes(inputs, clash):
+    out, app = inputs['out'], inputs['app']
+    out.parent.mkdir(exist_ok=True)
+    out_name, app_name = out.name, app.name
+    paths = {'same': (out, out), 'app_is_ledger_building': (out, out.with_name(out_name + '.building')),
+             'app_is_ledger_previous': (out, out.with_name(out_name + '.previous')),
+             'ledger_is_app_building': (app.with_name(app_name + '.building'), app),
+             'ledger_is_app_previous': (app.with_name(app_name + '.previous'), app),
+             'same_but_upper_case': (out, out.with_name(out_name.upper()))}
+    first, second = paths[clash]
+    flags = argv(inputs)
+    flags[flags.index('--output') + 1], flags[flags.index('--app-output') + 1] = str(first), str(second)
+    before = {}
+    for path in {first, second, out, app}:
+        path.write_bytes(b'old ' + path.name.encode())
+        before[path] = path.read_bytes()
+    with pytest.raises(SystemExit):
+        build.main(flags)
+    assert {path: path.read_bytes() for path in before} == before
+    assert sorted(p.name for p in out.parent.iterdir() if p.is_file()) == sorted(p.name for p in before)

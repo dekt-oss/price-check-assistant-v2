@@ -51,20 +51,13 @@ _HYPHENS = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uff0d"
 _BEFORE = (r"(?=[0(])(?:(?<![0-9A-Za-z\-])|(?<=(?<![0-9A-Za-z])[TFtf])|(?<=(?<![0-9A-Za-z])(?i:tel|fax)))"
            r"(?<!\d[.,])")
 _AFTER = r"(?![0-9A-Za-z\-])"
-_AREA = r"(?:02|03[1-3]|04[1-4]|05[1-5]|06[1-4]|070|050\d)"
-_MID = r"\d{3,4}"
-_HARD = rf"[ \t]?[{_HYPHENS}.][ \t]?"
-_LANDLINE = re.compile(  # (02) 123-4567 · (054)-750-0000 · (031 250-0000) · 02-123-4567 · 031 250-0000
-    rf"{_BEFORE}(?:\(?{_AREA}\)[ \t]?(?:[{_HYPHENS}.][ \t]?)?{_MID}[ \t]?[{_HYPHENS}.]?[ \t]?\d{{4}}"
-    rf"|{_AREA}(?:{_HARD}|[ \t]+){_MID}{_HARD}\d{{4}}){_AFTER}"
+# 구분자 S 는 여기 한 곳에서만 정한다: 빈칸·탭·붙임표류·점·가운뎃점·물결·빗금·`)` 가 1~3개 이어진 것.
+_SEP = rf"[{_HYPHENS} \t.\u00b7\u318d\u2219~\uff5e\u301c/\uff0f)]{{1,3}}"
+_AREA = r"(?:02|03[1-3]|04[1-4]|05[1-5]|06[1-4]|070|050\d|01[016789])"
+_PHONE = re.compile(  # 유효 국번 + S + 3~4자리 + S + 4자리. 붙여 쓴 번호는 S 가 둘 다 없다
+    rf"{_BEFORE}(?P<open>\()?(?P<area>{_AREA})(?P<s1>{_SEP})?\d{{3,4}}(?P<s2>{_SEP})?\d{{4}}{_AFTER}"
 )
-# 빈칸만으로 나뉜 지역번호(02 000 0000)와 붙여 쓴 지역번호(0212345678)는 표의 숫자와 같아 보여, 앞 20자 안에 전화 표시가 있을 때만 가린다.
-_LANDLINE_WEAK = re.compile(rf"{_BEFORE}(?:{_AREA}[ \t]+{_MID}[ \t]+\d{{4}}|{_AREA}\d{{7,8}}){_AFTER}")
 _MARK = re.compile(r"전화|연락처|문의|팩스|[☎☏℡✆]|(?<![A-Za-z])(?:[Tt][Ee][Ll]|[Ff][Aa][Xx]|[TtFf]\.)")
-# 빈칸만으로 나뉜 숫자는 휴대전화(01x)만 항상 가린다.
-_MOBILE = re.compile(
-    rf"{_BEFORE}01[016789](?:(?:[ \t]?[{_HYPHENS}.)][ \t]?|[ \t])\d{{3,4}}(?:[ \t]?[{_HYPHENS}.][ \t]?|[ \t])\d{{4}}|\d{{7,8}}){_AFTER}"
-)
 _BIRTH = r"\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
 _RRN = re.compile(  # 붙여 쓴 13자리는 바코드(880…)와 겹쳐 880 으로 시작하면 여기서는 가리지 않는다
     rf"(?=\d)(?<![0-9A-Za-z])(?:{_BIRTH}[ \t]?[{_HYPHENS}][ \t]?|(?!880){_BIRTH})[1-8]\d{{6}}(?!\d)"
@@ -77,11 +70,14 @@ _NAME = re.compile(
     rf"((?:담당자|담당관|담당|책임자|문의자|문의처|문의|성명|작성자)[ \t]*[:：][ \t]*(?:(?:{_TITLES})[ \t]+)?)"
     r"([가-힣](?: [가-힣]){1,3}|[가-힣]{2,4})(?![가-힣])"
 )
-# 가린 전화 바로 앞의 이름: 한글 3글자, 사이에는 직함·빈칸·여는 괄호·전화 표시만.
+# 가린 전화 앞의 이름: 한글 3글자, 사이에는 직함·빈칸·여는 괄호·쉼표·줄바꿈(최대 4개)·표 칸 `|`·탭·전화 표시만.
+_GAP = (rf"(?:[ \t]*(?:{_TITLES}))?"
+        r"(?:[ \t\r\n|,(:：☎☏℡✆]|전화|연락처|문의|(?i:tel|fax)|[TFtf]\.){0,40}")
 _NAME_BEFORE_MASK = re.compile(
-    r"(?<![가-힣])([가-힣]{3}|[가-힣] [가-힣] [가-힣])(?![가-힣])"
-    rf"(?=(?:[ \t]*(?:{_TITLES}))?(?:[ \t(:：☎☏℡✆]|전화|연락처|문의|(?i:tel|fax)|[TFtf]\.)*\[가림\])"
+    rf"(?<![가-힣])([가-힣]{{3}}|[가-힣] [가-힣] [가-힣])(?![가-힣])(?=({_GAP})\[가림\])"
 )
+# 가린 전화 바로 뒤에 쉼표로 이어지고 직함이 붙은 이름: `(☎ [가림], 홍길동 차장)`
+_NAME_AFTER_MASK = re.compile(rf"(\[가림\][ \t]*,[ \t]*)([가-힣]{{3}})(?=[ \t]*(?:{_TITLES})(?![가-힣]))")
 _NOT_NAMES = {"미정", "없음", "해당없음", "추후", "별도", "상동", "참조", "협의", "본인", "직원", "담당", "과장", "팀장",
               "부장", "차장", "대리", "주임", "사원", "주무관", "계장", "실장", "처장", "가능", "불가", "필요",
               "연락처", "문의처", "담당자", "담당관", "책임자", "문의자", "선생님", "사무관", "서기관", "연구원"}
@@ -98,11 +94,45 @@ def _name(match: re.Match[str]) -> str:
     return match.group(1) + MASK
 
 
+_CELL_ENDS = ("소", "원", "자", "호", "화")  # 줄바꿈·표 칸으로 이어진 낱말은 `담당자`·`연락처` 같은 이름표를 더 걸러 낸다
+
+
 def _person(match: re.Match[str]) -> str:
-    compact = match.group(1).replace(" ", "")
-    if compact[0] not in _SURNAMES or compact in _NOT_NAMES or compact.endswith(_ORG_ENDS):
+    compact, gap = match.group(1).replace(" ", ""), match.group(2)
+    ends = _ORG_ENDS + _CELL_ENDS if re.search(r"[\n|\t]", gap) else _ORG_ENDS
+    if gap.count("\n") > 4 or compact[0] not in _SURNAMES or compact in _NOT_NAMES or compact.endswith(ends):
         return match.group(0)
     return MASK
+
+
+def _after(match: re.Match[str]) -> str:
+    name = match.group(2)
+    if name[0] not in _SURNAMES or name in _NOT_NAMES or name.endswith(_ORG_ENDS):
+        return match.group(0)
+    return match.group(1) + MASK
+
+
+def _names(region: str) -> str:
+    return _NAME_AFTER_MASK.sub(_after, _NAME_BEFORE_MASK.sub(_person, region))
+
+
+def _strong(sep: str) -> bool:
+    return any(c in _HYPHENS or c == ")" for c in sep)
+
+
+def _phone(match: re.Match[str]) -> str:
+    """판정 규칙: 휴대전화는 늘 가린다. 붙임표류·`)` 가 낀 번호도 늘 가린다(부품번호는 앞뒤 검사에서 이미 빠졌다).
+    점으로 나뉜 번호는 예전처럼 가린다. 나머지(빈칸·빗금·가운뎃점·물결만, 붙여 쓴 번호)는 앞 20자 안에 전화 표시가 있을 때만 가린다."""
+    s1, s2 = match["s1"] or "", match["s2"] or ""
+    if match["area"].startswith("01"):
+        masked = True
+    elif bool(s1) != bool(s2) and ")" not in s1:  # 구분자가 한쪽만 있으면 닫는 괄호일 때만 전화
+        return match.group(0)
+    else:
+        masked = _strong(s1) or _strong(s2) or ("." in s2 and not s1.strip(" \t.")) or _near(_MARK, match)
+    if not masked:
+        return match.group(0)
+    return MASK if not match["open"] or ")" in s1 else "(" + MASK  # 닫히지 않은 여는 괄호는 번호가 아니다
 
 
 _MONTH_DAYS = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
@@ -119,30 +149,36 @@ def _near(label: re.Pattern[str], match: re.Match[str]) -> bool:
     return label.search(match.string, max(match.string.rfind("\n", 0, start) + 1, start - 20), start) is not None
 
 
-def _by_line(text: str, hit: re.Pattern[str] | str, change: Any) -> str:
-    """hit(정규식 또는 글자)가 있는 줄만 change 를 적용한다(없는 줄은 훑지 않는다)."""
-    out: list[str] = []
-    pos = 0
+def _by_line(text: str, hit: re.Pattern[str] | str, change: Any, back: int = 0) -> str:
+    """hit(정규식 또는 글자)가 있는 줄(과 그 위 back 줄)만 change 를 적용한다(없는 줄은 훑지 않는다). 겹치는 구간은 합친다."""
+    spans: list[list[int]] = []
     if isinstance(hit, str):
         starts = (m.start() for m in re.finditer(re.escape(hit), text))
     else:
         starts = (m.start() for m in hit.finditer(text))
     for start in starts:
-        if start < pos:
-            continue  # 방금 바꾼 줄 안의 또 다른 표시
+        if spans and start < spans[-1][1]:
+            continue  # 이미 잡힌 구간 안의 또 다른 표시
         begin = text.rfind("\n", 0, start) + 1
+        for _ in range(back):
+            if begin == 0:
+                break
+            begin = text.rfind("\n", 0, begin - 1) + 1
         end = text.find("\n", start)
         end = len(text) if end < 0 else end
+        if spans and begin <= spans[-1][1]:
+            spans[-1][1] = end
+        else:
+            spans.append([begin, end])
+    if not spans:
+        return text
+    out: list[str] = []
+    pos = 0
+    for begin, end in spans:
         out += (text[pos:begin], change(text[begin:end]))
         pos = end
-    if not out:
-        return text
     out.append(text[pos:])
     return "".join(out)
-
-
-def _weak(line: str) -> str:
-    return _LANDLINE_WEAK.sub(lambda m: MASK if _near(_MARK, m) else m.group(0), line)
 
 
 def _rrn880(line: str) -> str:
@@ -152,50 +188,55 @@ def _rrn880(line: str) -> str:
 def _once(text: str) -> str:
     text = _RRN.sub(_rrn, text)
     text = _by_line(text, _RRN_LABEL, _rrn880)
-    text = _MOBILE.sub(MASK, text)
-    text = _LANDLINE.sub(MASK, text)
-    text = _by_line(text, _MARK, _weak)
+    text = _PHONE.sub(_phone, text)
     text = _by_line(text, "@", lambda ln: _EMAIL.sub(MASK, ln))  # 긴 영숫자 줄에서 헛돌지 않게 @ 가 있는 줄만 훑는다
     text = _NAME.sub(_name, text)
-    return _by_line(text, MASK, lambda ln: _NAME_BEFORE_MASK.sub(_person, ln))
+    return _by_line(text, MASK, _names, back=4)  # 이름은 가린 전화 위 4줄까지(줄바꿈을 사이에 둔 이름)
 
 
 def redact(text: str) -> str:
-    """휴대전화·지역번호 전화·이메일·주민등록번호·이름(`담당자: 이름`, 가린 전화 바로 앞 이름)을 `[가림]` 으로 바꾼다.
+    """휴대전화·지역번호 전화·이메일·주민등록번호·이름(`담당자: 이름`, 가린 전화 앞뒤 이름)을 `[가림]` 으로 바꾼다.
 
-    첫 번호를 가린 뒤에야 둘째 번호가 드러나는 `055-000-0000,054-000-0000` 때문에 더 바뀌지 않을 때까지 되풀이한다(최대 8번).
+    첫 번호를 가린 뒤에야 둘째 번호가 드러나는 `055-000-0000,054-000-0000` 때문에 더 바뀌지 않을 때까지 되풀이한다.
     한계: 쌍점 없는 표 칸의 이름, 전화 표시 없이 빈칸으로만 나뉜 지역번호는 못 가린다.
     """
     if not text or (new := _once(text)) == text:
         return text
-    # 규칙은 모두 한 줄 안에서만 작용하므로, 바뀐 줄만 더 바뀔 때까지 다시 훑는다
+    # 규칙은 한 줄(이름은 위 4줄까지) 안에서만 작용하므로, 바뀐 줄과 그 위 4줄만 더 바뀔 때까지 다시 훑는다
     lines = new.split("\n")
-    todo = [i for i, (a, b) in enumerate(zip(text.split("\n"), lines, strict=True)) if a != b]
-    for _ in range(7):
-        part = [lines[i] for i in todo]
-        again = _once("\n".join(part)).split("\n")
-        changed = []
-        for i, a, b in zip(todo, part, again, strict=True):
-            if a != b:
-                lines[i] = b
-                changed.append(i)
-        todo = changed
+    todo = {i for i, (a, b) in enumerate(zip(text.split("\n"), lines, strict=True)) if a != b}
+    for _ in range(50):
+        blocks: list[list[int]] = []
+        for i in sorted(todo):
+            begin = max(0, i - 4)
+            if blocks and begin <= blocks[-1][1]:
+                blocks[-1][1] = i + 1
+            else:
+                blocks.append([begin, i + 1])
+        todo = set()
+        for begin, end in blocks:
+            part = lines[begin:end]
+            again = _once("\n".join(part)).split("\n")
+            for i, a, b in zip(range(begin, end), part, again, strict=True):
+                if a != b:
+                    lines[i] = b
+                    todo.add(i)
         if not todo:
             break
     return "\n".join(lines)
 
 
-# 점검용: 가림 규칙보다 느슨한 모양. 표의 숫자도 걸리므로 실패가 아니라 숫자만 남긴다.
-_SUSPECTS = (
-    re.compile(r"(?<![0-9A-Za-z\-])\(?0\d{1,2}\)?[ \t.\-)]{0,3}\d{3,4}[ \t.\-]{0,3}\d{4}(?![0-9A-Za-z\-])"),
-    re.compile(r"(?<!\d)\d{6}[ \t\-]?[1-8]\d{6}(?!\d)"),
-)
+# 점검용: 가림 규칙과 따로 쓰는 느슨한 모양(규칙을 재사용하면 점검이 아니다). 표의 숫자·빈 양식도 걸리므로 실패가 아니라 숫자만 남긴다.
+_LOOSE_AREA = r"(?:02|03[1-3]|04[1-4]|050\d|05[1-5]|06[1-4]|070|01[016789])"
+_SUSPECT_PHONE = re.compile(rf"(?<![0-9A-Za-z\-])\(?{_LOOSE_AREA}[^\w\n]{{0,3}}\d{{3,4}}[^\w\n]{{0,3}}\d{{4}}(?![0-9A-Za-z\-])")
+_SUSPECT_ID = re.compile(r"(?<!\d)\d{6}[ \t\-]?\d{7}(?!\d)")
 _SUSPECT_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
 
 
-def suspects(text: str) -> int:
-    n = sum(len(p.findall(text)) for p in _SUSPECTS)
-    return n + (len(_SUSPECT_EMAIL.findall(text)) if "@" in text else 0)
+def suspects(text: str) -> tuple[int, int, int]:
+    """(유효 국번 전화 모양, 이메일 모양, 13자리 숫자) 의 남은 수."""
+    emails = len(_SUSPECT_EMAIL.findall(text)) if "@" in text else 0
+    return len(_SUSPECT_PHONE.findall(text)), emails, len(_SUSPECT_ID.findall(text))
 
 
 # ---------------------------------------------------------------- 읽기
@@ -544,7 +585,8 @@ def _fill_ledger(db: sqlite3.Connection, specs: Path, work: Path, award_history:
     meta = {
         "schema": SCHEMA, "data_as_of": as_of, "spec_readings_note": "AI 추정", "integrity_check": check,
         **{table: _one(db, f"select count(*) from {table}") for table in expected},
-        **dict(sorted(count.items())), "pii_remaining": remaining, "pii_suspects": loose, **checks,
+        **dict(sorted(count.items())), "pii_remaining": remaining,
+        "pii_suspect_phones": loose[0], "pii_suspect_emails": loose[1], "pii_suspect_ids": loose[2], **checks,
     }
     db.executemany("insert into meta values(?,?)", [(k, str(v)) for k, v in meta.items()])
     db.commit()
@@ -553,19 +595,20 @@ def _fill_ledger(db: sqlite3.Connection, specs: Path, work: Path, award_history:
     return {"meta": meta, "problems": problems}
 
 
-def pii_scan(db: sqlite3.Connection) -> tuple[int, int]:
-    """같은 가림 함수로 다시 훑어 한 번 더 가릴 것이 남은 글의 수(실패 사유), 느슨한 모양으로 의심되는 수(실패 아님)."""
-    left = loose = 0
+def pii_scan(db: sqlite3.Connection) -> tuple[int, tuple[int, int, int]]:
+    """같은 가림 함수로 다시 훑어 한 번 더 가릴 것이 남은 글의 수(실패 사유), 느슨한 모양으로 의심되는 (전화, 이메일, 13자리) 수(실패 아님)."""
+    left = 0
+    loose = [0, 0, 0]
     for (blob,) in db.execute("select text from spec_docs where text is not null"):
         text = zlib.decompress(blob).decode("utf-8")
         left += redact(text) != text
-        loose += suspects(text)
+        loose = [a + b for a, b in zip(loose, suspects(text), strict=True)]
     for row in db.execute("select key_specs, evidence from spec_readings"):
         for value in row:
             if value:
                 left += redact(value) != value
-                loose += suspects(value)
-    return left, loose
+                loose = [a + b for a, b in zip(loose, suspects(value), strict=True)]
+    return left, (loose[0], loose[1], loose[2])
 
 
 def write_app(path: Path, ledger: Path) -> dict[str, Any]:
@@ -679,18 +722,21 @@ def _swap(pairs: list[tuple[Path, Path]]) -> None:
 
 def run(args: argparse.Namespace) -> int:
     output, app_output = args.output.resolve(), args.app_output.resolve()
-    if output == app_output:
-        raise SystemExit("--output 과 --app-output 은 서로 다른 파일이어야 합니다.")
+    tmp = {path: path.with_name(path.name + ".building") for path in (output, app_output)}
+    prev = {path: path.with_name(path.name + ".previous") for path in (output, app_output)}
+    # 결과 두 파일과 각자의 임시·되돌림 경로 여섯 개가 하나라도 같으면(대소문자 무시) 서로 덮어쓰므로 아무것도 바꾸기 전에 거절한다
+    six = [output, app_output, *tmp.values(), *prev.values()]
+    if len({str(path).casefold() for path in six}) < len(six):
+        raise SystemExit("--output·--app-output 과 각자의 .building·.previous 경로(여섯 개)가 서로 겹칩니다. 다른 이름을 쓰세요.")
     for flag, path in (("--specs-dir", args.specs_dir), ("--work-dir", args.work_dir)):
         if not path.is_dir():
             raise SystemExit(f"{flag} 폴더가 없습니다: {path}")
     if not args.award_history.is_file():
         raise SystemExit(f"--award-history 파일이 없습니다: {args.award_history}")
-    tmp = {path: path.with_name(path.name + ".building") for path in (output, app_output)}
     # 결과·임시·되돌림 파일이 입력 파일(또는 규격서 글 폴더 안)과 겹치면 입력을 덮어쓰거나 지우게 되므로 시작 전에 거절한다
     text_dir = (args.specs_dir / "text").resolve()
     for path in (output, app_output):
-        for target in (path, tmp[path], path.with_name(path.name + ".previous")):
+        for target in (path, tmp[path], prev[path]):
             if any(_same(target, src) for src in _inputs(args)) or text_dir in target.parents:
                 raise SystemExit(f"출력 경로가 입력 파일과 겹칩니다: {target}")
     for path in (output, app_output):
