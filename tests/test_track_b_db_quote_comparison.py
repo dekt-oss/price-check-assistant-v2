@@ -680,3 +680,14 @@ def test_m40_product_class_filters_single_batch_and_live_codes(session, product,
 def test_product_class_manufacturer_names(left, right, same):
     from purchase_price.services.track_b_db_quote_comparison import _same_manufacturer
     assert _same_manufacturer(left, right) is same
+
+
+def test_asked_manufacturer_is_kept_when_only_another_maker_has_the_asked_class(session: Session) -> None:
+    for i, title in enumerate(("환자감시장치, 다른회사, M40", "의료용감시장치, 메디아나, M40")):
+        item = _item(title=title, price="4400000")
+        item["cntrctDlvrReqNo"] = str(i)
+        ingest_track_b_page(session, _page([item]))
+    session.commit()
+    query = ProductQuery(product_name="환자감시장치", manufacturer="메디아나", model_name="M40")
+    found = compare_track_b_quote(session, query, quote_unit_price=None)
+    assert "delivery:1|change:00|line:1" in {c.source_record_id for c in found.candidates}

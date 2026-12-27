@@ -179,3 +179,5 @@ def test_excluded_unit_reason_and_machine_aliases_are_escaped():
     assert "단위가 달라(SET)" not in html
     assert "단위가 달라(&lt;box&gt;) 가격 계산에서 뺌" in html
     assert '<small class="pc-ledger-out">가격 계산에서 뺌</small>' in html
+    only_other = ledger.ledger_html(rows[1:2], priced_ids={rows[0]["원천기록"]}, key="units", main_unit="대")
+    assert "단위가 달라(개) 가격 계산에서 뺌" in only_other

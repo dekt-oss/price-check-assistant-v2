@@ -3473,6 +3473,7 @@ def _render_price_sections(
             )
             st.markdown(trade_ledger.ledger_html(
                 shown_rows, priced_ids=priced_ids, key=f"{quote_key}::{period_label}", order=ledger_order,
+                main_unit=unit_split.main_unit,
             ), unsafe_allow_html=True)
         else:
             st.caption(

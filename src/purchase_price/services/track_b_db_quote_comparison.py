@@ -530,7 +530,8 @@ def rows_matching_product_class(rows: Iterable[Any], query: ProductQuery) -> lis
     if not makers:
         return rows
     others = {row.manufacturer for row in rows} - makers
-    makers |= {name for name in others if any(_same_manufacturer(name, maker) for maker in makers)}
+    known = {*makers, query.manufacturer}  # the maker asked for counts even without a row of the asked 품목
+    makers |= {name for name in others if any(_same_manufacturer(name, maker) for maker in known)}
     return [row for row in rows if row.class_key == asked or (row.manufacturer and row.manufacturer in makers)]
 
 

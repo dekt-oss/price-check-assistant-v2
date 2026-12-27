@@ -63,7 +63,7 @@ def test_in_range_pill_keeps_the_condition_caveat() -> None:
 
 
 def test_excluded_note_names_every_reason() -> None:
-    assert rl.excluded_note(result_for("many_mixed_units").summary) == " (제외 2건: 다른 단위 2(set))"
+    assert rl.excluded_note(result_for("many_mixed_units").summary) == " (제외 2건: 다른 단위 2(box))"
     assert rl.excluded_note(result_for("entry_errors_and_outlier").summary) == " (제외 2건: 1대 가격 아님 2)"
     assert rl.excluded_note(result_for("many_single_unit").summary) == ""
 

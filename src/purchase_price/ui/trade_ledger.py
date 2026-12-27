@@ -153,11 +153,12 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
     return shown, ids, order
 
 
-def ledger_html(rows, *, priced_ids, key, order="최신순") -> str:
+def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None) -> str:
     if not rows:
         return '<p class="pc-ledger-empty">이 조건에 맞는 거래가 없습니다.</p>'
     token = "ledger-" + hashlib.sha256(key.encode()).hexdigest()[:16]
     priced_units = {result_summary.unit_key(row.get("단위")) for row in rows if row.get("원천기록") in priced_ids}
+    priced_units.add(result_summary.unit_key(main_unit))  # 걸러 보면 가격에 쓴 거래가 목록에 없을 수 있다
     priced_units.discard("")
     shown = sort_rows(rows, order)[:MAX_ROWS]
     lines, details = [], []
