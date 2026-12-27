@@ -348,6 +348,21 @@ def test_ledger_supplier_row_and_selectbox_share_filter_and_year_clear() -> None
     assert next(s for s in app.selectbox if s.label == '납품업체').value == ''
 
 
+def test_supplier_tab_lists_every_supplier_it_counts() -> None:
+    state = _state(None, source=["4400000"] * 13)
+    state['track_b'] = dataclasses.replace(state['track_b'], candidates=tuple(
+        dataclasses.replace(c, supplier=f'업체{i:02}') for i, c in enumerate(state['track_b'].candidates)
+    ))
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state['home_unified_search_result'] = state
+    app.run()
+    assert not app.exception
+    assert '납품업체 13곳' in [tab.label for tab in app.tabs]
+    table = next(f for f in app.dataframe if (f.key or '').startswith('workspace_supplier_table::'))
+    assert len(table.value) == 13
+    assert not any('곳은 Excel에 있습니다' in str(c.value) for c in app.caption)
+
+
 def test_answer_texts_the_ops_check_reads_come_from_outside_the_tabs() -> None:
     """운영 점검은 탭을 누르지 않은 보이는 글을 읽는다: 이 글들이 탭 안에서 나오면 숨어 버린다(AppTest 는 가시성을 모른다)."""
 

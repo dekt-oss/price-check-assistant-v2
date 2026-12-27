@@ -3339,6 +3339,7 @@ def _render_supplier_table(supplier_table: list[dict[str, object]], *, quote_key
     st.dataframe(
         supplier_table,
         use_container_width=True,
+        height="content",
         hide_index=True,
         key=table_actions_ui.table_key(base),
         on_select=_filter_pick_callback(
@@ -3634,12 +3635,10 @@ def _render_suppliers_body(
 
     procurement_suppliers = supplier_rows(track_b)
     if procurement_suppliers:
-        supplier_table = result_summary_ui.supplier_summary_rows(procurement_suppliers)
+        supplier_table = result_summary_ui.supplier_summary_rows(procurement_suppliers, limit=None)
         _render_supplier_table(supplier_table, quote_key=quote_key)
-        hidden_suppliers = len(procurement_suppliers) - result_summary_ui.SUMMARY_ROW_LIMIT
         st.caption(
             "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
-            + (f" 나머지 {hidden_suppliers}곳은 Excel에 있습니다." if hidden_suppliers > 0 else "")
         )
     elif track_b_unavailable:
         st.warning("나라장터 가격 자료를 읽지 못해 납품업체를 확인하지 못했습니다.")
