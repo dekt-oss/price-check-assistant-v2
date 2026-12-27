@@ -11,6 +11,7 @@
   - key_specs: 규격서 핵심 문구 JSON 목록 또는 NULL. notice_no: 공고와 이어지지 않은 계약은 NULL
 - `notices(notice_no, title, posted, url, spec_urls(JSON 목록), budget, award_amount, winner, participants, award_date)`
 - `bidders(notice_no, rank, company, amount, rate, remark, lot)`: rank NULL = 탈락(remark 에 이유, 예: 낙찰하한선 미달)
+- `spec_docs(notice_no, seq, name, status, chars, url, text)`(2026-12-27 추가, 없는 옛 자료도 읽힘): 이어진 공고의 규격서 파일 글(zlib BLOB, 한 파일 20만 자까지). 통합 장부에서 뽑는다 — `2026-12-27-unified-ledger.md`
 
 model_key = 소문자로 바꾸고 `[^0-9a-z가-힣]` 를 지운 값. 한 번 만든 자료이며 자동 갱신은 아직 없다.
 
