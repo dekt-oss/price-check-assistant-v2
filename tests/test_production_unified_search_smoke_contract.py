@@ -6,7 +6,7 @@ def test_production_unified_search_smoke_uses_user_visible_result_contract() -> 
 
     assert 'DEPLOYMENT_MARKER = "#purchase-workspace-runtime-v43"' in script
     assert 'fill("DFM100")' in script
-    assert 'WORKSPACE_DIRECT_PATTERN = re.compile(r"같은 제품 거래\s*(\d+)건")' in script
+    assert 'WORKSPACE_DIRECT_PATTERN = re.compile(r"거래 내역\s*(\d+)건")' in script
     assert 'REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")' in script
     assert "workspace_match = WORKSPACE_DIRECT_PATTERN.search(body)" in script
     assert "strict_count < 1" in script
