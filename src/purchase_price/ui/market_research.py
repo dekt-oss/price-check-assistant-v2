@@ -335,7 +335,7 @@ def _candidate_rows(candidates: list[G2BDiscoveryCandidate]) -> list[dict[str, s
             "공식 품목속성": candidate.catalog_summary or "-",
             "근거": candidate.match_reason or "참고 조사 후보",
         }
-        for candidate in candidates[:10]
+        for candidate in candidates
     ]
 
 
@@ -501,3 +501,4 @@ def render_external_research_links(query: ProductQuery) -> None:
 
 # Runtime marker: the dashboard reloads a retained pre-2026-10 copy of this module (hot reload).
 PLAIN_WORDING_2026_10 = True
+ALL_CANDIDATES_V1 = True

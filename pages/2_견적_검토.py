@@ -111,6 +111,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_NO_MODEL_INFO_V1"),
     ("purchase_price.ui.quote_market_research", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.ui.quote_market_research", "ONE_PRODUCT_V1"),
+    ("purchase_price.ui.market_research", "ALL_CANDIDATES_V1"),
+    ("purchase_price.ui.quote_market_research", "QUOTE_REVIEW_ALL_NAMES_V1"),
 )
 
 

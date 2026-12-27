@@ -292,6 +292,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.widgets", "PLAIN_WORDING_2026_10"),
     ("purchase_price.ui.g2b_market_research", "PLAIN_WORDING_2026_10"),
     ("purchase_price.ui.market_research", "PLAIN_WORDING_2026_10"),
+    ("purchase_price.ui.market_research", "ALL_CANDIDATES_V1"),
     ("purchase_price.ui.same_item_compare", "PLAIN_WORDING_2026_10"),
     ("purchase_price.ui.workspace_header", "PLAIN_WORDING_2026_10C"),
     ("purchase_price.services.g2b_delivery_record", "G2B_LINK_V1"),
@@ -417,6 +418,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.category_market", "CATEGORY_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "SUPPLIER_TAB_LINK_V1"),
+    ("purchase_price.ui.result_board", "SIMILAR_MODELS_ALL_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
@@ -3574,21 +3576,13 @@ def _render_price_sections(
             st.markdown("##### 단위·조건별")
             all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
             if all_groups:
-                shown_groups = all_groups[: result_summary_ui.SUMMARY_ROW_LIMIT]
                 st.dataframe(
-                    shown_groups,
+                    all_groups,
                     use_container_width=True,
                     hide_index=True,
-                    column_config=number_columns_ui.number_column_config(shown_groups),
+                    column_config=number_columns_ui.number_column_config(all_groups),
                 )
-            st.caption(
-                "1단위 가격 기준(총액 합계 ÷ 총수량과 다를 수 있음)."
-                + (
-                    f" {len(all_groups)}가지 중 거래가 많은 {result_summary_ui.SUMMARY_ROW_LIMIT}가지만 표시합니다."
-                    if len(all_groups) > result_summary_ui.SUMMARY_ROW_LIMIT
-                    else ""
-                )
-            )
+            st.caption("1단위 가격 기준(총액 합계 ÷ 총수량과 다를 수 있음).")
     elif market_shown:
         pass
     elif track_b.status == "unavailable":
