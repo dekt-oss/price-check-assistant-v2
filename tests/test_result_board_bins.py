@@ -187,13 +187,13 @@ def test_runtime_reload_markers_end_in_dependency_order_and_exist():
     node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(
         isinstance(t, ast.Name) and t.id == '_UI_RUNTIME_MARKERS' for t in n.targets))
     markers = ast.literal_eval(node.value)
-    assert markers[-5:-2] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V2')
+    assert markers[-5:-2] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V3')
                                 for name in ['theme', 'result_layout', 'result_board'])
     assert markers[-2:] == tuple((f'purchase_price.ui.{name}', 'TRADE_LEDGER_V2') for name in ('theme', 'trade_ledger'))
     from purchase_price.ui import trade_ledger
     assert trade_ledger.TRADE_LEDGER_V2
     from purchase_price.ui import result_layout
-    assert all(module.PRICE_BINS_V2 for module in (theme, result_layout, rb))
+    assert all(module.PRICE_BINS_V3 for module in (theme, result_layout, rb))
 
 
 def test_zero_quote_is_not_drawn():
