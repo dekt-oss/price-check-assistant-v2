@@ -29,8 +29,11 @@ def load() -> dict[str, Any]:
     return dict(payload["items"]) if payload.get("schema") == SCHEMA else {}
 
 
-def matching(items: Mapping[str, Any], codes: Iterable[str]) -> list[dict[str, Any]]:
-    return [items[code] for code in sorted(set(codes)) if code in items]
+def matching(items: Mapping[str, Any], codes: Iterable[str], name: str = "") -> list[dict[str, Any]]:
+    """The 품목 of these 세부품명 codes, or whose name holds the searched word ("환자감시")."""
+
+    wanted, word = set(codes), "".join(name.split())
+    return [item for code, item in sorted(items.items()) if code in wanted or (len(word) >= 3 and word in item["name"])]
 
 
 def page_html(item: Mapping[str, Any]) -> str:
@@ -38,13 +41,13 @@ def page_html(item: Mapping[str, Any]) -> str:
     return _PAGE.replace("__DATA__", json.dumps(item, ensure_ascii=False).replace("<", "\\u003c"))
 
 
-def render(codes: Iterable[str]) -> None:
+def render(codes: Iterable[str] = (), *, name: str = "") -> None:
     """One box per 품목 that has conditions; draws nothing when there is none or the file cannot be read."""
 
     if os.environ.get("PRICE_CHECK_SPEC_CONDITIONS", "1").strip() == "0":
         return
     try:
-        for item in matching(load(), codes):
+        for item in matching(load(), codes, name):
             page = page_html(item)
             with st.expander(f"다른 병원 규격 조건 — {item['name']} · 의료기관 {item['institutions']:,}곳의 규격서"):
                 st.iframe(page)

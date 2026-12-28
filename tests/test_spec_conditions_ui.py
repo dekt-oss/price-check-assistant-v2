@@ -15,6 +15,12 @@ def test_only_items_of_the_searched_codes_are_shown() -> None:
     assert view.matching({"4227220901": ITEM}, ["1"]) == []
 
 
+def test_a_category_word_finds_the_item_by_name() -> None:
+    items = {"4227220901": ITEM}
+    assert view.matching(items, (), "인공 호흡기") == [ITEM]
+    assert view.matching(items, (), "심장충격기") == view.matching(items, (), "기") == view.matching(items, ()) == []
+
+
 def test_a_tender_sentence_cannot_close_the_script_tag() -> None:
     page = view.page_html(ITEM)
     assert "__DATA__" not in page
