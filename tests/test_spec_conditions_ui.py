@@ -28,6 +28,34 @@ def test_a_tender_sentence_cannot_close_the_script_tag() -> None:
     assert "3년 무상 \\u003c/script>" in page
 
 
+def test_the_page_starts_short_and_can_shrink_again() -> None:
+    page = view.page_html(ITEM)
+    assert "SHOWN=3" in page and "나머지 ${n-SHOWN}곳 더 보기" in page and "'닫기'" in page
+    assert "ResizeObserver" in page and "빠진 곳이 있을 수 있습니다" in page and "원문은 ${n}곳만" in page
+    assert "aria-expanded" in page and "tabIndex:0" in page and "max-height:480px" in page and "scrollHeight>w.clientHeight" in page
+    assert "2*t.count>c.found" in page and "pct(t.count,c.found)>50" not in page
+    assert "${D.institutions}곳 중 ${x.found}곳이 적음" in page and "c.found<5" in page and "'대다수':'가장 많음'" in page
+    assert ".list .bar{display:none}" in page
+    assert "all||w.scrollHeight" not in page and "new ResizeObserver(()=>{reach();" in page and "removeAttribute" in page
+    assert 'id="draft"' not in page and "담기" not in page and "clipboard" not in page
+
+
+def test_at_most_three_boxes_exact_name_then_widest_first() -> None:
+    items = {str(i): {**ITEM, "name": f"감시장치{i}", "institutions": i} for i in range(5)}
+    items["x"] = {**ITEM, "name": "환자감시장치", "institutions": 1}
+    assert [i["institutions"] for i in view.matching(items, (), "감시장치")] == [4, 3, 2]
+    assert view.matching(items, (), "환자 감시장치")[0]["name"] == "환자감시장치"
+    assert [i["institutions"] for i in view.matching(items, list(items))] == [4, 3, 2]
+    assert view.STATE_NAME == "spec-conditions-v2" and view.SPEC_CONDITIONS_V4
+
+
+def test_a_name_with_spaces_is_found_and_ranked_as_exact() -> None:
+    carm = {**ITEM, "name": "이미지인텐시화이어엑스선투시촬영장치(C arm)", "institutions": 1}
+    other = {**ITEM, "name": "이미지인텐시화이어엑스선투시촬영장치(C arm)보조", "institutions": 9}
+    assert view.matching({"a": carm}, (), "이미지인텐시화이어엑스선투시촬영장치(C arm)") == [carm]
+    assert view.matching({"a": other, "b": carm}, (), "이미지인텐시화이어엑스선투시촬영장치(Carm)")[0] is carm
+
+
 def test_an_unknown_file_layout_or_a_missing_file_gives_no_items(monkeypatch) -> None:
     for payload, expected in ((None, {}), ({"schema": "other", "items": {"1": ITEM}}, {}), ({"schema": view.SCHEMA, "items": {"1": ITEM}}, {"1": ITEM})):
         store = type("Store", (), {"read_json": lambda self, name, payload=payload: payload})()

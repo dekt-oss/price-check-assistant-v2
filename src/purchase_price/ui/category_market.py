@@ -51,6 +51,8 @@ from purchase_price.ui.theme import (
 )
 
 CATEGORY_REFERENCE_V1 = True
+# Runtime marker (2026-12-28): 계산에서 뺀 거래 and the models without a price are folded lines.
+CATEGORY_MARKET_FOLDED_V1 = True
 CATEGORY_MARKET_V1 = True
 # Runtime marker: the block names the 거래 기간 it was limited to (2026-10-10).
 CATEGORY_MARKET_PERIOD_V1 = True
@@ -105,22 +107,22 @@ CSS = """
 .cm-basis-fold[open] > summary {margin-bottom:4px;}
 .cm-cq .pc-metrics {margin:0 0 13px 0;}
 .cm-cq .pc-metric .pc-value {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.cm-grid {display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:13px; margin:0 0 6px 0;}
+.cm-grid {display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:13px; margin:0 0 6px 0;}
 .cm-grid > .pc-card {padding:18px 20px;}
+.cm-grid > .pc-card:only-child {grid-column:1/-1;}
 .cm-card-title {font-size:15px; font-weight:800; color:var(--pc-navy); margin:0 0 10px 0; letter-spacing:-0.3px;}
 .cm-card-title span {font-size:12px; font-weight:400; color:var(--pc-muted); margin-left:6px;}
-.cm-grid .pc-table td, .cm-grid .pc-table th {padding:9px 10px;}
+.cm-grid .pc-table td, .cm-grid .pc-table th {padding:7px 8px; white-space:nowrap;}
 .cm-grid .pc-table td:first-child {font-weight:700; color:#4a524c;}
 .cm-empty {font-size:12px; color:#667069; line-height:1.6; margin:8px 0 0 0;}
-.cm-recent {margin:14px 0 0 0; padding-top:12px; border-top:1px solid #e3e3dd;}
-.cm-recent-title {font-size:12px; font-weight:700; color:#667069; margin:0 0 6px 0;}
-.cm-recent-row {display:flex; gap:10px; align-items:baseline; font-size:12px; color:#4a524c; line-height:1.5;
-  padding:4px 0;}
+.cm-recent-row {display:flex; flex-wrap:wrap; gap:1px 10px; align-items:baseline; font-size:12px; color:#4a524c;
+  line-height:1.5; padding:7px 0; border-top:1px solid #e3e3dd;}
 .cm-recent-row .cm-date {color:#667069; flex:none; width:78px; font-variant-numeric:tabular-nums;}
-.cm-recent-row .cm-who {flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.cm-recent-row .cm-price {flex:none; font-weight:700; color:var(--pc-navy); font-variant-numeric:tabular-nums;}
-/* 흰 상자에 왼쪽 경고색 선: 통째 노란 바탕은 안전 경고보다 튄다. */
-.cm-excluded {border-left:3px solid var(--pc-warning) !important;}
+.cm-recent-row .cm-who {order:3; flex:1 1 100%; overflow-wrap:anywhere;}
+.cm-recent-row .cm-price {flex:none; margin-left:auto; font-weight:700; color:var(--pc-navy); font-variant-numeric:tabular-nums;}
+.cm-excluded {margin:0 0 6px 0;}
+.cm-excluded > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
+.cm-excluded[open] > summary {margin-bottom:8px;}
 .cm-excluded ul {list-style:none; margin:0; padding:0;}
 .cm-excluded li {position:relative; font-size:12.5px; color:var(--pc-text); line-height:1.55; padding:0 0 0 14px; margin:0 0 7px 0;
   word-break:keep-all;}
@@ -174,9 +176,6 @@ CSS = """
   .cm-grid > .pc-card {padding:16px 14px;}
   .cm-card-title span {display:block; margin:2px 0 0 0;}
   .cm-grid .pc-table td, .cm-grid .pc-table th {white-space:nowrap; padding:9px 7px;}
-  .cm-recent-row {flex-wrap:wrap; row-gap:1px;}
-  .cm-recent-row .cm-price {margin-left:auto;}
-  .cm-recent-row .cm-who {order:3; flex:1 1 100%; white-space:normal; overflow:visible;}
 }
 @container (max-width: 420px) {
   .cm-cq .pc-metrics {grid-template-columns:1fr;}
@@ -358,7 +357,7 @@ def year_table_html(market: CategoryMarket) -> str:
     return (
         f'<div class="pc-card">{title}<table class="pc-table"><thead><tr><th>연도</th><th class="pc-num">건수</th>'
         f'<th class="pc-num">가운데 값</th><th class="pc-num">최저 ~ 최고</th></tr></thead>'
-        f"<tbody>{rows}</tbody></table>{unit_note}{recent_html(market)}</div>"
+        f"<tbody>{rows}</tbody></table>{unit_note}</div>"
     )
 
 
@@ -399,7 +398,7 @@ def recent_html(market: CategoryMarket, *, limit: int = RECENT_SHOWN) -> str:
         for trade, count in groups
     )
     return (
-        '<div class="cm-recent"><div class="cm-recent-title">최근 장비 구매 · 전체는 아래 ‘도입 기관’</div>'
+        '<div class="pc-card"><div class="cm-card-title">최근 장비 구매<span>전체는 아래 ‘도입 기관’</span></div>'
         f"{lines}</div>"
     )
 
@@ -415,10 +414,11 @@ def exclusion_box_html(market: CategoryMarket) -> str:
             example = f"<br><span>예: 「{esc(exclusion.examples[0])}」</span>" if exclusion.examples else ""
         items.append(f"<li><b>{esc(exclusion.label)} {exclusion.count:,}건</b> · {where}{example}</li>")
     body = "<ul>" + "".join(items) + "</ul>" if items else '<p class="cm-empty">뺀 거래가 없습니다.</p>'
+    count = sum(exclusion.count for exclusion in market.exclusions)
     return (
-        '<div class="pc-card cm-excluded" id="category-market-rules-v1">'
-        '<div class="cm-card-title">계산에서 뺀 거래</div>'
-        f'{body}<details class="cm-basis-fold"><summary>제외 기준</summary><div class="cm-rule">{esc(RULE_NOTE)}</div></details></div>'
+        '<details class="cm-excluded" id="category-market-rules-v1">'
+        f'<summary>계산에서 뺀 거래 {count:,}건 · 제외 기준</summary>'
+        f'{body}<div class="cm-rule">{esc(RULE_NOTE)}</div></details>'
     )
 
 
@@ -473,7 +473,8 @@ def summary_html(
         CSS
         + f'<div class="cm-cq" id="category-market-v1">{head}</div>'
         + metric_cards_html(market, other_models=not has_direct and not show_headline)
-        + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{exclusion_box_html(market)}</div></div>'
+        + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{recent_html(market)}</div>'
+        + f'{exclusion_box_html(market)}</div>'
     )
 
 
@@ -904,11 +905,11 @@ def _render_models(
         st.markdown(f"**나라장터 거래 가격이 있는 모델 {len(priced):,}개**")
         _model_table(priced, key=f"cm_models::{key}")
     if unpriced:
-        st.markdown(f"**거래 가격이 없는 모델 {len(unpriced):,}개** (나라장터 거래 없음·조회 불가)")
-        _model_table(
-            [{name: value for name, value in row.items() if name not in PRICE_COLUMNS} for row in unpriced],
-            key=f"cm_models_rest::{key}",
-        )
+        with st.expander(f"거래 가격이 없는 모델 {len(unpriced):,}개 (나라장터 거래 없음·조회 불가)"):
+            _model_table(
+                [{name: value for name, value in row.items() if name not in PRICE_COLUMNS} for row in unpriced],
+                key=f"cm_models_rest::{key}",
+            )
     st.caption(models_table_caption(market, count_note))
 
 
