@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Public-price search and review assistant PoC for purchasing workflows"
 requires-python = ">=3.11"
 dependencies = [
-  "streamlit>=1.40,<2",
+  "streamlit>=1.63,<2",
   "sqlalchemy>=2.0,<3",
   "alembic>=1.14,<2",
   "psycopg[binary]>=3.2,<4",
