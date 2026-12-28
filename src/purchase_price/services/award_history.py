@@ -8,6 +8,7 @@ Budgets and award totals are reference only: never a same-product unit price, ne
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import closing
@@ -22,7 +23,8 @@ PREFIX = "derived/v1/award-history"
 STATE_NAME = "award-history-current"
 # award_raw: 낙찰액 as the API gave it. `award_amount` follows the radar rule (under 1만 원 = 미기재), but 6% of
 # award rows are under 1만 원 (단가 입찰), and refetching five years costs about 1,500 calls.
-COLUMNS = (*radar.COLUMNS, "quantity", "unit", "url", "notice_kind", "award_lots", "award_raw")
+COLUMNS = (*radar.COLUMNS, "quantity", "unit", "url", "notice_kind", "award_lots", "award_raw", "spec_url")
+SPEC_LINK_V1 = True  # 표식: 규격서 링크를 첨부 순서가 아니라 파일 이름으로 고른다
 MEDICAL_SEGMENT = "42"  # 물품분류 앞 두 자리: 의료기기. 41(실험·검체)은 의료 밖 장비가 섞여 첫 버전에서 뺀다.
 PAGE_SIZE = 999  # the largest page both services answered (2026-12-24): about 6 calls a week instead of 50
 KINDS = ("bid", "award")
@@ -90,6 +92,20 @@ def _award_items(awards: Iterable[Mapping[str, Any]]) -> Iterator[tuple[dict[str
         }, len(items)
 
 
+def spec_link(files: Iterable[tuple[str | None, str | None]]) -> str | None:
+    """The 규격서 among a notice's attachments (name, url), by file name. None when no name says so, or when
+    several do (one per 품목): the reader then opens the notice. The first attachment is nearly always the 공고문."""
+
+    found = []
+    for name, url in files:
+        name = re.sub(r"규격\s*[·ㆍ,./&+_및]*\s*가격", "", name or "")  # 「규격·가격 동시입찰」 공고문
+        if url and re.search("규격서|사양서|시방서", name) and not re.search(
+            "공고|확인|신청|제안|비교|사유|검토|서약|평가|동의", name
+        ):
+            found.append(url)
+    return found[0] if len(found) == 1 else None
+
+
 def rows(raw: Mapping[str, list[dict[str, Any]]], known_bids: Collection[str] = ()) -> list[dict[str, Any]]:
     """Medical bid notices, and the awards of those notices or of `known_bids` (already in the snapshot)."""
 
@@ -105,6 +121,9 @@ def rows(raw: Mapping[str, list[dict[str, Any]]], known_bids: Collection[str] = 
                 "notice_kind": _text(item, "ntceKindNm"),
                 "award_lots": None,
                 "award_raw": None,
+                "spec_url": spec_link(
+                    (_text(item, f"ntceSpecFileNm{i}"), _text(item, f"ntceSpecDocUrl{i}")) for i in range(1, 11)
+                ),
             })
     wanted = {row["notice_no"] for row in bids} | set(known_bids)
     awards = []
@@ -112,7 +131,7 @@ def rows(raw: Mapping[str, list[dict[str, Any]]], known_bids: Collection[str] = 
         if row := radar.normalize("award", item, None):
             awards.append({
                 **row, "_drop": False, "quantity": None, "unit": None, "url": None, "notice_kind": None,
-                "award_lots": lot_count, "award_raw": _text(item, "sucsfbidAmt"),
+                "award_lots": lot_count, "award_raw": _text(item, "sucsfbidAmt"), "spec_url": None,
             })
     return bids + awards
 
@@ -142,11 +161,13 @@ def lookup(path: Path | str, codes: Iterable[str]) -> tuple[list[dict[str, Any]]
         meta = dict(db.execute("SELECT key, value FROM meta").fetchall())
         if meta.get("schema") != SCHEMA:
             raise ValueError(f"not a {SCHEMA} snapshot: {meta.get('schema')}")
+        # Snapshots written before 2026-12-28 have no spec_url: the table then links the notice only.
+        spec = "b.spec_url" if "spec_url" in {r[1] for r in db.execute("PRAGMA table_info(notices)")} else "NULL"
         found = [
             dict(row)
             for row in db.execute(
                 f"""SELECT b.notice_no, b.posted, b.institution, b.title, b.detail_name, b.quantity, b.unit,
-                           b.budget, b.estimate, b.spec_urls, b.url, b.notice_kind,
+                           b.budget, b.estimate, {spec} AS spec_url, b.url, b.notice_kind,
                            a.notice_no IS NOT NULL AS awarded, a.posted AS award_date, a.award_amount,
                            a.award_raw, a.award_lots, a.winner
                     FROM notices b LEFT JOIN notices a ON a.kind = 'award' AND a.notice_no = b.notice_no

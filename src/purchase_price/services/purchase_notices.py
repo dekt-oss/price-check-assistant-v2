@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import sqlite3
 from collections import Counter, defaultdict
@@ -105,7 +104,6 @@ def purchases(history: Iterable[Mapping[str, Any]], radar_rows: Iterable[Mapping
         bid = bids.get(notice_no) or award
         if bid.get("notice_kind") == "취소공고":
             continue
-        urls = json.loads(bid.get("spec_urls") or "[]")
         row = {
             "notice_no": notice_no,
             "posted": bid.get("posted"),
@@ -123,7 +121,6 @@ def purchases(history: Iterable[Mapping[str, Any]], radar_rows: Iterable[Mapping
             "award_lots": award.get("award_lots"),
             "winner": award.get("winner"),
             "url": bid.get("url"),
-            "spec_url": urls[0] if urls else None,
         }
         out.append({**row, "unit_award": unit_award(row)})
     return _without_reposts(sorted(out, key=lambda r: (r["posted"] or "", r["notice_no"]), reverse=True))
