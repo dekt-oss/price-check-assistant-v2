@@ -72,6 +72,7 @@ def run(days: int, *, end: date, dry_run: bool, output: Path | None, target: str
             with tempfile.TemporaryDirectory() as tmp:
                 ref = R2ServingIndexRef(current["key"], current["sha256"], 0, 0)
                 existing, _ = radar.read_sqlite(store.download_sqlite(ref, Path(tmp) / "current.sqlite"), schema=schema)
+            existing = [{**dict.fromkeys(columns), **row} for row in existing]  # a column added since: empty
 
     begin = end - timedelta(days=days - 1)
     as_of = end

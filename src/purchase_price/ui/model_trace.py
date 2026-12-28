@@ -12,6 +12,7 @@ from purchase_price.ui import result_board, result_layout
 from purchase_price.ui.number_columns import number, number_column_config
 
 NO_NOTICE = '이 계약과 이어지는 나라장터 입찰 공고를 찾지 못했습니다(수의계약이거나 자체 시스템 입찰일 수 있음).'
+ATTACHMENT_LABEL_V1 = True  # 표식: 첨부는 규격서가 아닐 수 있어 「첨부 n」으로 적는다
 NO_BIDDERS = '이 공고의 참여업체 명단은 아직 모으지 않았거나 공개되지 않았습니다. 공고 원문에서 확인하세요.'
 
 
@@ -60,7 +61,7 @@ def render_detail(path, row):
                 st.link_button('공고 원문', url)
             for i, url in enumerate(_list(notice.get('spec_urls')), 1):
                 if safe_url(url):
-                    st.link_button(f'규격서 {i}', url)
+                    st.link_button(f'첨부 {i}', url)
     specs = _list(row.get('key_specs'))
     if specs:
         st.text('규격 핵심\n' + '\n'.join(specs))

@@ -35,6 +35,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_board", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.model_trace", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.ui.model_trace", "ONE_MARKET_PRICE_V1"),
+    ("purchase_price.ui.model_trace", "ATTACHMENT_LABEL_V1"),
 )
 for _name, _marker in _UI_RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)

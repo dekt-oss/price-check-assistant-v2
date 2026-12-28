@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 from collections.abc import Mapping, Sequence
@@ -25,6 +24,7 @@ NOTE = (
     "단가계약 공고는 총액 대신 단가가 적혀 있을 수 있습니다. "
     "자체 조달시스템으로 개찰한 공고(대학병원 대부분)는 나라장터에 낙찰 기록이 없습니다."
 )
+SPEC_LINK_V1 = True  # 표식: 규격서 칸은 이름으로 확인된 규격서만 연다
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-award-history"
 
 
@@ -67,7 +67,6 @@ def _remark(row: Mapping[str, Any]) -> str:
 def table_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for row in rows:
-        urls = json.loads(row.get("spec_urls") or "[]")
         out.append(
             {
                 "공고일": row.get("posted") or "미확인",
@@ -80,7 +79,7 @@ def table_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "낙찰업체": row.get("winner") or "",
                 "낙찰일": row.get("award_date") or "",
                 "비고": _remark(row),
-                "규격서": urls[0] if urls else None,
+                "규격서": row.get("spec_url"),
                 "원문": row.get("url"),
             }
         )

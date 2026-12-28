@@ -404,6 +404,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.recent_reviews", "RECENT_REVIEWS_V1"),
     # 2026-12-24 공공 입찰 기록: download_current takes the award-history snapshot's names.
     ("purchase_price.services.equipment_radar", "AWARD_HISTORY_V1"),
+    # 2026-12-28 규격서 링크: 이름으로 고른 규격서(서비스 먼저, 그것을 쓰는 화면 모듈 나중).
+    ("purchase_price.services.award_history", "SPEC_LINK_V1"),
+    ("purchase_price.ui.award_history", "SPEC_LINK_V1"),
     # 2026-12: 결과 화면 글 줄이기(theme → result_layout → category_market 순).
     ("purchase_price.ui.theme", "THEME_COMPACT_CHECKS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_COMPACT_TEXT_V1"),
