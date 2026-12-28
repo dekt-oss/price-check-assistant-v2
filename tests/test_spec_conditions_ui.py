@@ -30,8 +30,19 @@ def test_a_tender_sentence_cannot_close_the_script_tag() -> None:
 
 def test_the_page_starts_short_and_can_shrink_again() -> None:
     page = view.page_html(ITEM)
-    assert "SHOWN=1" in page and '<div class="draft" id="draft" hidden>' in page
-    assert "ResizeObserver" in page and "빠진 곳이 있을 수 있습니다" in page
+    assert "SHOWN=3" in page and "나머지 ${n-SHOWN}곳 더 보기" in page and "'닫기'" in page
+    assert "ResizeObserver" in page and "빠진 곳이 있을 수 있습니다" in page and "원문은 ${n}곳만" in page
+    assert "aria-expanded" in page and "tabIndex:0" in page and "max-height:480px" in page
+    assert 'id="draft"' not in page and "담기" not in page and "clipboard" not in page
+
+
+def test_at_most_three_boxes_exact_name_then_widest_first() -> None:
+    items = {str(i): {**ITEM, "name": f"감시장치{i}", "institutions": i} for i in range(5)}
+    items["x"] = {**ITEM, "name": "환자감시장치", "institutions": 1}
+    assert [i["institutions"] for i in view.matching(items, (), "감시장치")] == [4, 3, 2]
+    assert view.matching(items, (), "환자 감시장치")[0]["name"] == "환자감시장치"
+    assert [i["institutions"] for i in view.matching(items, list(items))] == [4, 3, 2]
+    assert view.STATE_NAME == "spec-conditions-v2" and view.SPEC_CONDITIONS_V4
 
 
 def test_an_unknown_file_layout_or_a_missing_file_gives_no_items(monkeypatch) -> None:
