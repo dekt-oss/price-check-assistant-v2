@@ -28,8 +28,6 @@ from purchase_price.services import model_trace as trace
 SCHEMA = "unified-ledger-sqlite-v1"
 LEDGER_PREFIX = "derived/v1/unified-ledger"
 LEDGER_STATE = "unified-ledger-current"
-APP_TEXT_LIMIT = 200_000
-TRUNCATED = "\n…(글이 길어 여기까지만 담았습니다. 나머지는 규격서 링크에서 확인하세요)"
 MASK = "[가림]"
 KINDS = {"E": "의료장비", "F": "의료비품", "S": "소모품"}
 SHOW = {
@@ -382,6 +380,7 @@ def role_of(name: str) -> str:
     """규격서가 먼저. zip 안 파일은 `::` 뒤 이름을 먼저 보고, 없으면 바깥 이름으로 판단한다."""
     outer, _, inner = name.partition("::")
     for text in ((inner, outer) if inner else (outer,)):
+        text = re.sub(r"규격\s*[·ㆍ,./&+_및]*\s*가격", "", text)  # 「규격·가격 동시입찰」 공고문
         if re.search("규격|사양|시방|내역|제원", text):
             return "규격서"
         if re.search("공고|계약|입찰|청렴|서약|유의", text):
@@ -480,7 +479,6 @@ create table meta(key text primary key,value text);
 create table trades(id integer primary key,basis text,model text,model_key text,maker text,item text,item_code text,kind text,date text,institution text,contract_no text,notice_no text,title text,quantity real,unit text,unit_price real,price_note text,total_amount real,supplier text,contract_type text,key_specs text);
 create table notices(notice_no text primary key,title text,posted text,url text,spec_urls text,budget integer,award_amount integer,winner text,participants integer,award_date text);
 create table bidders(notice_no text,rank integer,company text,amount integer,rate real,remark text,lot text);
-create table spec_docs(notice_no text,seq integer,name text,status text,chars integer,url text,text blob);
 """
 _LINKED = "SELECT DISTINCT notice_no FROM trades WHERE notice_no IS NOT NULL"
 
@@ -578,7 +576,6 @@ def _fill_ledger(db: sqlite3.Connection, specs: Path, work: Path, award_history:
         "app_trades": "select count(*) from trades",
         "app_notices": f"select count(*) from notices where notice_no in ({_LINKED})",
         "app_bidders": f"select count(*) from bidders where notice_no in ({_LINKED})",
-        "app_spec_docs": f"select count(*) from spec_docs where role = '규격서' and notice_no in ({_LINKED})",
     }
     checks = {key: _one(db, sql) for key, sql in orphans.items()}
     checks["app_bidder_notices"] = linked_with_line
@@ -617,7 +614,7 @@ def write_app(path: Path, ledger: Path) -> dict[str, Any]:
 
 
 def _fill_app(db: sqlite3.Connection, ledger: Path) -> dict[str, Any]:
-    """앱 자료(model-trace-sqlite-v1): 통합 DB 에서만 뽑는다. 거래와 이어진 공고만, 규격서 글은 한 파일 20만 자까지."""
+    """앱 자료(model-trace-sqlite-v1): 통합 DB 에서만 뽑는다. 거래와 이어진 공고만, 규격서 글은 싣지 않는다."""
     _fast(db)
     db.executescript(_APP_DDL)
     db.execute("attach database ? as led", (ledger.resolve().as_uri() + "?mode=ro",))
@@ -628,24 +625,9 @@ def _fill_app(db: sqlite3.Connection, ledger: Path) -> dict[str, Any]:
     db.execute(
         "insert into bidders select notice_no,rank,company,amount,rate,remark,lot from led.bidders "
         "where notice_no in (select notice_no from led.trades where notice_no is not null) order by rowid")
-    cursor = db.execute(
-        "select notice_no,seq,name,status,chars,url,text from led.spec_docs where role = '규격서' "
-        "and notice_no in (select notice_no from led.trades where notice_no is not null) order by id")
-    batch = []
-    for notice_no, seq, name, status, chars, url, blob in cursor:
-        if blob is not None and (chars or 0) > APP_TEXT_LIMIT:
-            text = zlib.decompress(blob).decode("utf-8")
-            if len(text) > APP_TEXT_LIMIT:
-                blob = zlib.compress((text[:APP_TEXT_LIMIT] + TRUNCATED).encode("utf-8"))
-        batch.append((notice_no, seq, name, status, chars, url, blob))
-        if len(batch) >= 500:
-            db.executemany("insert into spec_docs values(?,?,?,?,?,?,?)", batch)
-            batch.clear()
-    db.executemany("insert into spec_docs values(?,?,?,?,?,?,?)", batch)
     db.execute("create index trades_model_key on trades(model_key)")
     db.execute("create index bidders_notice_no on bidders(notice_no)")
-    db.execute("create index spec_docs_notice_no on spec_docs(notice_no)")
-    counts = {t: _one(db, f"select count(*) from {t}") for t in ("trades", "notices", "bidders", "spec_docs")}
+    counts = {t: _one(db, f"select count(*) from {t}") for t in ("trades", "notices", "bidders")}
     bidder_notices = int(db.execute("select value from led.meta where key='app_bidder_notices'").fetchone()[0])
     db.executemany("insert into meta values(?,?)", [
         ("schema", trace.SCHEMA), ("data_as_of", db.execute("select value from led.meta where key='data_as_of'").fetchone()[0]),
@@ -658,8 +640,7 @@ def _fill_app(db: sqlite3.Connection, ledger: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------- 점검·올리기·명령
 def verify_app(app: dict[str, Any], meta: dict[str, Any]) -> list[str]:
     problems = [] if app["integrity_check"] == "ok" else [f"앱 자료 integrity_check: {app['integrity_check']}"]
-    for key, table in (("app_trades", "trades"), ("app_notices", "notices"), ("app_bidders", "bidders"),
-                       ("app_spec_docs", "spec_docs")):
+    for key, table in (("app_trades", "trades"), ("app_notices", "notices"), ("app_bidders", "bidders")):
         if app[table] != meta[key]:
             problems.append(f"앱 자료 {table} {app[table]}줄이 통합 DB 에서 뽑아야 할 {meta[key]}줄과 다릅니다")
     if app["bidder_notices"] != meta["app_bidder_notices"]:
