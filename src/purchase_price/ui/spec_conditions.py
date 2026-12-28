@@ -110,6 +110,11 @@ function quotes(v){
   if(n>SHOWN){const m=el('button',all?'닫기':`나머지 ${n-SHOWN}곳 더 보기`,{className:'more',id:'more',onclick:()=>{all=!all;draw('more')}});m.setAttribute('aria-expanded',all);box.append(m)}
   if(n<v.count)box.append(el('p',`원문은 ${n}곳만 실려 있습니다.`));
   return box}
+function reach(){  // focusable only while it really scrolls; also runs when the folded box opens or resizes
+  const w=document.querySelector('.qs');if(!w)return;
+  const on=w.scrollHeight>w.clientHeight;if(on===w.hasAttribute('tabindex'))return;
+  if(on)Object.assign(w,{tabIndex:0,role:'region'}),w.setAttribute('aria-label','규격서 원문 목록');
+  else['tabindex','role','aria-label'].forEach(a=>w.removeAttribute(a))}
 function draw(focus){
   const list=$('list'),det=$('det'),c=C[ci],v=c.values[vi];let group='';list.replaceChildren();det.replaceChildren();
   C.forEach((x,i)=>{if(x.group!==group)list.append(el('div',group=x.group,{className:'grp'}));
@@ -126,12 +131,11 @@ function draw(focus){
     if(i===0&&mark(c))name.append(el('span',mark(c),{className:'tag'}));
     b.append(name,bar(x.count,c.found),el('span',`${x.count}곳 · ${pct(x.count,c.found)}%`));vals.append(b)});
   det.append(vals,quotes(v));
-  const w=det.querySelector('.qs');  // focusable only when it scrolls
-  if(all||w.scrollHeight>w.clientHeight)Object.assign(w,{tabIndex:0,role:'region'}),w.setAttribute('aria-label','규격서 원문 목록');
+  reach();
   if(focus)$(focus).focus();
 }
 // Streamlit grows the frame with its page but never shrinks it: set the height ourselves.
-new ResizeObserver(()=>{const f=window.frameElement,h=Math.ceil(document.body.getBoundingClientRect().height);
+new ResizeObserver(()=>{reach();const f=window.frameElement,h=Math.ceil(document.body.getBoundingClientRect().height);
   if(f&&h>20)f.style.height=h+'px'}).observe(document.body);  // 0 while the box is folded
 draw();
 </script></body></html>"""

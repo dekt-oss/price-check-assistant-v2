@@ -36,6 +36,7 @@ def test_the_page_starts_short_and_can_shrink_again() -> None:
     assert "2*t.count>c.found" in page and "pct(t.count,c.found)>50" not in page
     assert "${D.institutions}곳 중 ${x.found}곳이 적음" in page and "c.found<5" in page and "'대다수':'가장 많음'" in page
     assert ".list .bar{display:none}" in page
+    assert "all||w.scrollHeight" not in page and "new ResizeObserver(()=>{reach();" in page and "removeAttribute" in page
     assert 'id="draft"' not in page and "담기" not in page and "clipboard" not in page
 
 
