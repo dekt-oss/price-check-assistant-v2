@@ -5132,7 +5132,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
             spec_conditions_ui.render(code.code for code in category_market.codes)
         elif any_direct:
             # 식약처 허가번호를 못 찾은 모델: 그 모델이 실제로 거래된 세부품명으로 찾는다.
-            own_code = product_identity_ui.detail_class_of(strict_comparison_candidates(track_b))[1]
+            own_code = product_identity_ui.detail_class_of(strict_comparison_candidates(state["track_b"]))[1]
             spec_conditions_ui.render([own_code])
 
     # 거래가 없으면 같은 품목 시세 카드를 먼저, 비슷한 모델·공공 입찰 기록을 그 뒤에 둔다.
