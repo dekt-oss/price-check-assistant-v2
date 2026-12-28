@@ -250,6 +250,7 @@ def test_lookup_refuses_a_radar_snapshot(tmp_path: Path) -> None:
     (["공고문.hwp", "구매계약 일반조건 및 규격서.hwp"], 1),
     (["공고문.hwp", "규격서.hwp", "규격확인서.hwp"], 1),
     (["공고문.hwp", "규격서-A.hwp", "규격서-B.hwp"], None),  # one per item: which one is unknown
+    (["공고문.hwp", "규격서 작성요령.hwp", "규격서.hwp"], 2),
     (["공고문.hwp", "물품내역서.xlsx", None], None),
 ])
 def test_spec_link_is_chosen_by_file_name(names, picked) -> None:

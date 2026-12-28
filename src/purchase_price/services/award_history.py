@@ -100,7 +100,7 @@ def spec_link(files: Iterable[tuple[str | None, str | None]]) -> str | None:
     for name, url in files:
         name = re.sub(r"규격\s*[·ㆍ,./&+_및]*\s*가격", "", name or "")  # 「규격·가격 동시입찰」 공고문
         if url and re.search("규격서|사양서|시방서", name) and not re.search(
-            "공고|확인|신청|제안|비교|사유|검토|서약|평가|동의", name
+            "공고|확인|신청|제안|비교|사유|검토|서약|평가|동의|요령|안내|양식", name
         ):
             found.append(url)
     return found[0] if len(found) == 1 else None
