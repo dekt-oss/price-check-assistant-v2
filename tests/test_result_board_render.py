@@ -547,3 +547,18 @@ def test_nothing_found_page_also_waits_for_the_late_recall_answer() -> None:
     late.set_result(_recall("failure"))
     app.run()
     assert _retry_buttons(app)
+
+
+def test_spec_conditions_follow_the_models_own_trades_when_no_permit_was_found(monkeypatch) -> None:
+    from purchase_price.ui import spec_conditions
+
+    asked: list[list[str]] = []
+    monkeypatch.setattr(spec_conditions, "render", lambda codes=(), *, name="": asked.append(list(codes)))
+    state = _state(None)
+    rows = tuple(dataclasses.replace(row, detail_code="4218190401") for row in state["track_b"].candidates)
+    state["track_b"] = dataclasses.replace(state["track_b"], candidates=rows)
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = state
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert asked == [["4218190401"]]
