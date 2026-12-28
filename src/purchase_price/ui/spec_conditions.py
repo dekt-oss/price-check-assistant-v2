@@ -69,9 +69,10 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px soli
 .main{display:grid;grid-template-columns:280px 1fr}
 .list{border-right:1px solid #e3e3dd;padding:8px}
 .grp{font-size:13px;color:#4a524c;padding:8px 10px 4px}
-.list button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:8px 10px}
+.list button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 10px}
 .list button:hover{background:#f7f7f4}.list button[aria-pressed=true]{background:#e7f2ee}
-.list span{display:block;font-size:13px;color:#4a524c}.list b{display:block;font-size:17px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.row>span:first-child{min-width:0}
+.list .row span{font-size:13px;color:#4a524c}.list .row .tag{color:#0b6b55}.list b{font-size:16px}.list .row>span:last-child{white-space:nowrap}
 .bar{display:block;height:6px;border-radius:3px;background:#e3e3dd;overflow:hidden;margin:3px 0}
 .bar i{display:block;height:100%;background:#0b6b55}
 .det{padding:16px 18px;min-width:0}h2{font-size:16px;margin:0}
@@ -83,7 +84,7 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px soli
 .qs{margin-top:8px}.qs.long{max-height:480px;overflow-y:auto}
 .q{padding:10px 0;border-top:1px solid #e3e3dd}.q small{display:block;color:#4a524c;font-size:13px}a{color:#0b6b55}
 .more{border:1px solid #0b6b55;background:#fff;color:#0b6b55;border-radius:8px;padding:4px 12px;margin-top:8px}
-@media(max-width:620px){.main{grid-template-columns:1fr}.list{border-right:0;border-bottom:1px solid #e3e3dd}.vals button{grid-template-columns:1fr auto}.vals .bar{grid-column:1/-1;order:3}}
+@media(max-width:620px){.main{grid-template-columns:1fr}.list{border-right:0;border-bottom:1px solid #e3e3dd}.list .bar{display:none}.vals button{grid-template-columns:1fr auto}.vals .bar{grid-column:1/-1;order:3}}
 </style></head><body>
 <p class="sub" id="sub"></p>
 <div class="panel main"><nav class="list" id="list" aria-label="조건"></nav><section class="det" id="det"></section></div>
@@ -96,8 +97,8 @@ const bar=(n,f)=>{const b=el('span','',{className:'bar'}),i=el('i');i.style.widt
 // groups keep their first-seen order; inside one, the condition more hospitals wrote comes first
 const groups=[...new Set(D.conditions.map(c=>c.group))],C=groups.flatMap(g=>D.conditions.filter(c=>c.group===g).sort((a,b)=>b.found-a.found));
 C.forEach(c=>c.values.forEach(v=>v.quotes.sort((a,b)=>ko(a)-ko(b))));
-// a mark only for a clear first place backed by at least 3 hospitals
-const mark=c=>{const t=c.values[0];return c.found<3||!t||(c.values[1]&&c.values[1].count===t.count)?'':pct(t.count,c.found)>50?'대다수':'가장 많음'};
+// a mark only for a clear first place backed by at least 5 hospitals
+const mark=c=>{const t=c.values[0];return c.found<5||!t||(c.values[1]&&c.values[1].count===t.count)?'':pct(t.count,c.found)>50?'대다수':'가장 많음'};
 $('sub').textContent=`기관마다 가장 최근 규격서 한 건만 셌습니다 (${D.since} ~ ${D.until}). 자동으로 찾은 문장이라 빠진 곳이 있을 수 있습니다.`;
 function quotes(v){
   const box=el('div'),n=v.quotes.length,shown=all?v.quotes:v.quotes.slice(0,SHOWN),wrap=el('div','',{className:'qs'+(all?' long':'')});
@@ -113,8 +114,11 @@ function draw(focus){
   const list=$('list'),det=$('det'),c=C[ci],v=c.values[vi];let group='';list.replaceChildren();det.replaceChildren();
   C.forEach((x,i)=>{if(x.group!==group)list.append(el('div',group=x.group,{className:'grp'}));
     const t=x.values[0],m=mark(x),b=press(el('button','',{id:'c'+i,onclick:()=>{ci=i;vi=0;all=false;draw('c'+i)}}),i===ci);
-    const top=el('b',t.label);if(m)top.append(el('span',m,{className:'tag'}));
-    b.append(el('span',x.name),top,bar(t.count,x.found),el('span',`${x.found}곳 중 ${t.count}곳`));list.append(b)});
+    const top=el('span','',{className:'top'});top.append(el('b',t.label));if(m)top.append(el('span',m,{className:'tag'}));
+    const r1=el('div','',{className:'row'}),r2=el('div','',{className:'row'});
+    r1.append(el('span',x.name),el('span',`${D.institutions}곳 중 ${x.found}곳이 적음`));
+    r2.append(top,el('span',`${t.count}곳 · ${pct(t.count,x.found)}%`));
+    b.append(r1,r2,bar(t.count,x.found));list.append(b)});
   det.append(el('h2',c.name),el('p',`의료기관 ${D.institutions}곳 중 ${c.found}곳의 규격서에 적혀 있음`));
   if(c.note)det.append(el('p',c.note,{className:'warn'}));
   const vals=el('div','',{className:'vals',role:'group'});vals.setAttribute('aria-label',c.name+' 값');

@@ -33,6 +33,8 @@ def test_the_page_starts_short_and_can_shrink_again() -> None:
     assert "SHOWN=3" in page and "나머지 ${n-SHOWN}곳 더 보기" in page and "'닫기'" in page
     assert "ResizeObserver" in page and "빠진 곳이 있을 수 있습니다" in page and "원문은 ${n}곳만" in page
     assert "aria-expanded" in page and "tabIndex:0" in page and "max-height:480px" in page
+    assert "${D.institutions}곳 중 ${x.found}곳이 적음" in page and "c.found<5" in page and "'대다수':'가장 많음'" in page
+    assert ".list .bar{display:none}" in page
     assert 'id="draft"' not in page and "담기" not in page and "clipboard" not in page
 
 
