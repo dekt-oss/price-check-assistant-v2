@@ -141,6 +141,7 @@ from purchase_price.ui import result_summary as result_summary_ui
 from purchase_price.ui import same_item_cache
 from purchase_price.ui import same_item_compare as same_item_ui
 from purchase_price.ui import search_overviews as overview_ui
+from purchase_price.ui import spec_conditions as spec_conditions_ui
 from purchase_price.ui import table_actions as table_actions_ui
 from purchase_price.ui import theme as theme_ui
 from purchase_price.ui import track_b_transactions as track_b_transactions_ui
@@ -423,6 +424,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_board", "RESULT_BOARD_REFERENCE_V1"),
     ("purchase_price.ui.result_board", "SUPPLIER_TAB_LINK_V1"),
     ("purchase_price.ui.result_board", "SIMILAR_MODELS_ALL_V1"),
+    # 2026-12-28 다른 병원 규격 조건(새 모듈).
+    ("purchase_price.ui.spec_conditions", "SPEC_CONDITIONS_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
@@ -2116,6 +2119,8 @@ def _render_overview(state: dict[str, Any]) -> None:
     else:
         st.info("등록 모델을 찾지 못했습니다.")
 
+    if market is not None:
+        spec_conditions_ui.render(code.code for code in market.codes)
     with st.expander("전체 보기 · 품목별 · 다른 모델 고르기", expanded=False):
         if all_models:
             pick_col, button_col = st.columns([4, 1.4], vertical_alignment="bottom")
@@ -5121,6 +5126,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
                     award_history_ui.render(award[0], since=award[1], data_as_of=award[2])
             except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
                 logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
+        if category_market is not None and not fallback_used:
+            spec_conditions_ui.render(code.code for code in category_market.codes)
 
     # 거래가 없으면 같은 품목 시세 카드를 먼저, 비슷한 모델·공공 입찰 기록을 그 뒤에 둔다.
     if not market_main:
