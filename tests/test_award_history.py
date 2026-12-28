@@ -241,3 +241,36 @@ def test_lookup_refuses_a_radar_snapshot(tmp_path: Path) -> None:
     radar.write_sqlite([], path, as_of=date(2026, 12, 23))
     with pytest.raises(ValueError):
         history.lookup(path, ["4220171201"])
+
+
+@pytest.mark.parametrize(("names", "picked"), [
+    (["00_입찰공고문.hwp", "01_2. 규격서.pdf"], 1),
+    (["00_공고문(규격가격동시입찰).hwpx", "01_청렴서약서.hwp"], None),  # 규격 is the bidding method here
+    (["공고문.hwp", "규격서(규격·가격 동시).hwp"], 1),
+    (["공고문.hwp", "구매계약 일반조건 및 규격서.hwp"], 1),
+    (["공고문.hwp", "규격서.hwp", "규격확인서.hwp"], 1),
+    (["공고문.hwp", "규격서-A.hwp", "규격서-B.hwp"], None),  # one per item: which one is unknown
+    (["공고문.hwp", "물품내역서.xlsx", None], None),
+])
+def test_spec_link_is_chosen_by_file_name(names, picked) -> None:
+    assert history.spec_link((n, f"u{i}") for i, n in enumerate(names)) == (None if picked is None else f"u{picked}")
+
+
+def test_spec_link_reaches_the_search_box_and_older_snapshots_still_open(monkeypatch, tmp_path: Path) -> None:
+    from purchase_price.scripts import collect_equipment_radar as script
+
+    named = {"ntceSpecFileNm1": "공고문.hwp", "ntceSpecDocUrl1": "u1", "ntceSpecFileNm2": "규격서.hwp", "ntceSpecDocUrl2": "u2"}
+    path = _snapshot(tmp_path, {"bid": [_bid(bidNtceDt="2026-06-03 10:00:00", **named)], "award": []})
+    assert history.lookup(path, ["4220171201"])[0][0]["spec_url"] == "u2"
+
+    monkeypatch.setattr(history, "COLUMNS", history.COLUMNS[:-1])  # as written before the column existed
+    r2 = _fake_r2(monkeypatch, lambda kind, params: _page([_bid()] if kind == "bid" else []))
+    script.run(7, end=date(2024, 6, 7), dry_run=False, output=None, target="award-history")
+    old, _ = history.download_current(SimpleNamespace(), tmp_path)
+    assert history.lookup(old, ["4220171201"])[0][0]["spec_url"] is None
+    monkeypatch.undo()
+    r2_again = _fake_r2(monkeypatch, lambda kind, params: _page([_bid(no="R2", **named)] if kind == "bid" else []))
+    r2_again.__dict__.update(r2.__dict__)
+    script.run(7, end=date(2024, 6, 14), dry_run=False, output=None, target="award-history")
+    new, _ = history.download_current(SimpleNamespace(), tmp_path)
+    assert {r["notice_no"]: r["spec_url"] for r in history.lookup(new, ["4220171201"])[0]} == {"R1": None, "R2": "u2"}

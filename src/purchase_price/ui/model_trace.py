@@ -12,12 +12,7 @@ from purchase_price.ui import result_board, result_layout
 from purchase_price.ui.number_columns import number, number_column_config
 
 NO_NOTICE = '이 계약과 이어지는 나라장터 입찰 공고를 찾지 못했습니다(수의계약이거나 자체 시스템 입찰일 수 있음).'
-SPEC_UNREADABLE = {
-    'empty': '그림으로 된 문서라 글을 읽지 못했습니다. 규격서 링크에서 확인하세요.',
-    'unsupported': '이 형식의 파일은 글을 읽지 못했습니다. 규격서 링크에서 확인하세요.',
-    'error': '파일을 읽는 중 문제가 생겨 글을 읽지 못했습니다. 규격서 링크에서 확인하세요.',
-    'missing': '읽어 둔 글을 찾지 못했습니다. 규격서 링크에서 확인하세요.',
-}
+ATTACHMENT_LABEL_V1 = True  # 표식: 첨부는 규격서가 아닐 수 있어 「첨부 n」으로 적는다
 NO_BIDDERS = '이 공고의 참여업체 명단은 아직 모으지 않았거나 공개되지 않았습니다. 공고 원문에서 확인하세요.'
 
 
@@ -52,22 +47,6 @@ def _won(value):
     return f'{value:,.0f}원' if value else '미확인'
 
 
-def render_spec_text(path, row):
-    """규격서 글: 기본은 꺼 두고, 켜면 파일별로 본다. 글은 HTML 이 아니라 높이가 제한된 칸의 text 로만 그린다."""
-    docs = trace.spec_files(path, row.get('notice_no'))
-    if not docs or not st.toggle('규격서 내용 보기', key=f"spec_view_{row.get('id')}"):
-        return
-    doc = docs[0] if len(docs) == 1 else st.selectbox(
-        '규격서 파일', docs, key=f"spec_file_{row.get('id')}",
-        format_func=lambda d: d['name'].partition('::')[2] or d['name'])
-    text = trace.spec_text(path, doc['doc_id']) if doc['has_text'] else None
-    if text:
-        with st.container(height=360):
-            st.text(text)
-    else:
-        st.caption(SPEC_UNREADABLE.get(doc['status'], SPEC_UNREADABLE['missing']))
-
-
 def render_detail(path, row):
     st.subheader('거래 상세')
     st.text(f"{row.get('date') or '날짜 미확인'} · {row.get('institution') or '기관 미확인'} · 계약번호 {row.get('contract_no') or '미확인'}")
@@ -82,11 +61,10 @@ def render_detail(path, row):
                 st.link_button('공고 원문', url)
             for i, url in enumerate(_list(notice.get('spec_urls')), 1):
                 if safe_url(url):
-                    st.link_button(f'규격서 {i}', url)
+                    st.link_button(f'첨부 {i}', url)
     specs = _list(row.get('key_specs'))
     if specs:
         st.text('규격 핵심\n' + '\n'.join(specs))
-    render_spec_text(path, row)
     if not bidders:
         st.info(NO_BIDDERS if notice else NO_NOTICE)
         return
@@ -141,6 +119,5 @@ def render(path, query):
 
 
 ONE_MARKET_PRICE_V1 = True
-SPEC_DOCS_V1 = True
 
 MACHINE_UNITS_V1 = True

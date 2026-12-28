@@ -108,7 +108,7 @@ def test_a_notice_and_its_award_become_one_row_and_prespec_and_cancelled_are_lef
     )
     assert [r["notice_no"] for r in rows] == ["N1"]
     assert rows[0]["awarded"] and rows[0]["winner"] == "A상사" and rows[0]["unit_award"] == 45_000_000
-    assert rows[0]["detail_name"] == "인공호흡기" and rows[0]["url"] and rows[0]["spec_url"]
+    assert rows[0]["detail_name"] == "인공호흡기" and rows[0]["url"]
 
 
 def test_the_daily_university_rows_add_notices_but_never_replace_the_ones_with_a_quantity() -> None:
