@@ -16,7 +16,7 @@ import streamlit as st
 from purchase_price.config import get_settings
 from purchase_price.storage.r2_state import R2OperationalStateStore
 
-SPEC_CONDITIONS_V1 = True  # 표식: pages/1_대시보드.py 가 새 모듈을 읽었는지 본다
+SPEC_CONDITIONS_V2 = True  # 표식: pages/1_대시보드.py 가 새 모듈을 읽었는지 본다
 SCHEMA = "spec-conditions-v1"
 STATE_NAME = "spec-conditions-current"
 
