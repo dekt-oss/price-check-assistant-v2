@@ -4332,7 +4332,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 ),
             ),
         )
-        _render_recall_follow_up(state, key=quote_key)
+        with st.container():
+            _render_recall_follow_up(state, key=quote_key)
         empty_fallback = _fallback_market(state)
         if empty_fallback is not None:
             st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
@@ -5159,7 +5160,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
     else:
         # ── 카드 4장 (같은 높이, 오른쪽 위 상태 점) ──
         st.markdown(result_layout_ui.cards_html(header_cards), unsafe_allow_html=True)
-    _render_recall_follow_up(state, key=quote_key)
+    # Always one element: if it came and went, everything below would shift and opened expanders close.
+    with st.container():
+        _render_recall_follow_up(state, key=quote_key)
     if isinstance(mfds, MfdsWorkspaceResult) and mfds.status in {"deferred", "failure"}:
         if mfds.status == "failure":
             st.markdown(
