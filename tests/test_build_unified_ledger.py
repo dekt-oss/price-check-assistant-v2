@@ -102,7 +102,7 @@ def inputs(tmp_path):
         {'notice_no': 'N1', 'files': [{'name': '00_옛.hwp', 'ext': '.hwp', 'size': 1, 'status': 'ok', 'chars': 1}]},
         {'notice_no': 'N2', 'files': [{'name': '00_규격서2.pdf', 'ext': '.pdf', 'size': 1, 'status': 'ok', 'chars': 5}]},
     ])
-    big = 'x' * (build.APP_TEXT_LIMIT + 500)
+    big = 'x' * (200_000 + 500)
     files = [
         ('00_1. 공고문.hwp', 'ok', PII_TEXT), ('01_2. 제품규격서.pdf', 'ok', PII_TEXT), ('02_3. 사양서.pdf', 'empty', None),
         ('03_물품내역서.xls', 'unsupported', None), ('04_4. 기타.hwp', 'err BadZipFile', None),
