@@ -487,3 +487,63 @@ def test_market_main_keeps_reference_basis_outside_model_conclusion_and_fills_sp
     assert "계산 기준" not in conclusion and "공공 입찰 낙찰" not in conclusion
     assert "모델명이 적힌 나라장터 거래가 없습니다" in conclusion
     assert "category-market-status-v1" in html and "purchase-safety-diagnostic-v1" in html
+
+
+def _recall(status, late=None):
+    from purchase_price.services.mfds_recall import MfdsRecallLookupResult
+
+    return MfdsRecallLookupResult(status=status, query_type="model", query="M40", late=late)
+
+
+def _recall_app(lookup):
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = {**_state(None), "safety_lookup": lookup}
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    return app
+
+
+def _retry_buttons(app):
+    return [b for b in app.button if b.label == "회수 정보 다시 확인"]
+
+
+def test_late_recall_answer_replaces_the_failure() -> None:
+    late = Future()
+    app = _recall_app(_recall("failure", late))
+    assert "안전정보 조회 실패" in _html(app) and not _retry_buttons(app)
+    assert any("답이 오면 자동으로 바뀝니다" in str(c.value) for c in app.caption)
+    late.set_result(_recall("success_0"))
+    note = next(t for t in app.text_input if t.label == "설치·운송 등 조건")
+    note.set_value("설치 포함").run()  # typed just as the answer arrives: must not be lost
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert next(t for t in app.text_input if t.label == "설치·운송 등 조건").value == "설치 포함"
+    assert "확인된 회수 없음" in _html(app) and "안전정보 조회 실패" not in _html(app)
+
+
+@pytest.mark.parametrize("raises", [False, True])
+def test_late_recall_failure_stays_a_failure_and_can_be_asked_again(monkeypatch, raises) -> None:
+    from purchase_price.services import mfds_recall
+
+    late = Future()
+    late.set_exception(RuntimeError("x")) if raises else late.set_result(_recall("failure"))
+    app = _recall_app(_recall("failure", late))
+    assert "안전정보 조회 실패" in _html(app)
+    monkeypatch.setattr(mfds_recall, "lookup_mfds_recall_within", lambda **_: _recall("success_0"))
+    _retry_buttons(app)[0].click().run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert "확인된 회수 없음" in _html(app) and not _retry_buttons(app)
+
+
+def test_nothing_found_page_also_waits_for_the_late_recall_answer() -> None:
+    late = Future()
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = {
+        **_state(None, source=[]), "safety_lookup": _recall("failure", late)
+    }
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert "찾지 못했습니다" in _html(app)
+    assert any("답이 오면 자동으로 바뀝니다" in str(c.value) for c in app.caption)
+    late.set_result(_recall("failure"))
+    app.run()
+    assert _retry_buttons(app)

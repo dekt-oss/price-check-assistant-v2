@@ -291,6 +291,7 @@ def test_search_time_budget_turns_a_slow_recall_api_into_a_failure() -> None:
     assert result.error_type == TIMEOUT_ERROR_TYPE
     assert result.query == "DFM100"
     assert not result.checked
+    assert result.late.result(timeout=5).status == "success_0"  # the late answer is kept, not discarded
 
 
 def test_search_time_budget_keeps_a_fast_answer() -> None:

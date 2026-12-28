@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
@@ -57,6 +57,8 @@ class MfdsRecallLookupResult:
     error_message: str | None = None
     source_url: str = MFDS_RECALL_SOURCE_URL
     checked_at: str | None = None
+    # Set only when the search-time budget ran out: the call still running, for its late answer.
+    late: Future[MfdsRecallLookupResult] | None = field(default=None, compare=False, repr=False)
 
     @property
     def checked(self) -> bool:
@@ -388,6 +390,8 @@ def lookup_mfds_recall(
 
 # Runtime marker: the price search waits at most RECALL_SEARCH_BUDGET_SECONDS for the recall check.
 MFDS_RECALL_BUDGET_V1 = True
+# Runtime marker: a timed-out result carries the running call in ``late``.
+MFDS_RECALL_LATE_V1 = True
 # The client allows 20 s per request, 3 retries and 3 pages, so a slow MFDS API could hold the whole
 # price search for minutes (Production, 2026-10-13: searches stuck at "4/4 회수·판매중지 확인 중").
 RECALL_SEARCH_BUDGET_SECONDS = 8.0
@@ -404,8 +408,8 @@ def lookup_mfds_recall_within(
     client: MfdsRecallClient | None = None,
 ) -> MfdsRecallLookupResult:
     """``lookup_mfds_recall`` that gives up after ``budget_seconds`` with a ``failure`` result, so
-    the price result shows "확인 못 함" instead of waiting. The late call finishes in its worker and
-    is discarded."""
+    the price result shows "확인 못 함" instead of waiting. The call goes on in its worker, and the
+    result's ``late`` gives the page its answer."""
 
     future = _BUDGET_EXECUTOR.submit(
         lookup_mfds_recall,
@@ -425,6 +429,7 @@ def lookup_mfds_recall_within(
             error_type=TIMEOUT_ERROR_TYPE,
             error_message=f"식약처 회수·판매중지 조회가 {budget_seconds:g}초 안에 끝나지 않았습니다.",
             checked_at=_checked_at(),
+            late=future,
         )
 
 
