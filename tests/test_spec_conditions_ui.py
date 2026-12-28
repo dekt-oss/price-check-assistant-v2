@@ -28,6 +28,12 @@ def test_a_tender_sentence_cannot_close_the_script_tag() -> None:
     assert "3년 무상 \\u003c/script>" in page
 
 
+def test_the_page_starts_short_and_can_shrink_again() -> None:
+    page = view.page_html(ITEM)
+    assert "SHOWN=1" in page and '<div class="draft" id="draft" hidden>' in page
+    assert "ResizeObserver" in page and "빠진 곳이 있을 수 있습니다" in page
+
+
 def test_an_unknown_file_layout_or_a_missing_file_gives_no_items(monkeypatch) -> None:
     for payload, expected in ((None, {}), ({"schema": "other", "items": {"1": ITEM}}, {}), ({"schema": view.SCHEMA, "items": {"1": ITEM}}, {"1": ITEM})):
         store = type("Store", (), {"read_json": lambda self, name, payload=payload: payload})()

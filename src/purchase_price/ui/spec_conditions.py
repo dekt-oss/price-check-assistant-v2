@@ -82,33 +82,37 @@ textarea{display:block;width:100%;margin-top:8px;border:1px solid #e3e3dd;border
 @media(max-width:620px){.c,.q{grid-template-columns:1fr}.q .act{justify-self:end}}
 </style></head><body>
 <p class="sub" id="sub"></p><div id="rows"></div>
-<div class="draft" id="draft" hidden><div class="dh"><b id="dt"></b><button class="act" id="copy">전체 복사</button></div>
+<div class="draft" id="draft" hidden><div class="dh"><b id="dt">담은 문장</b><button class="act" id="copy">전체 복사</button></div>
 <textarea id="ta" rows="2" aria-labelledby="dt"></textarea></div>
 <script>
-const D=__DATA__,ko=q=>/[가-힣]/.test(q.text)?0:1,SHOWN=1,$=id=>document.getElementById(id),picked=new Set();let open='',all=false;
+const D=__DATA__,ko=q=>/[가-힣]/.test(q.text)?0:1,SHOWN=1,$=id=>document.getElementById(id);let open='',all=false;
 const el=(tag,text,props)=>Object.assign(document.createElement(tag),{textContent:text||''},props||{});
 D.conditions.forEach(c=>c.values.forEach(v=>v.quotes.sort((a,b)=>ko(a)-ko(b))));
 $('sub').textContent='값을 누르면 원문이 나옵니다. 기관마다 최근 규격서 1건에서 자동으로 찾아 빠진 곳이 있을 수 있습니다.';
 function quote(q){
-  const row=el('div','',{className:'q'}),has=picked.has(q.text),left=el('div',q.text),src=el('small',`${q.institution} · ${q.posted.slice(0,7)} · `);
-  const add=el('button',has?'담음':'담기',{className:'act',disabled:has,onclick:()=>{picked.add(q.text);const t=$('ta');
-    t.value+=(t.value&&!t.value.endsWith('\\n')?'\\n':'')+'- '+q.text;t.rows=Math.min(6,picked.size+1);
-    $('dt').textContent=`담은 문장 ${picked.size}개`;$('draft').hidden=false;add.textContent='담음';add.disabled=true}});
+  const row=el('div','',{className:'q'}),has=$('ta').value.includes(q.text),left=el('div',q.text),src=el('small',`${q.institution} · ${q.posted.slice(0,7)} · `);
+  const add=el('button',has?'담음':'담기',{className:'act',disabled:has,onclick:()=>{const t=$('ta');
+    t.value+=(t.value&&!t.value.endsWith('\\n')?'\\n':'')+'- '+q.text;t.rows=Math.min(6,t.value.split('\\n').length+1);
+    $('draft').hidden=false;add.textContent='담음';add.disabled=true}});
   if(q.url.startsWith('https://www.g2b.go.kr/'))src.append(el('a','규격서 열기',{href:q.url,target:'_blank',rel:'noopener'}));
   left.append(el('br'),src);row.append(left,add);return row}
 function draw(focus){
   $('rows').replaceChildren(...D.conditions.map((c,i)=>{
-    const row=el('div','',{className:'c'}),vals=el('div','',{className:'vals'});row.append(el('b',c.name),vals);
+    const row=el('div','',{className:'c'}),vals=el('div','',{className:'vals',role:'group',ariaLabel:c.name});row.append(el('b',c.name),vals);
     c.values.forEach((v,k)=>{const id=i+'-'+k,b=el('button',v.label,{id:'v'+id,onclick:()=>{open=open===id?'':id;all=false;draw('v'+id)}});
       b.setAttribute('aria-expanded',open===id);b.append(el('span',v.count+'곳'));vals.append(b);
       if(open!==id)return;
       const box=el('div','',{className:'open'});if(c.note)box.append(el('p',c.note));
       box.append(...(all?v.quotes:v.quotes.slice(0,SHOWN)).map(quote));
-      if(!all&&v.quotes.length>SHOWN)box.append(el('button',`다른 문장 ${v.quotes.length-SHOWN}개 더 보기`,{className:'more',onclick:()=>{all=true;draw('v'+id)}}));
+      if(!all&&v.quotes.length>SHOWN)box.append(el('button',`다른 문장 ${v.quotes.length-SHOWN}개 더 보기`,{className:'more',onclick:()=>{all=true;draw('v'+id);document.querySelectorAll('.q a')[SHOWN].focus()}}));
       row.append(box)});
     return row}));
   if(focus)$(focus).focus();
 }
+// Streamlit grows the frame with its page but never shrinks it: set the height ourselves.
+new ResizeObserver(()=>{const f=window.frameElement,h=Math.ceil(document.body.getBoundingClientRect().height);
+  if(f&&h>20)f.style.height=h+'px'}).observe(document.body);  // 0 while the box is folded
+$('ta').oninput=()=>draw();  // a sentence deleted by hand can be picked again
 $('copy').onclick=async()=>{const t=$('ta'),b=$('copy');if(!t.value)return;let ok=true;
   try{await navigator.clipboard.writeText(t.value)}catch(_){t.select();ok=document.execCommand('copy')}
   b.textContent=ok?'복사됨':'직접 복사해 주세요';setTimeout(()=>b.textContent='전체 복사',1800)};
