@@ -87,7 +87,8 @@ def test_model_table_is_shown_directly_with_a_link_column_and_no_selection() -> 
     source = Path("src/purchase_price/ui/category_market.py").read_text(encoding="utf-8")
     body = source.split("def _render_models(", 1)[1].split("def models_table_caption(", 1)[0]
     assert "split_priced_rows(rows)" in body
-    assert "st.expander" not in body
+    priced, unpriced = body.split("if unpriced:", 1)  # 2026-12-28 owner: only the models without a price are folded
+    assert "st.expander" not in priced and unpriced.count("st.expander") == 1
     assert "on_select" not in body and "selection_mode" not in body
     assert "st.column_config.LinkColumn(LINK_COLUMN, display_text=LINK_TEXT" in body
     assert links.LINK_TEXT == "새 탭에서 보기"

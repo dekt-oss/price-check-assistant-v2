@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from streamlit.testing.v1 import AppTest
+
 from purchase_price.services import category_market as cm
 from purchase_price.ui import category_market as ui
 
@@ -278,7 +280,7 @@ def test_headline_names_the_searched_model_and_the_category() -> None:
 def test_summary_shows_price_level_rules_and_exclusions() -> None:
     html = ui.summary_html(_market(), searched_model="Flow-c")
     assert "1대 가운데 값 (참고 시세)" in html and "100,000,000원" in html
-    assert "계산에서 뺀 거래" in html and "부품·수리 1건" in html
+    assert "<summary>계산에서 뺀 거래 1건 · 제외 기준</summary>" in html and "부품·수리 1건" in html  # 접힌 한 줄
     assert cm.RULE_NOTE.split("'")[0] in html
     assert "연도별 시세" in html and "최근 장비 구매" in html
     assert 'id="category-market-v1"' in html
@@ -436,6 +438,31 @@ def test_recent_purchases_group_identical_delivery_requests_without_dropping_the
     assert len(market.equipment) == 5
 
 
+def test_less_important_parts_start_folded() -> None:
+    box = ui.exclusion_box_html(_market())
+    assert box.startswith("<details class=") and " open" not in box.split(">")[0]
+    summary = ui.summary_html(_market())
+    assert summary.index("연도별 시세") < summary.index("최근 장비 구매") < summary.index("계산에서 뺀 거래")
+
+
+def _models_box() -> None:
+    from purchase_price.ui import category_market as ui
+
+    ui.model_rows = lambda models, model_url=None: [{"모델": "A", "가운데 값(원)": 1}, {"모델": "B", "가운데 값(원)": None}]
+    ui._model_table = lambda rows, key: None
+    ui.top_models_html = lambda *args, **kwargs: ""
+    ui.models_table_caption = lambda *args, **kwargs: ""
+    ui._render_models(type("Market", (), {"models": (1, 2)})(), key="k", model_url=None)
+
+
+def test_models_without_a_price_are_in_a_closed_box(monkeypatch) -> None:
+    for name in ("model_rows", "_model_table", "top_models_html", "models_table_caption"):
+        monkeypatch.setattr(ui, name, getattr(ui, name))  # _models_box replaces them: put them back after the test
+    app = AppTest.from_function(_models_box).run(timeout=60)
+    assert not app.exception
+    assert [(box.label, box.proto.expanded) for box in app.expander] == [("거래 가격이 없는 모델 1개 (나라장터 거래 없음·조회 불가)", False)]
+
+
 def test_block_fits_a_390px_phone_without_cutting_text():
     css = ui.CSS
     assert ui.CATEGORY_MARKET_NARROW_V1 is True
@@ -443,7 +470,7 @@ def test_block_fits_a_390px_phone_without_cutting_text():
     # the year table scrolls inside its own card; recent purchases and the status strip wrap
     assert ".cm-grid > .pc-card {padding" in narrow and "grid-template-columns:minmax(0,1fr)" in css
     assert "overflow-x:auto" in css
-    assert ".cm-recent-row .cm-who {order:3; flex:1 1 100%; white-space:normal" in narrow
+    assert ".cm-recent-row .cm-who {order:3; flex:1 1 100%; overflow-wrap:anywhere" in css
     assert "overflow-wrap:anywhere" in css
 
 
