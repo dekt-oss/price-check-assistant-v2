@@ -338,6 +338,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_BUDGET_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_REPORT_DATE_V4"),
+    ("purchase_price.services.mfds_recall", "MFDS_RECALL_LATE_V1"),
     # UX v1.1 P4: the chosen trade period is kept in the URL (?period=3y|5y|all).
     ("purchase_price.ui.result_summary", "PERIOD_URL_V1"),
     # UX v1.2 Q1: table cells are numbers (number_columns is a new module), and the result card
@@ -840,6 +841,55 @@ def _lookup_mfds_recall_isolated(*, model_name: str, product_name: str) -> objec
             product_name=product_name,
         )
     return normalize_mfds_recall_lookup(result)
+
+
+def _take_late_recall(state: dict[str, Any]) -> None:
+    """Swap a timed-out recall result for its late answer, once that answer is there."""
+
+    lookup = state.get("safety_lookup")
+    late = getattr(lookup, "late", None)
+    if late is None or not late.done():
+        return
+    try:
+        state["safety_lookup"] = normalize_mfds_recall_lookup(late.result())
+    except Exception as exc:  # noqa: BLE001 - same rule as _lookup_mfds_recall_isolated
+        state["safety_lookup"] = mfds_recall_exception_result(
+            exc, model_name=lookup.query if lookup.query_type == "model" else "", product_name=lookup.query
+        )
+
+
+@st.fragment(run_every=2)
+def _await_late_recall(late: Any, drawn: list[bool]) -> None:
+    """Redraw the page when the late recall answer arrives.
+
+    Only a timer run may call st.rerun(): in the middle of a page run it would drop the values of
+    the widgets not drawn yet. ``drawn`` is empty during the page run."""
+
+    if drawn and late.done():
+        st.rerun()
+    drawn.append(True)
+    st.caption("식약처 회수 자료의 답이 늦어 계속 확인하고 있습니다. 답이 오면 자동으로 바뀝니다.")
+
+
+def _render_recall_follow_up(state: dict[str, Any], *, key: str) -> None:
+    """A failed recall check is not final: wait for the late answer, else offer to ask again."""
+
+    lookup = state.get("safety_lookup")
+    if str(getattr(lookup, "status", "") or "") != "failure":
+        return
+    late = getattr(lookup, "late", None)
+    if late is not None:
+        _await_late_recall(late, [])
+        return
+    if st.button("회수 정보 다시 확인", key=f"recall_retry::{key}", type="tertiary"):
+        query = state.get("query")
+        with st.spinner("식약처 회수·판매중지 자료를 다시 확인하고 있습니다..."):
+            answer = _lookup_mfds_recall_isolated(
+                model_name=str(getattr(query, "model_name", "") or ""),
+                product_name=str(getattr(query, "product_name", "") or ""),
+            )
+        st.session_state[HOME_SEARCH_STATE_KEY] = {**state, "safety_lookup": answer}
+        st.rerun()
 
 
 def _identity_hydration(
@@ -4209,6 +4259,7 @@ def _record_recent_review(
 
 def _render_search_result(state: dict[str, Any]) -> None:
     render_started = monotonic()
+    _take_late_recall(state)
     heading = state["heading"]
     review_input = state["review_input"]
     query = state["query"]
@@ -4278,6 +4329,8 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 ),
             ),
         )
+        with st.container():
+            _render_recall_follow_up(state, key=quote_key)
         empty_fallback = _fallback_market(state)
         if empty_fallback is not None:
             st.markdown(_fallback_notice_html(state), unsafe_allow_html=True)
@@ -5104,6 +5157,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
     else:
         # ── 카드 4장 (같은 높이, 오른쪽 위 상태 점) ──
         st.markdown(result_layout_ui.cards_html(header_cards), unsafe_allow_html=True)
+    # Always one element: if it came and went, everything below would shift and opened expanders close.
+    with st.container():
+        _render_recall_follow_up(state, key=quote_key)
     if isinstance(mfds, MfdsWorkspaceResult) and mfds.status in {"deferred", "failure"}:
         if mfds.status == "failure":
             st.markdown(
