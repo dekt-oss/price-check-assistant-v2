@@ -34,8 +34,9 @@ def matching(items: Mapping[str, Any], codes: Iterable[str], name: str = "") -> 
     """The 품목 of these 세부품명 codes, or whose name holds the searched word ("환자감시")."""
 
     wanted, word = set(codes), "".join(name.split())
-    found = [item for code, item in sorted(items.items()) if code in wanted or (len(word) >= 3 and word in item["name"])]
-    found.sort(key=lambda item: (item["name"] != word, -item["institutions"]))  # exact name first, then the widest data
+    squash = lambda text: "".join(text.split())  # noqa: E731 - names such as "(C arm)" hold spaces
+    found = [item for code, item in sorted(items.items()) if code in wanted or (len(word) >= 3 and word in squash(item["name"]))]
+    found.sort(key=lambda item: (squash(item["name"]) != word, -item["institutions"]))  # exact name first, then the widest data
     return found[:MAX_BOXES]
 
 
@@ -81,7 +82,7 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px soli
 .vals button{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;gap:4px 12px;align-items:center;width:100%;text-align:left;border:1px solid #e3e3dd;background:#fff;border-radius:8px;padding:6px 12px;margin-bottom:6px}
 .vals button[aria-pressed=true]{border-color:#0b6b55;background:#e7f2ee}
 .list span.tag,.tag{display:inline;font-size:12px;border:1px solid #0b6b55;color:#0b6b55;border-radius:10px;padding:0 6px;margin-left:6px;white-space:nowrap}
-.qs{margin-top:8px}.qs.long{max-height:480px;overflow-y:auto}
+.qs{margin-top:8px;max-height:480px;overflow-y:auto}
 .q{padding:10px 0;border-top:1px solid #e3e3dd}.q small{display:block;color:#4a524c;font-size:13px}a{color:#0b6b55}
 .more{border:1px solid #0b6b55;background:#fff;color:#0b6b55;border-radius:8px;padding:4px 12px;margin-top:8px}
 @media(max-width:620px){.main{grid-template-columns:1fr}.list{border-right:0;border-bottom:1px solid #e3e3dd}.list .bar{display:none}.vals button{grid-template-columns:1fr auto}.vals .bar{grid-column:1/-1;order:3}}
@@ -98,11 +99,10 @@ const bar=(n,f)=>{const b=el('span','',{className:'bar'}),i=el('i');i.style.widt
 const groups=[...new Set(D.conditions.map(c=>c.group))],C=groups.flatMap(g=>D.conditions.filter(c=>c.group===g).sort((a,b)=>b.found-a.found));
 C.forEach(c=>c.values.forEach(v=>v.quotes.sort((a,b)=>ko(a)-ko(b))));
 // a mark only for a clear first place backed by at least 5 hospitals
-const mark=c=>{const t=c.values[0];return c.found<5||!t||(c.values[1]&&c.values[1].count===t.count)?'':pct(t.count,c.found)>50?'대다수':'가장 많음'};
+const mark=c=>{const t=c.values[0];return c.found<5||!t||(c.values[1]&&c.values[1].count===t.count)?'':2*t.count>c.found?'대다수':'가장 많음'};
 $('sub').textContent=`기관마다 가장 최근 규격서 한 건만 셌습니다 (${D.since} ~ ${D.until}). 자동으로 찾은 문장이라 빠진 곳이 있을 수 있습니다.`;
 function quotes(v){
-  const box=el('div'),n=v.quotes.length,shown=all?v.quotes:v.quotes.slice(0,SHOWN),wrap=el('div','',{className:'qs'+(all?' long':'')});
-  if(all)Object.assign(wrap,{tabIndex:0,role:'region'}),wrap.setAttribute('aria-label','규격서 원문 목록');
+  const box=el('div'),n=v.quotes.length,shown=all?v.quotes:v.quotes.slice(0,SHOWN),wrap=el('div','',{className:'qs'});
   shown.forEach(q=>{const row=el('div','',{className:'q'}),src=el('small',`${q.institution} · ${q.posted} · `);
     if(q.url.startsWith('https://www.g2b.go.kr/'))src.append(el('a','규격서 열기',{href:q.url,target:'_blank',rel:'noopener'}));
     row.append(el('div',q.text),src);wrap.append(row)});
@@ -126,6 +126,8 @@ function draw(focus){
     if(i===0&&mark(c))name.append(el('span',mark(c),{className:'tag'}));
     b.append(name,bar(x.count,c.found),el('span',`${x.count}곳 · ${pct(x.count,c.found)}%`));vals.append(b)});
   det.append(vals,quotes(v));
+  const w=det.querySelector('.qs');  // focusable only when it scrolls
+  if(all||w.scrollHeight>w.clientHeight)Object.assign(w,{tabIndex:0,role:'region'}),w.setAttribute('aria-label','규격서 원문 목록');
   if(focus)$(focus).focus();
 }
 // Streamlit grows the frame with its page but never shrinks it: set the height ourselves.
