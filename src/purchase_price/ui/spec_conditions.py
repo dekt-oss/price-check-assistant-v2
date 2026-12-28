@@ -16,7 +16,7 @@ import streamlit as st
 from purchase_price.config import get_settings
 from purchase_price.storage.r2_state import R2OperationalStateStore
 
-SPEC_CONDITIONS_V2 = True  # 표식: pages/1_대시보드.py 가 새 모듈을 읽었는지 본다
+SPEC_CONDITIONS_V3 = True  # 표식: pages/1_대시보드.py 가 새 모듈을 읽었는지 본다
 SCHEMA = "spec-conditions-v1"
 STATE_NAME = "spec-conditions-current"
 
@@ -59,53 +59,55 @@ _PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>다
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2.0.5/fonts/variable/woff2/SUIT-Variable.css">
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:2px;color:#1b1f1c;font:15px/1.55 "SUIT Variable","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+body{margin:0;padding:2px;color:#1b1f1c;font:14px/1.5 "SUIT Variable","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px solid #0b6b55;outline-offset:2px}
-.sub{color:#4a524c;font-size:13px;margin:0 0 10px}
-.panel{background:#fff;border:1px solid #e3e3dd;border-radius:8px}
-.main{display:grid;grid-template-columns:240px 1fr}
-.list{border-right:1px solid #e3e3dd;padding:8px}
-.grp{font-size:13px;color:#4a524c;padding:8px 10px 4px}
-.list button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:8px 10px}
-.list button:hover{background:#f7f7f4}.list button[aria-pressed=true]{background:#e7f2ee}
-.list b{display:block}.list span{font-size:13px;color:#4a524c}
-.det{padding:16px 18px;min-width:0}h2{font-size:16px;margin:0}
-.det p{margin:2px 0 12px;color:#4a524c;font-size:13px}
-.det .warn{background:#fff6dd;border-radius:6px;padding:8px 12px;color:#9a5b00}
-.vals{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
-.vals button{border:1px solid #cfcfc7;background:#fff;border-radius:8px;padding:5px 12px}
-.vals button[aria-pressed=true]{border-color:#0b6b55;background:#0b6b55;color:#fff}
-.q{display:grid;grid-template-columns:1fr auto;gap:4px 14px;padding:12px 0;border-top:1px solid #e3e3dd;align-items:start}
-.vals+.q{border-top:0}.q small{grid-column:1;color:#4a524c;font-size:13px}a{color:#0b6b55}
-.q button,#copy{border:1px solid #0b6b55;background:#fff;color:#0b6b55;border-radius:8px;padding:4px 12px;white-space:nowrap}
-.q button:disabled{border-color:#cfcfc7;color:#4a524c;cursor:default}
-.draft{margin-top:12px;padding:14px 18px}.dh{display:flex;justify-content:space-between;align-items:center;gap:12px}
-textarea{width:100%;margin-top:10px;border:1px solid #e3e3dd;border-radius:6px;padding:10px;font:inherit;color:inherit;resize:vertical}
-@media(max-width:620px){.main{grid-template-columns:1fr}.list{border-right:0;border-bottom:1px solid #e3e3dd}.q{grid-template-columns:1fr}.q button{justify-self:start}}
+.sub{color:#4a524c;font-size:12px;margin:0 0 6px}
+.c{display:grid;grid-template-columns:130px 1fr;gap:4px 12px;align-items:center;padding:5px 0;border-top:1px solid #e3e3dd}
+.vals{display:flex;flex-wrap:wrap;gap:6px}
+.vals button{border:1px solid #cfcfc7;background:#fff;border-radius:8px;padding:2px 10px}
+.vals button:hover{border-color:#0b6b55}
+.vals button[aria-expanded=true]{border-color:#0b6b55;background:#0b6b55;color:#fff}
+.vals span{margin-left:5px;font-size:13px;opacity:.8}
+.open{grid-column:1/-1;background:#f7f7f4;border-radius:8px;padding:2px 14px;margin:2px 0}
+.q{display:grid;grid-template-columns:1fr auto;gap:0 14px;padding:8px 0;align-items:center}
+.q+.q{border-top:1px solid #e3e3dd}
+small{color:#4a524c;font-size:13px}a{color:#0b6b55}
+.open p{margin:6px 0;font-size:13px;color:#9a5b00}
+.act{border:1px solid #0b6b55;background:#fff;color:#0b6b55;border-radius:8px;padding:3px 12px;white-space:nowrap}
+.act:disabled{border-color:#cfcfc7;color:#4a524c;cursor:default}
+.more{border:0;background:none;color:#0b6b55;text-decoration:underline;padding:0 0 8px}
+.draft{border-top:1px solid #e3e3dd;padding-top:10px;margin-top:2px}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:12px}
+textarea{display:block;width:100%;margin-top:8px;border:1px solid #e3e3dd;border-radius:6px;padding:6px 10px;font:inherit;color:inherit;resize:vertical}
+@media(max-width:620px){.c,.q{grid-template-columns:1fr}.q .act{justify-self:end}}
 </style></head><body>
-<p class="sub" id="sub"></p>
-<div class="panel main"><nav class="list" id="list" aria-label="조건"></nav><section class="det" id="det"></section></div>
-<div class="panel draft"><div class="dh"><h2 id="dt">담은 문구</h2><button id="copy">전체 복사</button></div>
-<textarea id="ta" rows="4" aria-labelledby="dt" placeholder="위에서 ‘담기’를 누르면 여기에 모입니다. 고친 뒤 복사해 규격서에 붙여 넣으세요."></textarea></div>
+<p class="sub" id="sub"></p><div id="rows"></div>
+<div class="draft" id="draft" hidden><div class="dh"><b id="dt"></b><button class="act" id="copy">전체 복사</button></div>
+<textarea id="ta" rows="2" aria-labelledby="dt"></textarea></div>
 <script>
-const D=__DATA__,C=D.conditions,$=id=>document.getElementById(id),picked=new Set();let ci=0,vi=0;
+const D=__DATA__,ko=q=>/[가-힣]/.test(q.text)?0:1,SHOWN=1,$=id=>document.getElementById(id),picked=new Set();let open='',all=false;
 const el=(tag,text,props)=>Object.assign(document.createElement(tag),{textContent:text||''},props||{});
-const press=(b,on)=>(b.setAttribute('aria-pressed',on),b);
-$('sub').textContent=`기관마다 가장 최근 규격서 한 건만 셌습니다 (${D.since} ~ ${D.until}). 자동으로 찾은 문장이라 빠진 곳이 있을 수 있습니다.`;
+D.conditions.forEach(c=>c.values.forEach(v=>v.quotes.sort((a,b)=>ko(a)-ko(b))));
+$('sub').textContent='값을 누르면 원문이 나옵니다. 기관마다 최근 규격서 1건에서 자동으로 찾아 빠진 곳이 있을 수 있습니다.';
+function quote(q){
+  const row=el('div','',{className:'q'}),has=picked.has(q.text),left=el('div',q.text),src=el('small',`${q.institution} · ${q.posted.slice(0,7)} · `);
+  const add=el('button',has?'담음':'담기',{className:'act',disabled:has,onclick:()=>{picked.add(q.text);const t=$('ta');
+    t.value+=(t.value&&!t.value.endsWith('\\n')?'\\n':'')+'- '+q.text;t.rows=Math.min(6,picked.size+1);
+    $('dt').textContent=`담은 문장 ${picked.size}개`;$('draft').hidden=false;add.textContent='담음';add.disabled=true}});
+  if(q.url.startsWith('https://www.g2b.go.kr/'))src.append(el('a','규격서 열기',{href:q.url,target:'_blank',rel:'noopener'}));
+  left.append(el('br'),src);row.append(left,add);return row}
 function draw(focus){
-  const list=$('list'),det=$('det'),c=C[ci],v=c.values[vi];let group='';list.replaceChildren();det.replaceChildren();
-  C.forEach((x,i)=>{if(x.group!==group)list.append(el('div',group=x.group,{className:'grp'}));
-    const b=press(el('button','',{onclick:()=>{ci=i;vi=0;draw('list')}}),i===ci);b.append(el('b',x.name),el('span',`${x.values[0].label} · ${x.values[0].count}곳`));list.append(b)});
-  det.append(el('h2',c.name),el('p',`${D.institutions}곳 중 ${c.found}곳의 규격서에서 찾음`));
-  if(c.note)det.append(el('p',c.note,{className:'warn'}));
-  const vals=el('div','',{className:'vals'});c.values.forEach((x,i)=>vals.append(press(el('button',`${x.label} · ${x.count}곳`,{onclick:()=>{vi=i;draw('vals')}}),i===vi)));det.append(vals);
-  v.quotes.forEach(q=>{const row=el('div','',{className:'q'}),has=picked.has(q.text);
-    const add=el('button',has?'담음':'담기',{disabled:has,onclick:()=>{picked.add(q.text);const t=$('ta');t.value+=(t.value&&!t.value.endsWith('\\n')?'\\n':'')+'- '+q.text;add.textContent='담음';add.disabled=true}});
-    const src=el('small',`${q.institution} · ${q.posted} · `);
-    if(q.url.startsWith('https://www.g2b.go.kr/'))src.append(el('a','규격서 열기',{href:q.url,target:'_blank',rel:'noopener'}));
-    row.append(el('div',q.text),add,src);det.append(row)});
-  if(v.count>v.quotes.length)det.append(el('p',`같은 문장은 한 번만, 최근 것부터 ${v.quotes.length}개를 보여 줍니다.`));
-  if(focus)document.querySelector('.'+focus+' [aria-pressed=true]').focus();
+  $('rows').replaceChildren(...D.conditions.map((c,i)=>{
+    const row=el('div','',{className:'c'}),vals=el('div','',{className:'vals'});row.append(el('b',c.name),vals);
+    c.values.forEach((v,k)=>{const id=i+'-'+k,b=el('button',v.label,{id:'v'+id,onclick:()=>{open=open===id?'':id;all=false;draw('v'+id)}});
+      b.setAttribute('aria-expanded',open===id);b.append(el('span',v.count+'곳'));vals.append(b);
+      if(open!==id)return;
+      const box=el('div','',{className:'open'});if(c.note)box.append(el('p',c.note));
+      box.append(...(all?v.quotes:v.quotes.slice(0,SHOWN)).map(quote));
+      if(!all&&v.quotes.length>SHOWN)box.append(el('button',`다른 문장 ${v.quotes.length-SHOWN}개 더 보기`,{className:'more',onclick:()=>{all=true;draw('v'+id)}}));
+      row.append(box)});
+    return row}));
+  if(focus)$(focus).focus();
 }
 $('copy').onclick=async()=>{const t=$('ta'),b=$('copy');if(!t.value)return;let ok=true;
   try{await navigator.clipboard.writeText(t.value)}catch(_){t.select();ok=document.execCommand('copy')}

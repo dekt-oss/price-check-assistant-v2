@@ -278,7 +278,7 @@ def test_headline_names_the_searched_model_and_the_category() -> None:
 def test_summary_shows_price_level_rules_and_exclusions() -> None:
     html = ui.summary_html(_market(), searched_model="Flow-c")
     assert "1대 가운데 값 (참고 시세)" in html and "100,000,000원" in html
-    assert "계산에서 뺀 거래" in html and "부품·수리 1건" in html
+    assert "<summary>계산에서 뺀 거래 1건 · 제외 기준</summary>" in html and "부품·수리 1건" in html  # 접힌 한 줄
     assert cm.RULE_NOTE.split("'")[0] in html
     assert "연도별 시세" in html and "최근 장비 구매" in html
     assert 'id="category-market-v1"' in html
@@ -443,7 +443,7 @@ def test_block_fits_a_390px_phone_without_cutting_text():
     # the year table scrolls inside its own card; recent purchases and the status strip wrap
     assert ".cm-grid > .pc-card {padding" in narrow and "grid-template-columns:minmax(0,1fr)" in css
     assert "overflow-x:auto" in css
-    assert ".cm-recent-row .cm-who {order:3; flex:1 1 100%; white-space:normal" in narrow
+    assert ".cm-recent-row .cm-who {order:3; flex:1 1 100%; overflow-wrap:anywhere" in css
     assert "overflow-wrap:anywhere" in css
 
 
