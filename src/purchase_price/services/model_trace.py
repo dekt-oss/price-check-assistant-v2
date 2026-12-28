@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import sqlite3
-import zlib
 from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import date, datetime
@@ -82,26 +81,6 @@ def detail(path, notice_no) -> tuple[dict | None, list[dict]]:
         return dict(notice) if notice else None, bidders
 
 
-def spec_files(path, notice_no) -> list[dict]:
-    """그 공고의 규격서 파일 목록(글은 싣지 않는다). 옛 자료에 spec_docs 표가 없으면 빈 목록."""
-    if not notice_no:
-        return []
-    with _database(path) as db:
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'spec_docs'").fetchone():
-            return []
-        return [dict(row) for row in db.execute('''
-            SELECT rowid AS doc_id, seq, name, status, chars, url, text IS NOT NULL AS has_text
-            FROM spec_docs WHERE notice_no = ? ORDER BY seq IS NULL, seq, name, rowid
-        ''', (notice_no,))]
-
-
-def spec_text(path, doc_id) -> str | None:
-    """고른 파일 하나의 글만 푼다."""
-    with _database(path) as db:
-        row = db.execute('SELECT text FROM spec_docs WHERE rowid = ?', (doc_id,)).fetchone()
-    return zlib.decompress(row[0]).decode('utf-8', errors='replace') if row and row[0] else None
-
-
 def data_as_of(path) -> str | None:
     with _database(path) as db:
         row = db.execute("SELECT value FROM meta WHERE key = 'data_as_of'").fetchone()
@@ -138,6 +117,5 @@ def top_winners(rows, n=5) -> list[tuple[str, int]]:
 
 
 ONE_MARKET_PRICE_V1 = True
-SPEC_DOCS_V1 = True
 
 MACHINE_UNITS_V1 = True

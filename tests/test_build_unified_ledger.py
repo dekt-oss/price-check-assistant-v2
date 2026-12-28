@@ -252,25 +252,21 @@ def test_app_output_has_the_old_columns_and_only_linked_notices(built):
     with sqlite3.connect(built['app']) as db:
         for table, columns in OLD_COLUMNS.items():
             assert [r[1] for r in db.execute(f'PRAGMA table_info({table})')] == columns
-        assert [r[1] for r in db.execute('PRAGMA table_info(spec_docs)')] == ['notice_no', 'seq', 'name', 'status', 'chars', 'url', 'text']
+        assert not db.execute('PRAGMA table_info(spec_docs)').fetchall()  # 규격서 글은 통합 DB 에만 둔다
     app = meta(built['app'])
     assert app == {'schema': 'model-trace-sqlite-v1', 'data_as_of': '2026-12-20', 'rows': '6', 'bidder_notices': '1'}
     assert [r['notice_no'] for r in rows(built['app'], 'SELECT notice_no FROM notices')] == ['N1']
     assert {r['notice_no'] for r in rows(built['app'], 'SELECT notice_no FROM bidders')} == {'N1'}
     assert rows(built['app'], 'SELECT * FROM trades ORDER BY id') == rows(built['out'], 'SELECT * FROM trades ORDER BY id')
-    names = {r['name'] for r in rows(built['app'], 'SELECT name FROM spec_docs')}
-    assert names == {'01_2. 제품규격서.pdf', '02_3. 사양서.pdf', '03_물품내역서.xls', '05_묶음.zip::내역서.hwp', '09_큰 규격서.pdf'}
-    big = rows(built['app'], "SELECT text FROM spec_docs WHERE name = '09_큰 규격서.pdf'")[0]['text']
-    assert zlib.decompress(big).decode() == 'x' * build.APP_TEXT_LIMIT + build.TRUNCATED
     # 옛 읽기 코드가 그대로 읽는다
     assert service.data_as_of(built['app']) == '2026-12-20'
     assert len(service.trades(built['app'], '4212150601', 'ab1')) == 2
     assert service.detail(built['app'], 'N1')[0]['winner'] == '업체A'
-    files = service.spec_files(built['app'], 'N1')
-    assert [f['seq'] for f in files] == [1, 2, 3, 5, 9] and files[2]['has_text'] == 0
-    assert service.spec_text(built['app'], files[0]['doc_id']).count('[가림]') == 4
-    assert service.spec_text(built['app'], files[1]['doc_id']) is None
-    assert service.spec_files(built['app'], 'N2') == [] and service.spec_files(built['app'], None) == []
+
+
+def test_a_joint_spec_and_price_bid_notice_is_not_a_spec():
+    assert build.role_of('00_공고문(규격가격동시입찰).hwpx') == '공고·계약서류'
+    assert build.role_of('01_규격서(규격·가격 동시).hwp') == '규격서'
 
 
 def test_failed_check_keeps_old_outputs_and_exits_nonzero(inputs, monkeypatch, capsys):
@@ -500,16 +496,15 @@ def test_app_bidder_notices_counts_linked_notices_that_have_a_line_even_if_empty
     assert [r['notice_no'] for r in rows(inputs['app'], 'SELECT DISTINCT notice_no FROM bidders')] == ['N1']
 
 
-def test_redacted_text_is_clean_in_the_stored_blob_and_the_app_copy(inputs):
+def test_redacted_text_is_clean_in_the_stored_blob(inputs):
     add_notice_n3(inputs, [{'name': '00_규격서.pdf', 'ext': '.pdf', 'status': 'ok', 'chars': 9}],
                   {'00_규격서.pdf': '문의 FAX032-000-0000 / 기획부 주임 홍길동 (☎ 055-000-0000,054-000-0000)'})
     write_jsonl(inputs['work'] / 'freelink.json', [])  # 아래에서 다시 쓴다
     json.dump([{'contract_no': 'C1', 'notice_no': 'N3'}], (inputs['work'] / 'freelink.json').open('w', encoding='utf-8'))
     assert build.main(argv(inputs)) == 0
-    for path in (inputs['out'], inputs['app']):
-        (row,) = rows(path, "SELECT text FROM spec_docs WHERE notice_no = 'N3'")
-        text = zlib.decompress(row['text']).decode()
-        assert text == '문의 FAX[가림] / 기획부 주임 [가림] (☎ [가림],[가림])', text
+    (row,) = rows(inputs['out'], "SELECT text FROM spec_docs WHERE notice_no = 'N3'")
+    text = zlib.decompress(row['text']).decode()
+    assert text == '문의 FAX[가림] / 기획부 주임 [가림] (☎ [가림],[가림])', text
 
 
 PHONE_DOC = """연락 031-000 0000 / 031 000-0000 / (031)000 0000
@@ -552,14 +547,13 @@ PHONE_DOC_MASKED = """연락 [가림] / [가림] / [가림]
 """
 
 
-def test_f1_shapes_are_masked_in_the_stored_blob_and_the_app_copy_and_the_gate_numbers_are_split(inputs):
+def test_f1_shapes_are_masked_in_the_stored_blob_and_the_gate_numbers_are_split(inputs):
     add_notice_n3(inputs, [{'name': '00_규격서.pdf', 'ext': '.pdf', 'status': 'ok', 'chars': len(PHONE_DOC)}],
                   {'00_규격서.pdf': PHONE_DOC})
     json.dump([{'contract_no': 'C1', 'notice_no': 'N3'}], (inputs['work'] / 'freelink.json').open('w', encoding='utf-8'))
     assert build.main(argv(inputs)) == 0
-    for path in (inputs['out'], inputs['app']):
-        (row,) = rows(path, "SELECT text FROM spec_docs WHERE notice_no = 'N3'")
-        assert zlib.decompress(row['text']).decode().replace('\r\n', '\n') == PHONE_DOC_MASKED  # 글 파일은 \r\n 으로 쓰였다
+    (row,) = rows(inputs['out'], "SELECT text FROM spec_docs WHERE notice_no = 'N3'")
+    assert zlib.decompress(row['text']).decode().replace('\r\n', '\n') == PHONE_DOC_MASKED  # 글 파일은 \r\n 으로 쓰였다
     m = meta(inputs['out'])
     # 남은 느슨한 모양: 표시 없는 `031/000/0000`·`02 100 2000`(전화 둘)과 13자리 제품코드 하나. 하나로 뭉친 pii_suspects 는 없다
     assert (m['pii_suspect_phones'], m['pii_suspect_emails'], m['pii_suspect_ids']) == ('2', '0', '1')
