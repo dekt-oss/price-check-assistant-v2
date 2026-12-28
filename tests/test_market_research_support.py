@@ -97,3 +97,13 @@ def test_alternative_web_search_is_research_not_empty_query() -> None:
 
     assert links[0][0] == "웹 · 대체장비 후보 조사"
     assert "google.com/search" in links[0][1]
+
+
+def test_reference_candidate_table_is_not_cut_at_ten() -> None:
+    from decimal import Decimal
+
+    from purchase_price.services.g2b_unmapped_discovery import G2BDiscoveryCandidate
+    from purchase_price.ui.market_research import _candidate_rows
+
+    candidates = [G2BDiscoveryCandidate(f"후보{i}", "", "", Decimal(1000), None, f"r{i}") for i in range(12)]
+    assert len(_candidate_rows(candidates)) == 12

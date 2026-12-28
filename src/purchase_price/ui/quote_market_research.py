@@ -624,14 +624,14 @@ def _render_item_result(state: QuoteReviewState, index: int) -> None:
         st.markdown(item_status_cards_html(intelligence), unsafe_allow_html=True)
         if intelligence.responsible_companies:
             st.caption(
-                "제조·수입업체(식약처) · " + " / ".join(intelligence.responsible_companies[:5])
+                "제조·수입업체(식약처) · " + " / ".join(intelligence.responsible_companies)
                 + " · "
                 + intelligence.business_license_status
             )
         if intelligence.supplier_names:
-            st.caption("납품업체(나라장터) · " + " / ".join(intelligence.supplier_names[:5]))
+            st.caption("납품업체(나라장터) · " + " / ".join(intelligence.supplier_names))
         if intelligence.permit_numbers:
-            st.caption("허가번호 · " + " / ".join(intelligence.permit_numbers[:5]))
+            st.caption("허가번호 · " + " / ".join(intelligence.permit_numbers))
         st.caption(hira_report_ui.short_report_html(mfds_identity), unsafe_allow_html=True)
         if safety_lookup is not None and safety_lookup.status in {
             "success",
@@ -1420,3 +1420,5 @@ def render_quote_market_research(state: QuoteReviewState) -> None:
 ONE_MARKET_PRICE_V1 = True
 
 ONE_PRODUCT_V1 = True
+
+QUOTE_REVIEW_ALL_NAMES_V1 = True

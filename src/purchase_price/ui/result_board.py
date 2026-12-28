@@ -34,6 +34,8 @@ RESULT_BOARD_SECTIONS_V1 = True
 PRICE_BINS_V5 = True
 # 「전체 N곳 보기」가 납품업체 탭을 연다(data-tab 을 대시보드의 탭 링크 스크립트가 읽는다).
 SUPPLIER_TAB_LINK_V1 = True
+# similar_models 가 앞 5개가 아니라 모두 돌려준다(위치 띠의 「비슷한 모델 N개」가 실제 개수).
+SIMILAR_MODELS_ALL_V1 = True
 
 HIST_BINS = 12
 HIST_PX_PER_TRADE = 5
@@ -730,7 +732,7 @@ def _maker_key(name: str | None) -> str:
 def similar_models(
     market: Any, *, searched_model: str, main_unit: str | None, maker: str = "", price: Decimal | None = None
 ) -> tuple[Any | None, list[Any]]:
-    """(시장 자료 속 이 제품, 가격이 있는 다른 모델 최대 MODELS_SHOWN 개 — 거래 많은 순).
+    """(시장 자료 속 이 제품, 가격이 있는 다른 모델 모두 — 거래 많은 순).
 
     한 품목에 보급형·고가형이 섞여 있으면(가정용 AED 와 병원용 제세동기) 이 제품과 같은 쪽에서만 고른다.
     검색한 이름이 시장 자료에 없으면(표기가 다르면) 이 제품의 가운데 값(price)이 가까운 쪽, 그것도 모르면 가리지 않는다.
@@ -765,7 +767,7 @@ def similar_models(
         picked = [model for model in same if want and _maker_key(model.manufacturer) == want]
         own = picked[0] if len(picked) == 1 else None
     others = [model for model in ranked if not model.matches(searched_model) and usable(model)]
-    return (own if own is not None and usable(own) else None), others[:MODELS_SHOWN]
+    return (own if own is not None and usable(own) else None), others
 
 
 def models_section_html(
@@ -805,10 +807,17 @@ def models_section_html(
             f"<td>{count}</td></tr>"
         )
 
-    body = (row(own, mine=True) if own is not None else "") + "".join(row(model, mine=False) for model in others)
+    body = (row(own, mine=True) if own is not None else "") + "".join(row(model, mine=False) for model in others[:MODELS_SHOWN])
+    rest = others[MODELS_SHOWN:]
+    more = (
+        f"<details><summary>나머지 {len(rest):,}개 보기</summary><table><tr><th>모델</th><th>가격</th><th>거래</th></tr>"
+        f'{"".join(row(model, mine=False) for model in rest)}</table></details>'
+        if rest
+        else ""
+    )
     return (
         '<section id="rl-models"><h4>비슷한 모델은<small>같은 품목 · 거래 많은 순</small></h4>'
-        f"<table><tr><th>모델</th><th>가격</th><th>거래</th></tr>{body}</table>"
+        f"<table><tr><th>모델</th><th>가격</th><th>거래</th></tr>{body}</table>{more}"
         '<p class="pc-one">모델을 누르면 가격 조사가 새 탭에서 열립니다 · 사양은 비교하지 않았습니다</p></section>'
     )
 

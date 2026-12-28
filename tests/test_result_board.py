@@ -312,7 +312,16 @@ def test_models_section_shows_no_percent_without_this_product() -> None:
 def test_this_product_is_found_even_below_the_fiftieth_trade_rank() -> None:
     specs = [(f"X{i}", "", 1000000 + i, 2) for i in range(50)] + [("M40", "", 4000000, 1)]
     own, others = _names(_real_market(*specs))
-    assert own == D(4000000) and len(others) == rb.MODELS_SHOWN
+    assert own == D(4000000) and len(others) == 50
+
+
+def test_models_section_folds_the_rest_and_lists_every_model() -> None:
+    specs = [("M40", "", 4000000, 9)] + [(f"X{i}", "", 1000000 + i, 2) for i in range(7)]
+    html = _models(_real_market(*specs))
+    shown, rest = html.split("<summary>나머지 2개 보기</summary>")
+    assert shown.count('target="_blank"') == rb.MODELS_SHOWN and rest.count('target="_blank"') == 2
+    few = _models(_real_market(*specs[:6]))
+    assert "<details>" not in few
 
 
 def test_models_stay_on_this_products_side_when_a_category_mixes_two_tiers(monkeypatch) -> None:
