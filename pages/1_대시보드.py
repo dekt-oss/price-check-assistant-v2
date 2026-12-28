@@ -2211,6 +2211,7 @@ def _render_category_overview(state: dict[str, Any]) -> None:
             "모델 수는 등록된 모델 수이며, 업체가 많은 품목부터 보여줍니다."
             + (f" 나머지 {hidden}개 품목은 더 구체적인 이름으로 검색하세요." if hidden > 0 else "")
         )
+    spec_conditions_ui.render(name=query)
     reference_count = int(state.get("reference_count") or 0)
     tips = "특정 제품의 가격은 모델명(예: HeartOn A16-DS)으로 검색하면 바로 볼 수 있습니다."
     if reference_count:
