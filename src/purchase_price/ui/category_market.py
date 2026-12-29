@@ -600,7 +600,7 @@ def top_models_html(market: CategoryMarket, *, searched_model: str = "", model_u
             + "".join(cells) + f'<td data-label="가운데 값">{esc(price)}</td></tr>'
         )
     body = (
-        '<div class="cm-top-title">많이 거래된 모델</div>'
+        f'<div class="cm-top-title">많이 거래된 모델{esc(" · " + market.period_label) if market.period_label else ""}</div>'
         '<table class="cm-top-table"><thead><tr><th scope="col">모델</th><th scope="col">거래</th>'
         '<th scope="col">납품 기관</th><th scope="col">가운데 값</th></tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table>'
@@ -941,7 +941,7 @@ def _render_models(
     rows = model_rows(market.models, model_url=model_url)
     priced, unpriced = split_priced_rows(rows)
     if priced:
-        st.markdown(f"**나라장터 거래 가격이 있는 모델 {len(priced):,}개**")
+        st.markdown(f"**나라장터 거래 가격이 있는 모델 {len(priced):,}개** · 전체 기간")
         _model_table(priced, key=f"cm_models::{key}")
     if unpriced:
         with st.expander(f"거래 가격이 없는 모델 {len(unpriced):,}개 (나라장터 거래 없음·조회 불가)"):

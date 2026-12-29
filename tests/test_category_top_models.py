@@ -173,7 +173,7 @@ def _wide_market() -> cm.CategoryMarket:
 def test_html_marks_the_searched_model_and_shows_numbers() -> None:
     html = ui.top_models_html(_wide_market(), searched_model="m0")
     assert 'id="category-top-models-v1"' in html
-    assert "많이 거래된 모델" in html
+    assert "많이 거래된 모델 · 최근 3년</div>" in html
     assert '<table class="cm-top-table"><thead>' in html
     assert html.count('<th scope="col">') == 4
     assert "▶ 나눔 M0" in html and "cm-top-me" in html
