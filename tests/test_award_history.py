@@ -220,6 +220,7 @@ def test_lookup_joins_the_award_and_keeps_only_the_asked_medical_codes(tmp_path:
     ]
     assert (since, as_of) == ("2023-12-24", "2026-12-23")
     assert found[0]["quantity"] == "2" and found[0]["award_date"] == "2024-06-20"
+    assert found[0]['notice_order'] == 0 and found[0]['participants'] == '4'
 
 
 def test_lookup_puts_awarded_notices_before_newer_ones_without_an_award(tmp_path: Path) -> None:

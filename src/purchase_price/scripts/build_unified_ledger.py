@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from purchase_price.services import model_trace as trace
+from purchase_price.services.bid_detail import bidder_rows
 
 SCHEMA = "unified-ledger-sqlite-v1"
 LEDGER_PREFIX = "derived/v1/unified-ledger"
@@ -325,17 +326,6 @@ def read_notices(path: Path) -> tuple[list[tuple], str]:
             a.get("winner"), a.get("participants"), a.get("posted"),
         ))
     return rows, str(as_of)
-
-
-def bidder_rows(notice_no: str, bids: list) -> list[tuple]:
-    """마지막 재입찰 회차만(build5.py 와 같다). 사업자번호는 넣지 않는다."""
-    bids = [i for i in bids if isinstance(i, dict)]
-    last = max((_int(i.get("rbidNo")) for i in bids), default=0)
-    return [(
-        notice_no, int(str(i.get("opengRank") or "").strip()) if str(i.get("opengRank") or "").strip().isdigit() else None,
-        i.get("prcbdrNm"), int(_num(i.get("bidprcAmt")) or 0) or None, _num(i.get("bidprcrt")), i.get("rmrk"),
-        i.get("bidClsfcNo"),
-    ) for i in bids if _int(i.get("rbidNo")) == last]
 
 
 def iter_jsonl(path: Path, problems: list[str], tail_bad: Counter, key: str) -> Iterator[Any]:
