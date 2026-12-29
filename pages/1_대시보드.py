@@ -316,6 +316,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_SEARCH_FIXES_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_RECENT_GROUPED_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_NARROW_V1"),
+    ("purchase_price.ui.category_market", "CATEGORY_MARKET_LONG_PRICE_V1"),
     # UX v1.1 P1: every same-model number comes from the price contract (price_metrics first,
     # then the modules that read it).
     ("purchase_price.services.price_metrics", "PRICE_METRICS_V1"),
@@ -1968,7 +1969,6 @@ def _render_overview(state: dict[str, Any]) -> None:
 
     st.divider()
     st.subheader(heading)
-    _render_common_name_note(state)
     if route == "company_overview":
         switched_from = str(state.get("switched_from") or "")
         matched_from = str(state.get("matched_from") or "")
@@ -2195,7 +2195,6 @@ def _render_category_overview(state: dict[str, Any]) -> None:
     total = int(state.get("category_total") or len(rows))
     st.divider()
     st.subheader(query)
-    _render_common_name_note(state)
     st.caption(
         "모델명이 아니라 품목 이름으로 보입니다. 식약처 품목명에 "
         f"‘{query}’ 글자가 들어간 품목이 {total}개 있습니다. 품목을 고르면 그 품목에 등록된 모델과 "
@@ -6068,6 +6067,7 @@ if isinstance(search_state, dict):
         _render_back_strip("의료기기 허가·안전에서 연 제품입니다", "pages/4_의료기기_조회.py", "의료기기 허가·안전으로 돌아가기", ":material/verified_user:")
     else:
         _render_loaded_quote_strip()  # 견적서 검토는 메뉴에 없어 보던 견적서로 돌아가는 길을 여기 둔다
+    _render_common_name_note(search_state)
     if search_state.get("route") == "candidate_selection":
         _render_identity_candidate_selection(search_state)
     elif search_state.get("route") in overview_ui.OVERVIEW_ROUTES:
