@@ -123,6 +123,9 @@ def test_five_section_theme_replaces_the_spy_with_sticky_tabs_and_price_line() -
     assert not hasattr(theme, "spy_html") and not hasattr(theme, "SpyItem")
     assert "pc-spy" not in css and "timeline-scope" not in css
     assert '.st-key-rl_result [role="tablist"] {position:sticky; top:3.75rem;' in css
-    assert '.st-key-rl_result [role="tab"] p {font-size:15px; white-space:nowrap;}' in css
+    assert '[role="tab"][aria-selected="true"] {background:var(--pc-primary) !important;' in css
+    assert '.st-key-rl_result [role="tabpanel"] {border:1px solid var(--pc-border-strong) !important;' in css
+    assert '[role="tab"]:focus-visible {outline:2px solid var(--pc-navy) !important;' in css
+    assert '[aria-selected="true"]:focus-visible {outline-color:var(--pc-surface)' in css
     assert '.pc-price-value {font-size:28px;' in css and 'font-variant-numeric:tabular-nums' in css
-    assert '@media (max-width:480px)' in css and 'justify-content:space-between' in css
+    assert '@media (max-width:600px)' in css and 'font-size:14px !important; letter-spacing:-.5px;' in css
