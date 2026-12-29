@@ -608,18 +608,72 @@ def test_model_table_hides_permit_status_only_when_every_model_is_sellable(monke
 def test_reference_heading_names_another_models_price_and_preserves_fallback_uncertainty() -> None:
     market = _market()
     html = ui.reference_heading_html(market, "Vida <1>")
-    assert 'class="cm-reference-heading"' in html and "참고 시세" in html
-    assert "같은 품목 다른 모델의 시세 · 가스 마취기" in html
-    assert "여기부터는 Vida &lt;1&gt;의 가격이 아닙니다" in html and "<1>" not in html
+    assert 'class="cm-reference-heading"' in html and "pc-pill" not in html
+    assert "가스 마취기 참고 가격 자료입니다" in html
+    assert "같은 품목 다른 모델의 시세를 모았습니다." in html
+    assert "<b>Vida &lt;1&gt;의 가격이 아닙니다.</b>" in html and "<1>" not in html
     fallback = ui.reference_heading_html(market, "Vida", fallback=True)
     assert "철자가 비슷한 모델이 속한 품목의 시세" in fallback and "같은 품목" not in fallback
-    assert "철자가 비슷한 모델이 속한 품목의 시세 · 가스 마취기" in fallback
+    assert "철자가 비슷한 모델이 속한 품목의 시세입니다." in fallback
     from dataclasses import replace
 
     escaped = ui.reference_heading_html(replace(market, product_name="<품목>&"), 'A&B"')
     assert "&lt;품목&gt;&amp;" in escaped and "<품목>" not in escaped
     assert "A&amp;B&quot;의 가격이 아닙니다" in escaped
     unnamed = ui.reference_heading_html(replace(market, product_name="", codes=()), "Vida")
-    assert " · " not in unnamed and "같은 품목 다른 모델의 시세</span>" in unnamed
+    assert "같은 품목 참고 가격 자료입니다" in unnamed
     assert "다른 모델 1대 가운데 값" in ui.summary_html(market, show_headline=False)
     assert "다른 모델 1대 가운데 값" not in ui.summary_html(market, has_direct=True)
+
+
+
+def test_recent_and_buyer_notice_links_escape_and_omit_unsafe_urls() -> None:
+    trade = _trade("100000", supplier='가<&"상사', institution="가<병원>", model="M<1>")
+    market = cm.build_category_market([trade], product_name="마취기")
+    notice = {"institution": trade.institution, "winner": trade.supplier, "title": trade.business_name,
+              "posted": "2026-02-01", "spec_url": 'https://example.org/spec?a=1&b="2"',
+              "url": "https://example.org/notice"}
+    html = ui.recent_html(market, notices=[notice])
+    assert '판매사 가&lt;&amp;&quot;상사' in html and "M&lt;1&gt;" in html
+    assert '규격서 열기' in html and 'target="_blank" rel="noopener"' in html
+    assert 'a=1&amp;b=&quot;2&quot;' in html
+    assert '규격서는 입찰로 산 거래만 연결됩니다.' not in html
+    rows, _ = ui.buyer_rows(market.trades, notices=[notice])
+    assert rows[0]["규격서"] == notice["spec_url"]
+    assert list(rows[0]).index("규격서") < list(rows[0]).index("나라장터")
+    for spec in ("", "javascript:alert(1)"):
+        notice["spec_url"] = spec
+        html = ui.recent_html(market, notices=[notice])
+        assert '입찰 공고 열기' in html and '규격서 열기' not in html and 'javascript:' not in html
+        rows, _ = ui.buyer_rows(market.trades, notices=[notice])
+        assert "규격서" not in rows[0]
+    notice["url"] = "javascript:alert(2)"
+    html = ui.recent_html(market, notices=[notice])
+    assert 'href=' not in html and '규격서는 입찰로 산 거래만 연결됩니다.' in html
+    html = ui.recent_html(market)
+    assert "판매사 " in html and 'href=' not in html
+    assert '규격서는 입찰로 산 거래만 연결됩니다.' in html
+    rows, _ = ui.buyer_rows(market.trades)
+    assert "규격서" not in rows[0]
+    empty_seller = cm.build_category_market([_trade("100000", supplier="")], product_name="마취기")
+    assert "판매사 " not in ui.recent_html(empty_seller)
+
+
+def test_recent_notice_hint_requires_every_shown_purchase_to_have_a_link() -> None:
+    market = cm.build_category_market([_trade("100000", institution=f"기관{i}", number=str(i)) for i in range(3)], product_name="마취기")
+    notices = [{"institution": f"기관{i}", "winner": "(주)가 상사", "title": market.trades[0].trade.business_name, "posted": "2026-02-01",
+                "url": "https://example.org/notice"} for i in range(3)]
+    assert "규격서는 입찰로 산 거래만 연결됩니다." not in ui.recent_html(market, notices=notices)
+    assert "규격서는 입찰로 산 거래만 연결됩니다." in ui.recent_html(market, notices=notices[:2])
+    notices[0]["spec_url"] = "https://example.org/spec"
+    rows, _ = ui.buyer_rows(market.trades, notices=notices)
+    assert sum(row["규격서"] is not None for row in rows) == 1
+
+
+
+def test_reference_heading_without_product_name_uses_generic_heading_even_with_codes():
+    from dataclasses import replace
+
+    html = ui.reference_heading_html(replace(_market(), product_name=""), "M40")
+    assert "<strong>같은 품목 참고 가격 자료입니다</strong>" in html
+    assert "M40은 나라장터 거래가 없어 같은 품목 다른 모델의 시세를 모았습니다." in html
