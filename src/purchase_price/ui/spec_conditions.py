@@ -16,6 +16,7 @@ import streamlit as st
 from purchase_price.config import get_settings
 from purchase_price.storage.r2_state import R2OperationalStateStore
 
+FIVE_SECTIONS_V1 = True
 SPEC_CONDITIONS_V4 = True  # 표식: pages/1_대시보드.py 가 새 모듈을 읽었는지 본다
 SCHEMA = "spec-conditions-v1"
 MAX_BOXES = 3  # a long list of items must not stack boxes down the page
@@ -45,7 +46,7 @@ def page_html(item: Mapping[str, Any]) -> str:
     return _PAGE.replace("__DATA__", json.dumps(item, ensure_ascii=False).replace("<", "\\u003c"))
 
 
-def render(codes: Iterable[str] = (), *, name: str = "") -> None:
+def render(codes: Iterable[str] = (), *, name: str = "", expanded: bool = False) -> None:
     """One box per 품목 that has conditions; draws nothing when there is none or the file cannot be read."""
 
     if os.environ.get("PRICE_CHECK_SPEC_CONDITIONS", "1").strip() == "0":
@@ -53,7 +54,7 @@ def render(codes: Iterable[str] = (), *, name: str = "") -> None:
     try:
         for item in matching(load(), codes, name):
             page = page_html(item)
-            with st.expander(f"다른 병원 규격 조건 — {item['name']} · 의료기관 {item['institutions']:,}곳의 규격서"):
+            with st.expander(f"다른 병원 규격 조건 — {item['name']} · 의료기관 {item['institutions']:,}곳의 규격서", expanded=expanded):
                 st.iframe(page)
     except Exception as exc:  # noqa: BLE001 - never breaks the result
         logging.getLogger(__name__).warning("spec conditions box skipped: %s", type(exc).__name__)

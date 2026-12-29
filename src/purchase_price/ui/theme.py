@@ -244,56 +244,31 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-rank em.pc-down {{color:var(--pc-primary); font-weight:600;}}
 .pc-rank li.pc-me span, .pc-rank li.pc-me b {{font-weight:800;}}
 .pc-rank li.pc-me i {{background:var(--pc-navy);}}
-/* 화면 안 위치 띠: 위에 붙어 다니며, 지금 보고 있는 구역의 칸이 켜진다(스크롤에 묶인 CSS 애니메이션, 자바스크립트 없음). */
-[data-testid="stApp"]:has(.pc-spy) {{timeline-scope:--pc-s0, --pc-s1, --pc-s2, --pc-s3, --pc-s4, --pc-s5;}}
-[data-testid="stApp"]:has(.pc-spy) [data-testid="stHeader"] {{background:var(--pc-bg);}}
-[data-testid="stLayoutWrapper"]:has(> .st-key-rl_nav) {{position:sticky; top:3.75rem; z-index:90;}}
-[data-testid="stLayoutWrapper"]:has(> .st-key-rl_nav):not(:has(.pc-spy)) {{display:none;}}
-.pc-spy {{display:flex; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:10px;
-  box-shadow:0 6px 14px -10px rgba(27,31,28,.35); overflow:hidden;}}
-.pc-spy a {{flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; padding:10px 16px;
-  color:var(--pc-text-2) !important; text-decoration:none !important; font-size:14px; line-height:1.45; box-shadow:inset 0 -3px 0 transparent;}}
-.pc-spy a + a {{border-left:1px solid var(--pc-border);}}
-.pc-spy a:hover {{background:var(--pc-subtle);}}
-.pc-spy a:focus-visible {{outline:2px solid var(--pc-primary); outline-offset:-3px;}}
-.pc-spy b {{font-size:15px; font-weight:700; color:var(--pc-text); white-space:nowrap;}}
-.pc-spy a.pc-warn b {{color:var(--pc-warning);}} .pc-spy a.pc-ok b {{color:var(--pc-success);}}
-@keyframes pc-spy-on {{from, to {{background:var(--pc-primary-bg); box-shadow:inset 0 -3px 0 var(--pc-primary); color:var(--pc-text);}}}}
-@supports (animation-timeline: view()) and (timeline-scope: --a) {{
-  .pc-spy:not(.pc-spy-reference) a:nth-child(1) {{animation:pc-spy-on linear; animation-timeline:--pc-s0;}}
-  .pc-spy:not(.pc-spy-reference) a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
-  .pc-spy:not(.pc-spy-reference) a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
-  .pc-spy:not(.pc-spy-reference) a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
-  .pc-spy:not(.pc-spy-reference) a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s5;}}
-  [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models, [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-inset:26% 73%;}}
-  [data-testid="stApp"]:not(:has(.pc-spy-reference)) [data-testid="stElementContainer"]:has(.pi-title) {{view-timeline-name:--pc-s0; view-timeline-inset:15% 73%;}}
-  [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price {{view-timeline-name:--pc-s2;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who {{view-timeline-name:--pc-s3;}}
-  [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models {{view-timeline-name:--pc-s4;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-name:--pc-s5;}}
-  .pc-spy-reference a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s5, --pc-s0;}}
-  .pc-spy-reference a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s1;}}
-  .pc-spy-reference a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
-  .pc-spy-reference a[href="#cm-reference-awards"] {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
-  .pc-spy-reference a[href="#cm-reference-safety"] {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
-  #cm-model-trades, .st-key-cm_reference_price, .st-key-cm_reference_models,
-  .st-key-rl_reference_safety, .st-key-rl_reference_awards {{view-timeline-inset:26% 73%;}}
-  [data-testid="stApp"]:has(.pc-spy-reference) [data-testid="stElementContainer"]:has(.pi-title) {{view-timeline-name:--pc-s5; view-timeline-inset:15% 73%;}}
-  #cm-model-trades {{view-timeline-name:--pc-s0;}}
-  .st-key-cm_reference_price {{view-timeline-name:--pc-s1;}}
-  .st-key-cm_reference_models {{view-timeline-name:--pc-s2;}}
-  .st-key-rl_reference_safety {{view-timeline-name:--pc-s4;}}
-  .st-key-rl_reference_awards {{view-timeline-name:--pc-s3;}}
-}}
-#rl-price, #rl-who, #rl-models, #rl-trades {{scroll-margin-top:8.5rem;}} #purchase-judge-v1 {{scroll-margin-top:16rem;}}
-.pc-spy-reference a {{padding:8px; flex:1 1 0; display:block; font-size:12px;}}
-.pc-spy-reference a span, .pc-spy-reference a b {{display:block; white-space:nowrap;}}
-.pc-spy-reference a b {{font-size:13px;}}
-#cm-model-trades, #cm-reference-price, #cm-reference-models, #cm-reference-safety, #cm-reference-awards {{scroll-margin-top:9rem;}}
-.st-key-rl_reference {{background:var(--pc-subtle); border:1px solid var(--pc-warning-border); border-left-width:4px; border-radius:8px; padding:16px;}}
-.cm-reference-heading {{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:14px 16px;
-  background:var(--pc-warning-bg); border:1px solid var(--pc-warning-border); border-radius:8px; overflow-wrap:anywhere;}}
-.cm-reference-heading strong {{flex-basis:100%; min-width:0; font-size:19px; font-weight:800; line-height:1.5; color:var(--pc-warning);}}
-.cm-reference-product {{flex-basis:100%; min-width:0; font-size:14px; color:var(--pc-text);}}
-.st-key-rl_reference .pc-metrics > :first-child .pc-value {{color:var(--pc-text-2); font-size:20px; font-weight:500;}}
+/* Five result tabs and the single price answer. */
+.pc-price-line {{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end;
+  gap:14px 32px; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px;
+  padding:16px 20px; margin:14px 0 18px;}}
+.pc-price-label {{font-size:13px; color:var(--pc-text-2);}}
+.pc-price-value {{font-size:28px; font-weight:800; line-height:1.25; letter-spacing:-.6px; font-variant-numeric:tabular-nums;}}
+.pc-price-line dl {{display:flex; flex-wrap:wrap; gap:6px 26px; margin:0;}}
+.pc-price-line dt {{font-size:12px; color:var(--pc-muted);}}
+.pc-price-line dd {{margin:0; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums;}}
+.pc-price-line small {{font-size:13px; color:var(--pc-muted);}}
+.pc-price-group {{flex-basis:100%; padding-bottom:10px; border-bottom:1px solid var(--pc-border); font-size:19px; font-weight:700;
+  line-height:1.4; letter-spacing:-.3px; overflow-wrap:anywhere;}}
+.pc-price-line .pc-price-group small {{display:block; margin-top:2px; font-weight:400; letter-spacing:0; color:var(--pc-warning);}}
+.st-key-rl_result [role="tablist"] {{position:sticky; top:3.75rem; z-index:90;
+  background:var(--pc-bg); gap:24px; border-bottom:1px solid var(--pc-border-strong); flex-wrap:nowrap;}}
+.st-key-rl_result [role="tab"] {{padding:8px 0 9px; min-width:0; white-space:nowrap;}}
+.st-key-rl_result [role="tab"] p {{font-size:15px; white-space:nowrap;}}
+.st-key-rl_result [role="tab"][aria-selected="true"] p {{font-weight:800;}}
+.st-key-rl_result .cm-top-bar span {{background:var(--pc-border-strong);}}
+.st-key-rl_result h5 small {{font-size:13px; font-weight:400; color:var(--pc-muted);}}
+.st-key-rl_result .cm-top-table :is(th, td):not(:first-child), .st-key-rl_result td.rl-num {{text-align:right; font-weight:600; font-variant-numeric:tabular-nums;}}
+[data-testid="stApp"]:has(.st-key-rl_result) [data-testid="stHeader"] {{background:var(--pc-bg);}}
+@media (max-width:480px) {{.st-key-rl_result [role="tablist"] {{gap:0; justify-content:space-between;}}
+  .st-key-rl_result [role="tab"] p {{font-size:14px;}}
+  .st-key-rl_result [role="tab"] {{flex:0 1 auto;}}}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
 .pc-ans {{display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:16px; margin:0 0 16px; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-ans:has(.pc-answer-side:empty) {{grid-template-columns:1fr;}}
@@ -397,7 +372,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   .pc-ans {{grid-template-columns:1fr;}}
   .pc-price {{grid-template-columns:200px minmax(0,1fr); gap:20px;}} .pc-market-price .pc-big {{font-size:28px;}}
 }}
-@media (max-width: 800px) {{.pc-price {{grid-template-columns:1fr;}} .pc-spy a {{flex:1 1 auto; flex-direction:column; align-items:center; gap:0; padding:8px 4px; text-align:center;}} .pc-spy a span {{font-size:12px; white-space:nowrap;}} .pc-spy a b {{font-size:13px; white-space:nowrap;}}}}
+@media (max-width: 800px) {{.pc-price {{grid-template-columns:1fr;}}}}
 .pc-hist {{position:relative; display:flex; align-items:flex-end; gap:3px; height:66px; margin:22px 2px 0 2px;
   border-bottom:2px solid var(--pc-border-strong);}}
 .pc-hist i {{position:relative; flex:1 1 0; min-width:0; background:var(--pc-border-strong); border-radius:2px 2px 0 0;}}
@@ -609,26 +584,7 @@ def rank_html(rows: Sequence[RankRow]) -> str:
     return f'<ul class="pc-rank">{"".join(items)}</ul>'
 
 
-@dataclass(frozen=True)
-class SpyItem:
-    anchor: str
-    name: str
-    value: str = ""
-    tone: str = ""  # "ok" · "warn" · ""
-
-
 THEME_REFERENCE_V1 = True
-
-
-def spy_html(items: Sequence[SpyItem], *, reference: bool = False) -> str:
-    """화면 안 위치 띠: 구역 이름과 그 구역의 답 한 마디. 누르면 그 구역으로 간다. 켜지는 순서는 CSS 의 --pc-s1~s5 와 같다."""
-
-    links = "".join(
-        f'<a href="#{esc(item.anchor)}"{f" class=pc-{item.tone}" if item.tone in {TONE_OK, TONE_WARN} else ""}>'
-        f"<span>{esc(item.name)}</span>{f'<b>{esc(item.value)}</b>' if item.value else ''}</a>"
-        for item in items
-    )
-    return f'<nav class="pc-spy{" pc-spy-reference" if reference else ""}" aria-label="화면 안 이동">{links}</nav>'
 
 
 def checks_html(items: Sequence[tuple[str, str]]) -> str:
@@ -645,3 +601,5 @@ def checks_html(items: Sequence[tuple[str, str]]) -> str:
 
 
 ONE_MARKET_PRICE_V1 = True
+
+FIVE_SECTIONS_V1 = True

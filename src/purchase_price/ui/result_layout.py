@@ -29,6 +29,7 @@ from purchase_price.ui.theme import (
 )
 
 RESULT_LAYOUT_V1 = True
+FIVE_SECTIONS_V1 = True
 # C안 PR 2b: 이상 거래 안내가 '거래 내역' 탭을 가리킨다(옛 프로세스가 옛 글을 쥐지 않게 다시 읽는 표식).
 RESULT_LAYOUT_TABS_V1 = True
 # Runtime marker (2026-10-09 acceptance fixes): top-aligned conclusion with the chip row inside,
@@ -209,10 +210,6 @@ RESULT_CSS = """
 .st-key-rl_result h4 {margin-top:18px;}
 .rl-entry-reason {color:#9a5b00; font-weight:700;}
 .st-key-rl_result h4 {font-size:17px; font-weight:700; color:var(--pc-navy); letter-spacing:-0.4px; padding:0;}
-.st-key-rl_result [data-baseweb="tab-list"] {gap:20px;}
-.st-key-rl_result [data-baseweb="tab"] p {font-size:13px;}
-.st-key-rl_result [data-baseweb="tab"][aria-selected="true"] p {font-weight:800;}
-.st-key-rl_result [data-baseweb="tab-highlight"] {height:3px;}
 /* 누가 파는가 | 같은 품목의 다른 모델: two half-width tables are cramped once the side menu leaves
    ~800px of page, so below ~1200px they stack (same wrapping trick as the quote review page). */
 @media (max-width: 1200px) {
@@ -352,7 +349,7 @@ def check_points(
         points.append(
             CheckPoint(
                 TONE_INFO,
-                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '거래 내역' 탭 아래 '1대 가격이 아니라 뺀 거래'에서 원문을 볼 수 있습니다.",
+                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '가격정보' 탭 아래 '1대 가격이 아니라 뺀 거래'에서 원문을 볼 수 있습니다.",
             )
         )
     if other_unit_count:

@@ -116,10 +116,13 @@ def test_checks_html_escapes_and_is_empty_without_items() -> None:
     assert checks_html([]) == ""
 
 
-def test_spy_html_links_each_section_with_a_tone() -> None:
-    from purchase_price.ui.theme import SpyItem, spy_html
+def test_five_section_theme_replaces_the_spy_with_sticky_tabs_and_price_line() -> None:
+    from purchase_price.ui import theme
 
-    html = spy_html([SpyItem("a", "판정", "<x>", "warn"), SpyItem("b", "거래가", "1원"), SpyItem("c", "비슷한 모델")])
-    assert "&lt;x&gt;" in html and html.count("<a ") == 3
-    assert '<a href="#a" class=pc-warn>' in html and '<a href="#b">' in html
-    assert html.count("<b>") == 2  # 값이 없으면 빈 칸을 만들지 않는다
+    css = theme.THEME_CSS
+    assert not hasattr(theme, "spy_html") and not hasattr(theme, "SpyItem")
+    assert "pc-spy" not in css and "timeline-scope" not in css
+    assert '.st-key-rl_result [role="tablist"] {position:sticky; top:3.75rem;' in css
+    assert '.st-key-rl_result [role="tab"] p {font-size:15px; white-space:nowrap;}' in css
+    assert '.pc-price-value {font-size:28px;' in css and 'font-variant-numeric:tabular-nums' in css
+    assert '@media (max-width:480px)' in css and 'justify-content:space-between' in css

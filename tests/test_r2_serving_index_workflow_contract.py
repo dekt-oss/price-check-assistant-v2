@@ -73,7 +73,7 @@ def test_home_is_unified_search_and_upload_entrypoint() -> None:
     assert "home_quote_upload" in page_text
     assert 'st.switch_page("pages/2_견적_검토.py")' in page_text  # 견적서를 올리면 견적서 검토로
     assert "open_track_b_serving_snapshot" in page_text
-    assert "#### 얼마에 거래됐나" in page_text
+    assert "#### 거래 내역" in page_text
     assert "비슷한 품목 거래" in page_text
     assert "transaction_rows(track_b)" in page_text
     assert "candidate_counts(track_b)" in page_text

@@ -137,23 +137,21 @@ def test_cards_html_escapes_values() -> None:
 def test_dashboard_uses_fixed_header_before_area_tabs() -> None:
     source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
 
-    # Design step 2 (2026-10-09): conclusion card + check panel, then the four cards, then tabs.
-    # The chip row is built first and drawn at the bottom of the conclusion card (acceptance fix).
-    conclusion = source.index("result_layout_ui.lead_row_html(")
-    cards = source.index("result_layout_ui.cards_html(header_cards)")
-    chips = source.index("result_layout_ui.chip_row_html(")
-    sections = source.index("_render_price_sections(\n                state=state")
-    assert chips < conclusion < cards < sections
+    # The model price is rendered before the five tabs; the trade sections stay inside the first.
+    result = source[source.index('def _render_search_result('):source.index('def _render_business_license_lookup(')]
+    price = result.index('result_board_ui.price_line_html(summary,')
+    tabs = result.index('result_board_ui.RESULT_TABS')
+    sections = result.index('_render_price_sections(\n                state=state')
+    assert price < tabs < sections
+    assert 'with trade_tab:' in result[tabs:sections]
     assert "foot_html=chip_row" in source
-    assert 'st.markdown("#### 얼마에 거래됐나")' in source
+    assert 'st.markdown("#### 거래 내역")' in source
     assert 'id="purchase-workspace-runtime-v11"' in source
     # Full trade list: total amount, quantity, then the price of one unit (UI 2026-10-08).
     assert "result_summary_ui.trade_table_rows(shown_rows)" in source  # direct_rows narrowed by a Q3 filter
-    # The expander keeps its old title without the evidence tabs; with them 안전정보·원자료 moved to a tab.
-    assert '"상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준"' in source
-    assert '"상세 자료 · 견적 조건 · 자료 기준"' in source
-    assert "with st.expander(detail_title, expanded=False):" in source
-    # The deferred research loader lives at the bottom, not above the fold.
+    assert 'with st.expander("견적 조건 · 자료 기준", expanded=False):' in source
+    assert '"상세 자료 · 견적 조건' not in source
+    # The deferred research loader lives in the specs tab.
     assert source.index('st.markdown("##### 입찰·계약 참고자료")') < source.index("research_button_label")
 
 

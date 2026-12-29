@@ -18,13 +18,14 @@ from typing import Any
 from purchase_price.services.price_metrics import (
     MIN_COMPARABLE_TRADES,
     QUOTE_CHECK_THRESHOLD_PERCENT,
-    STATUS_CHECK,
-    STATUS_IN_RANGE,
     unit_key,
 )
 
 # theme 는 모듈째로 쓴다: 배포 전부터 떠 있던 프로세스의 옛 theme 에는 새 이름이 없어, 갱신(reload) 뒤인 호출 시점에 읽는다.
 from purchase_price.ui import theme
+
+FIVE_SECTIONS_V1 = True
+RESULT_TABS = ("가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전")
 
 RESULT_BOARD_V1 = True
 # C안 PR 2b: 근거 구역이 탭 네 개로 묶였다. 배포 전부터 떠 있던 프로세스의 옛 모듈을 다시 읽게 하는 표식.
@@ -32,7 +33,7 @@ RESULT_BOARD_TABS_V1 = True
 # 2026-12-26: 순서 띠를 없애고 답 구역 셋(answer_html)과 위치 띠(spy_items)로 바꿨다.
 RESULT_BOARD_SECTIONS_V1 = True
 PRICE_BINS_V5 = True
-# 「전체 N곳 보기」가 납품업체 탭을 연다(data-tab 을 대시보드의 탭 링크 스크립트가 읽는다).
+# 표식: 결과 화면의 탭 링크(그래프 막대)가 거래 내역이 있는 탭을 연다.
 SUPPLIER_TAB_LINK_V1 = True
 # similar_models 가 앞 5개가 아니라 모두 돌려준다(위치 띠의 「비슷한 모델 N개」가 실제 개수).
 SIMILAR_MODELS_ALL_V1 = True
@@ -611,7 +612,7 @@ def price_section_html(
     url: Callable[[str], str | None],
     warnings_html: str = "",
 ) -> str:
-    head = '<section id="rl-price"><h4>시장단가</h4>'
+    head = '<section id="rl-price"><h4>가격 분포</h4>'
     if summary.median is None:
         return (
             f'{head}<p class="pc-big">미확인</p>{warnings_html}'
@@ -643,10 +644,10 @@ def price_section_html(
             f'{bulk_rows}</table>{more}</details>'
         )
     return (
-        head + market_price_html(summary, unit_label=unit_label, period_label=period_label)
-        + '<p class="pc-explain">거래를 싼 순서로 세웠을 때 한가운데 값입니다</p>'
-        + warnings_html + plot
+        head + warnings_html + plot
         + '<details><summary>자세히 보기</summary>'
+        + f'<p class="pc-one">{theme.esc(unit_label.strip())} · {theme.esc(period_label)}</p>'
+        + '<p class="pc-one">거래를 싼 순서로 세웠을 때 한가운데 값입니다</p>'
         + f'<dl class="pc-facts">{rows}</dl>'
         + f'<p class="pc-one">{theme.esc(count_note)}</p>'
         + bulk_html + '</details></section>'
@@ -687,7 +688,7 @@ def suppliers_section_html(
     )
     if not ranked:
         return (
-            '<section id="rl-who"><h4>누가 파는가</h4>'
+            '<section id="rl-who"><h4>납품업체</h4>'
             '<p class="pc-one">나라장터 납품 이력에 같은 제품의 납품업체 자료가 없습니다.</p></section>'
         )
     prices: dict[str, list[Decimal]] = {}
@@ -709,11 +710,10 @@ def suppliers_section_html(
             f"<tr><td>{_link(name, url(name))}<small>{theme.esc(latest)}</small></td>"
             f"<td><b>{count}건</b></td><td>{price}</td></tr>"
         )
-    more = f' · <a href="#rl-trades" data-tab="납품업체">전체 {len(ranked)}곳 보기</a>' if len(ranked) > SUPPLIERS_SHOWN else ""
     return (
-        f'<section id="rl-who"><h4>누가 파는가<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
+        f'<section id="rl-who"><h4>납품업체<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
         f"<table><tr><th>업체</th><th>납품</th><th>단가</th></tr>{body}</table>"
-        f'<p class="pc-one">업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다{unpriced}{partial}{more}</p></section>'
+        f'<p class="pc-one">업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다{unpriced}{partial}</p></section>'
     )
 
 
@@ -782,7 +782,7 @@ def models_section_html(
     url: Callable[[str], str],
 ) -> str:
     def empty(text: str) -> str:
-        return f'<section id="rl-models"><h4>비슷한 모델은</h4><p class="pc-one">{text}</p></section>'
+        return f'<section id="rl-models"><h4>같은 품목 모델</h4><p class="pc-one">{text}</p></section>'
 
     if market is None:
         return empty("같은 품목의 다른 모델을 불러오는 중입니다." if pending else "같은 품목 시장 자료가 없습니다.")
@@ -816,7 +816,7 @@ def models_section_html(
         else ""
     )
     return (
-        '<section id="rl-models"><h4>비슷한 모델은<small>같은 품목 · 거래 많은 순</small></h4>'
+        '<section id="rl-models"><h4>같은 품목 모델<small>거래 많은 순</small></h4>'
         f"<table><tr><th>모델</th><th>가격</th><th>거래</th></tr>{body}</table>{more}"
         '<p class="pc-one">모델을 누르면 가격 조사가 새 탭에서 열립니다 · 사양은 비교하지 않았습니다</p></section>'
     )
@@ -831,36 +831,29 @@ def answer_html(*sections: str, basis_markup: str = "", after_price_html: str = 
     )
 
 
-def spy_items(
-    *, quote_entered: bool, status: str, label: str, median: Decimal | None, suppliers: int, models: int | None, trades: int
-) -> list[theme.SpyItem]:
-    """위치 띠 다섯 칸. 이름 옆에 그 구역의 답을 적는다. 색은 판정 상태 코드로만 정한다."""
-
-    tone = {STATUS_CHECK: "warn", STATUS_IN_RANGE: "ok"}.get(status, "") if quote_entered else ""
-    models_text = "확인 중" if models is None else "없음" if models == 0 else f"{models}개"
-    return [
-        theme.SpyItem("purchase-judge-v1", "판정", label if quote_entered else "견적 넣기", tone),
-        theme.SpyItem("rl-price", "시장단가", _won(median)),
-        theme.SpyItem("rl-who", "납품업체", f"{suppliers}곳"),
-        theme.SpyItem("rl-models", "비슷한 모델", models_text),
-        theme.SpyItem("rl-trades", "거래 내역", f"{trades}건"),
-    ]
-
-
 RESULT_BOARD_REFERENCE_V1 = True
-
-
-def reference_spy_items(*, median: Decimal | None, models: int, safety: str, bids: int = 0) -> list[theme.SpyItem]:
-    items = [
-        theme.SpyItem("cm-model-trades", "이 모델 거래", "0건"),
-        theme.SpyItem("cm-reference-price", "참고 시세(다른 모델)", _won(median) if median is not None else "없음"),
-        theme.SpyItem("cm-reference-models", "다른 모델", f"{models}개"),
-    ]
-    if bids:
-        items.append(theme.SpyItem("cm-reference-awards", "입찰 기록", f"{bids}건"))
-    return [*items, theme.SpyItem("cm-reference-safety", "안전·회수", safety)]
 
 
 ONE_MARKET_PRICE_V1 = True
 
 MACHINE_UNITS_V1 = True
+
+
+def price_line_html(
+    level: Any, *, unit: str | None, reference: bool = False, product: str = "", note: str = ""
+) -> str:
+    """Display the already computed price level; ``product`` names whose price it is when it is not the model's."""
+    count = level.count if reference else level.priced_count
+    name = "제품군 시세" if reference else "시장단가"
+    from purchase_price.ui.category_market import unit_text
+
+    label = f"{name} · {unit_text(unit)}"
+    facts = (("최저", _won(level.low)), ("최고", _won(level.high)), ("거래", f"{count:,}건"))
+    rows = "".join(f"<div><dt>{key}</dt><dd>{theme.esc(value)}</dd></div>" for key, value in facts)
+    few = '<small>거래가 적어 참고만 하세요</small>' if 0 < count < MIN_COMPARABLE_TRADES else ''
+    group = f'<div class="pc-price-group">{theme.esc(product)}<small>{theme.esc(note)}</small></div>' if product else ''
+    return (
+        f'<div class="pc-price-line rl-keep" id="purchase-price-line-v1">{group}'
+        f'<div><div class="pc-price-label">{theme.esc(label)}</div>'
+        f'<div class="pc-price-value">{theme.esc(_won(level.median))}</div>{few}</div><dl>{rows}</dl></div>'
+    )

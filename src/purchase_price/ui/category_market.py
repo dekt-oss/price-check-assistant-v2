@@ -696,6 +696,7 @@ def compact_html(
     searched_model: str = "",
     model_url: ModelUrl | None = None,
     item_url: str = "",
+    show_top: bool = True,
 ) -> str:
     """같은 품목 under a product that has its own trades: one summary line, the five most traded
     models, and a link to the 품목 page that holds the full market (years, buyers, all models)."""
@@ -721,7 +722,7 @@ def compact_html(
         else {}
     )
     title = f"{UPPER_TIER} 중 거래가 많은 모델" if in_upper else ("보급형 중 거래가 많은 모델" if tier is not None else "거래가 많은 다른 모델")
-    body = _top_list_html(title, top, searched_model, urls) if top else ""
+    body = _top_list_html(title, top, searched_model, urls) if top and show_top else ""
     more = (
         f'<a class="cm-top-link cm-compact-more" href="{esc(item_url)}" target="_blank" rel="noopener">'
         f"{esc(product)} 전체 보기 (연도별 시세 · 도입 기관 · 모델 {len(market.models):,}개) ›</a>"
@@ -897,6 +898,9 @@ def tab_labels(market: CategoryMarket) -> tuple[str, str, str]:
 
 # ── Streamlit ──
 
+FIVE_SECTIONS_V1 = True
+ONE_MARKET_PRICE_V1 = True
+
 AUTO_HEIGHT_ROWS = 10
 
 
@@ -949,6 +953,35 @@ def render_category_market(
                 _render_buyers(market, key=key, on_open_trade=on_open_trade, notices=notices)
             with suppliers_tab:
                 _render_suppliers(market, key=key, render_company_lookup=render_company_lookup)
+
+
+def render_result_section(
+    market: CategoryMarket, *, part: str, key: str, model_url: ModelUrl,
+    on_open_trade: Callable[[Mapping[str, object]], None],
+    render_company_lookup: Callable[[str, str], None] | None = None,
+    searched_model: str = "", model_count_note: str = "", notices=(),
+) -> None:
+    """Place existing market tables in the five result tabs without inner tabs."""
+    st.markdown(CSS, unsafe_allow_html=True)
+    if part == "prices":
+        recent = recent_html(market, notices=notices).replace('최근 장비 구매', '최근 구매').replace(
+            '전체는 아래 ‘도입 기관’', f'{len(recent_groups(market))}건',
+        )
+        st.markdown(
+            f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}'
+            f'{recent}</div></div>'
+            + exclusion_box_html(market) + basis_details_html(market), unsafe_allow_html=True,
+        )
+        if not market.equipment:
+            st.caption(_empty_in_period(market, product_label(market)))
+    elif part == "models":
+        st.caption(f"등록 모델 {len(market.models):,}개 · 거래가 있는 모델 {market.traded_models:,}개")
+        _render_models(market, key=key, model_url=model_url, count_note=model_count_note,
+                       searched_model=searched_model)
+    elif part == "buyers":
+        st.markdown(f"##### 구매 기관 <small>{market.institutions:,}곳 · {len(market.equipment):,}건</small>", unsafe_allow_html=True)
+        _render_buyers(market, key=key, on_open_trade=on_open_trade, notices=notices)
+        _render_suppliers(market, key=key, render_company_lookup=render_company_lookup, result_screen=True)
 
 
 def _render_models(
@@ -1121,8 +1154,9 @@ def _render_suppliers(
     *,
     key: str,
     render_company_lookup: Callable[[str, str], None] | None,
+    result_screen: bool = False,
 ) -> None:
-    st.markdown("##### 나라장터에 납품한 업체")
+    st.markdown("##### 납품업체" if result_screen else "##### 나라장터에 납품한 업체")
     suppliers = supplier_rows(market)
     if suppliers:
         result_key = filter_result_key(key)
@@ -1148,12 +1182,13 @@ def _render_suppliers(
         )
         chosen = table_actions.get_filter(result_key).supplier
         st.caption(
-            f"업체를 누르면 '{BUYERS_TAB}' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
+            ("업체를 누르면 위 구매 기관 표에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
+             if result_screen else f"업체를 누르면 '{BUYERS_TAB}' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다.")
             + (f" 지금 {chosen}만 표시 중." if chosen else "")
         )
     else:
         st.caption("같은 품목 장비를 납품한 업체가 없습니다.")
-    st.markdown("##### 식약처에 등록한 제조·수입업체")
+    st.markdown("##### 제조·수입업체" if result_screen else "##### 식약처에 등록한 제조·수입업체")
     companies = company_rows(market)
     if not companies:
         st.caption("식약처에 같은 품목으로 등록한 업체를 찾지 못했습니다.")
@@ -1176,19 +1211,3 @@ def _render_suppliers(
         )
         if selected:
             render_company_lookup(selected, f"cm::{key}")
-
-
-def reference_heading_html(market: CategoryMarket, model: str, *, fallback: bool = False) -> str:
-    product = market.product_name or "같은 품목"
-    description = (
-        "철자가 비슷한 모델이 속한 품목의 시세입니다."
-        if fallback else f"{model}{topic_particle(model)} 나라장터 거래가 없어 같은 품목 다른 모델의 시세를 모았습니다."
-    )
-    return (
-        '<div class="cm-reference-heading">'
-        f'<strong>{esc(product)} 참고 가격 자료입니다</strong>'
-        f'<span class="cm-reference-product">{esc(description)} <b>{esc(model)}의 가격이 아닙니다.</b></span></div>'
-    )
-
-
-ONE_MARKET_PRICE_V1 = True
