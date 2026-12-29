@@ -9,9 +9,12 @@ def test_unified_search_result_survives_streamlit_widget_reruns() -> None:
     assert "st.session_state[HOME_SEARCH_STATE_KEY] = search_state" in source
     assert "search_state = st.session_state.get(HOME_SEARCH_STATE_KEY)" in source
     assert "_render_search_result(search_state)" in source
-    # Only 얼마에 거래됐나 is split into tabs; the rest of the result stays one scrolling page.
-    # (UX v1.2 Q3: through table_actions.result_tabs, so a supplier/year pick can switch to 거래 전체.)
-    assert source.count("st.tabs(") == 0 and source.count("table_actions_ui.result_tabs(") == 1
+    # Product and model results each create one fixed set of five tabs.
+    assert source.count("st.tabs(") == 0 and source.count("table_actions_ui.result_tabs(") == 2
+    overview = source[source.index('def _render_overview('):source.index('def _render_category_overview(')]
+    result = source[source.index('def _render_search_result('):source.index('def _render_business_license_lookup(')]
+    assert overview.count('table_actions_ui.result_tabs(') == result.count('table_actions_ui.result_tabs(') == 1
+    assert overview.count('result_board_ui.RESULT_TABS') == result.count('result_board_ui.RESULT_TABS') == 1
     # One scrolling result with the quote price inline (UI simplification, 2026-10).
     assert "st.segmented_control(" not in source
     assert "workspace_quote_price::" in source
@@ -42,7 +45,7 @@ def test_unified_search_result_survives_streamlit_widget_reruns() -> None:
     assert "workspace_header_ui.data_basis_line(" in source
     assert "result_summary_ui.short_basis_line(" in source
     assert "build_manual_safety_check_state" in source
-    assert 'st.markdown("##### 안전정보 확인 내역")' in source
+    assert 'st.markdown("##### 안전·회수")' in source
     assert "safety_html=product_identity_ui.safety_details_html(" in source
     assert "MFDS_RECALL_PAGE_URL" in source
     assert "MFDS_ADMIN_SANCTION_PAGE_URL" in source

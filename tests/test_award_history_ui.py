@@ -47,13 +47,13 @@ def test_switch_turns_the_box_off(monkeypatch) -> None:
     assert not view.enabled()
 
 
-def _box(rows) -> None:  # runs as its own script: only what it imports and is handed exists (CI has no `tests` package)
+def _box(rows, expanded=False) -> None:  # runs as its own script: only what it imports and is handed exists (CI has no `tests` package)
     from unittest.mock import patch
 
     from purchase_price.ui import award_history
 
     with patch.object(award_history, 'detail_path', return_value=None):
-        award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23", key="test_awards")
+        award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23", key="test_awards", expanded=expanded)
 
 
 def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
@@ -65,6 +65,16 @@ def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
     assert len(app.dataframe[0].value) == 4
     assert 'id="award-history-v1" data-notices="4" data-awards="3"' in app.markdown[-1].value
     assert '참여업체 수' in app.dataframe[0].value.columns
+
+
+def test_result_box_starts_open_with_short_heading_and_keeps_period_and_marker():
+    app = AppTest.from_function(_box, args=(ROWS, True)).run(timeout=60)
+    assert not app.exception
+    assert app.expander[0].label == "입찰 기록 — 공고 4건 · 낙찰 3건"
+    assert app.expander[0].proto.expanded
+    assert "2023-12-24 이후" in app.caption[-1].value
+    assert "낙찰총액은 제품 단가가 아니며" in app.caption[-1].value
+    assert 'id="award-history-v1" data-notices="4" data-awards="3"' in app.markdown[-1].value
 
 
 def test_specs_one_many_and_fallback():
@@ -164,19 +174,13 @@ def test_live_success_cache_and_failure_retry(monkeypatch):
         view._live_bidders('R1', 0)
 
 
-def test_price_screen_adds_the_award_line_on_both_layouts() -> None:
-    # 답 칸 화면(같은 제품 거래 1건 이상)에는 결론 카드가 없어, 참고 줄 자리에 같은 한 줄을 잇는다.
-    page = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
-    body = page[page.index("def draw_lead(award_html") : page.index("    draw_lead()\n")]
-    board_branch = body[:body.index('        markup =')]
-    assert "lead_slot.markdown(award_html, unsafe_allow_html=True)" in board_branch
-    assert 'after_price_html + award_html' not in board_branch
-    assert "after_price_html=after_price_html + award_html" in body
-    assert "award_line = result_layout_ui.award_reference_html(award_summary)" in page
-    assert "draw_lead(award_line)" in page
-    # 거래 없는 모델은 결론 상자가 아니라 참고 구역의 입찰 기록 바로 위에 같은 한 줄을 둔다.
-    assert "'<div id=\"cm-reference-awards\"></div>' + award_line" in page
-
+def test_price_screen_places_open_specs_and_awards_in_the_fourth_tab():
+    source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
+    result = source[source.index("def _render_search_result("):]
+    specs = result[result.index('        with spec_tab:'):result.index('    # ── 2단계')]
+    assert specs.index('spec_conditions_ui.render(codes, expanded=True)') < specs.index('award_history_ui.render(')
+    assert 'expanded=True' in specs and 'key=f"award_history::{quote_key}"' in specs
+    assert 'draw_lead(award_line)' not in result
 
 def test_links_outside_the_box_use_the_only_spec_file_and_never_pick_among_several(monkeypatch) -> None:
     rows = [{"notice_no": n, "spec_url": "https://example.org/old"} for n in ("one", "many", "none")]

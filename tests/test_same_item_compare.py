@@ -99,7 +99,7 @@ def test_unavailable_price_is_not_zero() -> None:
 
 def test_dashboard_tabs_use_plain_headings() -> None:
     source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
-    supplier = source.index('st.markdown("#### 누가 파는가")')
+    supplier = source.index('st.markdown("#### 납품업체")')
     assert supplier < source.index("식약처에 같은 품목으로 등록한 제조·수입업체", supplier)
     assert '"거래가 있는 모델만"' in source and '"취소·수출 전용 모델도 보기"' in source
     assert 'id="purchase-workspace-runtime-v12"' in source

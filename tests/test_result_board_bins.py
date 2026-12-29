@@ -152,7 +152,7 @@ def test_html_escapes_data_and_leaves_radio_and_checkbox_uncontrolled():
     assert [a['name'] for a in inputs if a['type'] == 'radio'] == ['pc-view', 'pc-view']
     price = html[:html.index('<details>')]
     assert price.count('&lt;경고&gt;') == html.count('&lt;경고&gt;') == 1
-    assert price.index('pc-explain') < price.index('&lt;경고&gt;') < price.index('pc-chart')
+    assert price.index('가격 분포') < price.index('&lt;경고&gt;') < price.index('pc-chart')
 
 
 def test_only_one_available_chart_has_no_switch_and_small_sample_has_new_note():

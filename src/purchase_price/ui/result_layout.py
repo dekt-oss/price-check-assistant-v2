@@ -209,10 +209,6 @@ RESULT_CSS = """
 .st-key-rl_result h4 {margin-top:18px;}
 .rl-entry-reason {color:#9a5b00; font-weight:700;}
 .st-key-rl_result h4 {font-size:17px; font-weight:700; color:var(--pc-navy); letter-spacing:-0.4px; padding:0;}
-.st-key-rl_result [data-baseweb="tab-list"] {gap:20px;}
-.st-key-rl_result [data-baseweb="tab"] p {font-size:13px;}
-.st-key-rl_result [data-baseweb="tab"][aria-selected="true"] p {font-weight:800;}
-.st-key-rl_result [data-baseweb="tab-highlight"] {height:3px;}
 /* 누가 파는가 | 같은 품목의 다른 모델: two half-width tables are cramped once the side menu leaves
    ~800px of page, so below ~1200px they stack (same wrapping trick as the quote review page). */
 @media (max-width: 1200px) {

@@ -92,7 +92,7 @@ def test_result_top_has_section_bar_judge_and_answers_with_a_quote() -> None:
     app = _render("6500000")
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    for needle in ("pc-spy", "purchase-judge-v1", "purchase-answer-board-v1", "시장단가", "누가 파는가", "비슷한 모델은"):
+    for needle in ("purchase-price-line-v1", "purchase-judge-v1", "purchase-answer-board-v1", "시장단가", "납품업체"):
         assert needle in html, needle
     assert "내 견적가 6,500,000원은" in html
     assert "판정 기준 3,520,000~5,280,000원 (시장단가 ±20%)" in html
@@ -138,8 +138,10 @@ def test_warning_is_once_in_price_card_and_sources_once_in_left_column_even_afte
     app.session_state['home_unified_search_result'] = state
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert len(calls) == (2 if pending else 1)
-    for board in calls:
+    assert len(calls) == 2
+    price_boards = [board for board in calls if '<section id="rl-price">' in board]
+    assert len(price_boards) == 1
+    for board in price_boards:
         price = board[board.index('<section id="rl-price">'):board.index('</section>')]
         warning = "비교 거래 6건 중 6건(100%)의 사업명에 &#x27;구급차&#x27;·&#x27;소방&#x27; 관련 말이 있습니다. 묶음 구매인지 원문을 확인하세요."
         assert price.count(warning) == board.count(warning) == 1
@@ -271,9 +273,11 @@ def _tab_texts(tab) -> str:
 def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
     app = _render("6500000")
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert [t.label for t in app.tabs] == ["거래 내역 6건", "납품업체 2곳", "다른 모델", "허가·회수 확인"]
-    trades, suppliers, models, safety = (_tab_texts(t) for t in app.tabs)
-    assert trades.startswith("전체 6건 모두 가격 계산에 썼습니다")
+    assert [t.label for t in app.tabs] == ["가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전"]
+    trades, models, suppliers, specs, safety = (_tab_texts(t) for t in app.tabs)
+    assert "전체 6건 모두 가격 계산에 썼습니다" in trades
+    assert "가격 분포" in trades and "입찰·계약 참고자료" in specs
+    assert "가격 분포" not in models + suppliers + specs + safety
     # 조건·장부 다음에 접힌 원본 표와 기간별·연도별·단위별 자료가 이어진다.
     positions = [trades.index(m) for m in ("이 조건은 거래 내역에만 적용됩니다", 'class="pc-ledger"', "##### 기간별", "##### 연도별", "##### 단위·조건별")]
     assert positions == sorted(positions)
@@ -281,10 +285,10 @@ def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
     assert not expanders['표로 보기 · 줄을 누르면 조달청 공개 원문'].proto.expanded
     assert not expanders['연도별·단위별 표'].proto.expanded
     assert "'거래 전체'" not in trades and "연도를 누르면 위 표가 그 연도 거래만 보여줍니다" in trades
-    assert "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다" in suppliers
-    assert "납품 실적은 공식 총판 여부와 무관합니다" in suppliers
-    assert "같은 품목의 다른 모델 자료가 없습니다" in models
-    assert "##### 안전정보 확인 내역" in safety and "##### 식약처 원자료" in safety
+    assert "rl-who" in suppliers and "최근 납품" in suppliers
+    assert "rl-who" not in trades + models + specs + safety
+    assert models == "자료가 없습니다."
+    assert "##### 안전·회수" in safety and "##### 식약처 원자료" in safety
 
 
 def test_trade_count_line_in_the_tab_adds_up_with_calculated_prices() -> None:
@@ -322,7 +326,13 @@ def test_ledger_supplier_row_and_selectbox_share_filter_and_year_clear() -> None
 
     from purchase_price.ui import table_actions
 
-    app = _render('6500000')
+    state = _state('6500000')
+    state['track_b'] = dataclasses.replace(state['track_b'], candidates=tuple(
+        dataclasses.replace(c, supplier=f'업체{i}') for i, c in enumerate(state['track_b'].candidates)
+    ))
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state['home_unified_search_result'] = state
+    app.run()
 
     def pick(frame, index):
         # AppTest has no dataframe row-selection helper: send the frontend's selection event.
@@ -337,7 +347,7 @@ def test_ledger_supplier_row_and_selectbox_share_filter_and_year_clear() -> None
     supplier_box = next(s for s in app.selectbox if s.label == '납품업체')
     assert supplier_box.value == supplier.value.iloc[0]['납품업체']
     result_key = supplier_box.key.split('::ledger::')[0].removeprefix('trade_filter::')
-    supplier_box.select('나업체' if supplier_box.value == '가업체' else '가업체').run()
+    supplier_box.select('업체1' if supplier_box.value != '업체1' else '업체0').run()
     supplier_box = next(s for s in app.selectbox if s.label == '납품업체')
     assert table_actions.get_filter(result_key, app.session_state).supplier == supplier_box.value
     years = next(f for f in app.dataframe if (f.key or '').startswith('workspace_year_table::'))
@@ -358,7 +368,9 @@ def test_supplier_tab_lists_every_supplier_it_counts() -> None:
     app.session_state['home_unified_search_result'] = state
     app.run()
     assert not app.exception
-    assert '납품업체 13곳' in [tab.label for tab in app.tabs]
+    assert [tab.label for tab in app.tabs] == ['가격정보', '세부모델', '구매·납품', '규격·입찰', '허가·안전']
+    assert '13곳' in _tab_texts(app.tabs[2])
+    assert any(e.label == '전체 납품업체' and not e.proto.expanded for e in app.tabs[2].expander)
     table = next(f for f in app.dataframe if (f.key or '').startswith('workspace_supplier_table::'))
     assert len(table.value) == 13
     assert not any('곳은 Excel에 있습니다' in str(c.value) for c in app.caption)
@@ -374,9 +386,8 @@ def test_links_to_the_tabs_name_a_tab_that_exists() -> None:
     app.run()
     assert not app.exception
     labels = [tab.label for tab in app.tabs]
-    assert labels[0].startswith('거래 내역')  # data-tab 이 없는 링크가 여는 탭
-    named = re.findall(r'<a href="#rl-trades" data-tab="([^"]+)">', _html(app))
-    assert named == ['납품업체'] and any(label.startswith(named[0]) for label in labels)
+    assert labels[0] == '가격정보'  # data-tab 이 없는 링크가 여는 탭
+    assert set(re.findall(r'data-tab="([^"]+)"', _html(app))) <= set(labels)
     assert any('pcTabLinks' in h.proto.body and h.proto.unsafe_allow_javascript for h in app.get('html'))
 
 
@@ -385,11 +396,11 @@ def test_answer_texts_the_ops_check_reads_come_from_outside_the_tabs() -> None:
 
     app = _render("6500000")
     outside = _texts(_outside_tabs(app))
-    for needle in ("시장단가", "누가 파는가", "입찰·계약 참고자료", "같은 제품 거래 6건", "내 견적가 6,500,000원은"):
+    for needle in ("시장단가 · 1대", "4,400,000원", "내 견적가 6,500,000원은"):
         assert needle in outside, needle
     # 안전정보·식약처 원자료는 허가·회수 확인 탭으로 옮겼고, 상세 자료 접기에는 남은 내용만 있다.
-    assert "##### 안전정보 확인 내역" not in outside and "##### 식약처 원자료" not in outside
-    assert "상세 자료 · 견적 조건 · 자료 기준" in [e.label for e in app.expander]
+    assert "##### 안전·회수" not in outside and "##### 식약처 원자료" not in outside
+    assert "견적 조건 · 자료 기준" in [e.label for e in app.expander]
 
 
 def test_without_same_product_trades_the_page_has_no_tabs_and_keeps_its_heading() -> None:
@@ -414,10 +425,10 @@ def test_without_same_product_trades_the_page_has_no_tabs_and_keeps_its_heading(
     app.session_state["home_unified_search_result"] = state
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert len(app.tabs) == 0
-    assert "#### 얼마에 거래됐나" in _texts(app.markdown)
+    assert [t.label for t in app.tabs] == ["가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전"]
+    assert "비슷한 품목 거래" in " ".join(e.label for e in app.tabs[0].expander)
     assert "이 모델과 같은 제품으로 확인된 나라장터 거래가 없습니다." in _texts(app.info)
-    assert "상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준" in [e.label for e in app.expander]
+    assert "견적 조건 · 자료 기준" in [e.label for e in app.expander]
 
 
 def test_quote_field_comes_before_the_no_trade_box_even_without_a_market() -> None:
@@ -454,7 +465,7 @@ def test_quote_field_comes_before_the_no_trade_box_even_without_a_market() -> No
 
 def test_a_supplier_pick_goes_to_the_first_tab_and_a_year_pick_stays() -> None:
     source = PAGE.read_text(encoding="utf-8")
-    assert "table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_labels[0])" in source
+    assert 'table_actions_ui.remember_tab_target(quote_key, tabs_key, "가격정보")' in source
     year_branch = source.index('if field == "year":')
     supplier_branch = source.index("else:\n                table_actions_ui.set_filter(result_key, supplier=values[index])", year_branch)
     assert "show_trade_tab" not in source[year_branch:supplier_branch]
@@ -478,16 +489,15 @@ def test_market_main_keeps_reference_basis_outside_model_conclusion_and_fills_sp
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    assert "M40의 가격이 아닙니다" in html and "같은 품목 다른 모델의 시세" in html
-    assert "= 6,500,000원 · 이 모델 거래가 없어 판정은 하지 않습니다" in html
+    assert html.count("거래가 없어, 이 제품군 전체의 시세를 보여줍니다") == 1
+    assert '제품군 시세 · 1단위' in html
     assert "넣으면 판정과 그림 속 위치가 나옵니다" not in html
-    assert 'class="pc-spy pc-spy-reference"' in html
-    for anchor in ("cm-model-trades", "cm-reference-price", "cm-reference-models", "cm-reference-safety"):
-        assert f'href="#{anchor}"' in html and f'id="{anchor}"' in html
-    conclusion = next(str(m.value) for m in app.markdown if 'id="cm-model-trades"' in str(m.value))
-    assert "계산 기준" not in conclusion and "공공 입찰 낙찰" not in conclusion
-    assert "모델명이 적힌 나라장터 거래가 없습니다" in conclusion
-    assert "category-market-status-v1" in html and "purchase-safety-diagnostic-v1" in html
+    assert "cm-reference-heading" not in html and "pc-spy" not in html
+    assert "모델명이 적힌 나라장터 거래가 없습니다" not in html
+    assert [t.label for t in app.tabs] == ["가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전"]
+    assert "계산 기준" in _tab_texts(app.tabs[0])
+    assert "category-market-status-v1" in _tab_texts(app.tabs[4])
+    assert "purchase-safety-diagnostic-v1" in html
 
 
 def _recall(status, late=None):
@@ -557,7 +567,7 @@ def test_spec_conditions_follow_the_models_own_trades_when_no_permit_was_found(m
     award_codes = []
     monkeypatch.setattr(award_history, 'snapshot_path', lambda: 'fake')
     monkeypatch.setattr(award_history, 'notices', lambda path, codes: (award_codes.append(list(codes)) or [], '', ''))
-    monkeypatch.setattr(spec_conditions, "render", lambda codes=(), *, name="": asked.append(list(codes)))
+    monkeypatch.setattr(spec_conditions, "render", lambda codes=(), *, name="", expanded=False: asked.append((list(codes), expanded)))
     state = _state(None)
     rows = tuple(dataclasses.replace(row, detail_code="4218190401") for row in state["track_b"].candidates)
     state["track_b"] = dataclasses.replace(state["track_b"], candidates=rows)
@@ -565,8 +575,8 @@ def test_spec_conditions_follow_the_models_own_trades_when_no_permit_was_found(m
     app.session_state["home_unified_search_result"] = state
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert asked == [["4218190401"]]
-    assert award_codes == asked
+    assert asked == [(["4218190401"], True)]
+    assert award_codes == [codes for codes, expanded in asked]
 
 
 
@@ -620,7 +630,7 @@ def test_category_market_receives_notices_and_survives_lookup_errors(monkeypatch
         return notices, "", ""
 
     monkeypatch.setattr(award_history, "notices", lookup)
-    monkeypatch.setattr(category_market, "render_category_market", lambda *a, **kw: received.append(kw["notices"]))
+    monkeypatch.setattr(category_market, "render_result_section", lambda *a, **kw: received.append((kw["part"], kw["notices"])))
     state = _state("6500000", source=[])
     state["track_b"] = dataclasses.replace(state["track_b"], reference_candidates=(
         TrackBReferenceCandidate(source_record_id="ref1", product_title="환자감시장치",
@@ -635,7 +645,8 @@ def test_category_market_receives_notices_and_survives_lookup_errors(monkeypatch
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
     assert ["4218190401"] in asked
-    assert received == [[] if lookup_fails else [{**notices[0], "spec_url": None}]]
+    assert received == [(part, [] if lookup_fails else [{**notices[0], "spec_url": None}])
+                        for part in ("prices", "buyers", "models")]
 
 
 def test_empty_result_does_not_leave_a_quote_card():

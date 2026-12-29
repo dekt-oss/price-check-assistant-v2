@@ -360,14 +360,15 @@ def test_status_strip_keeps_a_word_next_to_every_dot() -> None:
     assert "pc-pill pc-ok" in html and "허가 확인" in html and "확인된 회수 없음" in html
 
 
-def test_dashboard_puts_the_market_right_under_the_conclusion_when_there_is_no_trade() -> None:
+def test_dashboard_places_reference_price_above_five_tabs_and_tables_inside():
     source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
-    lead = source.index("result_layout_ui.lead_row_html(")
-    market = source.index("show_headline=False", lead)
-    cards = source.index("st.markdown(result_layout_ui.cards_html(header_cards)", lead)
-    assert lead < market < cards
-    assert "category_market_ui.status_strip_html(header_cards[2:])" in source
-
+    result = source[source.index("def _render_search_result("):]
+    assert result.index('reference_price_slot = st.empty()') < result.index('result_board_ui.RESULT_TABS')
+    assert 'reference_price_slot.markdown(' in result and 'category_market.level, unit=' in result
+    assert 'reference_heading_html(' not in result and 'spy_items(' not in result
+    assert '_render_result_market(category_market, part="prices"' in result
+    assert '_render_result_market(category_market, part="buyers"' in result
+    assert '_render_result_market(category_market, part="models"' in result
 
 def test_empty_category_says_so_instead_of_inventing_a_price() -> None:
     market = cm.build_category_market([], product_name="가스 마취기", crosslinks=[_link("Flow-c", "수허 1", "G사", 0)])
@@ -402,7 +403,7 @@ def test_screen_text_has_no_banned_terms() -> None:
 def test_dashboard_wires_the_view_into_result_overview_and_handoff() -> None:
     source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
     assert "market_main = bool(category_market is not None and not any_direct" in source
-    assert "_render_category_market(market, key=f\"overview::{heading}\", records=records)" in source
+    assert '_render_result_market(market, part="models", key=f"overview::{heading}", records=records)' in source
     # 2026-11: under a product with its own trades the 품목 is folded to one line and five models.
     assert "category_market_ui.compact_html(" in source
     assert "model_url=_category_model_url(records)" in source
@@ -605,26 +606,12 @@ def test_model_table_hides_permit_status_only_when_every_model_is_sellable(monke
     assert seen[1][-2:] == ["참고", "허가 상태"]
 
 
-def test_reference_heading_names_another_models_price_and_preserves_fallback_uncertainty() -> None:
-    market = _market()
-    html = ui.reference_heading_html(market, "Vida <1>")
-    assert 'class="cm-reference-heading"' in html and "pc-pill" not in html
-    assert "가스 마취기 참고 가격 자료입니다" in html
-    assert "같은 품목 다른 모델의 시세를 모았습니다." in html
-    assert "<b>Vida &lt;1&gt;의 가격이 아닙니다.</b>" in html and "<1>" not in html
-    fallback = ui.reference_heading_html(market, "Vida", fallback=True)
-    assert "철자가 비슷한 모델이 속한 품목의 시세" in fallback and "같은 품목" not in fallback
-    assert "철자가 비슷한 모델이 속한 품목의 시세입니다." in fallback
-    from dataclasses import replace
-
-    escaped = ui.reference_heading_html(replace(market, product_name="<품목>&"), 'A&B"')
-    assert "&lt;품목&gt;&amp;" in escaped and "<품목>" not in escaped
-    assert "A&amp;B&quot;의 가격이 아닙니다" in escaped
-    unnamed = ui.reference_heading_html(replace(market, product_name="", codes=()), "Vida")
-    assert "같은 품목 참고 가격 자료입니다" in unnamed
-    assert "다른 모델 1대 가운데 값" in ui.summary_html(market, show_headline=False)
-    assert "다른 모델 1대 가운데 값" not in ui.summary_html(market, has_direct=True)
-
+def test_reference_banner_is_replaced_by_one_plain_warning():
+    source = Path("pages/1_대시보드.py").read_text(encoding="utf-8")
+    assert source.count('거래가 없어, 이 제품군 전체의 시세를 보여줍니다') == 1
+    assert source.count('철자가 비슷한 모델이 속한 제품군의 시세입니다') == 1
+    assert not hasattr(ui, 'reference_heading_html')
+    assert 'cm-reference-heading' not in ui.CSS
 
 
 def test_recent_and_buyer_notice_links_escape_and_omit_unsafe_urls() -> None:
@@ -671,9 +658,10 @@ def test_recent_notice_hint_requires_every_shown_purchase_to_have_a_link() -> No
 
 
 
-def test_reference_heading_without_product_name_uses_generic_heading_even_with_codes():
+def test_reference_price_line_does_not_depend_on_a_product_name():
     from dataclasses import replace
 
-    html = ui.reference_heading_html(replace(_market(), product_name=""), "M40")
-    assert "<strong>같은 품목 참고 가격 자료입니다</strong>" in html
-    assert "M40은 나라장터 거래가 없어 같은 품목 다른 모델의 시세를 모았습니다." in html
+    from purchase_price.ui import result_board
+    market = replace(_market(), product_name="")
+    html = result_board.price_line_html(market.level, unit=market.level.unit, reference=True)
+    assert "제품군 시세" in html and f"{market.level.median:,.0f}원" in html
