@@ -61,18 +61,18 @@ def match_notice(
     day: str,
     notices: Iterable[Mapping[str, Any]] | Mapping[str, list[Mapping[str, Any]]],
 ) -> Mapping[str, Any] | None:
-    """Match only an unambiguous institution/supplier/date (then title) candidate."""
+    """The one notice with the same institution, supplier and title posted in the year before the trade, else None."""
     try:
         trade_day = date.fromisoformat(day)
     except (TypeError, ValueError):
         return None
-    seller = _match_supplier(supplier)
-    if not seller:
+    buyer, seller, name = _match_name(institution), _match_supplier(supplier), _match_name(title)
+    if not (buyer and seller and name):
         return None
     index = notices if isinstance(notices, Mapping) else index_notices(notices)
     candidates = []
-    for notice in index.get(_match_name(institution), []):
-        if _match_supplier(notice.get("winner")) != seller:
+    for notice in index.get(buyer, []):
+        if _match_supplier(notice.get("winner")) != seller or _match_name(notice.get("title")) != name:
             continue
         try:
             posted = date.fromisoformat(str(notice.get("posted") or ""))
@@ -80,10 +80,7 @@ def match_notice(
             continue
         if 0 <= (trade_day - posted).days <= 365:
             candidates.append(notice)
-    if len(candidates) == 1:
-        return candidates[0]
-    same_title = [notice for notice in candidates if _match_name(notice.get("title")) == _match_name(title)]
-    return same_title[0] if len(same_title) == 1 else None
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def collect(fetch: radar.PageFetcher, begin: date, end: date) -> dict[str, list[dict[str, Any]]]:

@@ -13,21 +13,23 @@ def _notice(**changes):
 def test_match_single_candidate_and_institution_index():
     notice = _notice()
     for notices in ([notice], index_notices([_notice(institution="다른병원"), notice])):
-        assert match_notice("가-병원", "가 상사", "다른 사업명", "2026-03-02", notices) is notice
+        assert match_notice("가-병원", "가 상사", "장비-구매", "2026-03-02", notices) is notice
 
 
 @pytest.mark.parametrize("seller", ["(주)가상사", "㈜가상사", "주식회사 가 상사", "(유)가상사", "유한회사 가상사"])
 def test_match_supplier_corporate_forms(seller):
     notice = _notice(winner=seller)
-    assert match_notice("가병원", "가상사", "", "2026-03-02", [notice]) is notice
-    assert match_notice("가병원", seller, "", "2026-03-02", [_notice()]) is not None
+    assert match_notice("가병원", "가상사", "장비 구매", "2026-03-02", [notice]) is notice
+    assert match_notice("가병원", seller, "장비 구매", "2026-03-02", [_notice()]) is not None
 
 
-def test_multiple_candidates_need_exactly_one_normalized_title():
+def test_the_title_must_be_the_same_and_unique():
     notice = _notice()
     other = _notice(title="다른 사업")
     assert match_notice("가병원", "가상사", "장비-구매", "2026-03-02", [notice, other]) is notice
-    assert match_notice("가병원", "가상사", "모름", "2026-03-02", [notice, other]) is None
+    assert match_notice("가병원", "가상사", "모름", "2026-03-02", [notice]) is None
+    assert match_notice("가병원", "가상사", "", "2026-03-02", [_notice(title="")]) is None
+    assert match_notice("", "가상사", "장비 구매", "2026-03-02", [_notice(institution="")]) is None
     assert match_notice("가병원", "가상사", "장비 구매", "2026-03-02", [notice, notice]) is None
 
 
@@ -51,4 +53,4 @@ def test_posting_day_and_365_day_boundary_are_inclusive():
     notice = _notice()
     for offset in (0, 365):
         day = (date(2026, 3, 1) + timedelta(days=offset)).isoformat()
-        assert match_notice("가병원", "가상사", "", day, [notice]) is notice
+        assert match_notice("가병원", "가상사", "장비 구매", day, [notice]) is notice

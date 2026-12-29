@@ -661,7 +661,7 @@ def test_recent_and_buyer_notice_links_escape_and_omit_unsafe_urls() -> None:
 
 def test_recent_notice_hint_requires_every_shown_purchase_to_have_a_link() -> None:
     market = cm.build_category_market([_trade("100000", institution=f"기관{i}", number=str(i)) for i in range(3)], product_name="마취기")
-    notices = [{"institution": f"기관{i}", "winner": "(주)가 상사", "posted": "2026-02-01",
+    notices = [{"institution": f"기관{i}", "winner": "(주)가 상사", "title": market.trades[0].trade.business_name, "posted": "2026-02-01",
                 "url": "https://example.org/notice"} for i in range(3)]
     assert "규격서는 입찰로 산 거래만 연결됩니다." not in ui.recent_html(market, notices=notices)
     assert "규격서는 입찰로 산 거래만 연결됩니다." in ui.recent_html(market, notices=notices[:2])
