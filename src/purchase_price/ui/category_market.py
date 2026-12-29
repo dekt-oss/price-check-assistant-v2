@@ -51,6 +51,7 @@ from purchase_price.ui.theme import (
 )
 
 CATEGORY_REFERENCE_V1 = True
+REFERENCE_BANNER_V1 = True
 # Runtime marker (2026-12-28): 계산에서 뺀 거래 and the models without a price are folded lines.
 CATEGORY_MARKET_FOLDED_V1 = True
 CATEGORY_MARKET_V1 = True
@@ -136,7 +137,15 @@ CSS = """
 
 .cm-top {padding:16px 20px !important; margin:0 0 12px 0;}
 .cm-top-caption {font-size:12px; color:#667069; line-height:1.6; margin:0 0 10px 0; overflow-wrap:anywhere;}
-.cm-top-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 22px;}
+.cm-top-table {width:100%; table-layout:fixed; border-collapse:collapse; font-size:13px; color:var(--pc-text);}
+.cm-top-table th, .cm-top-table td {padding:10px 6px; text-align:left; vertical-align:top;
+  border-bottom:1px solid var(--pc-border); overflow-wrap:anywhere;}
+.cm-top-table th:first-child {width:32%;}
+.cm-top-table th:last-child {width:28%;}
+.cm-top-table .pc-pill {font-size:10px; margin:2px 0;}
+.cm-top-bar {display:block; height:3px; margin-top:5px; background:#e3e3dd; border-radius:3px;}
+.cm-top-bar span {display:block; height:100%; background:#0b6b55; border-radius:3px;}
+.cm-top-table + .cm-top-caption {margin:10px 0 0;}
 .cm-top-title {font-size:14px; font-weight:800; color:var(--pc-navy); margin:0 0 6px 0; letter-spacing:-0.3px;}
 .cm-top-list {list-style:none; margin:0; padding:0;}
 .cm-top-row {display:flex; gap:9px; align-items:flex-start; padding:7px 8px; border-radius:8px; margin:0 0 2px 0;}
@@ -165,12 +174,18 @@ CSS = """
   margin-top:18px;}
 .cm-excluded li, .cm-excluded li span, .cm-basis, .cm-headline, .cm-rule {overflow-wrap:anywhere;}
 @container (max-width: 760px) {
-  .cm-top-grid {grid-template-columns:minmax(0,1fr);}
   .cm-grid {grid-template-columns:minmax(0,1fr);}
   .cm-cq .pc-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 @container (max-width: 520px) {
   .cm-top {padding:14px 14px !important;}
+  .cm-top-table, .cm-top-table tbody {display:block;}
+  .cm-top-table thead {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);}
+  .cm-top-table tr {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);
+    gap:8px; padding:10px 0; border-bottom:1px solid var(--pc-border);}
+  .cm-top-table td {min-width:0; padding:0; border:0;}
+  .cm-top-table td:first-child {grid-column:1/-1;}
+  .cm-top-table td[data-label]::before {content:attr(data-label); display:block; font-size:11px; color:var(--pc-muted);}
   .cm-head {padding:18px 16px !important;}
   .cm-headline {font-size:19px;}
   .cm-headline.cm-small {font-size:17px;}
@@ -547,7 +562,7 @@ def top_models_caption(market: CategoryMarket) -> str:
 
 
 def top_models_html(market: CategoryMarket, *, searched_model: str = "", model_url: ModelUrl | None = None) -> str:
-    """Two short rankings of the stated models; '' when no equipment line states a model.
+    """One table merging both rankings; '' when no equipment line states a model.
 
     With ``model_url`` every model name except the searched one is a new-tab link."""
 
@@ -555,18 +570,41 @@ def top_models_html(market: CategoryMarket, *, searched_model: str = "", model_u
     if not by_trades:
         return ""
     by_institutions = top_models(market, by="institutions")
+    models = list({item.label: item for item in (*by_trades, *by_institutions)}.values())
+    max_trades = max(item.trade_count for item in models)
+    max_institutions = max(item.institution_count for item in models)
     urls: dict[str, str] = {}
     if model_url is not None:
-        for item in (*by_trades, *by_institutions):
-            if item.label not in urls:
-                urls[item.label] = model_url(item.model_name, _registration_for(market, item.model_name)) or ""
+        for item in models:
+            urls[item.label] = model_url(item.model_name, _registration_for(market, item.model_name)) or ""
     caption = top_models_caption(market) + (f" {TOP_MODELS_LINK_NOTE}" if any(urls.values()) else "")
+    rows = []
+    for item in models:
+        mine = item.matches(searched_model)
+        name = _top_name_html(f"▶ {item.label}" if mine else item.label, "" if mine else urls.get(item.label, ""))
+        cells = []
+        for count, maximum, unit, label, badge in (
+            (item.trade_count, max_trades, "건", "거래", "거래 최다"),
+            (item.institution_count, max_institutions, "곳", "기관", "기관 최다"),
+        ):
+            mark = f'<span class="pc-pill pc-info">{badge}</span>' if count == maximum and maximum > 1 else ""
+            ratio = count / maximum * 100 if maximum else 0
+            cells.append(
+                f'<td data-label="{label}">{count:,}{unit} {mark}'
+                f'<span class="cm-top-bar" aria-hidden="true"><span style="width:{ratio:.2f}%"></span></span></td>'
+            )
+        price = f"{unit_text(item.unit)}당 {won(item.median)}" if item.median is not None else "—"
+        row_class = ' class="cm-top-me"' if mine else ""
+        rows.append(
+            f'<tr{row_class}><td class="cm-top-name">{name}</td>'
+            + "".join(cells) + f'<td data-label="가운데 값">{esc(price)}</td></tr>'
+        )
     body = (
+        '<div class="cm-top-title">많이 거래된 모델</div>'
+        '<table class="cm-top-table"><thead><tr><th scope="col">모델</th><th scope="col">거래</th>'
+        '<th scope="col">납품 기관</th><th scope="col">가운데 값</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table>'
         f'<div class="cm-top-caption">{esc(caption)}</div>'
-        '<div class="cm-top-grid">'
-        + _top_list_html("거래 건수가 많은 모델", by_trades, searched_model, urls)
-        + _top_list_html("납품 기관이 많은 모델", by_institutions, searched_model, urls)
-        + "</div>"
     )
     if searched_model.strip() and not any(item.matches(searched_model) for item in (*by_trades, *by_institutions)):
         own = searched_model_stats(market, searched_model)
@@ -1107,10 +1145,12 @@ def _render_suppliers(
 
 def reference_heading_html(market: CategoryMarket, model: str, *, fallback: bool = False) -> str:
     title = "철자가 비슷한 모델이 속한 품목의 시세" if fallback else "같은 품목 다른 모델의 시세"
+    product = market.product_name or market.code_names
     return (
-        '<div class="cm-reference-heading"><span class="pc-pill pc-info">참고 시세</span>'
-        f'<strong>{esc(title)}</strong><b class="pc-pill pc-warn">{esc(model)}의 가격이 아닙니다</b>'
-        f'<span class="cm-reference-product">{esc(product_label(market))}</span></div>'
+        '<div class="cm-reference-heading">'
+        f'<strong>여기부터는 {esc(model)}의 가격이 아닙니다</strong>'
+        f'<span class="cm-reference-product">{esc(title)}{(" · " + esc(product)) if product else ""}</span>'
+        '<span class="pc-pill pc-info">참고 시세</span></div>'
     )
 
 

@@ -173,20 +173,24 @@ def _wide_market() -> cm.CategoryMarket:
 def test_html_marks_the_searched_model_and_shows_numbers() -> None:
     html = ui.top_models_html(_wide_market(), searched_model="m0")
     assert 'id="category-top-models-v1"' in html
-    assert "거래 건수가 많은 모델" in html and "납품 기관이 많은 모델" in html
+    assert "많이 거래된 모델" in html
+    assert '<table class="cm-top-table"><thead>' in html
+    assert html.count('<th scope="col">') == 4
     assert "▶ 나눔 M0" in html and "cm-top-me" in html
-    assert "7건 · 납품 기관 7곳 · 1대당 가운데 값 1,000,000원" in html
+    assert "7건" in html and "7곳" in html and "1대당 1,000,000원" in html
     assert "최근 3년(2023-10-10 이후)" in html
     assert "많이 거래된 순서일 뿐 품질이나 권장 순위가 아닙니다." in html
     assert "검색한 모델:" not in html  # it is already in the lists
-    assert html.count('<li class="cm-top-row') <= 10
+    assert html.count("나눔 M0") == 1
+    assert html.count('<td class="cm-top-name">') == 5
+    assert html.index("</table>") < html.index('class="cm-top-caption"')
     assert "나눔 M6" not in html and "나눔 M5" not in html  # only the top 5 rows of each list
 
 
 def test_html_adds_an_extra_line_when_the_searched_model_is_outside_the_top_five() -> None:
     html = ui.top_models_html(_wide_market(), searched_model="RARE-1")
     assert "▶ 검색한 모델: 희귀 RARE-1 · 1건 · 납품 기관 1곳 · 1대당 가운데 값 2,200,000원" in html
-    assert "cm-top-me" not in html.split('class="cm-top-grid"')[1]  # no list row is highlighted
+    assert "cm-top-me" not in html  # no table row is highlighted
     # a searched model without equipment trades adds nothing
     assert "검색한 모델" not in ui.top_models_html(_wide_market(), searched_model="NOPE-9")
     assert "검색한 모델" not in ui.top_models_html(_wide_market())
@@ -197,6 +201,57 @@ def test_html_prices_a_model_without_a_unit_and_escapes_text() -> None:
     html = ui.top_models_html(market, searched_model="")
     assert "가운데 값" in html
     assert "&lt;b&gt;X&lt;/b&gt;" in html and "<b>X</b>" not in html and "A&amp;B" in html
+
+
+def test_table_keeps_trade_order_then_adds_institution_only_models() -> None:
+    trades = [_trade(f"T{i}", institution=f"기관{i}") for i in range(5) for _ in range(6)]
+    trades += [_trade("I-only", institution=name) for name in ("가", "나")]
+    market = _market(_numbered(trades))
+    trade_order = [item.label for item in cm.top_models(market, by="trades")]
+    html = ui.top_models_html(market)
+    names = re.findall(r'<td class="cm-top-name">([^<]+)</td>', html)
+    assert names == trade_order + ["나눔 I-only"]
+    assert all(html.count(name) == 1 for name in names)
+    assert html.count("거래 최다") == 5
+    assert html.count("기관 최다") == 1
+
+
+def test_table_badges_include_ties_but_not_a_maximum_of_one() -> None:
+    trades = [_trade(model, institution=buyer) for model in ("A", "B") for buyer in ("가", "나")]
+    html = ui.top_models_html(_market(_numbered(trades)))
+    assert html.count("거래 최다") == 2 and html.count("기관 최다") == 2
+    single = ui.top_models_html(_market(_numbered([_trade("A"), _trade("B")])))
+    assert "거래 최다" not in single and "기관 최다" not in single
+    one_buyer = ui.top_models_html(_market(_numbered([_trade("A"), _trade("A")])))
+    assert "거래 최다" in one_buyer and "기관 최다" not in one_buyer
+
+
+def test_table_bars_scale_each_column_and_are_hidden_from_accessibility_tree() -> None:
+    trades = [_trade("A")] * 4 + [_trade("B", institution=name) for name in ("가", "나")]
+    html = ui.top_models_html(_market(_numbered(trades)))
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html)[1:]
+    widths = [re.findall(r'aria-hidden="true"><span style="width:([\d.]+)%"', row) for row in rows]
+    assert widths == [["100.00", "50.00"], ["50.00", "100.00"]]
+    assert 'data-label="거래"' in html and 'data-label="기관"' in html
+
+
+def test_table_searched_model_has_no_link_and_other_names_open_a_new_tab() -> None:
+    market = _market(_numbered([_trade("A"), _trade("B")]))
+    html = ui.top_models_html(market, searched_model="A", model_url=lambda *_: '/?q=B&name="x"')
+    assert '<tr class="cm-top-me"><td class="cm-top-name">▶ 나눔 A</td>' in html
+    assert '<a class="cm-top-link" href="/?q=B&amp;name=&quot;x&quot;" target="_blank" rel="noopener">나눔 B</a>' in html
+    assert "cm-top-self" not in html
+
+
+def test_table_missing_median_is_a_dash_and_unit_is_escaped(monkeypatch) -> None:
+    market = _market([_trade("A")])
+    item = cm.top_models(market, by="trades")[0]
+    items = (dataclasses.replace(item, median=None), dataclasses.replace(item, label="B", unit="<box>"))
+    monkeypatch.setattr(ui, "top_models", lambda *args, **kwargs: items)
+    html = ui.top_models_html(market)
+    assert '<td data-label="가운데 값">—</td>' in html
+    assert "1 &lt;box&gt;당 1,000,000원" in html
+    assert "<box>" not in html
 
 
 def test_html_uses_no_verdict_words() -> None:
