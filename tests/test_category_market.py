@@ -608,9 +608,18 @@ def test_model_table_hides_permit_status_only_when_every_model_is_sellable(monke
 def test_reference_heading_names_another_models_price_and_preserves_fallback_uncertainty() -> None:
     market = _market()
     html = ui.reference_heading_html(market, "Vida <1>")
-    assert "같은 품목 다른 모델의 시세" in html and "가스 마취기" in html
-    assert "Vida &lt;1&gt;의 가격이 아닙니다" in html
+    assert 'class="cm-reference-heading"' in html and "참고 시세" in html
+    assert "같은 품목 다른 모델의 시세 · 가스 마취기" in html
+    assert "여기부터는 Vida &lt;1&gt;의 가격이 아닙니다" in html and "<1>" not in html
     fallback = ui.reference_heading_html(market, "Vida", fallback=True)
     assert "철자가 비슷한 모델이 속한 품목의 시세" in fallback and "같은 품목" not in fallback
+    assert "철자가 비슷한 모델이 속한 품목의 시세 · 가스 마취기" in fallback
+    from dataclasses import replace
+
+    escaped = ui.reference_heading_html(replace(market, product_name="<품목>&"), 'A&B"')
+    assert "&lt;품목&gt;&amp;" in escaped and "<품목>" not in escaped
+    assert "A&amp;B&quot;의 가격이 아닙니다" in escaped
+    unnamed = ui.reference_heading_html(replace(market, product_name="", codes=()), "Vida")
+    assert " · " not in unnamed and "같은 품목 다른 모델의 시세</span>" in unnamed
     assert "다른 모델 1대 가운데 값" in ui.summary_html(market, show_headline=False)
     assert "다른 모델 1대 가운데 값" not in ui.summary_html(market, has_direct=True)

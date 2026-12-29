@@ -17,6 +17,7 @@ from streamlit.errors import StreamlitPageNotFoundError
 
 APP_NAME = "병원 구매정보 도우미"
 THEME_MARKER = "app-theme-v1"
+REFERENCE_BANNER_V1 = True
 # Runtime marker (C안 PR 2a): board_html / rank_html / checks_html exist.
 THEME_RESULT_BOARD_V1 = True
 # 표식: sheet() (흰 종이 상자)가 있다. Home.py 가 옛 사본인지 이 값으로 가린다.
@@ -286,10 +287,11 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-spy-reference a span, .pc-spy-reference a b {{display:block; white-space:nowrap;}}
 .pc-spy-reference a b {{font-size:13px;}}
 #cm-model-trades, #cm-reference-price, #cm-reference-models, #cm-reference-safety, #cm-reference-awards {{scroll-margin-top:9rem;}}
-.st-key-rl_reference {{background:var(--pc-subtle); border:1px dashed var(--pc-border-strong); border-radius:8px; padding:16px;}}
-.cm-reference-heading {{display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; color:var(--pc-text-2);}}
-.cm-reference-heading strong {{font-size:18px; color:var(--pc-text);}}
-.cm-reference-heading b.pc-pill {{margin:0; font-size:14px;}} .cm-reference-product {{flex-basis:100%; font-size:14px;}}
+.st-key-rl_reference {{background:var(--pc-subtle); border:1px solid var(--pc-warning-border); border-left-width:4px; border-radius:8px; padding:16px;}}
+.cm-reference-heading {{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:14px 16px;
+  background:var(--pc-warning-bg); border:1px solid var(--pc-warning-border); border-radius:8px; overflow-wrap:anywhere;}}
+.cm-reference-heading strong {{flex-basis:100%; min-width:0; font-size:19px; font-weight:800; line-height:1.5; color:var(--pc-warning);}}
+.cm-reference-product {{flex-basis:100%; min-width:0; font-size:14px; color:var(--pc-text);}}
 .st-key-rl_reference .pc-metrics > :first-child .pc-value {{color:var(--pc-text-2); font-size:20px; font-weight:500;}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
 .pc-ans {{display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:16px; margin:0 0 16px; word-break:keep-all; overflow-wrap:anywhere;}}
