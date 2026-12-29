@@ -432,6 +432,7 @@ _UI_RUNTIME_MARKERS = (
     # 2026-12-28 다른 병원 규격 조건(새 모듈).
     ("purchase_price.ui.spec_conditions", "SPEC_CONDITIONS_V4"),
     ("purchase_price.ui.theme", "FIVE_SECTIONS_V1"),
+    ("purchase_price.ui.theme", "FIVE_TABS_LOOK_V1"),
     ("purchase_price.ui.result_layout", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.category_market", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.result_board", "FIVE_SECTIONS_V1"),

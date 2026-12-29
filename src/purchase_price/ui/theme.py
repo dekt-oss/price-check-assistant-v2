@@ -88,7 +88,7 @@ LEDGER_CSS = """
 .pc-ledger {grid-template-columns:minmax(0,1fr)}
 .pc-ledger-details {border-left:0;border-top:1px solid var(--pc-border)}
 }
-@container (max-width:540px) {
+@container (max-width:528px) {
 .pc-ledger-row,.pc-ledger-head {grid-template-columns:82px minmax(0,1fr) auto;column-gap:10px;row-gap:2px}
 .pc-ledger-head>span:nth-of-type(3),.pc-ledger-head>span:nth-of-type(5) {display:none}
 .pc-ledger-row>span:nth-of-type(4) {grid-column:3;grid-row:1}
@@ -258,17 +258,26 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
   line-height:1.4; letter-spacing:-.3px; overflow-wrap:anywhere;}}
 .pc-price-line .pc-price-group small {{display:block; margin-top:2px; font-weight:400; letter-spacing:0; color:var(--pc-warning);}}
 .st-key-rl_result [role="tablist"] {{position:sticky; top:3.75rem; z-index:90;
-  background:var(--pc-bg); gap:24px; border-bottom:1px solid var(--pc-border-strong); flex-wrap:nowrap;}}
-.st-key-rl_result [role="tab"] {{padding:8px 0 9px; min-width:0; white-space:nowrap;}}
-.st-key-rl_result [role="tab"] p {{font-size:15px; white-space:nowrap;}}
-.st-key-rl_result [role="tab"][aria-selected="true"] p {{font-weight:800;}}
+  background:var(--pc-bg) !important; gap:6px !important; padding-top:8px !important; border-bottom:3px solid var(--pc-primary) !important; flex-wrap:nowrap;}}
+.st-key-rl_result [role="tab"] {{flex:1 1 0 !important; min-width:0; justify-content:center; height:auto !important; min-height:52px !important;
+  padding:12px 6px !important; margin:0 !important; background:var(--pc-surface) !important; border:1px solid var(--pc-border-strong) !important;
+  border-bottom:0 !important; border-radius:10px 10px 0 0 !important; white-space:nowrap; cursor:pointer;}}
+.st-key-rl_result [role="tab"] p {{font-size:17px !important; font-weight:600 !important; color:var(--pc-text-2) !important; white-space:nowrap;}}
+.st-key-rl_result [role="tab"]:hover {{background:var(--pc-primary-bg) !important;}}
+.st-key-rl_result [role="tab"]:focus-visible {{outline:2px solid var(--pc-navy) !important; outline-offset:-4px !important;}}
+.st-key-rl_result [role="tab"][aria-selected="true"] {{background:var(--pc-primary) !important; border-color:var(--pc-primary) !important;}}
+.st-key-rl_result [role="tab"][aria-selected="true"]:focus-visible {{outline-color:var(--pc-surface) !important;}}
+.st-key-rl_result [role="tab"][aria-selected="true"] p {{color:var(--pc-surface) !important; font-weight:800 !important;}}
+.st-key-rl_result [role="tabpanel"] {{border:1px solid var(--pc-border-strong) !important; border-top:0 !important; border-radius:0 0 10px 10px !important;
+  background:var(--pc-surface) !important; padding:20px 20px 24px !important;}}
 .st-key-rl_result .cm-top-bar span {{background:var(--pc-border-strong);}}
 .st-key-rl_result h5 small {{font-size:13px; font-weight:400; color:var(--pc-muted);}}
 .st-key-rl_result .cm-top-table :is(th, td):not(:first-child), .st-key-rl_result td.rl-num {{text-align:right; font-weight:600; font-variant-numeric:tabular-nums;}}
 [data-testid="stApp"]:has(.st-key-rl_result) [data-testid="stHeader"] {{background:var(--pc-bg);}}
-@media (max-width:480px) {{.st-key-rl_result [role="tablist"] {{gap:0; justify-content:space-between;}}
-  .st-key-rl_result [role="tab"] p {{font-size:14px;}}
-  .st-key-rl_result [role="tab"] {{flex:0 1 auto;}}}}
+@media (max-width:600px) {{.st-key-rl_result [role="tablist"] {{gap:3px !important;}}
+  .st-key-rl_result [role="tab"] {{min-height:46px !important; padding:10px 0 !important;}}
+  .st-key-rl_result [role="tab"] p {{font-size:14px !important; letter-spacing:-.5px;}}
+  .st-key-rl_result [role="tabpanel"] {{padding:12px 10px 16px !important;}}}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
 .pc-ans {{display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:16px; margin:0 0 16px; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-ans:has(.pc-answer-side:empty) {{grid-template-columns:1fr;}}
@@ -603,3 +612,4 @@ def checks_html(items: Sequence[tuple[str, str]]) -> str:
 ONE_MARKET_PRICE_V1 = True
 
 FIVE_SECTIONS_V1 = True
+FIVE_TABS_LOOK_V1 = True

@@ -102,7 +102,7 @@ def test_html_escaping_radio_accessibility_no_checked_and_units():
     assert 'input {display:none' not in theme.LEDGER_CSS
     assert '@media(max-width:1100px)' in theme.LEDGER_CSS
     # 좁은 화면에서 단가·납품업체를 옆으로 밀지 않는다
-    assert '@container (max-width:540px)' in theme.LEDGER_CSS and 'overflow-x' not in theme.LEDGER_CSS
+    assert '@container (max-width:528px)' in theme.LEDGER_CSS and 'overflow-x' not in theme.LEDGER_CSS
 
 
 def test_apptest_filters_supplier_sync_clear_and_stale_options():
