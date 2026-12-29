@@ -1,3 +1,5 @@
+# Revision 2026-12-29d: restart so billion-won item prices are not cut off.
+# Revision 2026-12-29c: restart so everyday item names ("제세동기", "MRI", "전동침대") find their official item.
 # Revision 2026-12-29b: restart so a model without a found permit number also shows the spec conditions box.
 # Revision 2026-12-29a: restart for the two-column other-hospital spec conditions box (see more / close, 100+ items).
 # Revision 2026-12-28c: restart for the shorter price page (folded lines, compact spec conditions).

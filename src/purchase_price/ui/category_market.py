@@ -63,6 +63,8 @@ CATEGORY_MARKET_ENTRY_ERRORS_V1 = True
 CATEGORY_MARKET_RECENT_GROUPED_V1 = True
 # Runtime marker: the block fits a 390px phone (stacked, wrapping, tables scroll inside their card).
 CATEGORY_MARKET_NARROW_V1 = True
+# 억 단위 가격(MRI)이 카드에서 잘리지 않는다.
+CATEGORY_MARKET_LONG_PRICE_V1 = True
 # Runtime marker (P3b): two short rankings (거래 건수 / 납품 기관) above a collapsed full model list.
 CATEGORY_MARKET_TOP_MODELS_V1 = True
 # Runtime marker (UX v1.2 Q1): the model, buyer, supplier and company tables hold numbers
@@ -106,13 +108,13 @@ CSS = """
 .cm-basis-fold > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
 .cm-basis-fold[open] > summary {margin-bottom:4px;}
 .cm-cq .pc-metrics {margin:0 0 13px 0;}
-.cm-cq .pc-metric .pc-value {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.cm-cq .pc-metric .pc-value {font-size:clamp(16px,2.2cqw,22px); overflow-wrap:anywhere;}
 .cm-grid {display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:13px; margin:0 0 6px 0;}
-.cm-grid > .pc-card {padding:18px 20px;}
+.cm-grid > .pc-card {padding:18px 20px; min-width:0; overflow-x:auto;}
 .cm-grid > .pc-card:only-child {grid-column:1/-1;}
 .cm-card-title {font-size:15px; font-weight:800; color:var(--pc-navy); margin:0 0 10px 0; letter-spacing:-0.3px;}
 .cm-card-title span {font-size:12px; font-weight:400; color:var(--pc-muted); margin-left:6px;}
-.cm-grid .pc-table td, .cm-grid .pc-table th {padding:7px 8px; white-space:nowrap;}
+.cm-grid .pc-table td, .cm-grid .pc-table th {padding:7px 6px; white-space:nowrap;}
 .cm-grid .pc-table td:first-child {font-weight:700; color:#4a524c;}
 .cm-empty {font-size:12px; color:#667069; line-height:1.6; margin:8px 0 0 0;}
 .cm-recent-row {display:flex; flex-wrap:wrap; gap:1px 10px; align-items:baseline; font-size:12px; color:#4a524c;
@@ -165,7 +167,6 @@ CSS = """
 @container (max-width: 760px) {
   .cm-top-grid {grid-template-columns:minmax(0,1fr);}
   .cm-grid {grid-template-columns:minmax(0,1fr);}
-  .cm-grid > .pc-card {min-width:0; overflow-x:auto;}
   .cm-cq .pc-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 @container (max-width: 520px) {

@@ -400,8 +400,8 @@ def _fresh_m40_650() -> tuple:
 
 
 def test_a_reopen_that_ends_without_a_verdict_does_not_leak_its_period_into_the_next_item(m40_trades) -> None:
-    m40_trades.add("수액펌프")
-    app = _start([_record("수액펌프", period="전체", quote="6500000")])
+    m40_trades.add("없는펌프")
+    app = _start([_record("없는펌프", period="전체", quote="6500000")])
     _click_row(app)
     assert app.session_state[RESULT_KEY]["route"] == "no_match"  # 판정이 나오지 않는 결과로 끝났다
     next(b for b in app.get("form_submit_button") if b.proto.label == "새 검색").click().run()
@@ -451,7 +451,7 @@ def test_a_reopen_ending_at_the_result_screens_nothing_found_does_not_leak_its_p
     assert shown[0] == "최근 3년" and shown[2] == price_metrics.STATUS_CHECK and shown[4] == 3
 
 
-@pytest.mark.parametrize("query", ["ZZ99", "수액펌프"])
+@pytest.mark.parametrize("query", ["ZZ99", "없는펌프"])
 def test_a_reopen_without_a_verdict_keeps_the_period_the_reader_picked(m40_trades, query) -> None:
     m40_trades.add(query)
     app = AppTest.from_file(str(PAGE), default_timeout=60)
@@ -461,3 +461,37 @@ def test_a_reopen_without_a_verdict_keeps_the_period_the_reader_picked(m40_trade
     _click_row(app)
     assert RESULT_KEY in app.session_state
     assert app.query_params["period"] in (["5y"], "5y")
+
+
+# ── 병원에서 흔히 부르는 품목 이름 ("제세동기" -> "심장충격기") ──
+
+
+def test_an_everyday_item_name_searches_the_official_one(m40_trades) -> None:
+    m40_trades.add("심장충격기")
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.query_params["q"] = "제세동기"
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    state = app.session_state[RESULT_KEY]
+    assert state["search_text"] == "심장충격기" and state["common_name"] == "제세동기"
+
+
+def test_a_link_to_one_registered_product_is_not_replaced_by_the_item(m40_trades) -> None:
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.query_params["q"] = "MRI"  # 이름이 "MRI" 인 휠체어 한 제품을 고른 링크
+    app.query_params["identity"] = "token"
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    state = app.session_state[RESULT_KEY]
+    assert state["search_text"] == "MRI" and "common_name" not in state
+
+
+def test_the_result_says_which_official_name_was_used() -> None:
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state[RESULT_KEY] = {
+        "route": "category_overview", "search_text": "심장충격기", "heading": "심장충격기",
+        "category_rows": [], "common_name": "제세동기",
+    }
+    app.run()
+    assert not app.exception, [str(item.value) for item in app.exception]
+    assert "‘제세동기’의 공식 품목명으로 찾았습니다: 심장충격기" in [str(c.value) for c in app.caption]

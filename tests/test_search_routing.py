@@ -176,3 +176,28 @@ def test_model_code_like_words_skip_the_company_probe() -> None:
     # Company names and short words keep the company-name probe.
     for word in ("필립스", "Philips", "3M", "M40", "B.Braun", "삼성전자", "GE", "2026", "ABC-12", "3M코리아"):
         assert not looks_like_model_code(word), word
+
+
+# ── 흔히 부르는 품목 이름 ──
+
+
+@pytest.mark.parametrize(
+    ("typed", "official"),
+    [
+        ("제세동기", "심장충격기"),
+        (" mri ", "초전도 자석식 전신용 자기공명 전산화 단층 촬영장치"),
+        ("전동 침대", "전동식 의료용 침대"),
+        ("C arm", "이동형 엑스선 투시 촬영장치"),
+        ("MRI-100", ""),  # 모델명의 일부로는 바꾸지 않는다
+        ("침대", ""),
+        ("", ""),
+    ],
+)
+def test_everyday_item_name_maps_to_the_official_one_as_a_whole_word(typed: str, official: str) -> None:
+    assert sr.official_item_name(typed) == official
+
+
+def test_official_item_names_are_final() -> None:
+    names = [sr.normalize_text(name) for group in sr.COMMON_ITEM_NAMES.values() for name in group]
+    assert len(names) == len(set(names))  # 한 이름은 한 품목으로만 간다
+    assert not any(sr.official_item_name(official) for official in sr.COMMON_ITEM_NAMES)  # 되돌이 검색 없음

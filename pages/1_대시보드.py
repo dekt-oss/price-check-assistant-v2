@@ -316,6 +316,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_SEARCH_FIXES_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_RECENT_GROUPED_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_NARROW_V1"),
+    ("purchase_price.ui.category_market", "CATEGORY_MARKET_LONG_PRICE_V1"),
     # UX v1.1 P1: every same-model number comes from the price contract (price_metrics first,
     # then the modules that read it).
     ("purchase_price.services.price_metrics", "PRICE_METRICS_V1"),
@@ -334,7 +335,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_TOP_MODELS_V1"),
     # UX v1.1 P2b: alias registries cached per file (grading read the CSVs once per row).
     ("purchase_price.services.product_matching", "ALIAS_REGISTRY_CACHE_V1"),
-    ("purchase_price.services.search_routing", "MODEL_CODE_SKIP_V1"),
+    ("purchase_price.services.search_routing", "COMMON_ITEM_NAMES_V1"),
     # 회수 조회가 이름으로 가져다 쓰는 응답 해석기를 먼저 다시 읽는다.
     ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_BUDGET_V1"),
@@ -1945,6 +1946,11 @@ def _overview_identity_token(records: list[Any], key: tuple[str, str, str]) -> s
     return ""
 
 
+def _render_common_name_note(state: dict[str, Any]) -> None:
+    if common := str(state.get("common_name") or ""):
+        st.caption(f"‘{common}’의 공식 품목명으로 찾았습니다: {state.get('search_text')}")
+
+
 def _render_overview(state: dict[str, Any]) -> None:
     route = state["route"]
     heading = str(state.get("heading") or "")
@@ -2555,6 +2561,25 @@ def _execute_search(
     def stage(name: str) -> None:
         if progress is not None:
             progress(name)
+
+    typed_only = not any(
+        text.strip() for text in (product_name, manufacturer, model_name, specification, selected_identity_token)
+    )
+    official = search_routing.official_item_name(search_text) if selected_identity is None and typed_only else ""
+    if official:
+        # "제세동기", "MRI": search the 식약처 품목명 instead and tell the reader which name was used.
+        found = _execute_search(
+            search_text=official,
+            product_name="",
+            manufacturer="",
+            model_name="",
+            specification="",
+            quote_text=quote_text,
+            lookback_days=lookback_days,
+            prefer_traded_company=prefer_traded_company,
+            progress=progress,
+        )
+        return {**found, "common_name": search_text.strip()}
 
     snapshot_runtime, live_runtime = _track_b_runtime()
     merge_live_gap = live_runtime.merge_live_gap
@@ -6042,6 +6067,7 @@ if isinstance(search_state, dict):
         _render_back_strip("의료기기 허가·안전에서 연 제품입니다", "pages/4_의료기기_조회.py", "의료기기 허가·안전으로 돌아가기", ":material/verified_user:")
     else:
         _render_loaded_quote_strip()  # 견적서 검토는 메뉴에 없어 보던 견적서로 돌아가는 길을 여기 둔다
+    _render_common_name_note(search_state)
     if search_state.get("route") == "candidate_selection":
         _render_identity_candidate_selection(search_state)
     elif search_state.get("route") in overview_ui.OVERVIEW_ROUTES:

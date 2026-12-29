@@ -168,6 +168,37 @@ def company_matches_needle(company_name: str, needle: str) -> bool:
     return needle in core
 
 
+# ── 병원에서 흔히 부르는 품목 이름 ──
+
+# Everyday names that are no 식약처 품목명, and the 품목명 (or the word shared by several 품목명) to
+# search instead. Whole-word match only. Every target was checked against the 식약처 index on 2026-12-29.
+COMMON_ITEM_NAMES: dict[str, tuple[str, ...]] = {
+    "심장충격기": ("제세동기", "심장제세동기"),
+    "저출력 심장 충격기": ("AED", "자동제세동기", "자동심장충격기", "자동심장제세동기"),
+    # "MRI" is also the model name of a wheelchair; the wheelchair stays reachable from its own link.
+    "초전도 자석식 전신용 자기공명 전산화 단층 촬영장치": ("MRI", "엠알아이", "자기공명영상", "자기공명영상장치", "자기공명영상진단기"),
+    "전신용 전산화 단층 엑스선 촬영장치": ("CT", "씨티", "전산화단층촬영장치"),
+    "이동형 엑스선 투시 촬영장치": ("C-arm", "씨암"),
+    "엑스선 촬영장치": ("엑스레이", "X-ray"),
+    "전동식 의료용 침대": ("전동침대", "전동베드", "병원용 전동침대"),
+    "전동식 의약품 주입 펌프": ("수액펌프", "인퓨전펌프", "인퓨젼펌프", "infusion pump"),
+    "전동식 의료용 흡인기": ("석션", "석션기"),
+    "환자 감시장치": ("환자모니터", "페이션트모니터", "patient monitor"),
+    "인공호흡기": ("벤틸레이터", "ventilator"),
+    "보육기": ("인큐베이터", "incubator"),
+}
+_OFFICIAL_BY_COMMON = {
+    normalize_text(common): official for official, names in COMMON_ITEM_NAMES.items() for common in names
+}
+COMMON_ITEM_NAMES_V1 = True  # runtime marker
+
+
+def official_item_name(text: object) -> str:
+    """"제세동기" -> "심장충격기"; "" when the word is not a listed everyday name."""
+
+    return _OFFICIAL_BY_COMMON.get(normalize_text(str(text or "")), "")
+
+
 @dataclass(frozen=True)
 class CompanyMatch:
     name: str
