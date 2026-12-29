@@ -2134,7 +2134,7 @@ def _render_overview(state: dict[str, Any]) -> None:
         try:
             award = _award_history(code.code for code in market.codes)
             if award:
-                award_history_ui.render(award[0], since=award[1], data_as_of=award[2], key=f"overview_awards::{route}")
+                award_history_ui.render(award[0], since=award[1], data_as_of=award[2], key=f"overview_awards::{route}::{heading}")
         except Exception as exc:  # noqa: BLE001 - optional reference box
             logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
         spec_conditions_ui.render(code.code for code in market.codes)

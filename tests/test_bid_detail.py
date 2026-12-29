@@ -72,16 +72,17 @@ def test_live_pages_latest_rebid_sort_and_public_fields(monkeypatch):
             assert params['bidNtceNo'] == 'R1' and params['bidNtceOrd'] == '002'
             assert params['numOfRows'] == 100
             if params['pageNo'] == 1:
-                return SimpleNamespace(total_count=102, items=[dict(rbidNo='0', prcbdrNm='이전')] * 100)
-            return SimpleNamespace(total_count=102, items=[
+                return SimpleNamespace(total_count=104, items=[dict(rbidNo='0', prcbdrNm='이전')] * 100)
+            return SimpleNamespace(total_count=104, items=[
                 dict(rbidNo='1', opengRank='2', prcbdrNm='가상B', bidprcAmt='200', bidprcrt='90',
                      prcbdrBizno='fictional', prcbdrCeoNm='가상대표'),
                 dict(rbidNo='1', opengRank='1', prcbdrNm='가상A', bidprcAmt='100', bidprcrt='80'),
+                dict(rbidNo='1', prcbdrNm='탈락B', rmrk='미달'), dict(rbidNo='1', prcbdrNm='탈락A', rmrk='미달'),
             ])
 
     monkeypatch.setattr(service, 'G2BAwardResearchClient', Client)
     rows = service.live_bidders('fake', 'R1', 2)
-    assert len(calls) == 2 and [r['rank'] for r in rows] == [1, 2]
+    assert len(calls) == 2 and [r['company'] for r in rows] == ['가상A', '가상B', '탈락A', '탈락B']
     assert all(set(r) == {'notice_no', 'rank', 'company', 'amount', 'rate', 'remark', 'lot'} for r in rows)
     assert rows[0]['amount'] == 100 and rows[0]['rate'] == 80
 
