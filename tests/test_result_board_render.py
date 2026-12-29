@@ -339,13 +339,13 @@ def test_ledger_supplier_row_and_selectbox_share_filter_and_year_clear() -> None
     result_key = supplier_box.key.split('::ledger::')[0].removeprefix('trade_filter::')
     supplier_box.select('나업체' if supplier_box.value == '가업체' else '가업체').run()
     supplier_box = next(s for s in app.selectbox if s.label == '납품업체')
-    assert table_actions.get_filter(result_key, app.session_state.filtered_state).supplier == supplier_box.value
+    assert table_actions.get_filter(result_key, app.session_state).supplier == supplier_box.value
     years = next(f for f in app.dataframe if (f.key or '').startswith('workspace_year_table::'))
     pick(years, 0)
-    assert table_actions.get_filter(result_key, app.session_state.filtered_state).year == str(years.value.iloc[0]['연도'])
+    assert table_actions.get_filter(result_key, app.session_state).year == str(years.value.iloc[0]['연도'])
     next(b for b in app.button if b.label == '전체 보기').click().run()
     assert not app.exception
-    assert not table_actions.get_filter(result_key, app.session_state.filtered_state).active
+    assert not table_actions.get_filter(result_key, app.session_state).active
     assert next(s for s in app.selectbox if s.label == '납품업체').value == ''
 
 
