@@ -176,3 +176,17 @@ def test_price_screen_adds_the_award_line_on_both_layouts() -> None:
     assert "draw_lead(award_line)" in page
     # 거래 없는 모델은 결론 상자가 아니라 참고 구역의 입찰 기록 바로 위에 같은 한 줄을 둔다.
     assert "'<div id=\"cm-reference-awards\"></div>' + award_line" in page
+
+
+def test_links_outside_the_box_use_the_only_spec_file_and_never_pick_among_several(monkeypatch) -> None:
+    rows = [{"notice_no": n, "spec_url": "https://example.org/old"} for n in ("one", "many", "none")]
+    counts = {"one": (1, "https://example.org/spec"), "many": (3, "https://example.org/first")}
+    monkeypatch.setattr(view, "detail_path", lambda: "fake")
+    monkeypatch.setattr(view.bid_detail, "spec_counts", lambda path, numbers: counts)
+    assert [r["spec_url"] for r in view.with_spec_urls(rows)] == ["https://example.org/spec", None, "https://example.org/old"]
+
+    def broken() -> str:
+        raise OSError
+
+    monkeypatch.setattr(view, "detail_path", broken)
+    assert {r["spec_url"] for r in view.with_spec_urls(rows)} == {"https://example.org/old"}

@@ -609,6 +609,7 @@ def test_category_market_receives_notices_and_survives_lookup_errors(monkeypatch
     monkeypatch.setattr(st, "page_link", lambda *a, **k: None)
     monkeypatch.setattr(award_history, "enabled", lambda: True)
     monkeypatch.setattr(award_history, "snapshot_path", lambda: "fake")
+    monkeypatch.setattr(award_history, "detail_path", lambda: None)
     notices = [{"institution": "기관", "winner": "판매사", "posted": "2026-01-01"}]
     asked, received = [], []
 
@@ -634,7 +635,7 @@ def test_category_market_receives_notices_and_survives_lookup_errors(monkeypatch
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
     assert ["4218190401"] in asked
-    assert received == [[] if lookup_fails else notices]
+    assert received == [[] if lookup_fails else [{**notices[0], "spec_url": None}]]
 
 
 def test_empty_result_does_not_leave_a_quote_card():

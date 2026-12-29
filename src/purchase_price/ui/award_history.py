@@ -30,6 +30,7 @@ NOTE = (
 )
 SPEC_LINK_V1 = True  # 표식: 규격서 칸은 이름으로 확인된 규격서만 연다
 BID_DETAIL_V1 = True
+QUOTE_TOP_V1 = True
 LOOKUP_FAILED = "지금은 참여업체를 조회하지 못했습니다(하루 조회 한도일 수 있습니다). 나라장터 원문에서 확인하세요."
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-award-history"
 
@@ -90,10 +91,30 @@ def _remark(row: Mapping[str, Any]) -> str:
     return " · ".join(parts)
 
 
+def _spec_url(row: Mapping[str, Any], counts) -> str | None:
+    """The notice's only spec file; several files (often several devices) give none, never a guess."""
+
+    count, url = (counts or {}).get(row.get("notice_no"), (0, None))
+    return safe_url(url if count == 1 else None if count > 1 else row.get("spec_url"))
+
+
+def with_spec_urls(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The notices with the same spec link as the 입찰 기록 table, for links outside that box."""
+
+    counts: dict[str, Any] = {}
+    try:
+        path = detail_path()
+        if path:
+            counts = bid_detail.spec_counts(path, [row["notice_no"] for row in rows])
+    except Exception as exc:  # noqa: BLE001 - optional snapshot
+        _warn(exc)
+    return [{**row, "spec_url": _spec_url(row, counts)} for row in rows]
+
+
 def table_rows(rows: Sequence[Mapping[str, Any]], counts=None) -> list[dict[str, Any]]:
     out = []
     for row in rows:
-        count, url = (counts or {}).get(row.get('notice_no'), (0, None))
+        count, _ = (counts or {}).get(row.get('notice_no'), (0, None))
         remark = _remark(row)
         if count > 1:
             remark = ' · '.join(p for p in (remark, f'규격서 {count}개') if p)
@@ -110,7 +131,7 @@ def table_rows(rows: Sequence[Mapping[str, Any]], counts=None) -> list[dict[str,
                 "참여업체 수": number(row.get("participants")),
                 "낙찰일": row.get("award_date") or "",
                 "비고": remark,
-                "규격서": safe_url(url if count == 1 else None if count > 1 else row.get("spec_url")),
+                "규격서": _spec_url(row, counts),
                 "원문": safe_url(row.get("url")),
             }
         )
