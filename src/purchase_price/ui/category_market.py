@@ -51,7 +51,7 @@ from purchase_price.ui.theme import (
 )
 
 CATEGORY_REFERENCE_V1 = True
-REFERENCE_BANNER_V1 = True
+REFERENCE_BANNER_V2 = True
 # Runtime marker (2026-12-28): 계산에서 뺀 거래 and the models without a price are folded lines.
 CATEGORY_MARKET_FOLDED_V1 = True
 CATEGORY_MARKET_V1 = True
