@@ -286,6 +286,10 @@ def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
     assert not expanders['연도별·단위별 표'].proto.expanded
     assert "'거래 전체'" not in trades and "연도를 누르면 위 표가 그 연도 거래만 보여줍니다" in trades
     assert "rl-who" in suppliers and "최근 납품" in suppliers
+    # 업체가 적어도 누르면 걸러지는 표가 있다(요약 표만 남기면 거르기와 업허가 확인이 사라진다).
+    assert "업체를 누르면 '가격정보' 탭의 거래 내역에 그 업체 거래만 보입니다" in suppliers
+    assert any((f.key or "").startswith("workspace_supplier_table::") for f in app.tabs[2].dataframe)
+    assert trades.index("가격 분포") < trades.index('id="rl-trades"') < trades.index("#### 거래 내역")
     assert "rl-who" not in trades + models + specs + safety
     assert models == "자료가 없습니다."
     assert "##### 안전·회수" in safety and "##### 식약처 원자료" in safety
@@ -326,13 +330,7 @@ def test_ledger_supplier_row_and_selectbox_share_filter_and_year_clear() -> None
 
     from purchase_price.ui import table_actions
 
-    state = _state('6500000')
-    state['track_b'] = dataclasses.replace(state['track_b'], candidates=tuple(
-        dataclasses.replace(c, supplier=f'업체{i}') for i, c in enumerate(state['track_b'].candidates)
-    ))
-    app = AppTest.from_file(str(PAGE), default_timeout=60)
-    app.session_state['home_unified_search_result'] = state
-    app.run()
+    app = _render('6500000')
 
     def pick(frame, index):
         # AppTest has no dataframe row-selection helper: send the frontend's selection event.
@@ -347,7 +345,7 @@ def test_ledger_supplier_row_and_selectbox_share_filter_and_year_clear() -> None
     supplier_box = next(s for s in app.selectbox if s.label == '납품업체')
     assert supplier_box.value == supplier.value.iloc[0]['납품업체']
     result_key = supplier_box.key.split('::ledger::')[0].removeprefix('trade_filter::')
-    supplier_box.select('업체1' if supplier_box.value != '업체1' else '업체0').run()
+    supplier_box.select('나업체' if supplier_box.value == '가업체' else '가업체').run()
     supplier_box = next(s for s in app.selectbox if s.label == '납품업체')
     assert table_actions.get_filter(result_key, app.session_state).supplier == supplier_box.value
     years = next(f for f in app.dataframe if (f.key or '').startswith('workspace_year_table::'))
@@ -489,7 +487,7 @@ def test_market_main_keeps_reference_basis_outside_model_conclusion_and_fills_sp
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
     html = _html(app)
-    assert html.count("거래가 없어, 이 제품군 전체의 시세를 보여줍니다") == 1
+    assert html.count("이 제품군에도 1대 가격을 계산할 거래가 없습니다") == 1
     assert '제품군 시세 · 1단위' in html
     assert "넣으면 판정과 그림 속 위치가 나옵니다" not in html
     assert "cm-reference-heading" not in html and "pc-spy" not in html

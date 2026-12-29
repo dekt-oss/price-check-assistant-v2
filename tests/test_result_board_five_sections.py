@@ -134,3 +134,20 @@ def test_fallback_warning_is_once_and_preserves_the_reason(market):
     assert "거래가 없어, 이 제품군 전체의 시세를 보여줍니다" not in text
     assert "모델 이름 철자 일치" in _texts(app.tabs[0].caption)
     assert 'id="purchase-category-fallback-v1"' in _tab_texts(app.tabs[0])
+
+
+def test_reference_price_keeps_the_data_warnings_outside_the_tabs(market):
+    state = {**_state(None, source=[]), "category_market": market, "track_b_refresh_failed": True,
+             "track_b_data_as_of": "2020-01-01"}
+    outside = _texts(_outside_tabs(render(state)))
+    assert outside.count("거래가 없어, 이 제품군 전체의 시세를 보여줍니다") == 1
+    assert "2020-01-01" in outside and "purchase-result-chips-v1" in outside
+
+
+def test_reference_price_without_any_priced_trade_does_not_promise_one(market):
+    empty = cm.build_category_market([], product_name="가스 마취기", codes=market.codes,
+                                     identity_records=[_Record("허가1", "AX1", "등록업체")])
+    assert empty is not None and empty.level.median is None
+    outside = _texts(_outside_tabs(render({**_state(None, source=[]), "category_market": empty})))
+    assert "이 제품군에도 1대 가격을 계산할 거래가 없습니다" in outside
+    assert "시세를 보여줍니다" not in outside

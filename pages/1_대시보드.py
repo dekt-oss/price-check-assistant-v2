@@ -432,6 +432,7 @@ _UI_RUNTIME_MARKERS = (
     # 2026-12-28 다른 병원 규격 조건(새 모듈).
     ("purchase_price.ui.spec_conditions", "SPEC_CONDITIONS_V4"),
     ("purchase_price.ui.theme", "FIVE_SECTIONS_V1"),
+    ("purchase_price.ui.result_layout", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.category_market", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.result_board", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.spec_conditions", "FIVE_SECTIONS_V1"),
@@ -1817,12 +1818,13 @@ def _render_category_market(
     )
 
 
-def _render_result_market(market, *, part: str, key: str, records, model_count_note: str = "") -> None:
+def _render_result_market(market, *, part: str, key: str, records, model_count_note: str = "", searched_model: str = "") -> None:
     awards = _award_history(code.code for code in market.codes)
     category_market_ui.render_result_section(
         market, part=part, key=key, model_url=_category_model_url(records),
         on_open_trade=_open_trade_dialog, render_company_lookup=_render_business_license_lookup,
-        model_count_note=model_count_note, notices=award_history_ui.with_spec_urls(awards[0]) if awards else [],
+        model_count_note=model_count_note, searched_model=searched_model,
+        notices=award_history_ui.with_spec_urls(awards[0]) if awards else [],
     )
 
 
@@ -2087,7 +2089,7 @@ def _render_overview(state: dict[str, Any]) -> None:
                 workspace_header_ui.TONE_NEUTRAL,
             ),
         ]
-    if market is None and route == "company_overview":
+    if market is None:
         st.markdown(
             workspace_header_ui.HEADER_CSS + workspace_header_ui.render_cards_html(cards),
             unsafe_allow_html=True,
@@ -3518,7 +3520,7 @@ def _render_supplier_table(supplier_table: list[dict[str, object]], *, quote_key
     )
     chosen = table_actions_ui.get_filter(quote_key).supplier
     if chosen:
-        st.caption(f"'거래 내역' 탭에 {chosen}의 거래만 보여주는 중입니다. 탭의 '전체 보기'로 되돌립니다.")
+        st.caption(f"'가격정보' 탭의 거래 내역에 {chosen}의 거래만 보여주는 중입니다. 그곳의 '전체 보기'로 되돌립니다.")
 
 
 def _render_entry_error_box(
@@ -3798,7 +3800,7 @@ def _render_suppliers_body(
         supplier_table = result_summary_ui.supplier_summary_rows(procurement_suppliers, limit=None)
         _render_supplier_table(supplier_table, quote_key=quote_key)
         st.caption(
-            "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
+            "업체를 누르면 '가격정보' 탭의 거래 내역에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
         )
     elif track_b_unavailable:
         st.warning("나라장터 가격 자료를 읽지 못해 납품업체를 확인하지 못했습니다.")
@@ -3825,6 +3827,7 @@ def _render_supplier_and_models(
     model_count_note: str = "",
     part: str = "all",
     similar_models_shown: bool = False,
+    fold_suppliers: bool = False,
 ) -> None:
     """누가 파는가 and 같은 품목의 다른 모델 side by side; the long lists open below them.
 
@@ -3835,6 +3838,12 @@ def _render_supplier_and_models(
     다른 모델 tabs of the evidence tabs: one side each, without its heading (the tab names it).
     """
 
+    def supplier_table() -> None:
+        with st.expander("전체 납품업체", expanded=False) if fold_suppliers else nullcontext():
+            _render_suppliers_body(
+                track_b=track_b, track_b_unavailable=track_b_unavailable, quote_key=quote_key
+            )
+
     in_tab = part != "all"
     do_suppliers = part in {"all", "suppliers"}
     do_models = part in {"all", "models"}
@@ -3843,9 +3852,7 @@ def _render_supplier_and_models(
             if do_suppliers:
                 if not in_tab:
                     st.markdown("#### 납품업체")
-                _render_suppliers_body(
-                    track_b=track_b, track_b_unavailable=track_b_unavailable, quote_key=quote_key
-                )
+                supplier_table()
             if do_models:
                 # 2026-11: the product has its own trades, so the 품목 is one line and five models; the
                 # full market (years, buyers, every model) lives on the 품목 page the link opens.
@@ -3881,9 +3888,7 @@ def _render_supplier_and_models(
         with supplier_col:
             if not in_tab:
                 st.markdown("#### 납품업체")
-            _render_suppliers_body(
-                track_b=track_b, track_b_unavailable=track_b_unavailable, quote_key=quote_key
-            )
+            supplier_table()
 
     # ── 1단계 ③ 같은 품목의 다른 모델 ──
     live_loaded = isinstance(mfds, MfdsWorkspaceResult) and mfds.status in {"success", "success_0"}
@@ -4266,7 +4271,7 @@ def _render_safety_details(
     identity_known: bool,
     query: object,
 ) -> None:
-    """안전정보 확인 내역 and 식약처 원자료: the 허가·회수 확인 tab, or the 상세 자료 expander without tabs."""
+    """안전정보 확인 내역 and 식약처 원자료: the 허가·안전 tab."""
 
     st.markdown("##### 안전·회수")
     safety_text = f"{workspace_header_ui.safety_card(safety_status_value).value} · {safety_state.message}"
@@ -5113,8 +5118,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
             status_html=status_html,
             after_price_html=after_price_html + award_html,
         )
-        if market_main:
-            markup = f'<div id="cm-model-trades">{markup}</div>'
         lead_slot.markdown(markup, unsafe_allow_html=True)
 
     # The card first; the 공공 입찰 line joins it below, once the 품목 and the snapshot are read.
@@ -5167,12 +5170,24 @@ def _render_search_result(state: dict[str, Any]) -> None:
     if market_main and category_market is not None:
         no_trade_slot.empty()
         model = str(getattr(query, "model_name", "") or "") or heading
-        note = ("철자가 비슷한 모델이 속한 제품군의 시세입니다" if fallback_used else
-                f"{model}{category_market_ui.topic_particle(model)} 거래가 없어, 이 제품군 전체의 시세를 보여줍니다")
+        topic = f"{model}{category_market_ui.topic_particle(model)}"
+        if category_market.level.median is None:
+            note = f"{topic} 물론 이 제품군에도 1대 가격을 계산할 거래가 없습니다"
+        elif fallback_used:
+            note = "철자가 비슷한 모델이 속한 제품군의 시세입니다"
+        else:
+            note = f"{topic} 거래가 없어, 이 제품군 전체의 시세를 보여줍니다"
         reference_price_slot.markdown(result_board_ui.price_line_html(
             category_market.level, unit=category_market.level.unit, reference=True,
             product=category_market_ui.product_label(category_market), note=note,
-        ), unsafe_allow_html=True)
+        ) + theme_ui.checks_html([
+            # 자료가 빠졌거나 늦은 것은 탭을 열지 않아도 보여야 한다.
+            (point.tone, point.text) for point in points
+            if point.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+        ]) + reading_notes_markup + result_layout_ui.chip_row_html([
+            chip for chip in chips_list
+            if chip is not None and chip.tone in {result_layout_ui.TONE_WARN, result_layout_ui.TONE_DANGER}
+        ]), unsafe_allow_html=True)
     elif state.get("same_item_pending") and not any_direct and not track_b_unavailable:
         st.caption("같은 품목의 다른 모델을 정리하고 있습니다...")
 
@@ -5219,6 +5234,41 @@ def _render_search_result(state: dict[str, Any]) -> None:
                     st.session_state[HOME_SEARCH_STATE_KEY] = refreshed
                     header_mfds_progress.update(label="식약처 확인 완료", state="complete")
                 st.rerun()
+        elif not use_board and not market_main and isinstance(mfds, MfdsWorkspaceResult) and mfds.status in {"success", "success_0"}:
+            # The button is gone after the check: say what it found and what changed below (the small
+            # 허가·회수 line already shows the result).
+            live_keys = {
+                (normalize_text(item.permit_number), normalize_text(item.model_name))
+                for item in mfds.active_records
+                if item.permit_number and item.model_name
+            }
+            st.markdown(
+                result_layout_ui.mfds_check_done_html(
+                    status=mfds.status,
+                    active_model_count=len(mfds.active_records),
+                    model_count=len(mfds.records),
+                    # 같은 품목 시장 lists every company (no live filter), so the "kept N of M" note is
+                    # only for the older company list.
+                    companies_before=0
+                    if category_market is not None
+                    else len(
+                        build_registered_company_summaries(
+                            same_product_identity, procurement_crosslinks=mfds_procurement_crosslinks
+                        )
+                    ),
+                    companies_after=len(
+                        build_registered_company_summaries(
+                            same_product_identity,
+                            procurement_crosslinks=mfds_procurement_crosslinks,
+                            active_live_keys=live_keys,
+                        )
+                    ),
+                    registered_model_count=(
+                        len(category_market.models) if category_market is not None else len(mfds_procurement_crosslinks)
+                    ),
+                ),
+                unsafe_allow_html=True,
+            )
 
     # ── Excel (header button) ──
     export_identity_rows: list[dict[str, object]] = []
@@ -5309,7 +5359,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
 
     with result_area if result_area is not None else st.container(key="rl_result"):
         with trade_tab:
-            st.markdown('<div id="rl-trades"></div>', unsafe_allow_html=True)
             if use_board:
                 st.markdown(result_board_ui.answer_html(
                     result_board_ui.price_section_html(
@@ -5332,6 +5381,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         + '" style="display:none"></span>', unsafe_allow_html=True,
                     )
             if direct_rows:
+                st.markdown('<div id="rl-trades"></div>', unsafe_allow_html=True)
                 st.markdown("#### 거래 내역")
             _render_price_sections(
                 state=state,
@@ -5379,9 +5429,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                     board_suppliers, priced_trades=summary.priced_trades,
                     url=lambda name: model_links_ui.model_search_url(name, exact_company=True),
                 )), unsafe_allow_html=True)
-                if len(result_board_ui.supplier_ranking(board_suppliers)) > result_board_ui.SUPPLIERS_SHOWN:
-                    with st.expander("전체 납품업체", expanded=False):
-                        _render_supplier_and_models(**supplier_and_models_args, part="suppliers")
+                _render_supplier_and_models(**supplier_and_models_args, part="suppliers", fold_suppliers=True)
             else:
                 _render_supplier_and_models(**supplier_and_models_args, part="suppliers")
         with models_tab:
@@ -5389,7 +5437,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
             model_sources = category_market is not None or bool(mfds_procurement_crosslinks) or identity_known
             if market_main:
                 _render_result_market(category_market, part="models", key=quote_key, records=same_product_identity,
-                                      model_count_note=mfds_live_count_note)
+                                      model_count_note=mfds_live_count_note,
+                                      searched_model=str(getattr(query, "model_name", "") or "") or str(heading))
+                _render_medical_lookup_link(indexed_identity, mfds, query)
             else:
                 if use_board and category_market is not None:
                     st.markdown(result_board_ui.answer_html(result_board_ui.models_section_html(
@@ -5426,7 +5476,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 st.caption("자료가 없습니다.")
 
     # ── 2단계 · 상세 자료 (한 묶음) ──
-    # 탭이 있으면 안전정보·식약처 원자료는 허가·회수 확인 탭에 있어 접기에는 남은 내용만 둔다.
+    # 안전정보·식약처 원자료는 허가·안전 탭에 있어 접기에는 남은 내용만 둔다.
     with st.expander("견적 조건 · 자료 기준", expanded=False):
         st.markdown("##### 견적 조건")
         st.caption("조건을 적으면 Excel 시장조사표에 함께 기록됩니다.")

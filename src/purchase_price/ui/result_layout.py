@@ -29,6 +29,7 @@ from purchase_price.ui.theme import (
 )
 
 RESULT_LAYOUT_V1 = True
+FIVE_SECTIONS_V1 = True
 # C안 PR 2b: 이상 거래 안내가 '거래 내역' 탭을 가리킨다(옛 프로세스가 옛 글을 쥐지 않게 다시 읽는 표식).
 RESULT_LAYOUT_TABS_V1 = True
 # Runtime marker (2026-10-09 acceptance fixes): top-aligned conclusion with the chip row inside,
@@ -348,7 +349,7 @@ def check_points(
         points.append(
             CheckPoint(
                 TONE_INFO,
-                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '거래 내역' 탭 아래 '1대 가격이 아니라 뺀 거래'에서 원문을 볼 수 있습니다.",
+                f"1대 가격이 아닌 거래 {entry_error_count}건은 가격 계산에서 뺐습니다. '가격정보' 탭 아래 '1대 가격이 아니라 뺀 거래'에서 원문을 볼 수 있습니다.",
             )
         )
     if other_unit_count:
