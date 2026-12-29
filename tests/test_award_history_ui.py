@@ -48,9 +48,12 @@ def test_switch_turns_the_box_off(monkeypatch) -> None:
 
 
 def _box(rows) -> None:  # runs as its own script: only what it imports and is handed exists (CI has no `tests` package)
+    from unittest.mock import patch
+
     from purchase_price.ui import award_history
 
-    award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23")
+    with patch.object(award_history, 'detail_path', return_value=None):
+        award_history.render(rows, since="2023-12-24", data_as_of="2026-12-23", key="test_awards")
 
 
 def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
@@ -61,6 +64,104 @@ def test_box_draws_the_reference_note_the_range_and_the_table() -> None:
     assert "60,000,000원 ~ 140,000,000원" in app.markdown[0].value
     assert len(app.dataframe[0].value) == 4
     assert 'id="award-history-v1" data-notices="4" data-awards="3"' in app.markdown[-1].value
+    assert '참여업체 수' in app.dataframe[0].value.columns
+
+
+def test_specs_one_many_and_fallback():
+    row = dict(ROWS[0], participants='4')
+    single = view.table_rows([row], {'R1': (1, 'https://example.org/spec')})[0]
+    assert single['참여업체 수'] == 4 and single['규격서'] == 'https://example.org/spec'
+    multiple = view.table_rows([row], {'R1': (2, 'https://example.org/spec')})[0]
+    assert multiple['규격서'] is None and multiple['비고'] == '규격서 2개'
+    assert view.table_rows([row])[0]['규격서'] == row['spec_url']
+
+
+def _selected_box(row, mode):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import streamlit as st
+
+    from purchase_price.ui import award_history as ui
+
+    original = st.dataframe
+    bidder = dict(rank=1, company='가상업체[*]', amount=12345, rate=90, remark='', lot=None)
+
+    def frame(*args, **kwargs):
+        original(*args, **kwargs)
+        return SimpleNamespace(selection=SimpleNamespace(rows=[0]))
+
+    def live(*_args):
+        st.text('FAKE LIVE CALLED')
+        if mode == 'failure':
+            raise RuntimeError('private fake error')
+        return [] if mode == 'empty' else [bidder]
+
+    def path():
+        if mode == 'bad_snapshot':
+            raise OSError('private path')
+        return 'fake.sqlite'
+
+    specs = [dict(name='규격[*].pdf', url='https://example.org/spec'),
+             dict(name='bad', url='javascript:alert(1)')]
+    with patch.object(ui, 'detail_path', side_effect=path), patch.object(ui.bid_detail, 'spec_counts', return_value={}), \
+         patch.object(ui.bid_detail, 'detail', return_value=([bidder] if mode == 'stored' else [], specs)), \
+         patch.object(ui, '_live_bidders', side_effect=live), patch.object(st, 'dataframe', side_effect=frame):
+        ui.render([row], since='', data_as_of='2026-12-23', key='selected')
+
+
+def test_selected_stored_bidders_specs_and_safe_external_text():
+    app = AppTest.from_function(_selected_box, args=(ROWS[0], 'stored')).run(timeout=60)
+    assert not app.exception
+    assert len(app.dataframe) == 2
+    assert '분할' not in app.dataframe[1].value.columns
+    assert app.dataframe[1].value.iloc[0]['업체'] == '가상업체[*]'
+    assert app.get('link_button')[0].label == r'규격\[\*\]\.pdf'
+    assert len(app.get('link_button')) == 1
+    assert not any(t.value == 'FAKE LIVE CALLED' for t in app.text)
+
+
+def test_selected_live_success_failure_empty_and_no_award():
+    for row, mode, message, tables in [
+        (ROWS[0], 'success', None, 2),
+        (ROWS[0], 'failure', view.LOOKUP_FAILED, 1),
+        (ROWS[0], 'empty', '나라장터에 공개된 참여업체 명단이 없습니다.', 1),
+        (ROWS[2], 'failure', '나라장터에 낙찰 기록이 없는 공고라 참여업체를 알 수 없습니다.', 1),
+        (ROWS[0], 'bad_snapshot', None, 2),
+    ]:
+        app = AppTest.from_function(_selected_box, args=(row, mode)).run(timeout=60)
+        assert not app.exception
+        assert len(app.dataframe) == tables
+        if message:
+            assert app.info[0].value == message
+        called = any(t.value == 'FAKE LIVE CALLED' for t in app.text)
+        assert called == bool(row['awarded'])
+
+
+def test_live_success_cache_and_failure_retry(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+    monkeypatch.setattr(view, 'get_settings', lambda: SimpleNamespace(resolved_g2b_research_service_key='fake'))
+
+    def live(*args):
+        calls.append(args)
+        if len(calls) <= 1:
+            raise RuntimeError('fake')
+        return []
+
+    monkeypatch.setattr(view.bid_detail, 'live_bidders', live)
+    view._live_bidders.clear()
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        view._live_bidders('R1', 0)
+    assert view._live_bidders('R1', 0) == []
+    assert view._live_bidders('R1', 0) == [] and len(calls) == 2
+    view._live_bidders.clear()
+    monkeypatch.setattr(view, 'get_settings', lambda: SimpleNamespace(resolved_g2b_research_service_key=None))
+    with pytest.raises(ValueError):
+        view._live_bidders('R1', 0)
 
 
 def test_price_screen_adds_the_award_line_on_both_layouts() -> None:

@@ -344,7 +344,7 @@ def _shown(app: AppTest) -> tuple:
 
 
 def _new_search_then_reopen(app: AppTest) -> AppTest:
-    next(b for b in app.get("form_submit_button") if b.proto.label == "새 검색").click().run()
+    next(b for b in app.button if b.label == "새 검색").click().run()
     assert RESULT_KEY not in app.session_state and len(app.dataframe) == 1
     app.session_state["home_recent_table::v0"] = {"selection": {"rows": [0], "columns": []}}
     app.run()
@@ -404,7 +404,7 @@ def test_a_reopen_that_ends_without_a_verdict_does_not_leak_its_period_into_the_
     app = _start([_record("없는펌프", period="전체", quote="6500000")])
     _click_row(app)
     assert app.session_state[RESULT_KEY]["route"] == "no_match"  # 판정이 나오지 않는 결과로 끝났다
-    next(b for b in app.get("form_submit_button") if b.proto.label == "새 검색").click().run()
+    next(b for b in app.button if b.label == "새 검색").click().run()
     assert RESULT_KEY not in app.session_state
 
     next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")
@@ -439,7 +439,7 @@ def test_a_reopen_ending_at_the_result_screens_nothing_found_does_not_leak_its_p
     _click_row(app)
     assert app.session_state[RESULT_KEY]["route"] == "workspace"
     assert "period" not in app.query_params  # 그 행의 기간(전체)이 주소에 남지 않는다
-    next(b for b in app.get("form_submit_button") if b.proto.label == "새 검색").click().run()
+    next(b for b in app.button if b.label == "새 검색").click().run()
     assert RESULT_KEY not in app.session_state
 
     next(t for t in app.text_input if t.label == "통합 검색").set_value("M40")

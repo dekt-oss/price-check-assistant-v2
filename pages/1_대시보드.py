@@ -409,6 +409,9 @@ _UI_RUNTIME_MARKERS = (
     # 2026-12-28 규격서 링크: 이름으로 고른 규격서(서비스 먼저, 그것을 쓰는 화면 모듈 나중).
     ("purchase_price.services.award_history", "SPEC_LINK_V1"),
     ("purchase_price.ui.award_history", "SPEC_LINK_V1"),
+    ("purchase_price.services.award_history", "BID_DETAIL_V1"),
+    ("purchase_price.services.bid_detail", "BID_DETAIL_V1"),
+    ("purchase_price.ui.award_history", "BID_DETAIL_V1"),
     # 2026-12: 결과 화면 글 줄이기(theme → result_layout → category_market 순).
     ("purchase_price.ui.theme", "THEME_COMPACT_CHECKS_V1"),
     ("purchase_price.ui.result_layout", "RESULT_LAYOUT_COMPACT_TEXT_V1"),
@@ -1704,20 +1707,21 @@ def _build_category_market(
 
 
 def _award_history(
-    market: category_market_service.CategoryMarket | None,
+    codes,
 ) -> tuple[list[dict[str, Any]], str, str] | None:
     """공공 입찰 기록 (rows, since, data_as_of) of the 같은 품목 시장's 세부품명 (price.md 8절).
 
     Reference only. Optional: off, unreadable or empty gives None and the result draws without it.
     """
 
-    if market is None or not award_history_ui.enabled():
+    codes = tuple(sorted({code for code in codes if code}))
+    if not codes or not award_history_ui.enabled():
         return None
     try:
         path = award_history_ui.snapshot_path()
         if not path:
             return None
-        found = award_history_ui.notices(path, tuple(sorted(code.code for code in market.codes)))
+        found = award_history_ui.notices(path, codes)
         return found if found[0] else None
     except Exception as exc:  # noqa: BLE001 - never breaks the result
         # The type only: tells "could not read" from "no records" in the logs without leaking a URL.
@@ -2127,6 +2131,12 @@ def _render_overview(state: dict[str, Any]) -> None:
         st.info("등록 모델을 찾지 못했습니다.")
 
     if market is not None:
+        try:
+            award = _award_history(code.code for code in market.codes)
+            if award:
+                award_history_ui.render(award[0], since=award[1], data_as_of=award[2], key=f"overview_awards::{route}")
+        except Exception as exc:  # noqa: BLE001 - optional reference box
+            logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
         spec_conditions_ui.render(code.code for code in market.codes)
     with st.expander("전체 보기 · 품목별 · 다른 모델 고르기", expanded=False):
         if all_models:
@@ -5138,7 +5148,10 @@ def _render_search_result(state: dict[str, Any]) -> None:
         # 공공 입찰 기록 is part of the price information: one line in the conclusion card for every
         # search with a 품목, and the notices behind it here, above the long 같은 품목 lists. A 세부품명
         # guessed from spelling alone (fallback) gets none: they could be another 품목's.
-        award = _award_history(None if fallback_used else category_market)
+        own_code = product_identity_ui.detail_class_of(strict_comparison_candidates(state["track_b"]))[1] if any_direct else None
+        codes = ([code.code for code in category_market.codes]
+                 if category_market is not None and not fallback_used else [own_code] if any_direct else [])
+        award = _award_history(codes)
         if award:
             try:
                 award_summary = award_history_ui.summary(award[0])
@@ -5146,18 +5159,17 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 if market_main:
                     with st.container(key="rl_reference_awards"):
                         st.markdown('<div id="cm-reference-awards"></div>' + award_line, unsafe_allow_html=True)
-                        award_history_ui.render(award[0], since=award[1], data_as_of=award[2])
+                        award_history_ui.render(award[0], since=award[1], data_as_of=award[2], key=f"award_history::{quote_key}")
                     draw_reference_spy(int(award_summary["notices"] or 0))
                 else:
                     draw_lead(award_line)
-                    award_history_ui.render(award[0], since=award[1], data_as_of=award[2])
+                    award_history_ui.render(award[0], since=award[1], data_as_of=award[2], key=f"award_history::{quote_key}")
             except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
                 logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
         if category_market is not None and not fallback_used:
             spec_conditions_ui.render(code.code for code in category_market.codes)
         elif any_direct:
             # 식약처 허가번호를 못 찾은 모델: 그 모델이 실제로 거래된 세부품명으로 찾는다.
-            own_code = product_identity_ui.detail_class_of(strict_comparison_candidates(state["track_b"]))[1]
             spec_conditions_ui.render([own_code])
 
     # 거래가 없으면 같은 품목 시세 카드를 먼저, 비슷한 모델·공공 입찰 기록을 그 뒤에 둔다.
