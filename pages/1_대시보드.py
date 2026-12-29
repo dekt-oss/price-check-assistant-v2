@@ -431,13 +431,13 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_board", "SIMILAR_MODELS_ALL_V1"),
     # 2026-12-28 다른 병원 규격 조건(새 모듈).
     ("purchase_price.ui.spec_conditions", "SPEC_CONDITIONS_V4"),
+    ("purchase_price.ui.theme", "REFERENCE_BANNER_V1"),
+    ("purchase_price.ui.category_market", "REFERENCE_BANNER_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
     ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
     ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
-    ("purchase_price.ui.theme", "REFERENCE_BANNER_V1"),
-    ("purchase_price.ui.category_market", "REFERENCE_BANNER_V1"),
 )
 
 # 탭 묶음으로 가는 링크(위치 띠·그래프 막대·「전체 N곳 보기」)는 스크롤만 하므로, 맞는 탭도 함께 연다.

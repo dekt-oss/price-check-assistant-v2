@@ -254,6 +254,13 @@ def test_table_missing_median_is_a_dash_and_unit_is_escaped(monkeypatch) -> None
     assert "<box>" not in html
 
 
+def test_table_keeps_two_models_whose_shown_name_is_the_same() -> None:
+    trades = [_trade("X-1", maker="")] * 3 + [_trade("X-1", maker="없음", institution=name) for name in ("가", "나")]
+    html = ui.top_models_html(_market(_numbered(trades)))
+    assert html.count('<td class="cm-top-name">') == 2
+    assert "3건" in html and "2건" in html
+
+
 def test_html_uses_no_verdict_words() -> None:
     for searched in ("M0", "RARE-1", ""):
         html = ui.top_models_html(_wide_market(), searched_model=searched)

@@ -570,7 +570,7 @@ def top_models_html(market: CategoryMarket, *, searched_model: str = "", model_u
     if not by_trades:
         return ""
     by_institutions = top_models(market, by="institutions")
-    models = list({item.label: item for item in (*by_trades, *by_institutions)}.values())
+    models = list(dict.fromkeys((*by_trades, *by_institutions)))
     max_trades = max(item.trade_count for item in models)
     max_institutions = max(item.institution_count for item in models)
     urls: dict[str, str] = {}
