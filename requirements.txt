@@ -1,4 +1,4 @@
-# Revision 2026-12-30b: restart for the reference-price banner and the merged top-models table.
+# Revision 2026-12-30c: restart for the reference-price banner and the merged top-models table (with its period).
 # Revision 2026-12-30a: restart for bidders and every spec file in the public bid box.
 # Revision 2026-12-29d: restart so billion-won item prices are not cut off.
 # Revision 2026-12-29c: restart so everyday item names ("제세동기", "MRI", "전동침대") find their official item.
