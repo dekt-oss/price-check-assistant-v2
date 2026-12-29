@@ -432,6 +432,7 @@ _UI_RUNTIME_MARKERS = (
     # 2026-12-28 다른 병원 규격 조건(새 모듈).
     ("purchase_price.ui.spec_conditions", "SPEC_CONDITIONS_V4"),
     ("purchase_price.services.award_history", "QUOTE_TOP_V1"),
+    ("purchase_price.ui.award_history", "QUOTE_TOP_V1"),
     ("purchase_price.ui.theme", "QUOTE_TOP_V1"),
     ("purchase_price.ui.category_market", "QUOTE_TOP_V1"),
     ("purchase_price.ui.theme", "REFERENCE_BANNER_V1"),
@@ -1807,7 +1808,7 @@ def _render_category_market(
         on_open_trade=_open_trade_dialog,
         render_company_lookup=_render_business_license_lookup,
         model_count_note=model_count_note,
-        notices=awards[0] if awards else [],
+        notices=award_history_ui.with_spec_urls(awards[0]) if awards else [],
     )
 
 
