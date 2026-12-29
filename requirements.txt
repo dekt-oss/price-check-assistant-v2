@@ -1,3 +1,4 @@
+# Revision 2026-12-29b: restart so a model without a found permit number also shows the spec conditions box.
 # Revision 2026-12-29a: restart for the two-column other-hospital spec conditions box (see more / close, 100+ items).
 # Revision 2026-12-28c: restart for the shorter price page (folded lines, compact spec conditions).
 # Revision 2026-12-28b: restart so an item name alone ("인공호흡기") also shows the box.
