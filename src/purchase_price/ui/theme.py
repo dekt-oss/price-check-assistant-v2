@@ -17,6 +17,7 @@ from streamlit.errors import StreamlitPageNotFoundError
 
 APP_NAME = "병원 구매정보 도우미"
 THEME_MARKER = "app-theme-v1"
+QUOTE_TOP_V1 = True
 REFERENCE_BANNER_V1 = True
 # Runtime marker (C안 PR 2a): board_html / rank_html / checks_html exist.
 THEME_RESULT_BOARD_V1 = True
@@ -259,13 +260,13 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-spy a.pc-warn b {{color:var(--pc-warning);}} .pc-spy a.pc-ok b {{color:var(--pc-success);}}
 @keyframes pc-spy-on {{from, to {{background:var(--pc-primary-bg); box-shadow:inset 0 -3px 0 var(--pc-primary); color:var(--pc-text);}}}}
 @supports (animation-timeline: view()) and (timeline-scope: --a) {{
-  .pc-spy:not(.pc-spy-reference) a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s0, --pc-s1;}}
+  .pc-spy:not(.pc-spy-reference) a:nth-child(1) {{animation:pc-spy-on linear; animation-timeline:--pc-s0;}}
   .pc-spy:not(.pc-spy-reference) a:nth-child(2) {{animation:pc-spy-on linear; animation-timeline:--pc-s2;}}
   .pc-spy:not(.pc-spy-reference) a:nth-child(3) {{animation:pc-spy-on linear; animation-timeline:--pc-s3;}}
   .pc-spy:not(.pc-spy-reference) a:nth-child(4) {{animation:pc-spy-on linear; animation-timeline:--pc-s4;}}
   .pc-spy:not(.pc-spy-reference) a:nth-child(5) {{animation:pc-spy-on linear; animation-timeline:--pc-s5;}}
   [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who, [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models, [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-inset:26% 73%;}}
-  [data-testid="stApp"]:not(:has(.pc-spy-reference)) [data-testid="stElementContainer"]:has(.pi-title) {{view-timeline-name:--pc-s0; view-timeline-inset:15% 73%;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_settings {{view-timeline-name:--pc-s1;}}
+  [data-testid="stApp"]:not(:has(.pc-spy-reference)) [data-testid="stElementContainer"]:has(.pi-title) {{view-timeline-name:--pc-s0; view-timeline-inset:15% 73%;}}
   [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-price {{view-timeline-name:--pc-s2;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-who {{view-timeline-name:--pc-s3;}}
   [data-testid="stApp"]:not(:has(.pc-spy-reference)) #rl-models {{view-timeline-name:--pc-s4;}} [data-testid="stApp"]:not(:has(.pc-spy-reference)) .st-key-rl_result {{view-timeline-name:--pc-s5;}}
   .pc-spy-reference a:nth-child(1) {{animation:pc-spy-on linear, pc-spy-on linear; animation-timeline:--pc-s5, --pc-s0;}}

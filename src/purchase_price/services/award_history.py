@@ -32,6 +32,60 @@ KINDS = ("bid", "award")
 LOOKUP_DAYS = 3 * 365  # the screen's default period (docs/metrics/price.md 8절)
 
 
+QUOTE_TOP_V1 = True
+
+
+def _match_name(value: object) -> str:
+    return "".join(ch for ch in str(value or "").lower() if ch.isalnum())
+
+
+def _match_supplier(value: object) -> str:
+    text = str(value or "").lower()
+    for form in ("(주)", "㈜", "주식회사", "(유)", "유한회사"):
+        text = text.replace(form, "")
+    return _match_name(text)
+
+
+def index_notices(notices: Iterable[Mapping[str, Any]]) -> dict[str, list[Mapping[str, Any]]]:
+    """Group notices once per screen, so each trade only scans its institution."""
+    index: dict[str, list[Mapping[str, Any]]] = {}
+    for notice in notices:
+        index.setdefault(_match_name(notice.get("institution")), []).append(notice)
+    return index
+
+
+def match_notice(
+    institution: str,
+    supplier: str,
+    title: str,
+    day: str,
+    notices: Iterable[Mapping[str, Any]] | Mapping[str, list[Mapping[str, Any]]],
+) -> Mapping[str, Any] | None:
+    """Match only an unambiguous institution/supplier/date (then title) candidate."""
+    try:
+        trade_day = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        return None
+    seller = _match_supplier(supplier)
+    if not seller:
+        return None
+    index = notices if isinstance(notices, Mapping) else index_notices(notices)
+    candidates = []
+    for notice in index.get(_match_name(institution), []):
+        if _match_supplier(notice.get("winner")) != seller:
+            continue
+        try:
+            posted = date.fromisoformat(str(notice.get("posted") or ""))
+        except ValueError:
+            continue
+        if 0 <= (trade_day - posted).days <= 365:
+            candidates.append(notice)
+    if len(candidates) == 1:
+        return candidates[0]
+    same_title = [notice for notice in candidates if _match_name(notice.get("title")) == _match_name(title)]
+    return same_title[0] if len(same_title) == 1 else None
+
+
 def collect(fetch: radar.PageFetcher, begin: date, end: date) -> dict[str, list[dict[str, Any]]]:
     """Every 물품 bid notice and award for [begin, end], no institution filter; raises on any gap.
 
