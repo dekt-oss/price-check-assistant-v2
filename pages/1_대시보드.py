@@ -433,6 +433,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.spec_conditions", "SPEC_CONDITIONS_V4"),
     ("purchase_price.ui.theme", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.theme", "FIVE_TABS_LOOK_V1"),
+    ("purchase_price.ui.theme", "RESULT_POLISH_V1"),
+    ("purchase_price.ui.result_board", "RESULT_POLISH_V1"),
     ("purchase_price.ui.result_layout", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.category_market", "FIVE_SECTIONS_V1"),
     ("purchase_price.ui.result_board", "FIVE_SECTIONS_V1"),
@@ -2188,11 +2190,13 @@ def _render_overview(state: dict[str, Any]) -> None:
 
     with specs_tab:
         if market is not None:
-            spec_conditions_ui.render((code.code for code in market.codes), expanded=True)
+            with st.container(key="rl_sec_spec"):
+                spec_conditions_ui.render((code.code for code in market.codes), expanded=True)
             try:
                 award = _award_history(code.code for code in market.codes)
                 if award:
-                    award_history_ui.render(award[0], since=award[1], data_as_of=award[2], key=f"overview_awards::{route}::{heading}", expanded=True)
+                    with st.container(key="rl_sec_award"):
+                        award_history_ui.render(award[0], since=award[1], data_as_of=award[2], key=f"overview_awards::{route}::{heading}", expanded=True)
             except Exception as exc:  # noqa: BLE001 - optional reference box
                 logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
         elif route == "product_overview":
@@ -4288,7 +4292,7 @@ def _render_safety_details(
     else:
         st.info(safety_text)
     if safety_state.checked_at:
-        st.caption(f"식약처 회수·판매중지 확인 시각 · {safety_state.checked_at}")
+        st.caption(f"식약처 회수·판매중지 확인 시각 · {str(safety_state.checked_at)[:16].replace('T', ' ')}")
     if safety_state.search_keys:
         st.caption("확인에 쓴 값 · " + " / ".join(safety_state.search_keys))
     recall_records = tuple(getattr(safety_lookup, "records", ()) or ())
@@ -5206,8 +5210,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
             mfds_status_known = (
                 mfds.status != "failure" and bool(identity_status_label) and "확인 필요" not in identity_status_label
             )
-            mfds_button_col = st.columns(4, gap="small")[0]
-            if mfds_button_col.container(key="rl_mfds_action").button(
+            if st.container(key="rl_mfds_action").button(
                 (
                     "식약처 다시 확인 (약 30초)"
                     if mfds.status == "failure"
@@ -5382,8 +5385,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
                         + '" style="display:none"></span>', unsafe_allow_html=True,
                     )
             if direct_rows:
-                st.markdown('<div id="rl-trades"></div>', unsafe_allow_html=True)
-                st.markdown("#### 거래 내역")
+                st.markdown('<div id="rl-trades"></div>\n\n#### 거래 내역', unsafe_allow_html=True)
             _render_price_sections(
                 state=state,
                 track_b=track_b,
@@ -5465,12 +5467,14 @@ def _render_search_result(state: dict[str, Any]) -> None:
             codes = ([code.code for code in category_market.codes] if category_market is not None and not fallback_used
                      else [own_code] if own_code else [])
             if codes:
-                spec_conditions_ui.render(codes, expanded=True)
+                with st.container(key="rl_sec_spec"):
+                    spec_conditions_ui.render(codes, expanded=True)
             award = _award_history(codes)
             if award:
                 try:
-                    award_history_ui.render(award[0], since=award[1], data_as_of=award[2],
-                                            key=f"award_history::{quote_key}", expanded=True)
+                    with st.container(key="rl_sec_award"):
+                        award_history_ui.render(award[0], since=award[1], data_as_of=award[2],
+                                                key=f"award_history::{quote_key}", expanded=True)
                 except Exception as exc:  # noqa: BLE001 - never breaks the rest of the result
                     logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
             if not codes and not award:

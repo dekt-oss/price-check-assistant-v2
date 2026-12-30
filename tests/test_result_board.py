@@ -70,8 +70,9 @@ def test_judge_html_guides_without_a_quote_and_shows_lines_only_when_judged() ->
     kw = {"median": D(4400000), "headline_html": "<b>H</b>"}
     guide = rb.judge_html(quote_entered=False, verdict_made=False, **kw)
     assert "견적 단가를 넣으면 시장단가 4,400,000원과 비교해 드립니다" in guide and "판정 기준" not in guide
+    assert "pc-judge-hint" in guide
     judged = rb.judge_html(quote_entered=True, verdict_made=True, **kw)
-    assert "<b>H</b>" in judged and "판정 기준 3,520,000" in judged
+    assert "<b>H</b>" in judged and "판정 기준 3,520,000" in judged and "pc-judge-hint" not in judged
     not_judged = rb.judge_html(quote_entered=True, verdict_made=False, **kw)
     assert "<b>H</b>" in not_judged and "판정 기준" not in not_judged
 
@@ -124,6 +125,8 @@ def test_five_tabs_and_price_line_use_summary_values():
     level = SimpleNamespace(median=D(4400000), low=D(4000000), high=D(5200000), priced_count=6)
     html = rb.price_line_html(level, unit="대")
     assert "시장단가 · 1대" in html
+    assert '<dl class="pc-price-grid">' in html
+    assert '<dt class="pc-price-label">' in html and '<dd class="pc-price-value">' in html
     for value in ("4,400,000원", "4,000,000원", "5,200,000원", "6건"):
         assert html.count(value) == 1
     assert "거래가 적어" not in html and "pc-spy" not in html
@@ -427,6 +430,7 @@ def test_reference_price_line_uses_category_level_and_handles_unknown_price():
     html = rb.price_line_html(level, unit="대", reference=True)
     assert "제품군 시세 · 1대" in html and "1,230,000원" in html
     assert "2건" in html and html.count("거래가 적어 참고만 하세요") == 1
+    assert html.index("</dl>") < html.index("거래가 적어 참고만 하세요")
     missing = rb.price_line_html(SimpleNamespace(median=None, low=None, high=None, count=0), unit=None, reference=True)
     assert missing.count("미확인") == 3 and "0원" not in missing
 
@@ -463,7 +467,8 @@ def test_market_price_keeps_facts_in_closed_details_and_plot_visible_and_nests_b
     outside = ''.join(parser.outside)
     assert '가격 분포' in outside and '1,100,000원' in outside
     assert 'pc-market-price' not in html  # the price is now in the single answer above tabs
-    assert all(word not in outside for word in ('최저', '최고', '전체 기준', '계산에 쓴 거래', '최근 거래'))
+    assert all(word not in outside for word in ('전체 기준', '계산에 쓴 거래', '최근 거래'))
+    assert '최저 100만' in outside and '최고 120만' in outside
     assert '최저' in html and '최고' in html and 'pc-pt' in html
     assert html.index('class="pc-chart"') < html.index('<details><summary>자세히 보기')
     assert '거래를 싼 순서로 세웠을 때 한가운데 값입니다' not in outside

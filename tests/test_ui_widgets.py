@@ -127,5 +127,7 @@ def test_five_section_theme_replaces_the_spy_with_sticky_tabs_and_price_line() -
     assert '.st-key-rl_result [role="tabpanel"] {border:1px solid var(--pc-border-strong) !important;' in css
     assert '[role="tab"]:focus-visible {outline:2px solid var(--pc-navy) !important;' in css
     assert '[aria-selected="true"]:focus-visible {outline-color:var(--pc-surface)' in css
-    assert '.pc-price-value {font-size:28px;' in css and 'font-variant-numeric:tabular-nums' in css
+    assert '.pc-price-line .pc-price-grid > div:first-child dd {font-size:32px;' in css and 'font-variant-numeric:tabular-nums' in css
+    assert '.pc-judge-hint' in css and '.pc-bin-dot' in css and '.pc-bin-mid' in css
+    assert 'st-key-rl_sec_' in css and theme.RESULT_POLISH_V1
     assert '@media (max-width:600px)' in css and 'font-size:14px !important; letter-spacing:-.5px;' in css

@@ -70,7 +70,7 @@ def test_price_and_evidence_locations(market, direct):
     # 제품군 이름은 그 모델의 가격이 아닐 때만, 숫자보다 먼저 나온다.
     group = '<div class="pc-price-group">가스 마취기<small>'
     assert (group in outside) is not direct
-    assert direct or outside.index(group) < outside.index('<div class="pc-price-value">100,000,000원')
+    assert direct or outside.index(group) < outside.index('<dd class="pc-price-value">100,000,000원')
     assert "pc-spy" not in outside and "cm-reference-heading" not in outside
     assert outside.count("거래가 없어, 이 제품군 전체의 시세를 보여줍니다") == (0 if direct else 1)
     assert_only(app.tabs, 0, "가격 분포" if direct else "연도별 시세")

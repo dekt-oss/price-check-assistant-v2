@@ -1,3 +1,4 @@
+# Revision 2026-12-30j: restart for the polished price card, dot chart and section bands.
 # Revision 2026-12-30i: restart for the filled result tabs.
 # Revision 2026-12-30h: restart for the five-section price screen.
 # Revision 2026-12-30g: restart so every single-file spec opens from the recent purchases.
