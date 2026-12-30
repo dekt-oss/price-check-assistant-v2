@@ -22,6 +22,7 @@ from purchase_price.services.supplier_names import normalize_supplier_name
 from purchase_price.ui import theme
 
 SUPPLIER_CONTACT_V1 = True
+SUPPLIER_CONTACT_V2 = True
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-supplier-contact"
 _TEL_HREF_RE = re.compile(r"[^0-9+]")
 
@@ -50,6 +51,19 @@ details.pc-contact-inline>summary {font-size:12px;font-weight:500;white-space:no
 .pc-contact-foot {margin-top:6px;padding-top:6px;border-top:1px solid var(--pc-border);font-size:11px;color:var(--pc-muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .pc-contact-foot a {color:var(--pc-primary);text-decoration:none}
 .pc-contact-foot a:hover {text-decoration:underline}
+#rl-who table.pc-who-contacts {width:100%;table-layout:fixed;border-collapse:collapse;margin-top:4px}
+#rl-who table.pc-who-contacts th {padding:10px 12px;font-size:13.5px;font-weight:700;color:var(--pc-text);background:var(--pc-subtle);border-top:1px solid var(--pc-border);border-bottom:1px solid var(--pc-border);vertical-align:middle}
+#rl-who table.pc-who-contacts td {padding:12px;vertical-align:top;border-bottom:1px solid var(--pc-border)}
+#rl-who table.pc-who-contacts th:nth-child(1),#rl-who table.pc-who-contacts td:nth-child(1) {width:28%;text-align:left;padding-left:12px;white-space:normal}
+#rl-who table.pc-who-contacts th:nth-child(2),#rl-who table.pc-who-contacts td:nth-child(2) {width:44%;text-align:left;white-space:normal}
+#rl-who table.pc-who-contacts th:nth-child(3),#rl-who table.pc-who-contacts td:nth-child(3) {width:10%;text-align:right;white-space:nowrap}
+#rl-who table.pc-who-contacts th:nth-child(4),#rl-who table.pc-who-contacts td:nth-child(4) {width:18%;text-align:right;white-space:nowrap;padding-right:12px}
+#rl-who table.pc-who-contacts details.pc-contact {margin-top:0;display:block}
+#rl-who table.pc-who-contacts .pc-contact-box {max-width:none;width:100%;min-width:0}
+@media (max-width: 720px) {
+  #rl-who table.pc-who-contacts {table-layout:auto}
+  #rl-who table.pc-who-contacts th,#rl-who table.pc-who-contacts td {padding:8px 6px}
+}
 </style>
 """
 

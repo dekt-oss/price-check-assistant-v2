@@ -842,9 +842,10 @@ def suppliers_section_html(
         if show_contact
         else "업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다"
     )
+    table_tag = '<table class="pc-who-contacts">' if show_contact else "<table>"
     return (
         f'{css}<section id="rl-who"><h4>납품업체<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
-        f"<table><tr>{head_cols}</tr>{body}</table>"
+        f"{table_tag}<tr>{head_cols}</tr>{body}</table>"
         f'<p class="pc-one">{hint_lead}{unpriced}{partial}</p></section>'
     )
 
@@ -971,6 +972,7 @@ ONE_MARKET_PRICE_V1 = True
 MACHINE_UNITS_V1 = True
 RESULT_POLISH_V1 = True
 SUPPLIER_CONTACT_V1 = True
+SUPPLIER_CONTACT_V2 = True
 
 
 def price_line_html(
