@@ -783,10 +783,15 @@ def _link(text: str, href: str) -> str:
 
 
 def suppliers_section_html(
-    rows: Sequence[Mapping[str, object]], *, priced_trades: Sequence[Any], url: Callable[[str], str]
+    rows: Sequence[Mapping[str, object]],
+    *,
+    priced_trades: Sequence[Any],
+    url: Callable[[str], str],
+    contacts: Mapping[str, Any] | None = None,
 ) -> str:
     """rows = supplier_rows(track_b). 단가는 가격 계산에 쓴 거래(같은 단위)만으로 최저~최고를 적는다."""
 
+    from purchase_price.ui import supplier_contact as contact_ui
     from purchase_price.ui.result_summary import supplier_summary_rows
 
     ranked = sorted(
@@ -802,25 +807,46 @@ def suppliers_section_html(
     for trade in priced_trades:
         prices.setdefault(" ".join(trade.supplier.split()), []).append(trade.unit_price)
     body, unpriced, partial = "", "", ""
+    show_contact = contacts is not None
     for row in ranked[:SUPPLIERS_SHOWN]:
         name = str(row["납품업체"])
         count = int(row["거래 건수"] or 0)
         paid = prices.get(" ".join(name.split()), [])
         price = "—" if not paid else _won(min(paid)) if min(paid) == max(paid) else f"{min(paid):,.0f}<br>~ {_won(max(paid))}"
+        price_plain = (
+            "" if not paid
+            else _won(min(paid)) if min(paid) == max(paid)
+            else f"{min(paid):,.0f}~{_won(max(paid))}"
+        )
         if 0 < len(paid) < count:  # 납품 건수에는 단가 계산에서 뺀 거래도 들어 있다
             price += f"<small>{count}건 중 {len(paid)}건의 단가</small>"
             partial = " · 납품 건수보다 단가 건수가 적은 것은 1대 가격이 아니거나 단위가 다르거나 계산한 단가인 거래를 뺐기 때문입니다"
         if not paid:
             unpriced = " · 단가 —는 가격 계산에 쓸 거래가 없는 업체(단위가 다르거나 계산 단가)"
         latest = f"최근 납품 {row['최근 거래']}" if row["최근 거래"] else "납품일 미확인"
+        contact_td = ""
+        if show_contact:
+            perf_parts = [f"{count}건", latest]
+            if price_plain:
+                perf_parts.append(price_plain)
+            contact = contact_ui.get_contact(contacts, name)
+            contact_td = f"<td>{contact_ui.contact_cell_html(contact, performance=' · '.join(perf_parts), history_url=url(name))}</td>"
         body += (
             f"<tr><td>{_link(name, url(name))}<small>{theme.esc(latest)}</small></td>"
-            f"<td><b>{count}건</b></td><td>{price}</td></tr>"
+            f"{contact_td}<td><b>{count}건</b></td><td>{price}</td></tr>"
         )
+    css = contact_ui.CONTACT_CSS if show_contact else ""
+    head_cols = "<th>업체</th><th>연락처</th><th>납품</th><th>단가</th>" if show_contact else "<th>업체</th><th>납품</th><th>단가</th>"
+    hint_lead = (
+        "업체를 누르면 납품 이력이 새 탭에서 열리고, 연락처를 누르면 주소·홈페이지·실적이 펼쳐집니다"
+        if show_contact
+        else "업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다"
+    )
+    table_tag = '<table class="pc-who-contacts">' if show_contact else "<table>"
     return (
-        f'<section id="rl-who"><h4>납품업체<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
-        f"<table><tr><th>업체</th><th>납품</th><th>단가</th></tr>{body}</table>"
-        f'<p class="pc-one">업체를 누르면 그 업체의 납품 이력이 새 탭에서 열립니다{unpriced}{partial}</p></section>'
+        f'{css}<section id="rl-who"><h4>납품업체<small>나라장터 납품업체 {len(ranked)}곳</small></h4>'
+        f"{table_tag}<tr>{head_cols}</tr>{body}</table>"
+        f'<p class="pc-one">{hint_lead}{unpriced}{partial}</p></section>'
     )
 
 
@@ -945,6 +971,8 @@ ONE_MARKET_PRICE_V1 = True
 
 MACHINE_UNITS_V1 = True
 RESULT_POLISH_V1 = True
+SUPPLIER_CONTACT_V1 = True
+SUPPLIER_CONTACT_V2 = True
 
 
 def price_line_html(
