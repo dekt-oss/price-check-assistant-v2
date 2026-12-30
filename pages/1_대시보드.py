@@ -247,6 +247,11 @@ _TRACK_B_RUNTIME_MARKERS = (
 # was started before the deploy keeps the old copies (the page updates, its imports do not), so the
 # cards would show the new layout with the old developer words.
 _UI_RUNTIME_MARKERS = (
+    # 2026-12-30: 판매사 연락처(조달청 사용자정보 + 낙찰자료 보완).
+    ("purchase_price.services.supplier_contact", "SUPPLIER_CONTACT_V1"),
+    ("purchase_price.ui.supplier_contact", "SUPPLIER_CONTACT_V1"),
+    ("purchase_price.ui.result_board", "SUPPLIER_CONTACT_V1"),
+    ("purchase_price.ui.category_market", "SUPPLIER_CONTACT_V1"),
     # 2026-12-27: 단위 규칙을 가져다 쓰는 모듈은 의존 순서대로 다시 읽는다.
     ("purchase_price.services.price_entry_check", "MACHINE_UNITS_V1"),
     ("purchase_price.services.category_market", "MACHINE_UNITS_V1"),
@@ -5428,9 +5433,15 @@ def _render_search_result(state: dict[str, Any]) -> None:
             if market_main:
                 _render_result_market(category_market, part="buyers", key=quote_key, records=same_product_identity)
             elif use_board:
+                from purchase_price.ui import supplier_contact as supplier_contact_ui
+
+                board_contacts = supplier_contact_ui.lookup_contacts_if_available(
+                    str(row.get("공급업체") or row.get("납품업체") or "") for row in board_suppliers
+                )
                 st.markdown(result_board_ui.answer_html(result_board_ui.suppliers_section_html(
                     board_suppliers, priced_trades=summary.priced_trades,
                     url=lambda name: model_links_ui.model_search_url(name, exact_company=True),
+                    contacts=board_contacts,
                 )), unsafe_allow_html=True)
                 _render_supplier_and_models(**supplier_and_models_args, part="suppliers", fold_suppliers=True)
             else:

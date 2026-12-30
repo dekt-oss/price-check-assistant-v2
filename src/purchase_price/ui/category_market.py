@@ -39,6 +39,8 @@ from purchase_price.services.category_market import (
     upper_tier,
 )
 from purchase_price.services.g2b_delivery_record import g2b_url_for_source_record
+from purchase_price.services.supplier_names import normalize_supplier_name
+from purchase_price.ui import supplier_contact as contact_ui
 from purchase_price.ui import table_actions
 from purchase_price.ui.model_links import LINK_COLUMN, LINK_TEXT
 from purchase_price.ui.number_columns import NUMBER_FORMAT, number, number_column_config
@@ -52,6 +54,7 @@ from purchase_price.ui.theme import (
 )
 
 QUOTE_TOP_V1 = True
+SUPPLIER_CONTACT_V1 = True
 CATEGORY_REFERENCE_V1 = True
 REFERENCE_BANNER_V2 = True
 # Runtime marker (2026-12-28): 계산에서 뺀 거래 and the models without a price are folded lines.
@@ -404,7 +407,13 @@ def recent_groups(market: CategoryMarket, *, limit: int = RECENT_SHOWN) -> list[
     return [(trades[0], len(trades)) for trades in groups.values()]
 
 
-def recent_html(market: CategoryMarket, *, limit: int = RECENT_SHOWN, notices=()) -> str:
+def recent_html(
+    market: CategoryMarket,
+    *,
+    limit: int = RECENT_SHOWN,
+    notices=(),
+    contacts: Mapping[str, Any] | None = None,
+) -> str:
     """Newest purchases with the supplier and an unambiguous public notice link."""
     from purchase_price.ui.model_trace import safe_url
 
@@ -412,6 +421,11 @@ def recent_html(market: CategoryMarket, *, limit: int = RECENT_SHOWN, notices=()
     if not groups:
         return ""
     index = notices if isinstance(notices, Mapping) else index_notices(notices)
+    perf_by_norm = {
+        normalize_supplier_name(item.name): f"{item.count:,}건 · 구매 기관 {item.institutions:,}곳 · 최근 {item.latest}"
+        for item in market.suppliers
+        if item.name
+    }
     lines = []
     linked = 0
     for trade, count in groups:
@@ -423,7 +437,15 @@ def recent_html(market: CategoryMarket, *, limit: int = RECENT_SHOWN, notices=()
             linked += 1
             label = "규격서 열기" if spec else "입찰 공고 열기"
             link = f'<a class="cm-spec" href="{esc(url)}" target="_blank" rel="noopener">{label}</a>'
-        seller = f'<small class="cm-seller">판매사 {esc(trade.supplier)}</small>' if trade.supplier else ""
+        if trade.supplier and contacts is not None:
+            norm = normalize_supplier_name(trade.supplier)
+            seller = contact_ui.recent_seller_html(
+                trade.supplier,
+                contact_ui.get_contact(contacts, trade.supplier),
+                performance=perf_by_norm.get(norm, ""),
+            )
+        else:
+            seller = f'<small class="cm-seller">판매사 {esc(trade.supplier)}</small>' if trade.supplier else ""
         lines.append(
             f'<div class="cm-recent-row"><span class="cm-date">{esc(trade.transaction_date)}</span>'
             f'<span class="cm-who">{esc(trade.institution)} · {esc(trade.model_label)}'
@@ -431,8 +453,10 @@ def recent_html(market: CategoryMarket, *, limit: int = RECENT_SHOWN, notices=()
             + f'{seller}</span><span class="cm-price">{esc(won(trade.unit_price))}</span>{link}</div>'
         )
     note = '<p class="cm-empty">규격서는 입찰로 산 거래만 연결됩니다.</p>' if linked < len(groups) else ""
+    css = contact_ui.CONTACT_CSS if contacts is not None else ""
     return (
-        '<div class="pc-card"><div class="cm-card-title">최근 장비 구매<span>전체는 아래 ‘도입 기관’</span></div>'
+        css
+        + '<div class="pc-card"><div class="cm-card-title">최근 장비 구매<span>전체는 아래 ‘도입 기관’</span></div>'
         + "".join(lines) + note + "</div>"
     )
 
@@ -502,13 +526,14 @@ def summary_html(
     has_direct: bool = False,
     show_headline: bool = True,
     notices=(),
+    contacts: Mapping[str, Any] | None = None,
 ) -> str:
     head = headline_html(market, searched_model=searched_model, has_direct=has_direct) if show_headline else ""
     return (
         CSS
         + f'<div class="cm-cq" id="category-market-v1">{head}</div>'
         + metric_cards_html(market, other_models=not has_direct and not show_headline)
-        + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{recent_html(market, notices=notices)}</div>'
+        + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{recent_html(market, notices=notices, contacts=contacts)}</div>'
         + f'{exclusion_box_html(market)}</div>'
     )
 
@@ -846,17 +871,24 @@ def buyer_rows(
 _KIND_LABEL = {"parts": "부품·수리", "veterinary": "동물용", KIND_ENTRY_ERROR: "1대 가격 아님"}
 
 
-def supplier_rows(market: CategoryMarket) -> list[dict[str, object]]:
-    return [
-        {
-            "납품업체": item.name,
+def supplier_rows(
+    market: CategoryMarket,
+    *,
+    contacts: Mapping[str, Any] | None = None,
+) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for item in market.suppliers:
+        row: dict[str, object] = {"납품업체": item.name}
+        if contacts is not None:
+            row["대표전화"] = contact_ui.tel_summary_text(contact_ui.get_contact(contacts, item.name))
+        row.update({
             "납품 건수": item.count,
             "최근 납품": item.latest,
             "구매 기관 수": item.institutions,
             "납품한 모델": " / ".join(item.models[:4]) + (f" 외 {len(item.models) - 4}개" if len(item.models) > 4 else ""),
-        }
-        for item in market.suppliers
-    ]
+        })
+        rows.append(row)
+    return rows
 
 
 def company_rows(market: CategoryMarket) -> list[dict[str, object]]:
@@ -964,7 +996,9 @@ def render_result_section(
     """Place existing market tables in the five result tabs without inner tabs."""
     st.markdown(CSS, unsafe_allow_html=True)
     if part == "prices":
-        recent = recent_html(market, notices=notices).replace('최근 장비 구매', '최근 구매').replace(
+        recent_sellers = [trade.supplier for trade, _ in recent_groups(market) if trade.supplier]
+        recent_contacts = contact_ui.lookup_contacts_if_available(recent_sellers)
+        recent = recent_html(market, notices=notices, contacts=recent_contacts).replace('최근 장비 구매', '최근 구매').replace(
             '전체는 아래 ‘도입 기관’', f'{len(recent_groups(market))}건',
         )
         st.markdown(
@@ -1157,7 +1191,8 @@ def _render_suppliers(
     result_screen: bool = False,
 ) -> None:
     st.markdown("##### 납품업체" if result_screen else "##### 나라장터에 납품한 업체")
-    suppliers = supplier_rows(market)
+    contacts = contact_ui.lookup_contacts_if_available(item.name for item in market.suppliers)
+    suppliers = supplier_rows(market, contacts=contacts)
     if suppliers:
         result_key = filter_result_key(key)
         base = f"cm_suppliers::{key}"
@@ -1181,6 +1216,26 @@ def _render_suppliers(
             column_config=number_column_config(suppliers),
         )
         chosen = table_actions.get_filter(result_key).supplier
+        if chosen and contacts is not None:
+            matched_item = next(
+                (item for item in market.suppliers if normalize_supplier_name(item.name) == normalize_supplier_name(chosen)),
+                None,
+            )
+            perf = (
+                f"{matched_item.count:,}건 · 구매 기관 {matched_item.institutions:,}곳 · 최근 {matched_item.latest}"
+                if matched_item is not None
+                else ""
+            )
+            st.markdown(
+                contact_ui.CONTACT_CSS
+                + contact_ui.contact_card_html(
+                    chosen,
+                    contact_ui.get_contact(contacts, chosen),
+                    performance=perf,
+                    note="위 구매 기관 표에 이 업체 거래만 표시 중",
+                ),
+                unsafe_allow_html=True,
+            )
         st.caption(
             ("업체를 누르면 위 구매 기관 표에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다."
              if result_screen else f"업체를 누르면 '{BUYERS_TAB}' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다.")
