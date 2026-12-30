@@ -99,6 +99,13 @@ LEDGER_CSS = """
 }
 </style>
 """
+# 다섯 탭 안의 구역(제목·카드·펼친 상자) 가운데 앞에 보이는 내용이 있는 것. 이 앞에 회색 띠를 긋는다.
+_SECTION = (
+    '.st-key-rl_result [role="tabpanel"] > .stVerticalBlock > :not(:has(.stEmpty))'
+    ':not(:has([data-testid="stMarkdownContainer"] > style:only-child)):not(:has(> [class*="st-key-rl_sec_"]:empty))'
+    ' ~ :is(.stElementContainer:has([data-testid="stHeadingWithActionElements"], .pc-card, .pc-ans),'
+    ' :has(> [class*="st-key-rl_sec_"]:not(:empty)))'
+)
 THEME_CSS = f"""
 <style>
 :root {{
@@ -245,18 +252,28 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-rank li.pc-me span, .pc-rank li.pc-me b {{font-weight:800;}}
 .pc-rank li.pc-me i {{background:var(--pc-navy);}}
 /* Five result tabs and the single price answer. */
-.pc-price-line {{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end;
-  gap:14px 32px; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px;
-  padding:16px 20px; margin:14px 0 18px;}}
-.pc-price-label {{font-size:13px; color:var(--pc-text-2);}}
-.pc-price-value {{font-size:28px; font-weight:800; line-height:1.25; letter-spacing:-.6px; font-variant-numeric:tabular-nums;}}
-.pc-price-line dl {{display:flex; flex-wrap:wrap; gap:6px 26px; margin:0;}}
-.pc-price-line dt {{font-size:12px; color:var(--pc-muted);}}
-.pc-price-line dd {{margin:0; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums;}}
-.pc-price-line small {{font-size:13px; color:var(--pc-muted);}}
-.pc-price-group {{flex-basis:100%; padding-bottom:10px; border-bottom:1px solid var(--pc-border); font-size:19px; font-weight:700;
+.pc-price-line {{display:block; background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px;
+  padding:20px 24px; margin:8px 0 8px;}}
+.pc-price-line .pc-price-grid {{display:grid; gap:0; grid-template-columns:minmax(0,1.7fr) minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,.7fr); margin:0;}}
+.pc-price-line .pc-price-grid > div {{padding:2px 0 2px 24px; border-left:1px solid var(--pc-border); display:flex; flex-direction:column; justify-content:space-between; gap:6px;}}
+.pc-price-line .pc-price-grid > div:first-child {{padding-left:0; border-left:0;}}
+.pc-price-line .pc-price-grid dt {{font-size:13px; line-height:1.4; font-weight:500; color:var(--pc-muted);}}
+.pc-price-line .pc-price-grid dd {{margin:0; font-size:18px; font-weight:600; line-height:30px; letter-spacing:-.3px; color:var(--pc-text-2); white-space:nowrap; font-variant-numeric:tabular-nums;}}
+.pc-price-line .pc-price-grid > div:first-child dt {{color:var(--pc-text-2);}}
+.pc-price-line .pc-price-grid > div:first-child dd {{font-size:32px; font-weight:800; line-height:36px; letter-spacing:-1px; color:var(--pc-text);}}
+.pc-price-line small {{display:block; margin-top:8px; font-size:13px; color:var(--pc-muted);}}
+.pc-price-group {{margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid var(--pc-border); font-size:19px; font-weight:700;
   line-height:1.4; letter-spacing:-.3px; overflow-wrap:anywhere;}}
 .pc-price-line .pc-price-group small {{display:block; margin-top:2px; font-weight:400; letter-spacing:0; color:var(--pc-warning);}}
+@media (max-width:600px) {{
+  .pc-price-line {{padding:16px;}}
+  .pc-price-line .pc-price-grid {{grid-template-columns:1.1fr 1.1fr .6fr; row-gap:14px;}}
+  .pc-price-line .pc-price-grid > div:first-child {{grid-column:1/-1; padding-bottom:14px; border-bottom:1px solid var(--pc-border);}}
+  .pc-price-line .pc-price-grid > div:nth-child(2) {{padding-left:0; border-left:0;}}
+  .pc-price-line .pc-price-grid > div {{padding-left:12px;}}
+  .pc-price-line .pc-price-grid dd {{font-size:15px; line-height:22px;}}
+  .pc-price-line .pc-price-grid > div:first-child dd {{font-size:28px;}}
+}}
 .st-key-rl_result [role="tablist"] {{position:sticky; top:3.75rem; z-index:90;
   background:var(--pc-bg) !important; gap:6px !important; padding-top:8px !important; border-bottom:3px solid var(--pc-primary) !important; flex-wrap:nowrap;}}
 .st-key-rl_result [role="tab"] {{flex:1 1 0 !important; min-width:0; justify-content:center; height:auto !important; min-height:52px !important;
@@ -269,7 +286,50 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .st-key-rl_result [role="tab"][aria-selected="true"]:focus-visible {{outline-color:var(--pc-surface) !important;}}
 .st-key-rl_result [role="tab"][aria-selected="true"] p {{color:var(--pc-surface) !important; font-weight:800 !important;}}
 .st-key-rl_result [role="tabpanel"] {{border:1px solid var(--pc-border-strong) !important; border-top:0 !important; border-radius:0 0 10px 10px !important;
-  background:var(--pc-surface) !important; padding:20px 20px 24px !important;}}
+  background:var(--pc-surface) !important; padding:24px 24px 28px !important;}}
+.st-key-rl_result [role="tabpanel"] :is(h4, h5) {{margin:0 0 10px !important; padding:0; font-size:18px !important; font-weight:750; line-height:28px; letter-spacing:-.4px;}}
+.st-key-rl_result .pc-ans {{margin:0;}}
+.st-key-rl_result .pc-ans section {{position:relative; border:0; border-radius:0; padding:0; background:none;}}
+.st-key-rl_result .pc-chart-tools {{position:absolute; top:0; right:0; margin:0; gap:12px;}}
+.st-key-rl_result .pc-chart-tools .pc-chart-fold {{border:0; padding:4px 0; color:var(--pc-muted);}}
+.st-key-rl_result .pc-chart-tools .pc-chart-fold:hover {{color:var(--pc-primary); text-decoration:underline; text-underline-offset:3px;}}
+.st-key-rl_result .pc-price-col {{gap:8px;}}
+.st-key-rl_result .pc-price-col details {{margin:0;}}
+.st-key-rl_result .pc-price-col .pc-basis {{margin:0;}}
+.st-key-rl_result .pc-price-col summary {{font-size:13px; font-weight:600; line-height:24px; color:var(--pc-muted);}}
+.st-key-rl_result #rl-price > details {{margin-top:16px;}}
+.st-key-rl_result .rl-sources {{margin:4px 0 0; padding-top:12px; border-top:1px solid var(--pc-border); font-size:13px;}}
+.st-key-rl_result .cm-grid {{gap:0; margin:0;}}
+.st-key-rl_result .cm-grid > .pc-card {{border:0; border-radius:0; padding:0; box-shadow:none; background:none;}}
+.st-key-rl_result .cm-grid > .pc-card + .pc-card {{border-left:1px solid var(--pc-border); padding-left:24px; margin-left:24px;}}
+.st-key-rl_result .cm-card-title {{font-size:18px; font-weight:750; line-height:28px; margin:0 0 12px;}}
+.st-key-rl_result .cm-card-title span {{font-size:13px; margin-left:8px;}}
+.st-key-rl_result .cm-grid .pc-table :is(td,th) {{border-left:0; border-right:0; padding:10px 6px;}}
+.st-key-rl_result .cm-grid .pc-table :is(td,th):first-child {{padding-left:0;}}
+.st-key-rl_result .cm-grid .pc-table :is(td,th):last-child {{padding-right:0;}}
+.st-key-rl_result .cm-recent-row {{font-size:13px;}}
+.st-key-rl_result .cm-recent-row .cm-date {{width:auto; white-space:nowrap;}}
+.st-key-rl_result :is(.cm-seller,.cm-spec) {{font-size:12px;}}
+.st-key-rl_result :is(.cm-excluded,.cm-basis-fold) {{margin:12px 0;}}
+.st-key-rl_result :is(.rl-suggest .rl-eyebrow, .cm-top-title) {{font-size:18px; font-weight:750; line-height:28px; letter-spacing:-.4px; color:var(--pc-navy);}}
+.st-key-rl_result .rl-suggest .rl-eyebrow::before {{display:none;}}
+.st-key-rl_result [role="tabpanel"] .stElementContainer:has([data-testid="stMarkdownContainer"] > style:only-child) {{display:none;}}
+@container (max-width:560px) {{
+  .st-key-rl_result .cm-grid > .pc-card + .pc-card {{border-left:0; border-top:1px solid var(--pc-border); padding:20px 0 0; margin:20px 0 0;}}
+  .st-key-rl_result .cm-grid .pc-table td {{font-size:13px;}}
+  .st-key-rl_result .cm-card-title span {{display:inline;}}
+  .st-key-rl_result .cm-grid .pc-table td:last-child {{white-space:normal; word-break:keep-all;}}
+}}
+/* 구역: 첫 구역이 아니면 위에 띠 */
+{_SECTION} {{position:relative; margin-top:33px;}}
+{_SECTION}::before {{content:""; position:absolute; top:-32px; left:-24px; right:-24px; height:8px; background:var(--pc-bg); border:solid var(--pc-border); border-width:1px 0; box-sizing:border-box;}}
+.st-key-rl_result [role="tabpanel"] :is(.cm-top,.cm-head,.rl-card,.pc-card):not(.cm-grid > *) {{border:0; border-radius:0; box-shadow:none; background:none; padding:0 0 12px !important; margin:0;}}
+/* 펼친 채 시작하는 구역(규격 조건·입찰 기록)은 상자 대신 제목. 안쪽에 또 있는 펼침은 그대로 둔다. */
+.st-key-rl_sec_spec {{gap:24px;}}
+[class*="st-key-rl_sec_"] details:not([data-testid="stExpanderDetails"] details) {{border:0; border-radius:0; background:none;}}
+[class*="st-key-rl_sec_"] details:not([data-testid="stExpanderDetails"] details) > summary {{padding:0 !important; min-height:28px; background:none !important;}}
+[class*="st-key-rl_sec_"] details:not([data-testid="stExpanderDetails"] details) > summary p {{font-size:18px !important; font-weight:750; letter-spacing:-.4px;}}
+[class*="st-key-rl_sec_"] details:not([data-testid="stExpanderDetails"] details) > [data-testid="stExpanderDetails"] {{padding:12px 0 0 !important; border:0;}}
 .st-key-rl_result .cm-top-bar span {{background:var(--pc-border-strong);}}
 .st-key-rl_result h5 small {{font-size:13px; font-weight:400; color:var(--pc-muted);}}
 .st-key-rl_result .cm-top-table :is(th, td):not(:first-child), .st-key-rl_result td.rl-num {{text-align:right; font-weight:600; font-variant-numeric:tabular-nums;}}
@@ -277,7 +337,10 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 @media (max-width:600px) {{.st-key-rl_result [role="tablist"] {{gap:3px !important;}}
   .st-key-rl_result [role="tab"] {{min-height:46px !important; padding:10px 0 !important;}}
   .st-key-rl_result [role="tab"] p {{font-size:14px !important; letter-spacing:-.5px;}}
-  .st-key-rl_result [role="tabpanel"] {{padding:12px 10px 16px !important;}}}}
+  .st-key-rl_result [role="tabpanel"] {{padding:20px 14px 20px !important;}}
+  .st-key-rl_result .pc-chart-tools {{position:static; margin:10px 0 0;}}
+  {_SECTION} {{margin-top:25px;}}
+  {_SECTION}::before {{top:-24px; left:-14px; right:-14px;}}}}
 /* 넓은 답 구역: 가격 그림 한 장, 그 아래 납품업체 · 비슷한 모델 표 */
 .pc-ans {{display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:16px; margin:0 0 16px; word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-ans:has(.pc-answer-side:empty) {{grid-template-columns:1fr;}}
@@ -313,30 +376,45 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-chart:has(.pc-view-period input:checked) .pc-chart-period {{display:block;}}
 .pc-chart:has(.pc-chart-fold input:checked) .pc-chart-body, .pc-chart:has(.pc-chart-fold input:checked) .pc-view-switch, .pc-chart:has(.pc-chart-fold input:checked) .pc-fold-close {{display:none;}}
 .pc-chart:has(.pc-chart-fold input:checked) .pc-fold-open {{display:inline;}}
-.pc-bins {{position:relative; height:210px;}}
-.pc-bin-base, .pc-bin-band, .pc-bin-bar, .pc-bin-count, .pc-bin-tick, .pc-bin-line, .pc-bin-tag {{position:absolute;}}
-.pc-bin-base {{bottom:24px; border-top:1px solid var(--pc-border-strong);}}
-.pc-bin-band {{top:36px; bottom:24px; background:var(--pc-primary-bg);}}
-.pc-bin-bar {{bottom:24px; background:var(--pc-primary); opacity:.35; border-radius:3px 3px 0 0;}}
-.pc-bin-bar::before {{content:""; position:absolute; inset:-22px 0 0;}}
-.pc-bin-bar:hover, .pc-bin-bar:focus-visible {{opacity:.65; outline:2px solid var(--pc-primary); outline-offset:2px;}}
-.pc-bin-count {{z-index:3; transform:translateX(-50%); font-size:12px; line-height:16px; font-weight:700; background:var(--pc-surface); padding:0 2px; white-space:nowrap; pointer-events:none;}}
-.pc-bin-tick {{bottom:2px; transform:translateX(-50%); font-size:12px; line-height:16px; color:var(--pc-muted); white-space:nowrap;}}
+/* 가격 분포: 거래 한 건이 점 하나, 많으면 막대 */
+.pc-bins {{--d:18px; --dot:14px; position:relative; height:calc(var(--rows) * var(--d) + var(--head) + 30px); margin-top:14px;}}
+.pc-bins.pc-bins-bar {{height:230px;}}
+.pc-bin-base, .pc-bin-grid, .pc-bin-bar, .pc-bin-mid, .pc-bin-count, .pc-bin-tick, .pc-bin-line, .pc-bin-tag {{position:absolute;}}
+.pc-bin-grid {{top:var(--head); bottom:28px; border-left:1px solid var(--pc-border); opacity:.7;}}
+.pc-bin-base {{bottom:28px; border-top:1px solid var(--pc-border-strong);}}
+.pc-bin-tick {{bottom:4px; transform:translateX(-50%); font-size:12px; line-height:16px; color:var(--pc-muted); white-space:nowrap;}}
 .pc-tail-tick {{text-align:center; white-space:nowrap;}}
 .pc-bins:has(.pc-tail-low) .pc-tick-start, .pc-bins:has(.pc-tail-high) .pc-tick-end {{visibility:hidden;}}
-.pc-bin-line {{bottom:24px; border-left:2px solid var(--pc-primary); z-index:2; pointer-events:none;}}
+.pc-bin-dot {{position:absolute; width:24px; height:var(--d); margin-left:-12px; display:grid; place-items:center; z-index:3; text-decoration:none;}}
+.pc-bin-dot::before {{content:""; width:var(--dot); height:var(--dot); border-radius:50%; background:color-mix(in srgb, var(--pc-primary) 32%, var(--pc-surface)); box-shadow:0 0 0 2px var(--pc-surface);}}
+.pc-bin-dot.pc-in::before, .pc-bin-key {{background:var(--pc-primary);}}
+.pc-bin-dot:hover, .pc-bin-dot:focus-visible {{z-index:6; outline:none;}}
+.pc-bin-dot:hover::before, .pc-bin-dot:focus-visible::before {{box-shadow:0 0 0 2px var(--pc-surface), 0 0 0 4px var(--pc-primary);}}
+.pc-bin-end {{position:absolute; z-index:2; transform:translateX(-50%); font-size:12px; line-height:16px; color:var(--pc-text-2); white-space:nowrap; background:var(--pc-surface); padding:0 3px;}}
+.pc-bin-bar {{bottom:28px; opacity:1; background:color-mix(in srgb, var(--pc-primary) 45%, var(--pc-surface)); border-radius:4px 4px 0 0;}}
+.pc-bin-bar::before {{content:""; position:absolute; inset:-22px 0 0;}}
+.pc-bin-bar:hover, .pc-bin-bar:focus-visible {{opacity:1; background:var(--pc-primary); outline:2px solid var(--pc-primary); outline-offset:1px;}}
+.pc-bin-mid {{bottom:25px; height:4px; border-radius:2px; background:var(--pc-primary); z-index:2;}}
+.pc-bin-key {{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px;}}
+.pc-bin-key.pc-bar {{width:16px; height:4px; border-radius:2px;}}
+.pc-bin-count {{z-index:3; transform:translateX(-50%); font-size:12px; line-height:16px; font-weight:600; color:var(--pc-text-2); background:var(--pc-surface); padding:0 2px; white-space:nowrap; pointer-events:none;}}
+.pc-bin-line {{bottom:28px; margin-left:-1px; border-left:2px solid var(--pc-primary); z-index:1; pointer-events:none;}}
+.pc-bins-bar .pc-bin-line {{z-index:2;}}
 .pc-bin-line.pc-bin-quote {{border-left:2px dashed var(--pc-warning);}}
-.pc-bin-tag {{left:clamp(100px,var(--bin-at),calc(100% - 100px)); transform:translateX(-50%); z-index:4; font-size:13px; line-height:17px; font-weight:700; white-space:nowrap; background:var(--pc-surface); padding:0 3px; color:var(--pc-primary);}}
-.pc-bin-tag.pc-bin-quote {{color:var(--pc-warning);}}
-.pc-ans .pc-bin-note {{margin:10px 0 0; font-size:13.5px; line-height:1.6; color:var(--pc-text-2);}}
-.pc-bin-note span {{white-space:nowrap;}}
+.pc-bin-tag {{left:clamp(56px,var(--bin-at),calc(100% - 56px)); transform:translateX(-50%); z-index:4; height:24px; line-height:24px; padding:0 10px; border-radius:12px; background:var(--pc-primary); color:var(--pc-surface); font-size:13px; font-weight:700; white-space:nowrap;}}
+.pc-bin-tag.pc-bin-quote {{background:var(--pc-surface); color:var(--pc-warning); box-shadow:inset 0 0 0 1.5px var(--pc-warning);}}
+.pc-ans .pc-bin-note {{display:flex; flex-wrap:wrap; align-items:center; gap:2px 16px; margin:12px 0 0; font-size:13px; line-height:1.6; color:var(--pc-text-2);}}
+.pc-bin-note span span {{white-space:nowrap;}}
 .pc-chart .pc-plot {{height:180px; margin-top:20px;}}
 .pc-plot .pc-out {{position:absolute; left:22px; top:2px; font-size:12px; line-height:20px; font-weight:700; color:var(--pc-text); text-decoration:none; white-space:nowrap;}}
 .pc-plot .pc-left .pc-out {{left:auto; right:22px;}}
-@container (max-width: 480px) {{
+@container (max-width:480px) {{
+  .pc-bins {{--d:15px; --dot:12px; margin-left:8px; margin-right:8px;}}
+  .pc-bins.pc-has-quote {{--head:76px !important;}}
+  .pc-bin-end {{display:none;}}
   .pc-bin-tick.pc-tick-1, .pc-gx-mid u {{visibility:hidden;}}
-  .pc-bin-tag.pc-bin-quote {{top:18px !important;}}
-  .pc-bin-line.pc-bin-quote {{top:36px !important;}}
+  .pc-bin-tag.pc-bin-quote {{top:28px !important;}}
+  .pc-bin-line.pc-bin-quote {{top:52px !important;}}
 }}
 .pc-facts {{margin:0; border-top:1px solid var(--pc-border); font-size:15px;}}
 .pc-facts div {{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--pc-border);}}
@@ -359,11 +437,12 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-plot .pc-pt::before {{content:""; width:12px; height:12px; border-radius:50%; background:#4a524c; box-shadow:0 0 0 2px var(--pc-surface); opacity:.85;}}
 .pc-plot .pc-pt:hover, .pc-plot .pc-pt:focus-visible {{z-index:5; outline:none;}}
 .pc-plot .pc-pt:hover::before, .pc-plot .pc-pt:focus-visible::before {{background:var(--pc-primary); opacity:1; box-shadow:0 0 0 2px var(--pc-surface), 0 0 0 5px var(--pc-primary-bg);}}
-.pc-plot .pc-tip {{display:none; position:absolute; bottom:26px; left:0; width:max-content; max-width:260px; padding:10px 13px; border-radius:8px;
+:is(.pc-plot, .pc-bins) .pc-tip {{display:none; position:absolute; bottom:26px; left:0; z-index:20; width:max-content; max-width:260px; padding:10px 13px; border-radius:8px;
   background:var(--pc-navy); color:#fff; font-size:13px; line-height:1.55; text-align:left; pointer-events:none;}}
-.pc-plot .pc-tip b {{display:block; font-size:15px; color:#fff;}}
-.pc-plot .pc-pt.pc-left .pc-tip {{left:auto; right:0;}} .pc-plot .pc-pt.pc-low .pc-tip {{bottom:auto; top:26px;}}
-.pc-plot .pc-pt:hover .pc-tip, .pc-plot .pc-pt:focus-visible .pc-tip {{display:block;}}
+:is(.pc-plot, .pc-bins) .pc-tip b {{display:block; font-size:15px; color:#fff;}}
+.pc-plot .pc-pt.pc-left .pc-tip, .pc-bins .pc-bin-dot.pc-left .pc-tip {{left:auto; right:0;}} .pc-plot .pc-pt.pc-low .pc-tip {{bottom:auto; top:26px;}}
+.pc-plot .pc-pt:hover .pc-tip, .pc-plot .pc-pt:focus-visible .pc-tip,
+.pc-bins .pc-bin-dot:hover .pc-tip, .pc-bins .pc-bin-dot:focus-visible .pc-tip {{display:block;}}
 .pc-ans table {{width:100%; border-collapse:collapse; margin:0; font-size:15px;}}
 .pc-ans th, .pc-ans td {{border:0; border-bottom:1px solid var(--pc-border); padding:10px 0 10px 12px; text-align:right; vertical-align:middle; white-space:nowrap;}}
 .pc-ans th {{padding-top:0; font-size:13px; font-weight:500; color:var(--pc-muted);}}
@@ -403,6 +482,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-checks li.pc-info b {{color:var(--pc-text-2);}}
 .pc-judge {{padding:10px 0 8px; border-top:1px solid var(--pc-border);}}
 .pc-judge .pc-judge-line {{font-size:20px; font-weight:600; line-height:1.6; letter-spacing:-0.4px; color:var(--pc-navy);}}
+.pc-judge .pc-judge-line.pc-judge-hint {{font-size:14px; font-weight:400; color:var(--pc-muted); letter-spacing:0;}}
 .pc-judge .pc-judge-line em {{font-style:normal; font-weight:750; padding:0 2px;
   background:linear-gradient(transparent 60%, #ffd7a8 60%, #ffd7a8 94%, transparent 94%);}}
 .pc-judge .pc-judge-line em.rl-down {{background:linear-gradient(transparent 60%, #ffec8a 60%, #ffec8a 94%, transparent 94%);}}
@@ -613,3 +693,4 @@ ONE_MARKET_PRICE_V1 = True
 
 FIVE_SECTIONS_V1 = True
 FIVE_TABS_LOOK_V1 = True
+RESULT_POLISH_V1 = True

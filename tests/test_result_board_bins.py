@@ -46,10 +46,13 @@ def test_m40_exact_bins_counts_and_note():
     assert "견적보다 싼 거래 53건 · 같은 가격 1건 · 비싼 거래 1건" in html
     assert '시장단가 440만' in html and '내 견적 650만' in html
     assert 'aria-label="400만~450만 원 · 45건"' in html
-    assert '700만 이상' in html and '미만' not in html and '>0건<' not in html
+    assert '700만 이상' in html and '미만' not in html and '>0건<' not in html and '>0<' not in html
+    assert 'pc-bins-bar' in html and 'pc-has-quote' in html and 'pc-bin-key' not in html
+    assert '>45<' in html and '>45건<' not in html
     elements = _Elements(html).elements
     bars = [attrs for tag, attrs in elements if tag == 'a']
     assert len(bars) == 7 and all(a['href'] == '#rl-trades' for a in bars)
+    assert all('- 2px)' in a['style'] for a in bars)
     assert sum(int(a['aria-label'].split(' · ')[1][:-1]) for a in bars) == 55
     assert any(a.get('role') == 'group' and a.get('aria-label') == '가격대별 거래 건수' for _, a in elements)
 
@@ -60,7 +63,9 @@ def test_identical_prices_use_positive_nice_step_one_bar_and_exact_count():
     assert (bins.start, bins.end, bins.step, bins.counts) == (D(4000000), D(4500000), D(500000), (8,))
     html = rb.price_bins_html(summary)
     assert '8건 가운데 8건이 <span>정확히 440만 원입니다</span>' in html
-    assert 'pc-bin-band' not in html and '내 견적' not in html
+    assert html.count('class="pc-bin-dot') == 8 and 'pc-bin-bar' not in html
+    assert 'pc-bin-band' not in html and 'pc-bin-mid' not in html and '내 견적' not in html
+    assert 'pc-bin-key pc-bar' not in html and 'pc-bin-key' in html
 
 
 @pytest.mark.parametrize('quote', [None, D(1), D(2000000), D(4400000), D(6500000), D(99999999)])
@@ -74,12 +79,12 @@ def test_outliers_and_quotes_preserve_every_trade_in_exactly_one_bin(quote):
     assert bins.counts == tuple(sum(bins.start + i*bins.step <= p < bins.start + (i+1)*bins.step for p in prices)
                                 for i in range(len(bins.counts)))
     html = rb.price_bins_html(summary, quote=quote)
+    assert html.count('class="pc-bin-dot') == len(prices)
+    assert '800만 이상' in html and '미만' not in html
     if quote == D(2000000):
         assert (bins.start, bins.end) == (D(2000000), D(8000000))
-        assert '200만 미만' in html and '800만 이상' in html
     else:
         assert (bins.start, bins.end) == (D(2500000), D(7500000))
-        assert '250만 미만' in html and '750만 이상' in html
 
 
 @pytest.mark.parametrize(('quote', 'off'), [(D(6500000), False), (D(1), True), (D(99999999), True)])
@@ -106,7 +111,7 @@ def test_quote_inside_core_extends_the_axis_and_equal_quote_moves_label_down():
     assert asked.end > plain.end and asked.end > 6500000
     html = rb.price_bins_html(summary, quote=D(4400000))
     quote_tag = next(a for _, a in _Elements(html).elements if a.get('class') == 'pc-bin-tag pc-bin-quote')
-    assert 'top:18px' in quote_tag['style']
+    assert 'top:28px' in quote_tag['style']
     assert '견적보다 싼 거래 1건 · 같은 가격 1건 · 비싼 거래 1건' in html
 
 
@@ -115,7 +120,9 @@ def test_quartiles_are_linearly_interpolated_and_show_a_band():
     bins = rb.build_price_bins(summary)
     assert (bins.q1, bins.q3) == (D(1750000), D(3250000))
     html = rb.price_bins_html(summary)
-    assert 'pc-bin-band' in html and '거래의 가운데 절반은 175만~325만원입니다' in html
+    assert 'pc-bin-band' not in html and 'pc-bin-mid' not in html
+    assert html.count('pc-in') == 2
+    assert '거래의 가운데 절반 175만~325만원' in html
 
 
 @pytest.mark.parametrize(('prices', 'median'), [([], 1), ([1, 2], 1), ([1, 2, 3], None), ([1, 2, 3], 0), ([1, 2, 3], -1)])
@@ -190,10 +197,16 @@ def test_runtime_reload_markers_end_in_dependency_order_and_exist():
     assert markers[-5:-2] == tuple((f'purchase_price.ui.{name}', 'PRICE_BINS_V5')
                                 for name in ['theme', 'result_layout', 'result_board'])
     assert markers[-2:] == tuple((f'purchase_price.ui.{name}', 'TRADE_LEDGER_V4') for name in ('theme', 'trade_ledger'))
+    pos = markers.index(('purchase_price.ui.theme', 'FIVE_TABS_LOOK_V1'))
+    assert markers[pos + 1:pos + 3] == (
+        ('purchase_price.ui.theme', 'RESULT_POLISH_V1'),
+        ('purchase_price.ui.result_board', 'RESULT_POLISH_V1'),
+    )
     from purchase_price.ui import trade_ledger
     assert trade_ledger.TRADE_LEDGER_V4
     from purchase_price.ui import result_layout
     assert all(module.PRICE_BINS_V5 for module in (theme, result_layout, rb))
+    assert theme.RESULT_POLISH_V1 and rb.RESULT_POLISH_V1
 
 
 def test_zero_quote_is_not_drawn():
@@ -212,3 +225,56 @@ def test_period_picture_keeps_its_scale_and_names_a_far_off_trade():
     html = rb.trade_plot_html(trades, median=D(4400000), quote=None, verdict_ok=False, url=lambda _: None)
     assert html.count('class="pc-pt') == 4 and html.count('pc-out') == 1 and '7,989.3만' in html
     assert '8,000만' not in html and '끝에 붙여 금액을 적음' in html
+
+
+def test_five_trades_draw_five_dots_and_zero_bars():
+    summary = _summary([1000000, 1200000, 1500000, 1800000, 2000000], median='1500000')
+    html = rb.price_bins_html(summary)
+    assert html.count('class="pc-bin-dot') == 5
+    assert 'pc-bin-bar' not in html and 'pc-bins-bar' not in html
+
+
+def test_nine_identical_prices_switch_to_bars():
+    summary = _summary([4400000] * 9, median='4400000')
+    html = rb.price_bins_html(summary)
+    assert 'pc-bins-bar' in html and 'pc-bin-dot' not in html
+    assert html.count('class="pc-bin-bar"') == 1 and '>9<' in html and '>9건<' not in html
+    assert 'pc-bin-mid' not in html and 'pc-bin-key' not in html
+    spread = rb.price_bins_html(_summary([4000000] * 10 + [5000000] * 10, median='4500000'))
+    assert 'pc-bins-bar' in spread and 'pc-bin-mid' in spread and 'pc-bin-key pc-bar' in spread
+
+
+def test_two_and_a_half_times_median_stays_inside_dot_axis():
+    summary = _summary([1000000, 1000000, 1000000, 2500000], median='1000000')
+    wide = rb.build_price_bins(summary, reach=D(3))
+    assert wide.above == 0 and wide.below == 0 and D(2500000) < wide.end
+    html = rb.price_bins_html(summary)
+    assert html.count('class="pc-bin-dot') == 4
+    assert '이상' not in html and '미만' not in html and 'pc-tail-high' not in html
+
+
+def test_dot_chart_escapes_institution_and_links_source_when_available():
+    trades = [
+        PriceTrade(record_id=f'r{i}', unit_price=D(price), institution='<기관>', supplier='<업체>',
+                   trade_date=f'2026-01-0{i + 1}')
+        for i, price in enumerate((1000000, 1500000, 2000000))
+    ]
+    summary = summarize_same_model(trades)
+    linked = rb.price_bins_html(summary, url=lambda rid: f'https://g2b.kr/?id={rid}&x=<1>')
+    assert linked.count('target="_blank" rel="noopener"') == 3
+    assert 'href="https://g2b.kr/?id=r0&amp;x=&lt;1&gt;"' in linked
+    assert '<기관>' not in linked and '&lt;기관&gt;' in linked
+    assert '<업체>' not in linked and '&lt;업체&gt;' in linked
+    assert '누르면 나라장터 원문' in linked and 'pc-left' in linked
+    plain = rb.price_bins_html(summary, url=None)
+    assert '<a ' not in plain and plain.count('role="img" tabindex="0"') == 3
+    assert '누르면 나라장터 원문' not in plain
+
+
+def test_only_middle_half_dots_get_pc_in():
+    summary = _summary([1000000, 2000000, 3000000, 4000000, 5000000], median='3000000')
+    html = rb.price_bins_html(summary)
+    dots = [attrs for tag, attrs in _Elements(html).elements if 'pc-bin-dot' in (attrs.get('class') or '')]
+    assert len(dots) == 5
+    marked = [attrs['aria-label'] for attrs in dots if 'pc-in' in attrs['class'].split()]
+    assert marked == ['2,000,000원', '3,000,000원', '4,000,000원']
