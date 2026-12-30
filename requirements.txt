@@ -1,3 +1,4 @@
+# Revision 2026-12-30l: restart for aligned supplier contact table and company-search contact card.
 # Revision 2026-12-30k: restart for supplier contact details on price search.
 # Revision 2026-12-30j: restart for the polished price card, dot chart and section bands.
 # Revision 2026-12-30i: restart for the filled result tabs.

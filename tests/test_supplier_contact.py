@@ -175,6 +175,7 @@ def test_result_board_suppliers_with_contacts_keeps_history_link_and_adds_contac
         url=lambda name: f"https://app/?q={name}&exact=1",
         contacts=contacts,
     )
+    assert 'class="pc-who-contacts"' in html
     assert "<th>연락처</th>" in html
     assert "02-1234-5678" in html
     assert "tel:0212345678" in html
