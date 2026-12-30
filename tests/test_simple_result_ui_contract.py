@@ -67,7 +67,7 @@ def test_dashboard_screen_text_has_no_developer_terms() -> None:
 
 def test_markdown_headings_on_the_result_screen_are_plain() -> None:
     source = DASHBOARD.read_text(encoding="utf-8")
-    for heading in ("#### 얼마에 거래됐나", "#### 누가 파는가", "#### 같은 품목의 다른 모델"):
+    for heading in ("#### 거래 내역", "#### 납품업체", "#### 같은 품목의 다른 모델"):
         assert heading in source
     for removed in ("구매조사 워크스페이스", "WORKSPACE_VIEWS[", "st.segmented_control("):
         assert removed not in source
@@ -91,14 +91,19 @@ def test_slow_lookups_are_not_primary_buttons_on_the_first_screen() -> None:
     source = DASHBOARD.read_text(encoding="utf-8")
     mfds_button = source.index('key=f"workspace_header_mfds_model_info::{quote_key}"')
     assert 'type="tertiary"' in source[mfds_button : mfds_button + 120]
-    # The procurement research loads only below the detail section.
-    assert source.index('"상세 자료 · 견적 조건') < source.index("입찰·계약 참고자료 불러오기")
+    # The procurement research controls are inside the specs tab and remain deferred.
+    research_tab = source.index('    with spec_tab:\n        # ── 필요할 때만 · 입찰·계약 참고자료')
+    assert research_tab < source.index("입찰·계약 참고자료 불러오기", research_tab)
+    assert 'if research_status in {"pending", "failure"}:' in source[research_tab:]
 
 
 def test_full_tables_are_one_expander_away() -> None:
     source = DASHBOARD.read_text(encoding="utf-8")
     # 거래 탭은 장부 뒤 접힌 원본 표·요약 표, 탭 밖은 기존 표를 유지한다.
-    assert 'trade_tab_label = f"거래 내역 {strict_count}건"' in source
+    from purchase_price.ui.result_board import RESULT_TABS
+
+    assert RESULT_TABS == ("가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전")
+    assert 'table_actions_ui.remember_tab_target(quote_key, tabs_key, "가격정보")' in source
     assert "result_summary_ui.unit_group_rows(direct_rows" in source
     assert "result_summary_ui.trade_table_rows(shown_rows)" in source  # direct_rows narrowed by a Q3 filter
     assert 'trade_ledger.render_conditions(' in source

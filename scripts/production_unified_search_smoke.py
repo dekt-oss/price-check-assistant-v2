@@ -28,10 +28,11 @@ TRACK_H_PAGES = (
     ("news-radar", "병원 뉴스", "주요 이슈"),
     ("hospital-benchmark", "병원 경영 비교", "경영 브리핑"),
 )
-# The simplified result screen (2026-10) states counts in plain words in the section bar at the top.
-WORKSPACE_DIRECT_PATTERN = re.compile(r"거래 내역\s*(\d+)건")
+# The first tab (가격정보, open by default) states the count under the 거래 내역 heading.
+WORKSPACE_DIRECT_PATTERN = re.compile(r"거래 내역\s*전체\s*(\d+)건")
 REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")
-RESULT_SECTIONS = ("시장단가", "누가 파는가")
+RESULT_SECTIONS = ("시장단가", "가격 분포")
+RESULT_TABS = ("가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전")
 QUOTE_REVIEW_TEXTS = ("견적서 검토", "품목별 비교표", "DFM100")
 # The selected item's card, drawn last. It counts from 1 trade; the verdict sentence only from 3.
 QUOTE_REVIEW_DIRECT_PATTERN = re.compile(r"같은 제품\s*(\d+)건 ·")
@@ -242,35 +243,49 @@ def _wait_for_nonzero_result(page: Any, *, timeout_seconds: float = 75) -> tuple
     raise RuntimeError("DFM100 Production unified search did not render a non-zero result summary")
 
 
+def _tab_shows(page: Any, tab: str, text: str, *, timeout_seconds: float = 30) -> bool:
+    """Open a result tab and wait until ``text`` is visible: an unselected tab's text is not."""
+
+    _app(page).get_by_role("tab", name=tab, exact=True).click(timeout=10_000)
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if text in _body_text(page):
+            return True
+        page.wait_for_timeout(500)
+    return False
+
+
 def _verify_workspace_sections_persist_result(page: Any, report: dict[str, object]) -> None:
-    """The result is one scrolling page now: check its sections, then change the quote price
-    (a Streamlit rerun) and confirm the same result is still shown with the quote position."""
+    """The result is one price line and five tabs: open the tabs that hold the suppliers, models and
+    bids, then change the quote price (a Streamlit rerun) and confirm the result is still shown."""
 
     started = time.monotonic()
     app = _app(page)
 
-    # The page streams in: the conclusion and 시장단가 appear before the same-품목 market and
-    # the 입찰·계약 section at the bottom, which Production can draw seconds later.
+    # The page streams in: 시장단가 appears before the tab contents, which Production can draw seconds later.
     body = ""
     sections_deadline = time.monotonic() + SECTIONS_RENDER_SECONDS
     while time.monotonic() < sections_deadline:
         body = _body_text(page)
         _assert_no_error_text(body)
-        if "시장단가" in body and "입찰·계약 참고자료" in body:
+        if all(section in body for section in RESULT_SECTIONS) and app.get_by_role("tab").count() >= len(RESULT_TABS):
             break
         page.wait_for_timeout(1_000)
     report["sections_render_seconds"] = round(time.monotonic() - started, 2)
-    if "시장단가" not in body or "입찰·계약 참고자료" not in body:
+    if not all(section in body for section in RESULT_SECTIONS):
         raise RuntimeError("Default price result did not render after DFM100 search")
+    missing_tabs = [name for name in RESULT_TABS if app.get_by_role("tab", name=name, exact=True).count() != 1]
+    if missing_tabs:
+        raise RuntimeError(f"Result tabs did not render after DFM100 search: {missing_tabs}")
     report["price_section_rendered"] = True
-    if "누가 파는가" not in body:
+    if not _tab_shows(page, "구매·납품", "나라장터 납품업체"):
         raise RuntimeError("Supplier section did not render after DFM100 search")
     report["supplier_section_rendered"] = True
+    if not _tab_shows(page, "규격·입찰", "입찰·계약 참고자료"):
+        raise RuntimeError("Bid section did not render after DFM100 search")
     # Only shown when MFDS lists the same item; absence is not a failure.
-    # 2026-12 C안 PR 2b: 같은 품목의 다른 모델은 탭 안에 있다. 건수가 붙은 탭('다른 모델 N개')이 있으면 자료가 있다.
-    report["comparison_section_rendered"] = "같은 품목의 다른 모델" in body or (
-        app.get_by_role("tab", name=MODELS_TAB_PATTERN).count() > 0
-    )
+    report["comparison_section_rendered"] = _tab_shows(page, "세부모델", "같은 품목", timeout_seconds=5)
+    app.get_by_role("tab", name=RESULT_TABS[0], exact=True).click(timeout=10_000)
 
     quote_input = app.get_by_label("내 견적 단가", exact=True)
     quote_input.wait_for(state="visible", timeout=20_000)
@@ -364,8 +379,8 @@ def _submit_dfm100(page: Any, report: dict[str, object]) -> None:
 # the raw cell values (a link cell holds its URL, a number cell its plain number), read here.
 DATAFRAME_SELECTOR = '[data-testid="stDataFrame"]'
 MODEL_LINK_HEADER = "가격 조사"
-TRADE_TAB_PATTERN = re.compile(r"^거래 내역")
-MODELS_TAB_PATTERN = re.compile(r"^다른 모델\s+\d+개")
+TRADE_TAB_PATTERN = re.compile(r"^가격정보$")
+MODELS_TAB_PATTERN = re.compile(r"^세부모델$")
 GRID_ROW_HEIGHT = 35  # Streamlit's default row and header height (px)
 _GRID_SNAPSHOT_JS = """
 (element) => {
@@ -444,13 +459,13 @@ def _verify_model_links(page: Any, report: dict[str, object]) -> Any | None:
         block.first.wait_for(state="attached", timeout=30_000)
     except Exception:
         # No 같은 품목 market: the result keeps the older model table, which must still link. It sits in
-        # the 다른 모델 tab and a grid in an unselected tab is not visible, so open that tab first.
+        # the 세부모델 tab and a grid in an unselected tab is not visible, so open that tab first.
         models_tab = app.get_by_role("tab", name=MODELS_TAB_PATTERN)
         if models_tab.count() > 0:
             models_tab.first.click(timeout=10_000)
         found = _find_grid(app, lambda headers: headers[0] == MODEL_LINK_HEADER)
         if found is None:
-            if "같은 품목의 다른 모델" in _body_text(page) or models_tab.count() > 0:
+            if "같은 품목 모델 전체" in _body_text(page):  # the tab itself is always there
                 raise RuntimeError("같은 품목 section rendered without the folded block or a model table")
             report["model_link_check"] = {"status": "skipped", "note": "DFM100 result has no 같은 품목 section",
                                           "official_name_links": names.count()}
@@ -482,6 +497,9 @@ def _open_item_page_model_table(page: Any, report: dict[str, object]) -> Any | N
         report["item_page_table_check"] = {"status": "skipped", "note": "no folded block on the DFM100 result"}
         return None
     page.goto(href, wait_until="domcontentloaded", timeout=120_000)
+    models_tab = _app(page).get_by_role("tab", name=MODELS_TAB_PATTERN)
+    models_tab.first.wait_for(state="visible", timeout=120_000)
+    models_tab.first.click(timeout=10_000)
     found = _find_grid(_app(page), lambda headers: headers[0] == MODEL_LINK_HEADER, timeout_seconds=120)
     if found is None:
         raise RuntimeError("품목 page model table with a '가격 조사' link column did not render")
@@ -564,7 +582,7 @@ def _verify_trade_dialog_reopen(page: Any, report: dict[str, object]) -> None:
     app = _app(page)
     tab = app.get_by_role("tab", name=TRADE_TAB_PATTERN)
     if tab.count() == 0:
-        report["trade_dialog_reopen_check"] = {"status": "skipped", "note": "no 거래 내역 tab"}
+        report["trade_dialog_reopen_check"] = {"status": "skipped", "note": "no 가격정보 tab"}
         return
     tab.first.click(timeout=10_000)
     found = _find_grid(app, lambda headers: "거래 총액(원)" in headers)

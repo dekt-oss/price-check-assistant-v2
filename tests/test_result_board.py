@@ -12,8 +12,6 @@ from purchase_price.services.category_market import (
 )
 from purchase_price.services.price_metrics import (
     QUOTE_CHECK_THRESHOLD_PERCENT,
-    STATUS_CHECK,
-    STATUS_IN_RANGE,
     PriceTrade,
 )
 from purchase_price.ui import result_board as rb
@@ -72,8 +70,9 @@ def test_judge_html_guides_without_a_quote_and_shows_lines_only_when_judged() ->
     kw = {"median": D(4400000), "headline_html": "<b>H</b>"}
     guide = rb.judge_html(quote_entered=False, verdict_made=False, **kw)
     assert "견적 단가를 넣으면 시장단가 4,400,000원과 비교해 드립니다" in guide and "판정 기준" not in guide
+    assert "pc-judge-hint" in guide
     judged = rb.judge_html(quote_entered=True, verdict_made=True, **kw)
-    assert "<b>H</b>" in judged and "판정 기준 3,520,000" in judged
+    assert "<b>H</b>" in judged and "판정 기준 3,520,000" in judged and "pc-judge-hint" not in judged
     not_judged = rb.judge_html(quote_entered=True, verdict_made=False, **kw)
     assert "<b>H</b>" in not_judged and "판정 기준" not in not_judged
 
@@ -121,22 +120,16 @@ def test_verdict_headline_uses_comparison_values() -> None:
 # ── 위치 띠 ──
 
 
-def test_spy_items_name_each_section_with_its_answer_and_colour_only_a_judged_quote() -> None:
-    kw = {"label": "확인 필요", "median": D(4400000), "suppliers": 2, "models": 0, "trades": 6}
-    items = rb.spy_items(quote_entered=True, status=STATUS_CHECK, **kw)
-    assert [(i.name, i.value) for i in items] == [
-        ("판정", "확인 필요"), ("시장단가", "4,400,000원"), ("납품업체", "2곳"), ("비슷한 모델", "없음"), ("거래 내역", "6건"),
-    ]
-    assert rb.spy_items(quote_entered=True, status=STATUS_CHECK, **{**kw, "models": None})[3].value == "확인 중"
-    assert rb.spy_items(quote_entered=True, status=STATUS_CHECK, **{**kw, "models": 5})[3].value == "5개"
-    assert items[0].tone == "warn"
-    assert rb.spy_items(quote_entered=True, status=STATUS_IN_RANGE, **kw)[0].tone == "ok"
-    assert rb.spy_items(quote_entered=True, status="insufficient", **kw)[0].tone == ""
-    no_quote = rb.spy_items(quote_entered=False, status=STATUS_CHECK, **kw)[0]
-    assert (no_quote.value, no_quote.tone) == ("견적 넣기", "")
-
-
-# ── 답 구역 ①: 점 그림 ──
+def test_five_tabs_and_price_line_use_summary_values():
+    assert rb.RESULT_TABS == ("가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전")
+    level = SimpleNamespace(median=D(4400000), low=D(4000000), high=D(5200000), priced_count=6)
+    html = rb.price_line_html(level, unit="대")
+    assert "시장단가 · 1대" in html
+    assert '<dl class="pc-price-grid">' in html
+    assert '<dt class="pc-price-label">' in html and '<dd class="pc-price-value">' in html
+    for value in ("4,400,000원", "4,000,000원", "5,200,000원", "6건"):
+        assert html.count(value) == 1
+    assert "거래가 적어" not in html and "pc-spy" not in html
 
 
 def _priced(*rows) -> list[PriceTrade]:
@@ -232,7 +225,7 @@ def test_suppliers_are_linked_most_frequent_first_with_their_own_price_range() -
     assert "1,000,000<br>~ 1,200,000원" in html and "<td>900,000원<small>3건 중 1건의 단가</small></td>" in html  # 납품 3건 가운데 1건만 가격 계산에 썼다
     assert "납품 건수보다 단가 건수가 적은 것은 1대 가격이 아니거나 단위가 다르거나 계산한 단가인 거래를 뺐기 때문입니다" in html
     assert "<td>—</td>" in html  # 가격 계산에 쓴 거래가 없는 업체
-    assert '<a href="#rl-trades" data-tab="납품업체">전체 6곳 보기</a>' in html
+    assert "나라장터 납품업체 6곳" in html and "#rl-trades" not in html  # 전체 표는 같은 탭 바로 아래에 있다
 
 
 def test_supplier_price_is_found_when_spaces_differ() -> None:
@@ -432,15 +425,14 @@ def test_trade_count_line_is_empty_without_trades_and_escapes_unit_names() -> No
     assert "<b>" not in line and "&lt;b&gt;대&lt;/b&gt;" in line
 
 
-def test_reference_spy_answers_and_optional_bids() -> None:
-    items = rb.reference_spy_items(median=Decimal("1230000"), models=12, safety="관련 안전정보", bids=3)
-    assert [(i.name, i.value) for i in items] == [
-        ("이 모델 거래", "0건"), ("참고 시세(다른 모델)", "1,230,000원"),
-        ("다른 모델", "12개"), ("입찰 기록", "3건"), ("안전·회수", "관련 안전정보")]
-    assert [i.anchor for i in items] == ["cm-model-trades", "cm-reference-price", "cm-reference-models",
-                                         "cm-reference-awards", "cm-reference-safety"]
-    empty = rb.reference_spy_items(median=None, models=0, safety="확인 전")
-    assert len(empty) == 4 and empty[1].value == "없음"
+def test_reference_price_line_uses_category_level_and_handles_unknown_price():
+    level = SimpleNamespace(median=D(1230000), low=D(1000000), high=D(1500000), count=2)
+    html = rb.price_line_html(level, unit="대", reference=True)
+    assert "제품군 시세 · 1대" in html and "1,230,000원" in html
+    assert "2건" in html and html.count("거래가 적어 참고만 하세요") == 1
+    assert html.index("</dl>") < html.index("거래가 적어 참고만 하세요")
+    missing = rb.price_line_html(SimpleNamespace(median=None, low=None, high=None, count=0), unit=None, reference=True)
+    assert missing.count("미확인") == 3 and "0원" not in missing
 
 
 def test_market_price_keeps_facts_in_closed_details_and_plot_visible_and_nests_bulk():
@@ -473,11 +465,13 @@ def test_market_price_keeps_facts_in_closed_details_and_plot_visible_and_nests_b
     parser = VisibleText()
     parser.feed(html)
     outside = ''.join(parser.outside)
-    assert '시장단가' in outside and '1,100,000원' in outside and '1대당 · 최근 3년 거래 3건' in outside
-    assert all(word not in outside for word in ('최저', '최고', '전체 기준', '계산에 쓴 거래', '최근 거래'))
+    assert '가격 분포' in outside and '1,100,000원' in outside
+    assert 'pc-market-price' not in html  # the price is now in the single answer above tabs
+    assert all(word not in outside for word in ('전체 기준', '계산에 쓴 거래', '최근 거래'))
+    assert '최저 100만' in outside and '최고 120만' in outside
     assert '최저' in html and '최고' in html and 'pc-pt' in html
     assert html.index('class="pc-chart"') < html.index('<details><summary>자세히 보기')
-    assert '거래를 싼 순서로 세웠을 때 한가운데 값입니다' in outside
+    assert '거래를 싼 순서로 세웠을 때 한가운데 값입니다' not in outside
     assert parser.bulk_depth == 2 and all('open' not in attrs for attrs in parser.opens)
     assert '대량 구매 2건 (50대 이상)' in html and '1,000대' in html
     assert '&lt;기관&gt;' in html and '<기관>' not in html

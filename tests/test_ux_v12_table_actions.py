@@ -140,7 +140,7 @@ def test_new_visible_strings_use_no_judgement_words() -> None:
         ta.CLEAR_LABEL,
         ta.filter_line(ta.TradeFilter(supplier="가 상사", year="2025"), 3),
         "연도를 누르면 위 표가 그 연도 거래만 보여줍니다.",
-        "업체를 누르면 '거래 내역' 탭에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다.",
+        "업체를 누르면 '가격정보' 탭의 거래 내역에 그 업체 거래만 보입니다. 납품 실적은 공식 총판 여부와 무관합니다.",
         "이 기간에는 고른 조건의 거래가 없습니다. '전체 보기'로 되돌리거나 기간을 넓히세요.",
     ]
     for text in texts:

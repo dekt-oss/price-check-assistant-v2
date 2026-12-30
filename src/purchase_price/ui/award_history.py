@@ -30,6 +30,7 @@ NOTE = (
 )
 SPEC_LINK_V1 = True  # 표식: 규격서 칸은 이름으로 확인된 규격서만 연다
 BID_DETAIL_V1 = True
+FIVE_SECTIONS_V1 = True
 QUOTE_TOP_V1 = True
 LOOKUP_FAILED = "지금은 참여업체를 조회하지 못했습니다(하루 조회 한도일 수 있습니다). 나라장터 원문에서 확인하세요."
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-award-history"
@@ -217,15 +218,24 @@ def _table_and_detail(rows, *, key):
         render_detail(path, rows[selected[0]])
 
 
-def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str, key: str) -> None:
+def render(rows: Sequence[Mapping[str, Any]], *, since: str, data_as_of: str, key: str, expanded: bool = False) -> None:
     counts = summary(rows)
-    with st.expander(heading(rows, since=since)):
-        st.caption(NOTE)
+    title = (f"입찰 기록 — 공고 {counts['notices']:,}건 · 낙찰 {counts['awards']:,}건"
+             if expanded else heading(rows, since=since))
+    with st.expander(title, expanded=expanded):
+        if not expanded:
+            st.caption(NOTE)
         st.caption('줄을 누르면 참여업체와 투찰금액, 규격서가 나옵니다')
         if counts["low"] is not None:
             st.markdown(f"낙찰총액 **{counts['low']:,}원 ~ {counts['high']:,}원** (1만 원 이상 낙찰 기준)")
             st.text(f"자료 기준일 {data_as_of or '미확인'}")
         _table_and_detail(rows, key=key)
+        if expanded:
+            period = f"{since} 이후" if since else "받은 기간 전체"
+            st.caption(
+                f"{period} · 낙찰총액은 제품 단가가 아니며 수량·옵션·설치·유지보수와 다른 모델이 섞일 수 있습니다. "
+                "단가계약은 단가 표기일 수 있고, 자체 개찰 공고는 나라장터 낙찰 기록이 없습니다. 견적 판정에는 쓰지 않습니다."
+            )
     # Hidden marker: what the box showed (read by browser checks).
     st.markdown(
         f'<span id="award-history-v1" data-notices="{counts["notices"]}" data-awards="{counts["awards"]}" '

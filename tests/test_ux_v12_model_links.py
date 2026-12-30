@@ -140,7 +140,7 @@ def test_dashboard_call_sites_follow_the_new_tab_rule() -> None:
     assert "_open_category_model" not in source
     overview = source.split('st.markdown(f"#### 모델별 나라장터 거래', 1)[1].split("전체 보기 · 품목별", 1)[0]
     assert "LinkColumn" in overview and "on_select" not in overview
-    assert 'link_button(\n                    "이 모델 조사 · 새 탭"' in source
+    assert 'link_button(\n                        "이 모델 조사 · 새 탭"' in source
     # Pickers that resolve the current search stay in the same tab.
     assert '_open_model_from_overview(str(similar["name"]), exact_company=True)' in source
     assert '_open_model_from_overview(str(rows[selected[0]]["식약처 품목명"]))' in source
