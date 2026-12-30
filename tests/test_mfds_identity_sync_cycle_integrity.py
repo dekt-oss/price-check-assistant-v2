@@ -134,7 +134,9 @@ def harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
         lambda _s: FakeArtifactStore(blobs),
     )
 
-    def run(source: FakeSource, *, max_pages: int, rows_per_page: int = 10) -> dict[str, Any]:
+    def run(
+        source: FakeSource, *, max_pages: int, rows_per_page: int = 10, head_pages: int = 0
+    ) -> dict[str, Any]:
         monkeypatch.setattr(sync_module, "PublicDataPortalClient", source)
         output = tmp_path / "report.json"
         sync_module._sync_without_lock(
@@ -142,6 +144,7 @@ def harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
             rows_per_page=rows_per_page,
             output=output,
             settings=settings,  # type: ignore[arg-type]
+            head_pages=head_pages,
         )
         return json.loads(output.read_text(encoding="utf-8"))
 
@@ -347,3 +350,69 @@ def test_failure_mid_batch_does_not_apply_later_downloaded_pages(harness: Simple
     assert report["status"] == "SOURCE_TRANSPORT_ERROR"
     assert report["next_page"] == 3
     assert harness.index_rows() == 20
+
+
+class NewestFirstSource(FakeSource):
+    """`added` new rows appeared in front of the rows FakeSource serves."""
+
+    def __init__(self, total: int, added: int, **kwargs: Any) -> None:
+        super().__init__(total + added, **kwargs)
+        self.added = added
+
+    def get_json(self, base_url: str, operation: str, *, pageNo: int, numOfRows: int) -> Any:
+        payload = super().get_json(base_url, operation, pageNo=pageNo, numOfRows=numOfRows)
+        start = (pageNo - 1) * numOfRows
+        items = payload["response"]["body"]["items"]["item"]
+        payload["response"]["body"]["items"]["item"] = [
+            _item(n - self.added if n >= self.added else 1000 + n)
+            for n in range(start, start + len(items))
+        ]
+        return payload
+
+
+def test_newest_rows_are_read_before_the_cursor_without_moving_it(harness: SimpleNamespace) -> None:
+    harness.run(FakeSource(total=200), max_pages=10)
+    assert harness.index_rows() == 100
+
+    source = NewestFirstSource(total=200, added=15)
+    report = harness.run(source, max_pages=2, head_pages=3)
+
+    assert sorted(source.requested) == [1, 2, 3, 11, 12]
+    assert report["status"] == "SUCCESS"
+    assert report["next_page"] == 13
+    assert report["head_rows_seen"] == 30
+    # Head rows are not counted as cycle coverage.
+    assert report["cycle_rows_seen"] == 120
+    # 15 new rows in front; the cursor re-reads the shifted rows 85-104, of which 5 are new.
+    assert harness.index_rows() == 100 + 15 + 5
+
+
+def test_head_never_overlaps_a_cursor_near_the_start(harness: SimpleNamespace) -> None:
+    harness.run(FakeSource(total=100), max_pages=2)
+    source = FakeSource(total=100)
+    report = harness.run(source, max_pages=20, head_pages=50)
+
+    assert sorted(source.requested) == list(range(1, 11))
+    assert report["cycle_verified"] is True
+    assert harness.index_rows() == 100
+
+
+@pytest.mark.parametrize(
+    ("broken", "status"),
+    [
+        ({"failing_pages": {2}}, "SOURCE_TRANSPORT_ERROR"),
+        ({"quota_pages": {2}}, "SOURCE_QUOTA_EXCEEDED"),
+        ({"empty_pages": {2}}, "SOURCE_EMPTY_PAGE"),
+    ],
+)
+def test_head_failure_publishes_head_rows_and_keeps_the_cursor(
+    harness: SimpleNamespace, broken: dict[str, set[int]], status: str
+) -> None:
+    harness.run(FakeSource(total=200), max_pages=19)
+    report = harness.run(NewestFirstSource(total=200, added=10, **broken), max_pages=2, head_pages=3)
+
+    assert report["status"] == status
+    assert report["next_page"] == 20
+    assert report["cycle_rows_seen"] == 190
+    assert report["cycle_completed"] is False
+    assert harness.index_rows() == 200

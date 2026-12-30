@@ -46,6 +46,10 @@ on:
         description: Rows requested per MFDS page
         required: true
         default: "100"
+      head_pages:
+        description: Newest pages read before the saved position (the source lists the newest permits first)
+        required: true
+        default: "100"
 
 concurrency:
   # Collection runs serialize on one group. PR contract checks get their own group: GitHub keeps
@@ -94,6 +98,8 @@ jobs:
       MFDS_BACKFILL_CHUNKS: ${{ inputs.chunks || '5' }}
       MFDS_BACKFILL_PAGES_PER_CHUNK: ${{ inputs.pages_per_chunk || '600' }}
       MFDS_BACKFILL_ROWS_PER_PAGE: ${{ inputs.rows_per_page || '100' }}
+      # 100 pages reached back about 3.5 months of permits on 2026-12-30.
+      MFDS_HEAD_PAGES: ${{ inputs.head_pages || '100' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -134,7 +140,8 @@ jobs:
           for chunk in $(seq 1 "$MFDS_EFFECTIVE_CHUNKS"); do
             echo "::group::MFDS stable backfill chunk $chunk/$MFDS_EFFECTIVE_CHUNKS"
             output="artifacts/mfds-identity/sync-$chunk.json"
-            python -m purchase_price.scripts.sync_mfds_identity_index               --max-pages "$MFDS_EFFECTIVE_PAGES_PER_CHUNK"               --rows-per-page "$MFDS_EFFECTIVE_ROWS_PER_PAGE"               --output "$output"
+            if [ "$chunk" -eq 1 ]; then head_pages="$MFDS_HEAD_PAGES"; else head_pages=0; fi
+            python -m purchase_price.scripts.sync_mfds_identity_index               --max-pages "$MFDS_EFFECTIVE_PAGES_PER_CHUNK"               --rows-per-page "$MFDS_EFFECTIVE_ROWS_PER_PAGE"               --head-pages "$head_pages"               --output "$output"
 
             status="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["status"])' "$output")"
             cycle_completed="$(python -c 'import json,sys; print(str(bool(json.load(open(sys.argv[1])).get("cycle_completed"))).lower())' "$output")"
@@ -181,6 +188,7 @@ jobs:
           print("statuses=", ",".join(str(item.get("status")) for item in reports))
           print("pages_collected=", sum(int(item.get("pages_collected") or 0) for item in reports))
           print("rows_seen=", sum(int(item.get("rows_seen") or 0) for item in reports))
+          print("head_rows_seen=", sum(int(item.get("head_rows_seen") or 0) for item in reports))
           print("row_count=", latest.get("row_count"))
           print("next_page=", latest.get("next_page"))
           print("complete_cycles=", latest.get("complete_cycles"))

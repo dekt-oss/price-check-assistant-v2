@@ -158,9 +158,12 @@ def _sync_without_lock(
     output: Path,
     settings: Settings | None = None,
     workers: int = FETCH_WORKERS,
+    head_pages: int = 0,
 ) -> int:
     if max_pages < 1:
         raise ValueError("max_pages must be positive")
+    if head_pages < 0:
+        raise ValueError("head_pages must not be negative")
     if not 1 <= rows_per_page <= 1000:
         raise ValueError("rows_per_page must be between 1 and 1000")
 
@@ -212,6 +215,7 @@ def _sync_without_lock(
         purged_stale_rows = 0
         pages_collected = 0
         rows_seen = 0
+        head_rows_seen = 0
         upserted = 0
         new_raw_objects = 0
         total_count = _positive_int(pipeline.get("last_total_count"))
@@ -240,15 +244,24 @@ def _sync_without_lock(
                 # exactly as in the sequential collector (measured ~5 s per page sequential).
                 remaining = max_pages
                 stop = False
+                # The source lists the newest permits first, so a cursor deep in the cycle never
+                # meets them. Read the pages in front of the cursor first; they do not move the
+                # cursor or count towards cycle coverage.
+                head = list(range(1, min(head_pages, page_no - 1) + 1))
                 with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-                    while remaining > 0 and not stop:
-                        batch = list(range(page_no, page_no + min(max(1, workers), remaining)))
-                        if total_count:
-                            final_page = -(-total_count // rows_per_page)
-                            batch = [p for p in batch if p <= final_page] or batch[:1]
+                    while (head or remaining > 0) and not stop:
+                        in_head = bool(head)
+                        if in_head:
+                            batch, head = head[: max(1, workers)], head[max(1, workers) :]
+                        else:
+                            batch = list(range(page_no, page_no + min(max(1, workers), remaining)))
+                            if total_count:
+                                final_page = -(-total_count // rows_per_page)
+                                batch = [p for p in batch if p <= final_page] or batch[:1]
                         futures = [pool.submit(fetch, p) for p in batch]
                         for future in futures:
-                            remaining -= 1
+                            if not in_head:
+                                remaining -= 1
                             try:
                                 payload = future.result()
                             except PublicDataClientError as exc:
@@ -305,11 +318,16 @@ def _sync_without_lock(
                                 records,
                                 cycle=active_cycle,
                             )
-                            rows_seen += len(records)
+                            if in_head:
+                                head_rows_seen += len(records)
+                            else:
+                                rows_seen += len(records)
                             pages_collected += 1
 
                             if not page.items:
-                                if not _covers_source(cycle_rows_seen + rows_seen, total_count):
+                                if in_head or not _covers_source(
+                                    cycle_rows_seen + rows_seen, total_count
+                                ):
                                     # An empty page before the known end is a source glitch, not the
                                     # end of the cycle. Keep page_no so the next run retries it.
                                     source_anomaly = "EMPTY_PAGE_BEFORE_SOURCE_END"
@@ -320,6 +338,8 @@ def _sync_without_lock(
                                 stop = True
                                 break
 
+                            if in_head:
+                                continue
                             page_no += 1
                             if total_count is not None and (page_no - 1) * rows_per_page >= total_count:
                                 page_no = 1
@@ -406,7 +426,8 @@ def _sync_without_lock(
             "status": _ANOMALY_STATUS.get(source_anomaly, "SUCCESS"),
             "source_anomaly": source_anomaly,
             "pages_collected": pages_collected,
-            "rows_seen": rows_seen,
+            "rows_seen": head_rows_seen + rows_seen,
+            "head_rows_seen": head_rows_seen,
             "rows_upserted": upserted,
             "row_count": row_count,
             "new_raw_objects": new_raw_objects,
@@ -437,6 +458,7 @@ def sync(
     output: Path,
     settings: Settings | None = None,
     workers: int = FETCH_WORKERS,
+    head_pages: int = 0,
 ) -> int:
     settings = settings or Settings()
     service_key = (settings.resolved_mfds_service_key or "").strip()
@@ -447,6 +469,7 @@ def sync(
             output=output,
             settings=settings,
             workers=workers,
+            head_pages=head_pages,
         )
 
     state_store = R2OperationalStateStore.from_settings(settings)
@@ -479,6 +502,7 @@ def sync(
             output=output,
             settings=settings,
             workers=workers,
+            head_pages=head_pages,
         )
     finally:
         try:
@@ -495,6 +519,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--max-pages", type=int, default=100)
     parser.add_argument("--rows-per-page", type=int, default=100)
     parser.add_argument("--workers", type=int, default=FETCH_WORKERS)
+    parser.add_argument("--head-pages", type=int, default=0, help="newest pages to read before the cursor")
     parser.add_argument(
         "--output",
         type=Path,
@@ -510,6 +535,7 @@ def main() -> int:
         rows_per_page=args.rows_per_page,
         output=args.output,
         workers=args.workers,
+        head_pages=args.head_pages,
     )
 
 

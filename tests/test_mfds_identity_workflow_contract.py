@@ -23,6 +23,10 @@ def test_mfds_identity_workflow_uses_checkpointed_stable_backfill_mode() -> None
     assert '--max-pages "$MFDS_EFFECTIVE_PAGES_PER_CHUNK"' in text
     assert '--rows-per-page "$MFDS_EFFECTIVE_ROWS_PER_PAGE"' in text
     assert 'sync-$chunk.json' in text
+    # The newest permits are read once per run, in the first chunk only.
+    assert "MFDS_HEAD_PAGES: ${{ inputs.head_pages || '100' }}" in text
+    assert 'if [ "$chunk" -eq 1 ]; then head_pages="$MFDS_HEAD_PAGES"; else head_pages=0; fi' in text
+    assert '--head-pages "$head_pages"' in text
     assert 'if [ "$status" != "SUCCESS" ]; then' in text
     assert 'cycle_completed="$(python -c' in text
     assert 'if [ "$cycle_completed" = "true" ]; then' in text
