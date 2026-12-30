@@ -17,6 +17,7 @@ from typing import Any
 
 import streamlit as st
 
+from purchase_price.services.award_history import index_notices, match_notice
 from purchase_price.services.category_market import (
     KIND_ENTRY_ERROR,
     KIND_EQUIPMENT,
@@ -50,6 +51,7 @@ from purchase_price.ui.theme import (
     notice_html,
 )
 
+QUOTE_TOP_V1 = True
 CATEGORY_REFERENCE_V1 = True
 REFERENCE_BANNER_V2 = True
 # Runtime marker (2026-12-28): 계산에서 뺀 거래 and the models without a price are folded lines.
@@ -122,6 +124,8 @@ CSS = """
   line-height:1.5; padding:7px 0; border-top:1px solid #e3e3dd;}
 .cm-recent-row .cm-date {color:#667069; flex:none; width:78px; font-variant-numeric:tabular-nums;}
 .cm-recent-row .cm-who {order:3; flex:1 1 100%; overflow-wrap:anywhere;}
+.cm-seller {display:block; font-size:11px; color:#667069;}
+.cm-spec {order:4; margin-left:auto; font-size:11px;}
 .cm-recent-row .cm-price {flex:none; margin-left:auto; font-weight:700; color:var(--pc-navy); font-variant-numeric:tabular-nums;}
 .cm-excluded {margin:0 0 6px 0;}
 .cm-excluded > summary {width:fit-content; cursor:pointer; font-size:13px; font-weight:600; color:var(--pc-muted);}
@@ -400,22 +404,36 @@ def recent_groups(market: CategoryMarket, *, limit: int = RECENT_SHOWN) -> list[
     return [(trades[0], len(trades)) for trades in groups.values()]
 
 
-def recent_html(market: CategoryMarket, *, limit: int = RECENT_SHOWN) -> str:
-    """The newest equipment purchases in one line each (date · 기관 · 모델 · 1단위 가격)."""
+def recent_html(market: CategoryMarket, *, limit: int = RECENT_SHOWN, notices=()) -> str:
+    """Newest purchases with the supplier and an unambiguous public notice link."""
+    from purchase_price.ui.model_trace import safe_url
 
     groups = recent_groups(market, limit=limit)
     if not groups:
         return ""
-    lines = "".join(
-        f'<div class="cm-recent-row"><span class="cm-date">{esc(trade.transaction_date)}</span>'
-        f'<span class="cm-who">{esc(trade.institution)} · {esc(trade.model_label)}'
-        + (f" · 납품요구 {count}건" if count > 1 else "")
-        + f'</span><span class="cm-price">{esc(won(trade.unit_price))}</span></div>'
-        for trade, count in groups
-    )
+    index = notices if isinstance(notices, Mapping) else index_notices(notices)
+    lines = []
+    linked = 0
+    for trade, count in groups:
+        notice = match_notice(trade.institution, trade.supplier, trade.business_name, trade.transaction_date, index)
+        spec = safe_url(notice.get("spec_url")) if notice else ""
+        url = spec or (safe_url(notice.get("url")) if notice else "")
+        link = ""
+        if url:
+            linked += 1
+            label = "규격서 열기" if spec else "입찰 공고 열기"
+            link = f'<a class="cm-spec" href="{esc(url)}" target="_blank" rel="noopener">{label}</a>'
+        seller = f'<small class="cm-seller">판매사 {esc(trade.supplier)}</small>' if trade.supplier else ""
+        lines.append(
+            f'<div class="cm-recent-row"><span class="cm-date">{esc(trade.transaction_date)}</span>'
+            f'<span class="cm-who">{esc(trade.institution)} · {esc(trade.model_label)}'
+            + (f" · 납품요구 {count}건" if count > 1 else "")
+            + f'{seller}</span><span class="cm-price">{esc(won(trade.unit_price))}</span>{link}</div>'
+        )
+    note = '<p class="cm-empty">규격서는 입찰로 산 거래만 연결됩니다.</p>' if linked < len(groups) else ""
     return (
         '<div class="pc-card"><div class="cm-card-title">최근 장비 구매<span>전체는 아래 ‘도입 기관’</span></div>'
-        f"{lines}</div>"
+        + "".join(lines) + note + "</div>"
     )
 
 
@@ -483,13 +501,14 @@ def summary_html(
     searched_model: str = "",
     has_direct: bool = False,
     show_headline: bool = True,
+    notices=(),
 ) -> str:
     head = headline_html(market, searched_model=searched_model, has_direct=has_direct) if show_headline else ""
     return (
         CSS
         + f'<div class="cm-cq" id="category-market-v1">{head}</div>'
         + metric_cards_html(market, other_models=not has_direct and not show_headline)
-        + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{recent_html(market)}</div>'
+        + f'<div class="cm-cq"><div class="cm-grid">{year_table_html(market)}{recent_html(market, notices=notices)}</div>'
         + f'{exclusion_box_html(market)}</div>'
     )
 
@@ -786,13 +805,19 @@ def buyer_rows(
     *,
     include_excluded: bool = False,
     limit: int = BUYER_ROW_LIMIT,
+    notices=(),
 ) -> tuple[list[dict[str, object]], list[ClassifiedTrade]]:
     """(table rows, the trades in the same order) for 도입 기관; equipment only unless asked."""
 
+    from purchase_price.ui.model_trace import safe_url
+
+    index = notices if isinstance(notices, Mapping) else index_notices(notices)
     picked = [row for row in rows if include_excluded or row.is_equipment][:limit]
     table = []
     for row in picked:
         trade = row.trade
+        notice = match_notice(trade.institution, trade.supplier, trade.business_name, trade.transaction_date, index)
+        spec = safe_url(notice.get("spec_url")) if notice else None
         note = _KIND_NOTES.get(row.kind)
         if note is None:
             note = f"{_KIND_LABEL.get(row.kind, row.kind)} · {row.reason}".strip(" ·")
@@ -807,9 +832,13 @@ def buyer_rows(
                 "납품업체": trade.supplier,
                 "사업명": trade.business_name,
                 "구분": note,
+                "규격서": spec or None,
                 "나라장터": g2b_url_for_source_record(trade.source_record_id),
             }
         )
+    if not any(row["규격서"] for row in table):
+        for row in table:
+            del row["규격서"]
     return table, picked
 
 
@@ -889,7 +918,9 @@ def render_category_market(
     on_open_trade: Callable[[Mapping[str, object]], None],
     render_company_lookup: Callable[[str, str], None] | None = None,
     model_count_note: str = "",
+    notices=(),
 ) -> None:
+    notices = index_notices(notices)
     reference = not has_direct and not show_headline
     with st.container(key="cm_block"):
         if section_heading:
@@ -898,7 +929,7 @@ def render_category_market(
             if reference:
                 st.markdown('<div id="cm-reference-price"></div>', unsafe_allow_html=True)
             st.markdown(
-                summary_html(market, searched_model=searched_model, has_direct=has_direct, show_headline=show_headline),
+                summary_html(market, searched_model=searched_model, has_direct=has_direct, show_headline=show_headline, notices=notices),
                 unsafe_allow_html=True,
             )
         with st.container(key="cm_reference_models") if reference else nullcontext():
@@ -915,7 +946,7 @@ def render_category_market(
                     market, key=key, model_url=model_url, count_note=model_count_note, searched_model=searched_model
                 )
             with buyers_tab:
-                _render_buyers(market, key=key, on_open_trade=on_open_trade)
+                _render_buyers(market, key=key, on_open_trade=on_open_trade, notices=notices)
             with suppliers_tab:
                 _render_suppliers(market, key=key, render_company_lookup=render_company_lookup)
 
@@ -1021,6 +1052,7 @@ def _render_buyers(
     *,
     key: str,
     on_open_trade: Callable[[Mapping[str, object]], None],
+    notices=(),
 ) -> None:
     excluded = len(market.trades) - len(market.equipment)
     include = False
@@ -1033,7 +1065,7 @@ def _render_buyers(
     result_key = filter_result_key(key)
     supplier = table_actions.get_filter(result_key).supplier
     trades = filter_by_supplier(market.trades, supplier) if supplier else list(market.trades)
-    rows, picked_rows = buyer_rows(trades, include_excluded=include)
+    rows, picked_rows = buyer_rows(trades, include_excluded=include, notices=notices)
     if supplier:
         line_col, clear_col = st.columns([5, 1.1], vertical_alignment="center")
         line_col.markdown(
@@ -1068,7 +1100,10 @@ def _render_buyers(
         key=table_actions.table_key(base),
         height=_table_height(len(rows), 430),
         column_config=number_column_config(
-            rows, {"나라장터": st.column_config.LinkColumn("나라장터", display_text="열기")}
+            rows, {
+                **({"규격서": st.column_config.LinkColumn("규격서", display_text="열기")} if "규격서" in rows[0] else {}),
+                "나라장터": st.column_config.LinkColumn("나라장터", display_text="열기"),
+            }
         ),
     )
     pending = table_actions.take_dialog(base)
@@ -1144,13 +1179,15 @@ def _render_suppliers(
 
 
 def reference_heading_html(market: CategoryMarket, model: str, *, fallback: bool = False) -> str:
-    title = "철자가 비슷한 모델이 속한 품목의 시세" if fallback else "같은 품목 다른 모델의 시세"
-    product = market.product_name or market.code_names
+    product = market.product_name or "같은 품목"
+    description = (
+        "철자가 비슷한 모델이 속한 품목의 시세입니다."
+        if fallback else f"{model}{topic_particle(model)} 나라장터 거래가 없어 같은 품목 다른 모델의 시세를 모았습니다."
+    )
     return (
         '<div class="cm-reference-heading">'
-        f'<strong>여기부터는 {esc(model)}의 가격이 아닙니다</strong>'
-        f'<span class="cm-reference-product">{esc(title)}{(" · " + esc(product)) if product else ""}</span>'
-        '<span class="pc-pill pc-info">참고 시세</span></div>'
+        f'<strong>{esc(product)} 참고 가격 자료입니다</strong>'
+        f'<span class="cm-reference-product">{esc(description)} <b>{esc(model)}의 가격이 아닙니다.</b></span></div>'
     )
 
 

@@ -1,3 +1,6 @@
+# Revision 2026-12-30g: restart so every single-file spec opens from the recent purchases.
+# Revision 2026-12-30f: restart so recent purchases use every collected spec file.
+# Revision 2026-12-30e: restart for the quote box under the search box and spec links on recent purchases.
 # Revision 2026-12-30d: restart so the period shows in the top-models title.
 # Revision 2026-12-30c: restart for the reference-price banner and the merged top-models table (with its period).
 # Revision 2026-12-30a: restart for bidders and every spec file in the public bid box.

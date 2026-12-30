@@ -431,6 +431,10 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.result_board", "SIMILAR_MODELS_ALL_V1"),
     # 2026-12-28 다른 병원 규격 조건(새 모듈).
     ("purchase_price.ui.spec_conditions", "SPEC_CONDITIONS_V4"),
+    ("purchase_price.services.award_history", "QUOTE_TOP_V1"),
+    ("purchase_price.ui.award_history", "QUOTE_TOP_V1"),
+    ("purchase_price.ui.theme", "QUOTE_TOP_V1"),
+    ("purchase_price.ui.category_market", "QUOTE_TOP_V1"),
     ("purchase_price.ui.theme", "REFERENCE_BANNER_V1"),
     ("purchase_price.ui.category_market", "REFERENCE_BANNER_V2"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
@@ -1792,6 +1796,7 @@ def _render_category_market(
     show_headline: bool = True,
     model_count_note: str = "",
 ) -> None:
+    awards = _award_history(code.code for code in market.codes)
     category_market_ui.render_category_market(
         market,
         key=key,
@@ -1803,6 +1808,7 @@ def _render_category_market(
         on_open_trade=_open_trade_dialog,
         render_company_lookup=_render_business_license_lookup,
         model_count_note=model_count_note,
+        notices=award_history_ui.with_spec_urls(awards[0]) if awards else [],
     )
 
 
@@ -4304,7 +4310,11 @@ def _record_recent_review(
     )
 
 
+QUOTE_TOP_V1 = True
+
+
 def _render_search_result(state: dict[str, Any]) -> None:
+    settings_slot = st.container()
     render_started = monotonic()
     _take_late_recall(state)
     heading = state["heading"]
@@ -4431,9 +4441,11 @@ def _render_search_result(state: dict[str, Any]) -> None:
         st.session_state[price_key] = default_quote
     # 위치 띠 자리: 답이 나온 뒤(아래)에 채운다. 스크롤하면 위에 붙어 지금 구역을 알려 준다(theme.py 의 .pc-spy).
     spy_slot = st.container(key="rl_nav").empty()
-    # 거래가 없으면 그 사실을 견적 단가 칸보다 먼저 보인다: 자리를 여기서 잡고 아래에서 채운다.
+    # 모델 거래 유무 안내는 제품 이름 아래의 이 자리를 나중에 채운다.
     no_trade_slot = st.empty()
-    settings_box = st.container(key="rl_settings")
+    with settings_slot:
+        settings_box = st.container(key="rl_settings")
+        quote_warning_slot = st.empty()
     with settings_box:
         (
             quote_label_col,
@@ -4514,7 +4526,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
         unsafe_allow_html=True,
     )
     if quote_error:
-        st.warning(quote_input_ui.quote_error_message(parsed_quote.error or "", workspace_quote))
+        quote_warning_slot.warning(quote_input_ui.quote_error_message(parsed_quote.error or "", workspace_quote))
 
     if isinstance(indexed_identity, MfdsIdentityLookup) and indexed_identity.status == "success":
         mfds_metric = "품목번호 확인"
@@ -5072,7 +5084,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
 
         board_slot = st.empty()
         draw_board(category_market, pending=bool(state.get("same_item_pending")))
-    # 직접 거래가 0건이면 시세 카드가 없어도 결론 상자가 견적 칸보다 먼저다(조회 실패는 0건이 아니다).
+    # 직접 거래가 0건이면 결론 상자를 제품 이름 아래 안내 자리에 채운다(조회 실패는 0건이 아니다).
     lead_slot = no_trade_slot if not any_direct and not track_b_unavailable else st.empty()
 
     def draw_lead(award_html: str = "") -> None:

@@ -420,7 +420,7 @@ def test_without_same_product_trades_the_page_has_no_tabs_and_keeps_its_heading(
     assert "상세 자료 · 견적 조건 · 안전정보 · 식약처 원자료 · 자료 기준" in [e.label for e in app.expander]
 
 
-def test_no_trade_box_comes_before_the_quote_field_even_without_a_market() -> None:
+def test_quote_field_comes_before_the_no_trade_box_even_without_a_market() -> None:
     state = _state("6500000", source=[])
     state["track_b"] = dataclasses.replace(
         state["track_b"],
@@ -448,7 +448,8 @@ def test_no_trade_box_comes_before_the_quote_field_even_without_a_market() -> No
     nodes = list(walk(app.main))
     box = next(i for i, n in enumerate(nodes) if 'class="rl-' in str(getattr(n, "value", "")) and "거래" in str(n.value))
     quote = next(i for i, n in enumerate(nodes) if str(getattr(n, "key", "")).startswith("workspace_quote_price::"))
-    assert box < quote
+    title = next(i for i, n in enumerate(nodes) if 'class="pi-title"' in str(getattr(n, "value", "")))
+    assert quote < title and quote < box
 
 
 def test_a_supplier_pick_goes_to_the_first_tab_and_a_year_pick_stays() -> None:
@@ -566,3 +567,85 @@ def test_spec_conditions_follow_the_models_own_trades_when_no_permit_was_found(m
     assert not app.exception, [str(e.value) for e in app.exception]
     assert asked == [["4218190401"]]
     assert award_codes == asked
+
+
+
+@pytest.mark.parametrize("has_trades", [False, True])
+def test_quote_card_precedes_product_title_and_warning_stays_below_card(has_trades) -> None:
+    state = _state("6500000", source=None if has_trades else [])
+    if not has_trades:
+        state["track_b"] = dataclasses.replace(state["track_b"], reference_candidates=(
+            TrackBReferenceCandidate(source_record_id="ref1", product_title="환자감시장치",
+                                     price=Decimal("3000000"), reference_reason="비슷한 품목",
+                                     raw_object_key="", transaction_date="2026-03-10"),
+        ))
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = state
+    app.run()
+    assert not app.exception
+    next(t for t in app.text_input if t.label == "내 견적 단가").set_value("잘못된 값").run()
+    assert not app.exception
+
+    def walk(node):
+        yield node
+        for child in getattr(node, "children", {}).values():
+            yield from walk(child)
+
+    nodes = list(walk(app.main))
+    quote = next(i for i, n in enumerate(nodes) if str(getattr(n, "key", "")).startswith("workspace_quote_price::"))
+    title = next(i for i, n in enumerate(nodes) if 'class="pi-title"' in str(getattr(n, "value", "")))
+    warning = next(i for i, n in enumerate(nodes) if getattr(n, "type", "") == "warning")
+    assert quote < warning < title
+
+
+
+@pytest.mark.parametrize("lookup_fails", [False, True])
+def test_category_market_receives_notices_and_survives_lookup_errors(monkeypatch, lookup_fails):
+    import streamlit as st
+
+    from purchase_price.services import category_market as cm
+    from purchase_price.ui import award_history, category_market
+
+    monkeypatch.setattr(st, "page_link", lambda *a, **k: None)
+    monkeypatch.setattr(award_history, "enabled", lambda: True)
+    monkeypatch.setattr(award_history, "snapshot_path", lambda: "fake")
+    monkeypatch.setattr(award_history, "detail_path", lambda: None)
+    notices = [{"institution": "기관", "winner": "판매사", "posted": "2026-01-01"}]
+    asked, received = [], []
+
+    def lookup(path, codes):
+        asked.append(list(codes))
+        if lookup_fails:
+            raise ValueError("unreadable snapshot")
+        return notices, "", ""
+
+    monkeypatch.setattr(award_history, "notices", lookup)
+    monkeypatch.setattr(category_market, "render_category_market", lambda *a, **kw: received.append(kw["notices"]))
+    state = _state("6500000", source=[])
+    state["track_b"] = dataclasses.replace(state["track_b"], reference_candidates=(
+        TrackBReferenceCandidate(source_record_id="ref1", product_title="환자감시장치",
+                                 price=Decimal("3000000"), reference_reason="비슷한 품목",
+                                 raw_object_key="", transaction_date="2026-03-10"),
+    ))
+    state["category_market"] = cm.build_category_market(
+        [], product_name="환자감시장치", codes=(cm.DetailCode("4218190401", "환자감시장치"),)
+    )
+    app = AppTest.from_file(str(PAGE), default_timeout=60)
+    app.session_state["home_unified_search_result"] = state
+    app.run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert ["4218190401"] in asked
+    assert received == [[] if lookup_fails else [{**notices[0], "spec_url": None}]]
+
+
+def test_empty_result_does_not_leave_a_quote_card():
+    app = _render(None, source=[])
+    assert not app.exception
+    assert not any(t.label == "내 견적 단가" for t in app.text_input)
+
+    def walk(node):
+        yield node
+        for child in getattr(node, "children", {}).values():
+            yield from walk(child)
+
+    assert not any(getattr(n, "key", None) == "rl_settings" for n in walk(app.main))

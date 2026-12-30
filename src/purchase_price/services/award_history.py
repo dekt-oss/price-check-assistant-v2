@@ -32,6 +32,57 @@ KINDS = ("bid", "award")
 LOOKUP_DAYS = 3 * 365  # the screen's default period (docs/metrics/price.md 8절)
 
 
+QUOTE_TOP_V1 = True
+
+
+def _match_name(value: object) -> str:
+    return "".join(ch for ch in str(value or "").lower() if ch.isalnum())
+
+
+def _match_supplier(value: object) -> str:
+    text = str(value or "").lower()
+    for form in ("(주)", "㈜", "주식회사", "(유)", "유한회사"):
+        text = text.replace(form, "")
+    return _match_name(text)
+
+
+def index_notices(notices: Iterable[Mapping[str, Any]]) -> dict[str, list[Mapping[str, Any]]]:
+    """Group notices once per screen, so each trade only scans its institution."""
+    index: dict[str, list[Mapping[str, Any]]] = {}
+    for notice in notices:
+        index.setdefault(_match_name(notice.get("institution")), []).append(notice)
+    return index
+
+
+def match_notice(
+    institution: str,
+    supplier: str,
+    title: str,
+    day: str,
+    notices: Iterable[Mapping[str, Any]] | Mapping[str, list[Mapping[str, Any]]],
+) -> Mapping[str, Any] | None:
+    """The one notice with the same institution, supplier and title posted in the year before the trade, else None."""
+    try:
+        trade_day = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        return None
+    buyer, seller, name = _match_name(institution), _match_supplier(supplier), _match_name(title)
+    if not (buyer and seller and name):
+        return None
+    index = notices if isinstance(notices, Mapping) else index_notices(notices)
+    candidates = []
+    for notice in index.get(buyer, []):
+        if _match_supplier(notice.get("winner")) != seller or _match_name(notice.get("title")) != name:
+            continue
+        try:
+            posted = date.fromisoformat(str(notice.get("posted") or ""))
+        except ValueError:
+            continue
+        if 0 <= (trade_day - posted).days <= 365:
+            candidates.append(notice)
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def collect(fetch: radar.PageFetcher, begin: date, end: date) -> dict[str, list[dict[str, Any]]]:
     """Every 물품 bid notice and award for [begin, end], no institution filter; raises on any gap.
 
