@@ -298,8 +298,9 @@ def _sync_without_lock(
 
                             page = unwrap_mfds_page(payload)
                             # A transient response can report totalCount=0; never let it erase a
-                            # known source size.
-                            total_count = _positive_int(page.total_count) or total_count
+                            # known source size. Head pages never touch it: it decides the purge.
+                            if not in_head:
+                                total_count = _positive_int(page.total_count) or total_count
                             raw_ref = raw_store.put_public_json(
                                 source_operation=MFDS_PRODUCT_INFO_RAW_OPERATION,
                                 payload=payload,

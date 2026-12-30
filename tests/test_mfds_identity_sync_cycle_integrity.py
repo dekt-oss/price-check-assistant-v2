@@ -416,3 +416,20 @@ def test_head_failure_publishes_head_rows_and_keeps_the_cursor(
     assert report["cycle_rows_seen"] == 190
     assert report["cycle_completed"] is False
     assert harness.index_rows() == 200
+
+
+def test_wrong_total_on_a_head_page_cannot_complete_the_cycle(harness: SimpleNamespace) -> None:
+    class ShrunkHead(FakeSource):
+        def get_json(self, *args: Any, pageNo: int, numOfRows: int) -> Any:
+            payload = super().get_json(*args, pageNo=pageNo, numOfRows=numOfRows)
+            if pageNo == 1:
+                payload["response"]["body"]["totalCount"] = 190
+            return payload
+
+    harness.run(FakeSource(total=200), max_pages=19)
+    report = harness.run(ShrunkHead(total=200, empty_pages={20}), max_pages=1, head_pages=1)
+
+    assert report["status"] == "SOURCE_EMPTY_PAGE"
+    assert report["cycle_completed"] is False
+    assert report["next_page"] == 20
+    assert report["source_total_count"] == 200
