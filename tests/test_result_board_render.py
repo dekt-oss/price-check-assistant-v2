@@ -550,9 +550,12 @@ def test_nothing_found_page_also_waits_for_the_late_recall_answer() -> None:
 
 
 def test_spec_conditions_follow_the_models_own_trades_when_no_permit_was_found(monkeypatch) -> None:
-    from purchase_price.ui import spec_conditions
+    from purchase_price.ui import award_history, spec_conditions
 
     asked: list[list[str]] = []
+    award_codes = []
+    monkeypatch.setattr(award_history, 'snapshot_path', lambda: 'fake')
+    monkeypatch.setattr(award_history, 'notices', lambda path, codes: (award_codes.append(list(codes)) or [], '', ''))
     monkeypatch.setattr(spec_conditions, "render", lambda codes=(), *, name="": asked.append(list(codes)))
     state = _state(None)
     rows = tuple(dataclasses.replace(row, detail_code="4218190401") for row in state["track_b"].candidates)
@@ -562,3 +565,4 @@ def test_spec_conditions_follow_the_models_own_trades_when_no_permit_was_found(m
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
     assert asked == [["4218190401"]]
+    assert award_codes == asked
