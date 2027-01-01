@@ -34,8 +34,8 @@ _NOTICE_WIDTHS = {"공고일": 90, "병원": 170, "공고명": 440, "과업지�
 _NOTICE_LINKS = {"과업지시서": "work_url", "계약조건": "terms_url", "내역서": "detail_url", "공고": "url"}
 # Condition comparison of CT and MRI notices; each list of widths fits the 1,030px table.
 _PARTS = {"CT": {"튜브": "tube", "디텍터": "detector"}, "MRI": {"마그넷": "magnet", "헬륨": "helium"}}
-_COMPARE_WIDTHS = {"공고일": 85, "병원": 120, "공고명": 210, "튜브": 70, "디텍터": 70, "마그넷": 70, "헬륨": 70,
-                   "가동률": 80, "수리 착수": 85, "정기점검": 75, "1대 1년(원)": 100, "과업지시서": 65, "계약조건": 65}
+_COMPARE_WIDTHS = {"공고일": 95, "병원": 120, "공고명": 180, "튜브": 70, "디텍터": 70, "마그넷": 70, "헬륨": 70,
+                   "가동률": 80, "수리 착수": 85, "정기점검": 75, "1대 1년(원)": 100, "과업지시서": 80, "계약조건": 70}
 _COMPARE_FORMATS = {"가동률": ("uptime", "{}% 이상"), "수리 착수": ("response_hours", "{}시간 이내"),
                     "정기점검": ("visits", "연 {}회")}
 _COMPARE_CAPTION = "공고에 첨부된 파일에서 자동으로 읽은 값입니다. —는 파일에서 찾지 못한 것이니 계약 전 원문을 확인하세요."
