@@ -26,9 +26,12 @@ SCHEMA = "supplier-contact-sqlite-v1"
 PREFIX = "derived/v1/supplier-contact"
 STATE_NAME = "supplier-contact-current"
 SUPPLIER_CONTACT_V1 = True
+CLOSED_BADGE_V1 = True
 
 SOURCE_USR_INFO = "조달청 사용자정보"
 SOURCE_AWARD = "조달청 낙찰자료"
+
+BIZ_STATUS = {"02": "휴업", "03": "폐업"}  # 국세청 b_stt_cd
 
 _HOST_RE = re.compile(r"^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 _TEL_DIGIT_RE = re.compile(r"\d")
@@ -50,6 +53,9 @@ class SupplierContact:
     homepage_source: str = ""
     homepage_fetched_at: str = ""
     fetched_at: str = ""
+    biz_status: str = ""  # 폐업 | 휴업 | ""
+    biz_closed_on: str = ""
+    biz_checked_at: str = ""
 
 
 def is_masked_or_empty(value: object) -> bool:
@@ -128,12 +134,31 @@ def _load_jsonl_by_bizno(path: Path | None) -> dict[str, dict[str, Any]]:
     return records
 
 
+def _load_status(path: Path | None) -> dict[str, tuple[str, str, str]]:
+    """bizno -> (biz_status, closed_on, checked_at) from collect_supplier_status output."""
+
+    if path is None or not path.exists():
+        return {}
+    found: dict[str, tuple[str, str, str]] = {}
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            obj = json.loads(line)  # 수집기는 완성된 파일만 남기므로 깨진 줄은 오류다
+            status = BIZ_STATUS.get(str(obj.get("status_code") or ""), "")
+            if status:
+                closed_on = str(obj.get("closed_on") or "") if status == "폐업" else ""
+                found[str(obj.get("bizno") or "")] = (status, closed_on, str(obj.get("fetched_at") or ""))
+    return found
+
+
 def build(
     targets_json: Path,
     usr_info_jsonl: Path,
     output: Path,
     *,
     award_contacts_jsonl: Path | None = None,
+    status_jsonl: Path | None = None,
 ) -> dict[str, Any]:
     """Build atomic read-only SQLite snapshot from verified bizno map and collected JSONLs.
 
@@ -148,6 +173,8 @@ def build(
     usr_by_biz = _load_jsonl_by_bizno(usr_info_jsonl)
     award_by_biz = _load_jsonl_by_bizno(award_contacts_jsonl)
 
+    status_by_biz = _load_status(status_jsonl)
+
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=output.name + ".", suffix=".tmp", dir=output.parent)
     os.close(fd)
@@ -159,13 +186,15 @@ def build(
         with_addr = 0
         with_web = 0
         ok_count = 0
+        closed = {"폐업": 0, "휴업": 0}
 
         for norm_name, bizno in sorted(unique_map.items()):
             if norm_name in ambig_set:
                 continue
             usr = usr_by_biz.get(bizno)
             aw = award_by_biz.get(bizno)
-            if usr is None and aw is None:
+            state = status_by_biz.get(bizno, ("", "", ""))
+            if usr is None and aw is None and not state[0]:  # 연락처가 없어도 폐업·휴업은 남긴다
                 continue
             usr_d = (usr or {}).get("data") or {}
             aw_d = (aw or {}).get("data") or {}
@@ -195,6 +224,8 @@ def build(
             if fetched > latest_date:
                 latest_date = fetched
             ok_count += 1
+            if state[0]:
+                closed[state[0]] += 1
             if tel:
                 with_tel += 1
             if address:
@@ -208,6 +239,7 @@ def build(
                 address, addr_src, addr_dt,
                 homepage, web_src, web_dt,
                 fetched,
+                *state,
             ))
 
         ambig_count = 0
@@ -219,6 +251,7 @@ def build(
                 "", "", "",
                 "", "", "",
                 latest_date,
+                "", "", "",
             ))
 
         with closing(sqlite3.connect(tmp)) as db:
@@ -239,12 +272,15 @@ def build(
                     homepage TEXT,
                     homepage_source TEXT,
                     homepage_fetched_at TEXT,
-                    fetched_at TEXT
+                    fetched_at TEXT,
+                    biz_status TEXT,
+                    biz_closed_on TEXT,
+                    biz_checked_at TEXT
                 );
                 """
             )
             db.executemany(
-                "INSERT INTO contacts VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO contacts VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 rows_to_insert,
             )
             meta = {
@@ -255,6 +291,8 @@ def build(
                 "suppliers_with_address": str(with_addr),
                 "suppliers_with_homepage": str(with_web),
                 "ambiguous_names": str(ambig_count),
+                "suppliers_closed": str(closed["폐업"]),
+                "suppliers_suspended": str(closed["휴업"]),
             }
             db.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))
             db.commit()
@@ -306,6 +344,8 @@ def lookup(path: Path | str, names: Iterable[str]) -> dict[str, SupplierContact]
                 homepage_source=row["homepage_source"] or "",
                 homepage_fetched_at=row["homepage_fetched_at"] or "",
                 fetched_at=row["fetched_at"] or "",
+                # 옛 자료에는 아래 열이 없다.
+                **{k: row[k] or "" for k in ("biz_status", "biz_closed_on", "biz_checked_at") if k in row.keys()},
             )
             for row in rows
         }
