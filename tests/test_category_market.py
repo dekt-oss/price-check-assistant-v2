@@ -665,3 +665,15 @@ def test_reference_price_line_does_not_depend_on_a_product_name():
     market = replace(_market(), product_name="")
     html = result_board.price_line_html(market.level, unit=market.level.unit, reference=True)
     assert "제품군 시세" in html and f"{market.level.median:,.0f}원" in html
+
+
+def test_price_cards_stay_apart_with_the_contact_style_between_them() -> None:
+    from purchase_price.ui import theme
+
+    # recent_html puts the contact <style> before its card, so "+" between the cards never matches.
+    html = ui.recent_html(_market(), contacts={})
+    assert html.index("<style") < html.index('class="pc-card"')
+    assert theme.THEME_CSS.count(".cm-grid > .pc-card ~ .pc-card {") == 2
+    assert ".cm-grid > .pc-card + .pc-card" not in theme.THEME_CSS
+    assert ".cm-grid .pc-table td:last-child {white-space:normal; word-break:keep-all;}" in (
+        theme.THEME_CSS.split("@container (max-width:560px)")[0])

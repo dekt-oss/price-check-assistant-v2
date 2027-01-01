@@ -12,7 +12,7 @@ from typing import Any
 
 from purchase_price.ui import result_board, result_summary, table_actions, theme
 
-TRADE_LEDGER_V4 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
+TRADE_LEDGER_V5 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
 MAX_ROWS = 300
 FIRST_ROWS = 10
 SORTS = ("최신순", "싼 순", "비싼 순")
@@ -25,6 +25,8 @@ def name(value: object) -> str:
 
 def buyer_group(value: object) -> str:
     text = name(value)
+    if "대학" in text and ("병원" in text or "의료원" in text) and "동물" not in text:
+        return "대학병원"
     if any(word in text for word in ("병원", "의료원", "보건소", "보건지소", "보건진료", "적십자", "요양원", "국립재활원", "국립정신건강센터", "국립암센터")):
         return "병원·보건"
     if "의원" in re.sub(r"위원|의원회", "", text):
@@ -96,7 +98,7 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
     suppliers = Counter(name(r.get("판매처")) for r in rows if name(r.get("판매처")))
     ranges = price_ranges(summary, quote)
     options = {
-        "group": [""] + [g for g in ("병원·보건", "소방", "그 밖") if groups[g]],
+        "group": [""] + [g for g in ("대학병원", "병원·보건", "소방", "그 밖") if groups[g]],
         "supplier": [""] + sorted(suppliers, key=lambda s: (-suppliers[s], s)),
         "range": [""] + list(ranges),
         "sort": list(SORTS),
@@ -143,7 +145,7 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
                         bounds=ranges.get(st.session_state[prefix + "range"]), priced_ids=ids, order=order)
     narrowed = flt.active or any(st.session_state[prefix + f] != options[f][0] for f in ("group", "range"))
     year = f" · {flt.year}{'년' if flt.year.isdigit() else ''} 거래만" if flt.year else ""
-    note = "이 조건은 거래 내역에만 적용됩니다. 위 시장단가·그래프는 바뀌지 않습니다. 구매 기관은 이름으로 나눴습니다."
+    note = "이 조건은 거래 내역에만 적용됩니다. 위 시장단가·그래프는 바뀌지 않습니다. 구매 기관은 이름으로 나눠, 이름에 '대학'이 없는 대학병원은 병원·보건에 들어갑니다."
     if narrowed:
         text_col, clear_col = st.columns([5, 1], vertical_alignment="center")
         text_col.caption(f"{note} ({len(rows):,}건 중 {len(shown):,}건{year})")

@@ -102,4 +102,4 @@ def test_one_market_price_reload_lists_follow_the_shared_price_dependencies():
             assert names.index('purchase_price.ui.track_b_transactions') < names.index('purchase_price.ui.result_layout')
         assert names.index('purchase_price.ui.theme') < names.index('purchase_price.ui.result_layout')
     home = (ROOT/'Home.py').read_text(encoding='utf-8')
-    assert all(f'"{marker}"' in home for marker in ('ONE_MARKET_PRICE_V1', 'PRICE_BINS_V5', 'TRADE_LEDGER_V4'))
+    assert all(f'"{marker}"' in home for marker in ('ONE_MARKET_PRICE_V1', 'PRICE_BINS_V5', 'TRADE_LEDGER_V5'))
