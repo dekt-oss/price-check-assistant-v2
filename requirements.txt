@@ -1,3 +1,4 @@
+# Revision 2027-01-01h: restart for the yearly price and recent purchase columns.
 # Revision 2027-01-01d: restart for condition files in the maintenance tab.
 # Revision 2027-01-01c: restart for PACS and other kind words in the maintenance tab.
 # Revision 2027-01-01b: restart for the maintenance tab fixes (company names, table widths, spacing).
