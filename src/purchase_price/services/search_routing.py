@@ -186,11 +186,22 @@ COMMON_ITEM_NAMES: dict[str, tuple[str, ...]] = {
     "환자 감시장치": ("환자모니터", "페이션트모니터", "patient monitor"),
     "인공호흡기": ("벤틸레이터", "ventilator"),
     "보육기": ("인큐베이터", "incubator"),
+    # 2027-01-01: spelled as in the 식약처 품목명 list. "PET/CT" normalizes to "PET-CT".
+    "치료용 하전입자 가속장치": ("선형가속기", "리니악", "LINAC"),
+    "양전자 방출·전산화 단층 엑스선 조합 촬영장치": ("PET-CT", "펫시티"),
+    "단일광자 방출 전산화 단층 엑스선 조합 촬영장치": ("SPECT", "SPECT-CT"),
+    "거치형 디지털식 순환기용 엑스선 투시 진단장치": ("혈관조영장치", "혈관조영기", "앤지오"),
+    "디지털 유방 촬영용 엑스선 장치": ("유방촬영장치", "유방촬영기", "맘모그래피"),
+    "고투과성 인공 신장기": ("혈액투석기", "투석기", "CRRT"),
+    "인공 심폐장치": ("에크모", "ECMO"),
+    "틈새등 현미경": ("세극등", "세극등현미경"),
+    "심전계": ("심전도기", "심전도계"),
 }
 _OFFICIAL_BY_COMMON = {
     normalize_text(common): official for official, names in COMMON_ITEM_NAMES.items() for common in names
 }
 COMMON_ITEM_NAMES_V1 = True  # runtime marker
+COMMON_ITEM_NAMES_V2 = True
 
 
 def official_item_name(text: object) -> str:

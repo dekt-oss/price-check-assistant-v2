@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import re
+import statistics
 import tempfile
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,8 @@ from purchase_price.services import maintenance_cost as service
 from purchase_price.ui.model_trace import safe_url
 from purchase_price.ui.theme import esc, pill_html
 
-MAINTENANCE_DOCS_V1 = True
+MAINTENANCE_CONDITIONS_V1 = True
+MAINTENANCE_ALL_KINDS_V1 = True
 TAB_COUNTS_V1 = True  # 표식: 탭 제목용 count()
 NO_DATA = "자료가 없습니다."
 LOAD_FAILED = "지금은 유지보수 자료를 불러오지 못했습니다."
@@ -31,6 +34,15 @@ _WIDTHS = {"계약일": 90, "병원": 130, "계약명": 195, "조건 파일": 70
            "업체": 120, "출처": 65, "원문": 50}
 _NOTICE_WIDTHS = {"공고일": 90, "병원": 170, "공고명": 440, "과업지시서": 80, "계약조건": 80, "내역서": 70, "공고": 50}
 _NOTICE_LINKS = {"과업지시서": "work_url", "계약조건": "terms_url", "내역서": "detail_url", "공고": "url"}
+# Condition comparison of the notices; each list of widths fits the 1,030px table. Other kinds have no part columns.
+_PARTS = {**dict.fromkeys(("CT", "엑스선촬영장치", "유방촬영장치", "혈관조영장치", "감마카메라·PET"),
+                          {"튜브": "tube", "디텍터": "detector"}),
+          "MRI": {"마그넷": "magnet", "헬륨": "helium"}}
+_COMPARE_WIDTHS = {"공고일": 95, "병원": 120, "공고명": 180, "튜브": 70, "디텍터": 70, "마그넷": 70, "헬륨": 70,
+                   "가동률": 80, "수리 착수": 85, "정기점검": 75, "1대 1년(원)": 100, "1년(원)": 100, "과업지시서": 80, "계약조건": 70}
+_COMPARE_FORMATS = {"가동률": ("uptime", "{}% 이상"), "수리 착수": ("response_hours", "{}시간 이내"),
+                    "정기점검": ("visits", "연 {}회")}
+_COMPARE_CAPTION = "공고에 첨부된 파일에서 자동으로 읽은 값입니다. —는 파일에서 찾지 못한 것이니 계약 전 원문을 확인하세요."
 _CORPORATION = re.compile(r"^.*?공단\s*([가-힣]{2,}.*?(?:병원|의료원).*)$")
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-maintenance-cost"
 _CSS = """<style>
@@ -43,6 +55,7 @@ _CSS = """<style>
 .mc-line:last-child {padding-bottom:16px;}
 .mc-line {padding-top:12px; font-size:14.5px; word-break:keep-all; overflow-wrap:anywhere;}
 .mc-line small {font-size:12.5px; color:var(--pc-muted);}
+.mc-items {display:flex; flex-wrap:wrap; gap:4px 24px;}
 @media (max-width:600px) {.mc-main {flex-basis:100%;} .mc-nums > div + div {border-left:0; padding-left:0;}}
 </style>"""
 
@@ -117,6 +130,89 @@ def _notices(rows: Sequence[Mapping[str, Any]], *, caption: str) -> None:
     st.dataframe(table, hide_index=True, row_height=36, placeholder="—", column_config=columns)
 
 
+def _compared(notices: Sequence[Mapping[str, Any]], kind: str | None) -> list[dict[str, Any]]:
+    """The comparison lines the tab shows instead of the notice files; empty when no notice has conditions."""
+    if kind and any(row.get("conditions") for row in notices):
+        return comparison_rows(notices, kind)
+    return []
+
+
+def comparison_rows(rows: Sequence[Mapping[str, Any]], kind: str) -> list[dict[str, Any]]:
+    """One line per notice; a repeated notice of the same conditions is left out."""
+    out = []
+    for row in rows:
+        if row.get("repeat"):
+            continue
+        values = row.get("conditions") or {}
+        cells = {name: values.get(item) for name, item in _PARTS.get(kind, {}).items()}
+        for name, (item, form) in _COMPARE_FORMATS.items():
+            value = values.get(item)
+            cells[name] = form.format(value) if isinstance(value, int) else value
+        out.append({
+            "공고일": row.get("posted") or None,
+            "병원": hospital_name(row.get("org") or "") or None,
+            "공고명": row.get("name") or None,
+            **cells,
+            "1년(원)" if kind == "PACS" else "1대 1년(원)": row.get("yearly"),
+            "과업지시서": safe_url(row.get("work_url")) or safe_url(row.get("detail_url")),
+            "계약조건": safe_url(row.get("terms_url")),
+        })
+    return out
+
+
+def tube_cost_line(table: Sequence[Mapping[str, Any]]) -> str:
+    """Median 1대 1년 cost by 튜브 포함/제외 as HTML; empty unless both sides have 3 priced rows."""
+    sides = []
+    for side in ("포함", "제외"):
+        values = [r["1대 1년(원)"] for r in table if r.get("튜브") == side and r["1대 1년(원)"] is not None]
+        if len(values) < 3:
+            return ""
+        sides.append(f"튜브 {side} <b>{_won(round(statistics.median(values)))}</b>({len(values):,}건)")
+    return (f"1대 1년 비용: {' · '.join(sides)} "
+            "<small>기종·병원이 달라 차이가 전부 튜브 때문은 아닙니다</small>")
+
+
+def comparison_summary(table: Sequence[Mapping[str, Any]], kind: str) -> list[str]:
+    """The items above the comparison, counted from its rows; an item without any value is left out."""
+    parts = []
+    for name in _PARTS.get(kind, {}):
+        count = Counter(row[name] for row in table)
+        if count["포함"] or count["제외"]:
+            parts.append(f"{name} 포함 {count['포함']:,}건 · 제외 {count['제외']:,}건")
+    rates = [int(row["가동률"].split("%")[0]) for row in table if (row["가동률"] or "").endswith("이상")]
+    levels = [f"{level}% 이상 {count:,}건" for level in (95, 90) if (count := sum(r >= level for r in rates))]
+    if levels:
+        parts.append("가동률 " + ", ".join(levels))
+    for name, topic in (("수리 착수", "수리 착수는"), ("정기점검", "정기점검은")):
+        common = Counter(row[name] for row in table if row[name] not in (None, "원문 확인")).most_common(1)
+        if common:
+            parts.append(f"{topic} {common[0][0]}가 가장 많음({common[0][1]:,}건)")
+    return parts
+
+
+def _comparison(table: Sequence[Mapping[str, Any]], kind: str, *, own: bool) -> None:
+    st.markdown(f"##### {kind} 유지보수 조건 비교 {len(table):,}건")
+    cost = tube_cost_line(table) if "튜브" in _PARTS.get(kind, {}) else ""
+    body = f'<div class="mc-line">{cost}</div>' if cost else ""
+    parts = comparison_summary(table, kind)
+    if parts:
+        spans = "".join(f"<span>{esc(part)}</span>" for part in parts)
+        body += f'<div class="mc-line mc-items">{spans}</div>'
+    if body:
+        _html(body)
+    st.caption(("검색한 모델의 공고입니다. " if own else "") + _COMPARE_CAPTION)
+    columns = {}
+    for name in table[0]:
+        width = _COMPARE_WIDTHS[name]
+        if name.endswith("1년(원)"):
+            columns[name] = st.column_config.NumberColumn(name, format="localized", width=width)
+        elif name in ("과업지시서", "계약조건"):
+            columns[name] = st.column_config.LinkColumn(name, display_text="열기", width=width)
+        else:
+            columns[name] = st.column_config.TextColumn(name, width=width)
+    st.dataframe(table, hide_index=True, row_height=36, placeholder="—", column_config=columns)
+
+
 def _numbers(label: str, stats: Mapping[str, Any], *, spread: Sequence[tuple[str, str]]) -> str:
     cells = [f'<div class="mc-main"><div class="mc-label">{esc(label)}</div>'
              f'<div class="mc-value">{esc(_won(stats["median"]))}</div></div>']
@@ -130,9 +226,9 @@ def _html(body: str) -> None:
     st.markdown(_CSS + body, unsafe_allow_html=True)
 
 
-def _marker(scope: str, contracts: int, files: int = 0) -> None:
+def _marker(scope: str, contracts: int, files: int = 0, conditions: int = 0) -> None:
     st.markdown(f'<span id="maintenance-cost-v1" data-scope="{scope}" data-contracts="{contracts}" '
-                f'data-files="{files}" style="display:none"></span>', unsafe_allow_html=True)
+                f'data-files="{files}" data-conditions="{conditions}" style="display:none"></span>', unsafe_allow_html=True)
 
 
 def render(*, item_names: Iterable[str | None], model: str | None = None, key: str) -> None:
@@ -151,8 +247,8 @@ def count(*, item_names: Iterable[str | None], model: str | None = None) -> int 
     """What the tab lists, for its title: contracts, or notices when there is no contract. None if unreadable."""
 
     try:
-        *_, shown, repairs, notices = _select(item_names, model)
-        return len(shown) + len(repairs) or len(notices)
+        _, kind, _, _, _, shown, repairs, notices = _select(item_names, model)
+        return len(shown) + len(repairs) or len(_compared(notices, kind) or notices)
     except Exception as exc:  # noqa: BLE001 - never breaks the result
         logging.getLogger(__name__).warning("%s", type(exc).__name__)
         return None
@@ -223,7 +319,10 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
         st.markdown(f"##### {title} {len(shown):,}건")
         _table(shown, per=per)
 
-    if notices:
+    compared = _compared(notices, kind)
+    if compared:
+        _comparison(compared, kind, own=bool(found.get("model_notices")))
+    elif notices:
         _notices(notices, caption="검색한 모델의 공고입니다" if found.get("model_notices") else
                  f"같은 종류 장비({kind}) 공고입니다. 부품 포함 여부, 수리 착수 시간, 가동률 같은 조건을 확인할 수 있습니다.")
 
@@ -238,4 +337,4 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
         _html('<div class="pc-chips">' + "".join(pill_html(f"{name} {count:,}건") for name, count in vendors) + "</div>")
 
     st.caption(NOTE)
-    _marker(scope, len(shown), len(notices))
+    _marker(scope, len(shown), len(notices), len(compared))

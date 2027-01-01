@@ -1,3 +1,14 @@
+# Revision 2027-01-01o: restart so purchases with a known model always show.
+# Revision 2027-01-01n: restart for the purchase table sorting and duplicate rule.
+# Revision 2027-01-01m: restart for the contract detail layout.
+# Revision 2027-01-01l: restart for the purchase model column and contract detail.
+# Revision 2027-01-01k: restart so research accelerator parts leave the linac price.
+# Revision 2027-01-01j: restart so the stacked recent purchase column is not indented.
+# Revision 2027-01-01i: restart for the hospital disclosure purchases.
+# Revision 2027-01-01h: restart for the yearly price and recent purchase columns.
+# Revision 2027-01-01g: restart for the condition comparison of all device kinds.
+# Revision 2027-01-01f: restart for the comparison column widths.
+# Revision 2027-01-01e: restart for the MRI and CT condition comparison.
 # Revision 2027-01-01d: restart for condition files in the maintenance tab.
 # Revision 2027-01-01c: restart for PACS and other kind words in the maintenance tab.
 # Revision 2027-01-01b: restart for the maintenance tab fixes (company names, table widths, spacing).

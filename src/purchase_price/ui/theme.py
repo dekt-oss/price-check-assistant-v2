@@ -301,12 +301,14 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .st-key-rl_result .rl-sources {{margin:4px 0 0; padding-top:12px; border-top:1px solid var(--pc-border); font-size:13px;}}
 .st-key-rl_result .cm-grid {{gap:0; margin:0;}}
 .st-key-rl_result .cm-grid > .pc-card {{border:0; border-radius:0; padding:0; box-shadow:none; background:none;}}
-.st-key-rl_result .cm-grid > .pc-card + .pc-card {{border-left:1px solid var(--pc-border); padding-left:24px; margin-left:24px;}}
+.st-key-rl_result .cm-grid > .pc-card ~ .pc-card {{border-left:1px solid var(--pc-border); padding-left:24px; margin-left:24px;}}
 .st-key-rl_result .cm-card-title {{font-size:18px; font-weight:750; line-height:28px; margin:0 0 12px;}}
 .st-key-rl_result .cm-card-title span {{font-size:13px; margin-left:8px;}}
 .st-key-rl_result .cm-grid .pc-table :is(td,th) {{border-left:0; border-right:0; padding:10px 6px;}}
 .st-key-rl_result .cm-grid .pc-table :is(td,th):first-child {{padding-left:0;}}
 .st-key-rl_result .cm-grid .pc-table :is(td,th):last-child {{padding-right:0;}}
+/* "최저 ~ 최고" 는 좁으면 " ~ " 에서 줄을 바꾸고 금액 하나는 쪼개지 않는다. */
+.st-key-rl_result .cm-grid .pc-table td:last-child {{white-space:normal; word-break:keep-all;}}
 .st-key-rl_result .cm-recent-row {{font-size:13px;}}
 .st-key-rl_result .cm-recent-row .cm-date {{width:auto; white-space:nowrap;}}
 .st-key-rl_result :is(.cm-seller,.cm-spec) {{font-size:12px;}}
@@ -314,11 +316,13 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .st-key-rl_result :is(.rl-suggest .rl-eyebrow, .cm-top-title) {{font-size:18px; font-weight:750; line-height:28px; letter-spacing:-.4px; color:var(--pc-navy);}}
 .st-key-rl_result .rl-suggest .rl-eyebrow::before {{display:none;}}
 .st-key-rl_result [role="tabpanel"] .stElementContainer:has([data-testid="stMarkdownContainer"] > style:only-child) {{display:none;}}
+/* 위아래로 쌓는 기준은 ui/category_market.py 의 .cm-grid 와 같다. */
+@container (max-width:760px) {{
+  .st-key-rl_result .cm-grid > .pc-card ~ .pc-card {{border-left:0; border-top:1px solid var(--pc-border); padding:20px 0 0; margin:20px 0 0;}}
+}}
 @container (max-width:560px) {{
-  .st-key-rl_result .cm-grid > .pc-card + .pc-card {{border-left:0; border-top:1px solid var(--pc-border); padding:20px 0 0; margin:20px 0 0;}}
   .st-key-rl_result .cm-grid .pc-table td {{font-size:13px;}}
   .st-key-rl_result .cm-card-title span {{display:inline;}}
-  .st-key-rl_result .cm-grid .pc-table td:last-child {{white-space:normal; word-break:keep-all;}}
 }}
 /* 구역: 첫 구역이 아니면 위에 띠 */
 {_SECTION} {{position:relative; margin-top:33px;}}
@@ -695,3 +699,4 @@ FIVE_SECTIONS_V1 = True
 FIVE_TABS_LOOK_V1 = True
 SIX_TABS_V1 = True  # 표식: 여섯 탭이 좁은 화면에서 글 길이에 맞춰 나뉜다
 RESULT_POLISH_V1 = True
+PRICE_COLUMNS_V2 = True  # 표식: 연도별 시세와 최근 구매가 붙지 않고, 쌓이면 밀리지 않는다

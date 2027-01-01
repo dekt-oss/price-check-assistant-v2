@@ -20,6 +20,7 @@ from datetime import date
 from typing import Any
 
 TABLE_ACTIONS_V1 = True
+PURCHASE_DETAIL_V1 = True  # selected_row reads a clicked cell too
 UNDATED_YEAR = "날짜 미확인"
 CLEAR_LABEL = "전체 보기"
 
@@ -33,12 +34,21 @@ def _state(state: MutableMapping[str, Any] | None) -> MutableMapping[str, Any]:
 
 
 def selected_row(value: object) -> int | None:
-    """The picked row index of a dataframe selection state (dict or attribute style); None if none."""
+    """The picked row index of a dataframe selection state (dict or attribute style); None if none.
+
+    A row selection has ``rows``; a single-cell selection has ``cells`` of (row, column name).
+    """
 
     selection = value.get("selection") if isinstance(value, Mapping) else getattr(value, "selection", None)
-    rows = selection.get("rows") if isinstance(selection, Mapping) else getattr(selection, "rows", None)
-    picked = list(rows or [])
-    return int(picked[0]) if picked else None
+
+    def picked(name: str) -> list:
+        found = selection.get(name) if isinstance(selection, Mapping) else getattr(selection, name, None)
+        return list(found or [])
+
+    if rows := picked("rows"):
+        return int(rows[0])
+    cells = picked("cells")
+    return int(cells[0][0]) if cells else None
 
 
 def table_key(base: str, state: MutableMapping[str, Any] | None = None) -> str:

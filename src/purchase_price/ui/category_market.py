@@ -936,6 +936,7 @@ def tab_labels(market: CategoryMarket) -> tuple[str, str, str]:
 
 FIVE_SECTIONS_V1 = True
 ONE_MARKET_PRICE_V1 = True
+ACCELERATOR_PARTS_V1 = True  # 표식: 새 RULE_NOTE
 
 AUTO_HEIGHT_ROWS = 10
 
