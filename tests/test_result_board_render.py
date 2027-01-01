@@ -256,6 +256,10 @@ def _texts(elements) -> str:
     return " ".join(str(getattr(e, "value", "")) for e in elements)
 
 
+def _tab_names(app) -> list[str]:
+    return [tab.label.split(" (")[0] for tab in app.tabs]
+
+
 def _tab_texts(tab) -> str:
     out: list[str] = []
 
@@ -273,7 +277,7 @@ def _tab_texts(tab) -> str:
 def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
     app = _render("6500000")
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert [t.label for t in app.tabs] == ["가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
+    assert _tab_names(app) == ["가격정보", "다른 모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
     trades, models, suppliers, specs, _maintenance, safety = (_tab_texts(t) for t in app.tabs)
     assert "전체 6건 모두 가격 계산에 썼습니다" in trades
     assert "가격 분포" in trades and "입찰·계약 참고자료" in specs
@@ -366,7 +370,7 @@ def test_supplier_tab_lists_every_supplier_it_counts() -> None:
     app.session_state['home_unified_search_result'] = state
     app.run()
     assert not app.exception
-    assert [tab.label for tab in app.tabs] == ['가격정보', '세부모델', '구매·납품', '규격·입찰', '유지보수', '허가·안전']
+    assert _tab_names(app) == ['가격정보', '다른 모델', '구매·납품', '규격·입찰', '유지보수', '허가·안전']
     assert '13곳' in _tab_texts(app.tabs[2])
     assert any(e.label == '전체 납품업체' and not e.proto.expanded for e in app.tabs[2].expander)
     table = next(f for f in app.dataframe if (f.key or '').startswith('workspace_supplier_table::'))
@@ -383,7 +387,7 @@ def test_links_to_the_tabs_name_a_tab_that_exists() -> None:
     app.session_state['home_unified_search_result'] = state
     app.run()
     assert not app.exception
-    labels = [tab.label for tab in app.tabs]
+    labels = _tab_names(app)
     assert labels[0] == '가격정보'  # data-tab 이 없는 링크가 여는 탭
     assert set(re.findall(r'data-tab="([^"]+)"', _html(app))) <= set(labels)
     assert any('pcTabLinks' in h.proto.body and h.proto.unsafe_allow_javascript for h in app.get('html'))
@@ -423,7 +427,7 @@ def test_without_same_product_trades_the_page_has_no_tabs_and_keeps_its_heading(
     app.session_state["home_unified_search_result"] = state
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert [t.label for t in app.tabs] == ["가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
+    assert _tab_names(app) == ["가격정보", "다른 모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
     assert "비슷한 품목 거래" in " ".join(e.label for e in app.tabs[0].expander)
     assert "이 모델과 같은 제품으로 확인된 나라장터 거래가 없습니다." in _texts(app.info)
     assert "견적 조건 · 자료 기준" in [e.label for e in app.expander]
@@ -463,7 +467,7 @@ def test_quote_field_comes_before_the_no_trade_box_even_without_a_market() -> No
 
 def test_a_supplier_pick_goes_to_the_first_tab_and_a_year_pick_stays() -> None:
     source = PAGE.read_text(encoding="utf-8")
-    assert 'table_actions_ui.remember_tab_target(quote_key, tabs_key, "가격정보")' in source
+    assert 'table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_titles[0])' in source
     year_branch = source.index('if field == "year":')
     supplier_branch = source.index("else:\n                table_actions_ui.set_filter(result_key, supplier=values[index])", year_branch)
     assert "show_trade_tab" not in source[year_branch:supplier_branch]
@@ -492,7 +496,7 @@ def test_market_main_keeps_reference_basis_outside_model_conclusion_and_fills_sp
     assert "넣으면 판정과 그림 속 위치가 나옵니다" not in html
     assert "cm-reference-heading" not in html and "pc-spy" not in html
     assert "모델명이 적힌 나라장터 거래가 없습니다" not in html
-    assert [t.label for t in app.tabs] == ["가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
+    assert _tab_names(app) == ["가격정보", "다른 모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
     assert "계산 기준" in _tab_texts(app.tabs[0])
     assert "category-market-status-v1" in _tab_texts(app.tabs[5])
     assert "purchase-safety-diagnostic-v1" in html

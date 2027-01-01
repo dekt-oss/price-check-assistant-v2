@@ -26,7 +26,8 @@ from purchase_price.ui import theme
 
 FIVE_SECTIONS_V1 = True
 SIX_TABS_V1 = True  # 표식: 유지보수 탭
-RESULT_TABS = ("가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전")
+TAB_COUNTS_V1 = True  # 표식: 탭 제목 건수와 「다른 모델」
+RESULT_TABS = ("가격정보", "다른 모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전")
 
 RESULT_BOARD_V1 = True
 # C안 PR 2b: 근거 구역이 탭 네 개로 묶였다. 배포 전부터 떠 있던 프로세스의 옛 모듈을 다시 읽게 하는 표식.
@@ -49,6 +50,12 @@ PLOT_MAX_TRADES = 300
 
 def _won(value: Decimal | None) -> str:
     return f"{value:,.0f}원" if value is not None else "미확인"
+
+
+def tab_title(name: str, count: int | None) -> str:
+    """탭 제목. 건수를 모르면(None) 이름만."""
+
+    return name if count is None else f"{name} ({count:,})"
 
 
 # ── 판정 줄 ──
