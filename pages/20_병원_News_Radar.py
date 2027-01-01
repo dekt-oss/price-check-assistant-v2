@@ -497,4 +497,4 @@ if subscriber_store is not None:
         except subs.SubscriptionError as exc:
             st.warning(str(exc))
         else:
-            st.success("신청을 받았습니다. 10분 안에 확인 메일이 갑니다. 메일 속 링크를 눌러 주세요.")
+            st.success("신청을 받았습니다. 확인 메일은 2시간마다 보냅니다(밤 10시 뒤 신청은 다음 날 아침 6시쯤). 메일 속 링크를 눌러 주세요.")
