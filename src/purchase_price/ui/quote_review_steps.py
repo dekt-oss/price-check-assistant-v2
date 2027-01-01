@@ -26,7 +26,11 @@ from purchase_price.services.quote_extraction_diagnostics import (
     diagnose_quote_extraction,
     diagnose_quote_extraction_error,
 )
-from purchase_price.services.quote_upload_security import temporary_quote_upload, upload_fingerprint
+from purchase_price.services.quote_upload_security import (
+    QuoteUploadTooLarge,
+    temporary_quote_upload,
+    upload_fingerprint,
+)
 from purchase_price.services.runtime_readiness import ocr_runtime_readiness
 from purchase_price.services.unified_search_intent import lookup_identity_with_model_alias
 from purchase_price.ui.mapping_requests import register_mapping_request
@@ -122,6 +126,7 @@ QUOTE_REVIEW_ACCEPTANCE_V3 = True
 QUOTE_REVIEW_MFDS_INDEX_V1 = True
 # #395: imports lookup_identity_with_model_alias; reload after unified_search_intent.
 QUOTE_MODEL_ALIAS_V1 = True
+QUOTE_UPLOAD_LIMITS_V1 = True
 READ_ERROR_SESSION_KEY = "quote_review_read_error_v1"
 
 _READ_ERROR_BY_KIND = {
@@ -166,7 +171,8 @@ def _store_extraction(uploaded_file, state: QuoteReviewState, *, show_error: boo
         state.extraction = None
         state.file_fingerprint = None
         state.items = []
-        message = friendly_read_error(uploaded_file.name)
+        too_large = isinstance(exc, QuoteUploadTooLarge)
+        message = str(exc) if too_large else friendly_read_error(uploaded_file.name)
         st.session_state[READ_ERROR_SESSION_KEY] = message
         if show_error:
             st.error(message)

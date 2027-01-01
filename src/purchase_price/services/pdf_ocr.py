@@ -16,6 +16,7 @@ _DEFAULT_DPI = 220
 _DEFAULT_LANGUAGES = "kor+eng"
 _MAX_OCR_PAGES = 12
 _OCR_TIMEOUT_SECONDS = 30
+_MAX_RENDER_EDGE_PIXELS = 4000
 
 
 class PdfOcrUnavailableError(RuntimeError):
@@ -37,6 +38,12 @@ class PdfOcrResult:
     @property
     def saw_text(self) -> bool:
         return any(page.text.strip() for page in self.pages)
+
+
+def render_scale(page, dpi: int) -> float:
+    """Scale for `dpi`, lowered so the longer page edge stays within the pixel limit."""
+
+    return min(dpi / 72, _MAX_RENDER_EDGE_PIXELS / max(page.get_size()))
 
 
 def _as_sequence(data: Mapping[str, object], key: str) -> Sequence[object]:
@@ -149,7 +156,7 @@ def run_local_pdf_ocr(
             page = document[page_index]
             bitmap = None
             try:
-                bitmap = page.render(scale=dpi / 72)
+                bitmap = page.render(scale=render_scale(page, dpi))
                 image = bitmap.to_pil()
                 try:
                     with configured_pytesseract(
