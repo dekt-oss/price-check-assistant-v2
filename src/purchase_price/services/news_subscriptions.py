@@ -5,13 +5,14 @@ Flow
    ``immediate`` (우리병원 기사, within about 10 minutes) and/or ``daily`` (매일 아침 병원 동향 요약).
    The app stores a *pending* record; it never sends mail itself.
 2. The 10-minute collector job emails a confirmation link (``?confirm=<token>``) to new pending
-   records. Only after the owner of the address clicks it does the record become *confirmed*.
-3. Every alert and digest email carries an unsubscribe link (``?unsubscribe=<token>``); clicking it
-   deletes the record.
+   records. Only after the owner of the address opens it and presses the button on the page does the
+   record become *confirmed*.
+3. Every alert and digest email carries an unsubscribe link (``?unsubscribe=<token>``); pressing the button
+   on the page it opens deletes the record.
 
 Storage is one small JSON object per address under ``subscribers/v1/`` in a dedicated R2 bucket
 (``SUBSCRIBER_R2_*``), so the public app's write key cannot touch the evidence bucket. Records
-hold only the address, choices, tokens and timestamps. Unconfirmed records are removed after 7 days.
+hold only the address, choices, tokens and timestamps. Unconfirmed records are removed after 24 hours.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ PREF_LABELS = {PREF_IMMEDIATE: "우리병원 기사 즉시 알림", PREF_DAILY: 
 STATUS_PENDING = "pending"
 STATUS_CONFIRMED = "confirmed"
 PREFIX = "subscribers/v1/"
-PENDING_TTL = timedelta(days=7)
+PENDING_TTL = timedelta(hours=24)
 MAX_REQUESTS_PER_DAY = 3
 MAX_PENDING_TOTAL = 50
 
@@ -331,10 +332,10 @@ def confirmation_mail(subscriber: Subscriber, page_url: str) -> tuple[str, str]:
             "병원 News Radar 이메일 알림 신청을 받았습니다.",
             f"신청 내용: {chosen}",
             "",
-            "본인이 신청하셨다면 아래 링크를 눌러 확인해 주세요. 확인 전에는 알림을 보내지 않습니다.",
+            "본인이 신청하셨다면 아래 링크를 열고 '알림 받기 확인' 단추를 눌러 주세요. 확인 전에는 알림을 보내지 않습니다.",
             f"{page_url}?confirm={subscriber.confirm_link_token}",
             "",
-            "신청하지 않으셨다면 이 메일을 무시하세요. 7일 뒤 신청 정보가 자동으로 지워집니다.",
+            "신청하지 않으셨다면 이 메일을 무시하세요. 24시간 뒤 신청 정보가 자동으로 지워집니다.",
         ]
     )
     return subject, body
