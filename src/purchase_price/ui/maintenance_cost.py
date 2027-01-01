@@ -19,6 +19,7 @@ from purchase_price.ui.model_trace import safe_url
 from purchase_price.ui.theme import esc, pill_html
 
 MAINTENANCE_CONDITIONS_V1 = True
+MAINTENANCE_ALL_KINDS_V1 = True
 NO_DATA = "자료가 없습니다."
 LOAD_FAILED = "지금은 유지보수 자료를 불러오지 못했습니다."
 FEW = "계약이 적어 참고만 하세요"
@@ -32,10 +33,12 @@ _WIDTHS = {"계약일": 90, "병원": 130, "계약명": 195, "조건 파일": 70
            "업체": 120, "출처": 65, "원문": 50}
 _NOTICE_WIDTHS = {"공고일": 90, "병원": 170, "공고명": 440, "과업지시서": 80, "계약조건": 80, "내역서": 70, "공고": 50}
 _NOTICE_LINKS = {"과업지시서": "work_url", "계약조건": "terms_url", "내역서": "detail_url", "공고": "url"}
-# Condition comparison of CT and MRI notices; each list of widths fits the 1,030px table.
-_PARTS = {"CT": {"튜브": "tube", "디텍터": "detector"}, "MRI": {"마그넷": "magnet", "헬륨": "helium"}}
+# Condition comparison of the notices; each list of widths fits the 1,030px table. Other kinds have no part columns.
+_PARTS = {**dict.fromkeys(("CT", "엑스선촬영장치", "유방촬영장치", "혈관조영장치", "감마카메라·PET"),
+                          {"튜브": "tube", "디텍터": "detector"}),
+          "MRI": {"마그넷": "magnet", "헬륨": "helium"}}
 _COMPARE_WIDTHS = {"공고일": 95, "병원": 120, "공고명": 180, "튜브": 70, "디텍터": 70, "마그넷": 70, "헬륨": 70,
-                   "가동률": 80, "수리 착수": 85, "정기점검": 75, "1대 1년(원)": 100, "과업지시서": 80, "계약조건": 70}
+                   "가동률": 80, "수리 착수": 85, "정기점검": 75, "1대 1년(원)": 100, "1년(원)": 100, "과업지시서": 80, "계약조건": 70}
 _COMPARE_FORMATS = {"가동률": ("uptime", "{}% 이상"), "수리 착수": ("response_hours", "{}시간 이내"),
                     "정기점검": ("visits", "연 {}회")}
 _COMPARE_CAPTION = "공고에 첨부된 파일에서 자동으로 읽은 값입니다. —는 파일에서 찾지 못한 것이니 계약 전 원문을 확인하세요."
@@ -133,7 +136,7 @@ def comparison_rows(rows: Sequence[Mapping[str, Any]], kind: str) -> list[dict[s
         if row.get("repeat"):
             continue
         values = row.get("conditions") or {}
-        cells = {name: values.get(item) for name, item in _PARTS[kind].items()}
+        cells = {name: values.get(item) for name, item in _PARTS.get(kind, {}).items()}
         for name, (item, form) in _COMPARE_FORMATS.items():
             value = values.get(item)
             cells[name] = form.format(value) if isinstance(value, int) else value
@@ -142,7 +145,7 @@ def comparison_rows(rows: Sequence[Mapping[str, Any]], kind: str) -> list[dict[s
             "병원": hospital_name(row.get("org") or "") or None,
             "공고명": row.get("name") or None,
             **cells,
-            "1대 1년(원)": row.get("yearly"),
+            "1년(원)" if kind == "PACS" else "1대 1년(원)": row.get("yearly"),
             "과업지시서": safe_url(row.get("work_url")) or safe_url(row.get("detail_url")),
             "계약조건": safe_url(row.get("terms_url")),
         })
@@ -164,7 +167,7 @@ def tube_cost_line(table: Sequence[Mapping[str, Any]]) -> str:
 def comparison_summary(table: Sequence[Mapping[str, Any]], kind: str) -> list[str]:
     """The items above the comparison, counted from its rows; an item without any value is left out."""
     parts = []
-    for name in _PARTS[kind]:
+    for name in _PARTS.get(kind, {}):
         count = Counter(row[name] for row in table)
         if count["포함"] or count["제외"]:
             parts.append(f"{name} 포함 {count['포함']:,}건 · 제외 {count['제외']:,}건")
@@ -181,7 +184,7 @@ def comparison_summary(table: Sequence[Mapping[str, Any]], kind: str) -> list[st
 
 def _comparison(table: Sequence[Mapping[str, Any]], kind: str, *, own: bool) -> None:
     st.markdown(f"##### {kind} 유지보수 조건 비교 {len(table):,}건")
-    cost = tube_cost_line(table) if kind == "CT" else ""
+    cost = tube_cost_line(table) if "튜브" in _PARTS.get(kind, {}) else ""
     body = f'<div class="mc-line">{cost}</div>' if cost else ""
     parts = comparison_summary(table, kind)
     if parts:
@@ -193,7 +196,7 @@ def _comparison(table: Sequence[Mapping[str, Any]], kind: str, *, own: bool) -> 
     columns = {}
     for name in table[0]:
         width = _COMPARE_WIDTHS[name]
-        if name == "1대 1년(원)":
+        if name.endswith("1년(원)"):
             columns[name] = st.column_config.NumberColumn(name, format="localized", width=width)
         elif name in ("과업지시서", "계약조건"):
             columns[name] = st.column_config.LinkColumn(name, display_text="열기", width=width)
@@ -291,7 +294,7 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
         _table(shown, per=per)
 
     compared = []
-    if kind in _PARTS and any(row.get("conditions") for row in notices):
+    if kind and any(row.get("conditions") for row in notices):
         compared = comparison_rows(notices, kind)
     if compared:
         _comparison(compared, kind, own=bool(found.get("model_notices")))

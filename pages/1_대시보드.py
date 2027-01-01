@@ -458,6 +458,7 @@ _UI_RUNTIME_MARKERS = (
     # 2027-01-01 유지보수 탭(서비스 먼저, 그것을 쓰는 화면 모듈 나중).
     ("purchase_price.services.maintenance_cost", "MAINTENANCE_CONDITIONS_V1"),
     ("purchase_price.ui.maintenance_cost", "MAINTENANCE_CONDITIONS_V1"),
+    ("purchase_price.ui.maintenance_cost", "MAINTENANCE_ALL_KINDS_V1"),
     ("purchase_price.ui.theme", "SIX_TABS_V1"),
     ("purchase_price.ui.result_board", "SIX_TABS_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),

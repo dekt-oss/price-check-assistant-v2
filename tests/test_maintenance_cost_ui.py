@@ -120,14 +120,23 @@ def test_comparison_rows_and_summary():
     assert view.comparison_summary(view.comparison_rows(rows, "MRI"), "MRI")[0] == "마그넷 포함 1건 · 제외 0건"
 
 
-def test_comparison_replaces_the_file_table_for_ct_and_mri_only():
+def test_comparison_replaces_the_file_table_when_a_notice_has_conditions():
     notice = {**_notice(), "conditions": {"uptime": 95}}
     found = {"model_rows": [], "kind_rows": [], "model_notices": [], "kind_notices": [notice]}
     app, text = _run(found, ["CT"], None)
     assert len(app.dataframe) == 1 and "CT 유지보수 조건 비교 1건" in text and "세부조건 파일" not in text
     assert 'data-conditions="1"' in text and "튜브" in app.dataframe[0].value.columns
     assert "가동률 95% 이상 1건" in text
-    text = _run(found, ["유방촬영용엑스선장치"], None)[1]
+    app, text = _run(found, ["유방촬영용엑스선장치"], None)
+    assert "유방촬영장치 유지보수 조건 비교 1건" in text and "튜브" in app.dataframe[0].value.columns
+    app, text = _run(found, ["초음파영상진단장치"], None)
+    columns = app.dataframe[0].value.columns
+    assert "초음파영상진단장치 유지보수 조건 비교 1건" in text and "가동률 95% 이상 1건" in text
+    assert "튜브" not in columns and "마그넷" not in columns
+    app, text = _run(found, ["의료영상저장전송장치"], None)
+    assert "1년(원)" in app.dataframe[0].value.columns and "1대" not in text
+    bare = {**found, "kind_notices": [_notice()]}
+    text = _run(bare, ["CT"], None)[1]
     assert "세부조건 파일 1건" in text and "조건 비교" not in text and 'data-conditions="0"' in text
 
 
