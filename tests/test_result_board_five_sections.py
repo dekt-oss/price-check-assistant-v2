@@ -13,7 +13,7 @@ from purchase_price.services import category_market as cm
 from purchase_price.services.track_b_db_quote_comparison import TrackBReferenceCandidate
 from purchase_price.ui import award_history, spec_conditions
 
-LABELS = ["가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
+LABELS = ["가격정보", "다른 모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def render(state):
     app.session_state["home_unified_search_result"] = state
     app.run()
     assert not app.exception, [str(e.value) for e in app.exception]
-    assert [t.label for t in app.tabs] == LABELS
+    assert [t.label.split(" (")[0] for t in app.tabs] == LABELS
     def walk(node):
         yield node
         for child in getattr(node, 'children', {}).values():
@@ -151,3 +151,15 @@ def test_reference_price_without_any_priced_trade_does_not_promise_one(market):
     outside = _texts(_outside_tabs(render({**_state(None, source=[]), "category_market": empty})))
     assert "이 제품군에도 1대 가격을 계산할 거래가 없습니다" in outside
     assert "시세를 보여줍니다" not in outside
+
+
+@pytest.mark.parametrize("direct", [False, True])
+def test_tab_titles_count_what_the_tabs_list(market, direct):
+    state = _state("6500000", source=None if direct else [])
+    state["category_market"] = market
+    titles = [t.label for t in render(state).tabs]
+    # 직접 거래: 거래 6건, 다른 모델 2개(AX1·AX2). 없으면 제품군 거래 3건, 모델 등록 수는 식약처 자료가 없어 0 → 숫자 없음.
+    assert titles[0] == ("가격정보 (6)" if direct else "가격정보 (3)")
+    assert titles[1] == ("다른 모델 (2)" if direct else "다른 모델")
+    assert titles[2] == "구매·납품 (2)"
+    assert titles[5] == "허가·안전"

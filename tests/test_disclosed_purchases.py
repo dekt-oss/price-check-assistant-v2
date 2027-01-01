@@ -250,3 +250,16 @@ def test_middle_value_only_when_models_are_close():
     assert "가운데 값 <b>200원</b> · 최저 ~ 최고 100원 ~ 400원 (대수가 적힌 3건)" in view.price_line(rows(100, 200, 400))
     wide = view.price_line(rows(100, 200, 401))
     assert "가운데 값 <b>" not in wide and "기종 차이가 커서" in wide
+
+
+def test_has_rows_matches_what_the_tab_draws(monkeypatch):
+    from purchase_price.ui import disclosed_purchases as view
+
+    def has_rows(found):
+        monkeypatch.setattr(view.maintenance_ui, "snapshot_path", lambda: "x")
+        monkeypatch.setattr(view.service, "lookup", lambda *a, **k: found)
+        return view.has_rows(item_names=["MRI"], model=None, trades=[])
+
+    assert has_rows({"model_rows": [], "kind_rows": [_purchase("MRI", 1_000)]})
+    assert not has_rows({"model_rows": [], "kind_rows": []})
+    assert not has_rows(None)

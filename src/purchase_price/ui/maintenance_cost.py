@@ -20,6 +20,7 @@ from purchase_price.ui.theme import esc, pill_html
 
 MAINTENANCE_CONDITIONS_V1 = True
 MAINTENANCE_ALL_KINDS_V1 = True
+TAB_COUNTS_V1 = True  # 표식: 탭 제목용 count()
 NO_DATA = "자료가 없습니다."
 LOAD_FAILED = "지금은 유지보수 자료를 불러오지 못했습니다."
 FEW = "계약이 적어 참고만 하세요"
@@ -129,6 +130,13 @@ def _notices(rows: Sequence[Mapping[str, Any]], *, caption: str) -> None:
     st.dataframe(table, hide_index=True, row_height=36, placeholder="—", column_config=columns)
 
 
+def _compared(notices: Sequence[Mapping[str, Any]], kind: str | None) -> list[dict[str, Any]]:
+    """The comparison lines the tab shows instead of the notice files; empty when no notice has conditions."""
+    if kind and any(row.get("conditions") for row in notices):
+        return comparison_rows(notices, kind)
+    return []
+
+
 def comparison_rows(rows: Sequence[Mapping[str, Any]], kind: str) -> list[dict[str, Any]]:
     """One line per notice; a repeated notice of the same conditions is left out."""
     out = []
@@ -235,7 +243,20 @@ def render(*, item_names: Iterable[str | None], model: str | None = None, key: s
         _marker("none", 0)
 
 
-def _render(item_names: Iterable[str | None], model: str | None) -> None:
+def count(*, item_names: Iterable[str | None], model: str | None = None) -> int | None:
+    """What the tab lists, for its title: contracts, or notices when there is no contract. None if unreadable."""
+
+    try:
+        _, kind, _, _, _, shown, repairs, notices = _select(item_names, model)
+        return len(shown) + len(repairs) or len(_compared(notices, kind) or notices)
+    except Exception as exc:  # noqa: BLE001 - never breaks the result
+        logging.getLogger(__name__).warning("%s", type(exc).__name__)
+        return None
+
+
+def _select(item_names: Iterable[str | None], model: str | None) -> tuple:
+    """(model, kind, found, maintenance, scope, shown contracts, shown repairs, notices) of the tab."""
+
     if model and not re.search(r"\d", model) and service.item_kind(model):
         # "PACS" typed as a model is the kind of device itself.
         item_names, model = [*item_names, model], None
@@ -247,7 +268,12 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
     scope = "model" if maintenance["model"] else "kind" if maintenance["kind"] else "none"
     shown = maintenance.get(scope, [])
     notices = found.get("model_notices") or found.get("kind_notices") or []
-    priced = scope != "none" or bool(repairs["model"] or repairs["kind"])  # any contract at all
+    return model, kind, found, maintenance, scope, shown, repairs["model"] or repairs["kind"], notices
+
+
+def _render(item_names: Iterable[str | None], model: str | None) -> None:
+    model, kind, found, maintenance, scope, shown, repairs, notices = _select(item_names, model)
+    priced = scope != "none" or bool(repairs)  # any contract at all
     if not priced and not notices:
         st.caption(NO_DATA)
         _marker(scope, 0)
@@ -293,20 +319,17 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
         st.markdown(f"##### {title} {len(shown):,}건")
         _table(shown, per=per)
 
-    compared = []
-    if kind and any(row.get("conditions") for row in notices):
-        compared = comparison_rows(notices, kind)
+    compared = _compared(notices, kind)
     if compared:
         _comparison(compared, kind, own=bool(found.get("model_notices")))
     elif notices:
         _notices(notices, caption="검색한 모델의 공고입니다" if found.get("model_notices") else
                  f"같은 종류 장비({kind}) 공고입니다. 부품 포함 여부, 수리 착수 시간, 가동률 같은 조건을 확인할 수 있습니다.")
 
-    repair_scope = "model" if repairs["model"] else "kind"
-    if repairs[repair_scope]:
-        st.markdown(f"##### 수리·부품 교체 사례 {len(repairs[repair_scope]):,}건")
-        st.caption("검색한 모델 기준" if repair_scope == "model" else f"{kind} 전체 기준")
-        _table(repairs[repair_scope], per=per, repair=True)
+    if repairs:
+        st.markdown(f"##### 수리·부품 교체 사례 {len(repairs):,}건")
+        st.caption("검색한 모델 기준" if any(r["sort"] == "수리·부품" for r in found["model_rows"]) else f"{kind} 전체 기준")
+        _table(repairs, per=per, repair=True)
 
     vendors = service.top_vendors(maintenance["kind"])
     if vendors:

@@ -473,6 +473,10 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.theme", "PRICE_COLUMNS_V2"),
     ("purchase_price.services.category_market", "ACCELERATOR_PARTS_V1"),
     ("purchase_price.ui.category_market", "ACCELERATOR_PARTS_V1"),
+    # 2027-01-01 탭 제목의 건수와 「다른 모델」 탭 이름.
+    ("purchase_price.ui.maintenance_cost", "TAB_COUNTS_V1"),
+    ("purchase_price.ui.result_board", "TAB_COUNTS_V1"),
+    ("purchase_price.ui.disclosed_purchases", "TAB_COUNTS_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
@@ -1858,6 +1862,19 @@ def _render_result_market(market, *, part: str, key: str, records, model_count_n
     )
 
 
+def _market_tab_counts(
+    market: category_market_service.CategoryMarket,
+) -> tuple[int | None, int | None, int | None]:
+    """(가격정보, 다른 모델, 구매·납품) of a screen that shows the 같은 품목 시장; None = no number."""
+
+    empty = None if market.equipment else 0
+    return (
+        market.level.count or empty,
+        sum(not model.current for model in market.models) or None,
+        len(market.suppliers) or empty,
+    )
+
+
 def _build_overview_state(
     raw_search: str,
     identity: MfdsIdentityLookup,
@@ -2163,20 +2180,37 @@ def _render_overview(state: dict[str, Any]) -> None:
         if market is not None:
             st.markdown(result_board_ui.price_line_html(market.level, unit=market.level.unit, reference=True),
                         unsafe_allow_html=True)
+        maintenance_names = [*([code.name for code in market.codes] if market is not None else []), heading]
+        if market is not None:
+            price_count, models_count, buyers_count = _market_tab_counts(market)
+            award = _award_history(code.code for code in market.codes)
+            spec_count = len(award[0]) if award else None
+        else:
+            model_count = len(result_summary_ui.overview_model_rows(crosslinks))
+            price_count = buyers_count = spec_count = 0
+            models_count = model_count or (None if all_models else 0)
+        # 병원 공시 구매도 가격정보 탭에 보이므로 그때는 (0)을 붙이지 않는다.
+        if price_count == 0 and disclosed_purchases_ui.has_rows(
+                item_names=maintenance_names, model=None, trades=market.trades if market is not None else []):
+            price_count = None
+        counts = (
+            price_count, models_count, buyers_count, spec_count,
+            maintenance_cost_ui.count(item_names=maintenance_names), None,
+        )
+        tab_titles = [result_board_ui.tab_title(name, n) for name, n in zip(result_board_ui.RESULT_TABS, counts)]
         with st.container(key="rl_result"):
             price_tab, models_tab, buyers_tab, specs_tab, maintenance_tab, safety_tab = table_actions_ui.result_tabs(
-                result_board_ui.RESULT_TABS, result_key=category_market_ui.filter_result_key(f"overview::{heading}"),
+                tab_titles, result_key=category_market_ui.filter_result_key(f"overview::{heading}"),
                 tabs_key=f"overview_tabs::{heading}",
             )
         table_actions_ui.remember_tab_target(category_market_ui.filter_result_key(f"overview::{heading}"),
-                                            f"overview_tabs::{heading}", "구매·납품")
-        names = [code.name for code in market.codes] if market is not None else []
+                                            f"overview_tabs::{heading}", tab_titles[2])
         with price_tab:
             if market is not None:
                 _render_result_market(market, part="prices", key=f"overview::{heading}", records=records)
             else:
                 st.caption("자료가 없습니다.")
-            disclosed_purchases_ui.render(item_names=[*names, heading], model=None,
+            disclosed_purchases_ui.render(item_names=maintenance_names, model=None,
                                          trades=market.trades if market is not None else [],
                                          key=f"overview::{heading}")
         with buyers_tab:
@@ -2185,7 +2219,7 @@ def _render_overview(state: dict[str, Any]) -> None:
             else:
                 st.caption("자료가 없습니다.")
         with maintenance_tab:
-            maintenance_cost_ui.render(item_names=[*names, heading], key=f"overview::{heading}")
+            maintenance_cost_ui.render(item_names=maintenance_names, key=f"overview::{heading}")
         with safety_tab:
             st.markdown("##### 분류번호·등급별")
             if class_rows:
@@ -5182,17 +5216,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
     draw_lead()
     reference_price_slot = st.empty()
     result_area = st.container(key="rl_result")
-    with result_area:
-        tabs_key = f"workspace_price_tabs::{quote_key}::{period_choice.label}"
-        table_actions_ui.remember_tab_target(quote_key, tabs_key, "가격정보")
-        trade_tab, models_tab, supplier_tab, spec_tab, maintenance_tab, safety_tab = table_actions_ui.result_tabs(
-            result_board_ui.RESULT_TABS,
-            result_key=category_market_ui.filter_result_key(quote_key) if market_main else quote_key,
-            tabs_key=tabs_key,
-        )
-        # Category supplier choices filter only the buyers table in this same tab.
-        table_actions_ui.remember_tab_target(category_market_ui.filter_result_key(quote_key), tabs_key, "구매·납품")
-        st.html(_TAB_LINK_SCRIPT, unsafe_allow_javascript=True)
     # P2a: seconds from the start of this render to the conclusion card (hidden, for timing runs).
     st.markdown(
         f'<span id="purchase-render-timings-v1" data-card="{monotonic() - render_started:.3f}" '
@@ -5218,6 +5241,66 @@ def _render_search_result(state: dict[str, Any]) -> None:
         _same_item_timing_marker_html(state, when=same_item_when, render_started=render_started),
         unsafe_allow_html=True,
     )
+
+    # Tab titles are fixed when st.tabs runs, so each count is read here with what its tab body uses.
+    own_name, own_code = (
+        product_identity_ui.detail_class_of(strict_comparison_candidates(state["track_b"]))
+        if any_direct else (None, None)
+    )
+    codes = ([code.code for code in category_market.codes] if category_market is not None and not fallback_used
+             else [own_code] if own_code else [])
+    award = _award_history(codes)
+    item_names = [
+        own_name,
+        *([code.name for code in category_market.codes]
+          if category_market is not None and not fallback_used else []),
+        identity_product,
+    ]
+    searched_model = str(getattr(query, "model_name", "") or "") or str(heading)
+    no_price_data = track_b.status in {"unavailable", "not_ingested"}
+    if market_main:
+        price_count, models_count, buyers_count = _market_tab_counts(category_market)
+        if entry_error_rows and not price_count:
+            price_count = None
+    else:
+        price_count = (
+            None if no_price_data or (entry_error_rows and not direct_rows) else len(direct_rows)
+        )
+        buyers_count = (
+            None if no_price_data else len(result_board_ui.supplier_ranking(supplier_rows(track_b)))
+        )
+        others = (
+            len(result_board_ui.similar_models(category_market, **board_model)[1])
+            if use_board and category_market is not None else 0
+        )
+        # Other lists of this tab (same-품목 table, 비슷한 이름) are only counted when there is nothing at all.
+        nothing = not (
+            category_market is not None or mfds_procurement_crosslinks or identity_known or state.get("peer_models")
+            or (not any_direct and (state.get("model_alternatives") or {}).get("suggestions"))
+        )
+        models_count = others or (0 if nothing else None)
+    # 병원 공시 구매도 가격정보 탭에 보이므로 그때는 (0)을 붙이지 않는다.
+    if price_count == 0 and disclosed_purchases_ui.has_rows(
+            item_names=item_names, model=searched_model,
+            trades=category_market.trades if category_market is not None else []):
+        price_count = None
+    spec_count = len(award[0]) if award else 0 if not codes and research_status in {"pending", "failure"} else None
+    counts = (
+        price_count, models_count, buyers_count, spec_count,
+        maintenance_cost_ui.count(item_names=item_names, model=searched_model), None,
+    )
+    tab_titles = [result_board_ui.tab_title(name, n) for name, n in zip(result_board_ui.RESULT_TABS, counts)]
+    with result_area:
+        tabs_key = f"workspace_price_tabs::{quote_key}::{period_choice.label}"
+        table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_titles[0])
+        trade_tab, models_tab, supplier_tab, spec_tab, maintenance_tab, safety_tab = table_actions_ui.result_tabs(
+            tab_titles,
+            result_key=category_market_ui.filter_result_key(quote_key) if market_main else quote_key,
+            tabs_key=tabs_key,
+        )
+        # Category supplier choices filter only the buyers table in this same tab.
+        table_actions_ui.remember_tab_target(category_market_ui.filter_result_key(quote_key), tabs_key, tab_titles[2])
+        st.html(_TAB_LINK_SCRIPT, unsafe_allow_javascript=True)
 
     mfds_live_count_note = ""
     if isinstance(mfds, MfdsWorkspaceResult) and mfds.status == "success" and mfds.records:
@@ -5522,16 +5605,9 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 identity_known=identity_known, query=query,
             )
         with spec_tab:
-            own_name, own_code = (
-                product_identity_ui.detail_class_of(strict_comparison_candidates(state["track_b"]))
-                if any_direct else (None, None)
-            )
-            codes = ([code.code for code in category_market.codes] if category_market is not None and not fallback_used
-                     else [own_code] if own_code else [])
             if codes:
                 with st.container(key="rl_sec_spec"):
                     spec_conditions_ui.render(codes, expanded=True)
-            award = _award_history(codes)
             if award:
                 try:
                     with st.container(key="rl_sec_award"):
@@ -5541,13 +5617,6 @@ def _render_search_result(state: dict[str, Any]) -> None:
                     logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
             if not codes and not award:
                 st.caption("자료가 없습니다.")
-        item_names = [
-            own_name,
-            *([code.name for code in category_market.codes]
-              if category_market is not None and not fallback_used else []),
-            identity_product,
-        ]
-        searched_model = str(getattr(query, "model_name", "") or "") or str(heading)
         with maintenance_tab:
             maintenance_cost_ui.render(item_names=item_names, model=searched_model, key=quote_key)
         # 가격정보 탭 맨 아래: the item names are known only here.

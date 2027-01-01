@@ -149,3 +149,22 @@ def test_tube_cost_needs_three_priced_rows_on_both_sides():
     line = view.tube_cost_line(rows("포함", 100, 200, 900, None) + rows("제외", 10, 20, 30, 40))
     assert "튜브 포함 <b>200원</b>(3건) · 튜브 제외 <b>25원</b>(4건)" in line and "<small>" in line
     assert view.tube_cost_line(rows("포함", 100, 200, 900) + rows("제외", 10, 20, None)) == ""
+
+
+def test_count_is_what_the_tab_lists(monkeypatch):
+    from purchase_price.ui import maintenance_cost as view
+
+    def count(found):
+        monkeypatch.setattr(view, "snapshot_path", lambda: "x" if found is not None else None)
+        monkeypatch.setattr(view.service, "lookup", lambda *a, **k: found)
+        return view.count(item_names=["CT"], model="X100")
+
+    rows = [_row("가", 1_000_000), _row("수리건", None, "수리·부품")]
+    assert count({"model_rows": [], "kind_rows": rows, "kind_notices": [_notice()]}) == 2
+    assert count({"model_rows": [], "kind_rows": [], "kind_notices": [_notice()]}) == 1
+    # The comparison leaves out a repeated notice, so the title does too.
+    compared = {**_notice(), "conditions": {"uptime": 95}}
+    assert count({"model_rows": [], "kind_rows": [], "kind_notices": [compared, {**compared, "repeat": 1}]}) == 1
+    assert count(None) == 0
+    monkeypatch.setattr(view, "snapshot_path", lambda: 1 / 0)
+    assert view.count(item_names=["CT"]) is None
