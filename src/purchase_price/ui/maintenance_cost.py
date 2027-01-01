@@ -16,7 +16,7 @@ from purchase_price.services import maintenance_cost as service
 from purchase_price.ui.model_trace import safe_url
 from purchase_price.ui.theme import esc, pill_html
 
-MAINTENANCE_V2 = True
+MAINTENANCE_V3 = True
 NO_DATA = "자료가 없습니다."
 LOAD_FAILED = "지금은 유지보수 자료를 불러오지 못했습니다."
 FEW = "계약이 적어 참고만 하세요"
@@ -132,6 +132,9 @@ def render(*, item_names: Iterable[str | None], model: str | None = None, key: s
 
 
 def _render(item_names: Iterable[str | None], model: str | None) -> None:
+    if model and not re.search(r"\d", model) and service.item_kind(model):
+        # "PACS" typed as a model is the kind of device itself.
+        item_names, model = [*item_names, model], None
     kind = next((found for name in item_names if (found := service.item_kind(name))), None)
     path = snapshot_path()
     found = service.lookup(path, kind=kind, model=model) if path else {"model_rows": [], "kind_rows": []}
