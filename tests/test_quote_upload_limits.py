@@ -64,20 +64,41 @@ def test_render_scale_is_lowered_only_for_large_pages() -> None:
     assert render_scale(Page(2000, 8000), 220) == 0.5
 
 
-def test_excel_reading_stops_at_the_row_limit_and_says_so(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("limit", ["_MAX_SHEET_ROWS", "_MAX_SHEETS"])
+def test_excel_over_the_row_or_sheet_limit_is_rejected_not_cut(monkeypatch, tmp_path, limit) -> None:
     from openpyxl import Workbook
 
-    from purchase_price.services import quote_extraction_core as core
+    from purchase_price.services import quote_extraction as extraction
 
     workbook = Workbook()
     for index in range(5):
         workbook.active.append([f"row {index}"])
+    workbook.create_sheet("second")
+    workbook.create_sheet("third")
     workbook.save(tmp_path / "quote.xlsx")
-    monkeypatch.setattr(core, "_MAX_SHEET_ROWS", 3)
+    monkeypatch.setattr(extraction._core, limit, 2)
+    # 머리글을 찾는 동안 읽는 행이 한도보다 많아야 한다
+    with pytest.raises(security.QuoteUploadTooLarge):
+        extraction.extract_quote_file(tmp_path / "quote.xlsx")
 
-    result = core.extract_excel_quote(tmp_path / "quote.xlsx")
 
-    assert any("3행까지만" in warning for warning in result.warnings)
+def test_legacy_excel_sheet_count_is_checked_before_sheets_are_loaded(monkeypatch, tmp_path) -> None:
+    import xlrd
+
+    from purchase_price.services import quote_extraction as extraction
+
+    class Workbook:
+        nsheets = 21
+
+        def sheets(self):
+            raise AssertionError("sheets were loaded")
+
+        def release_resources(self) -> None:
+            pass
+
+    monkeypatch.setattr(xlrd, "open_workbook", lambda *args, **kwargs: Workbook())
+    with pytest.raises(security.QuoteUploadTooLarge):
+        extraction.extract_quote_file(tmp_path / "quote.xls")
 
 
 def test_reader_is_told_why_a_large_file_was_refused(monkeypatch) -> None:
