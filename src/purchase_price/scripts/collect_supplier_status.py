@@ -1,6 +1,6 @@
 """국세청 사업자 상태(계속·휴업·폐업)를 업체 연락처 자료용 JSONL 로 받는다. PC 에서 손으로 돌린다.
 
-키는 환경변수 DATA_GO_KR_SERVICE_KEY 만 쓴다. 키·사업자번호·URL·응답 원문은 출력하거나 저장하지 않는다.
+키는 환경변수 G2B_RESEARCH_SERVICE_KEY 만 쓴다. 키·사업자번호·URL·응답 원문은 출력하거나 저장하지 않는다.
 """
 
 from __future__ import annotations
@@ -82,9 +82,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--targets", required=True, type=Path, help="target_biznos.json")
     parser.add_argument("--out", required=True, type=Path, help="결과 JSONL")
     args = parser.parse_args(argv)
-    key = os.environ.get("DATA_GO_KR_SERVICE_KEY", "").strip()
+    key = os.environ.get("G2B_RESEARCH_SERVICE_KEY", "").strip()
     if not key:
-        print("DATA_GO_KR_SERVICE_KEY 환경변수가 없습니다.", file=sys.stderr)
+        print("G2B_RESEARCH_SERVICE_KEY 환경변수가 없습니다.", file=sys.stderr)
         return 2
     try:
         with httpx.Client(timeout=30) as client:

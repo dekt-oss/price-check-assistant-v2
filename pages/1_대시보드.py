@@ -249,17 +249,17 @@ _TRACK_B_RUNTIME_MARKERS = (
 # was started before the deploy keeps the old copies (the page updates, its imports do not), so the
 # cards would show the new layout with the old developer words.
 _UI_RUNTIME_MARKERS = (
-    # 2027-01-01: 병원 공시 구매의 모델 칸과 계약 상세 (의존 순서대로).
-    ("purchase_price.ui.table_actions", "PURCHASE_DETAIL_V1"),
-    ("purchase_price.services.maintenance_cost", "PURCHASE_DETAIL_V1"),
-    ("purchase_price.services.disclosed_purchases", "PURCHASE_DETAIL_V2"),
-    ("purchase_price.ui.disclosed_purchases", "PURCHASE_DETAIL_V4"),
     # 2027-01-01: 폐업·휴업 딱지(서비스 -> 화면, 쓰이는 모듈 -> 쓰는 모듈).
     ("purchase_price.services.supplier_contact", "CLOSED_BADGE_V1"),
     ("purchase_price.ui.supplier_contact", "CLOSED_BADGE_V1"),
     ("purchase_price.ui.result_board", "CLOSED_BADGE_V1"),
     ("purchase_price.ui.category_market", "CLOSED_BADGE_V1"),
     ("purchase_price.ui.trade_ledger", "CLOSED_BADGE_V1"),
+    # 2027-01-01: 병원 공시 구매의 모델 칸과 계약 상세 (의존 순서대로).
+    ("purchase_price.ui.table_actions", "PURCHASE_DETAIL_V1"),
+    ("purchase_price.services.maintenance_cost", "PURCHASE_DETAIL_V1"),
+    ("purchase_price.services.disclosed_purchases", "PURCHASE_DETAIL_V2"),
+    ("purchase_price.ui.disclosed_purchases", "PURCHASE_DETAIL_V4"),
     # 2026-12-30: 판매사 연락처(조달청 사용자정보 + 낙찰자료 보완).
     ("purchase_price.services.supplier_contact", "SUPPLIER_CONTACT_V1"),
     ("purchase_price.ui.supplier_contact", "SUPPLIER_CONTACT_V2"),

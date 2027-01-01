@@ -58,7 +58,7 @@ def test_collect_splits_by_100_and_accepts_both_key_forms(tmp_path, monkeypatch,
 @pytest.mark.parametrize("failure", ["http401", "timeout", "not_ok"])
 def test_collect_failure_keeps_old_file_and_hides_key(tmp_path, monkeypatch, capsys, failure) -> None:
     monkeypatch.setattr(collector, "PAUSE_SECONDS", 0)
-    monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY", KEY)
+    monkeypatch.setenv("G2B_RESEARCH_SERVICE_KEY", KEY)
     calls = []
 
     def handler(request):
