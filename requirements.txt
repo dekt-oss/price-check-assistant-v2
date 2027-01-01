@@ -1,3 +1,6 @@
+# Revision 2027-01-01i: restart for the hospital disclosure purchases.
+# Revision 2027-01-01h: restart for the yearly price and recent purchase columns.
+# Revision 2027-01-01g: restart for the condition comparison of all device kinds.
 # Revision 2027-01-01f: restart for the comparison column widths.
 # Revision 2027-01-01e: restart for the MRI and CT condition comparison.
 # Revision 2027-01-01d: restart for condition files in the maintenance tab.

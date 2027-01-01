@@ -22,9 +22,11 @@ SCHEMA = 'maintenance-cost-sqlite-v1'
 PREFIX = 'derived/v1/maintenance-cost'
 STATE_NAME = 'maintenance-cost-current'
 MAINTENANCE_CONDITIONS_V1 = True
+DISCLOSED_PURCHASES_V1 = True  # build(purchases=)
 _COLUMNS = ('source', 'org', 'name', 'sort', 'amount', 'units', 'days', 'yearly', 'signed', 'vendor', 'url', 'doc_url')
 _NOTICE_COLUMNS = ('id', 'posted', 'org', 'name', 'work_url', 'terms_url', 'detail_url', 'url',
                    'conditions', 'yearly', 'repeat')
+_PURCHASE_COLUMNS = ('org', 'name', 'amount', 'units', 'bundle', 'signed', 'vendor')
 # Condition files of a notice, in the order that wins when one file names several.
 _CONDITIONS = (('work', re.compile(r'과업|과\s*제\s*지시|시방서|규격서|사양서|내용서|설명서')),
                ('terms', re.compile(r'특수\s*(\(일반\)\s*)?조건|특약|계약\s*조건|유의\s*사항')),
@@ -125,7 +127,8 @@ def _database(path):
         yield db
 
 
-def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Sequence[Mapping] = ()) -> dict:
+def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Sequence[Mapping] = (),
+          purchases: Sequence[Mapping] = ()) -> dict:
     """Write the public columns atomically; every vendor passes clean_vendor. Notices without a file are left out."""
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=output.name + '.', suffix='.tmp', dir=output.parent)
@@ -145,6 +148,9 @@ def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Se
                 CREATE TABLE contract_kinds(contract_id INTEGER, kind TEXT);
                 CREATE INDEX contract_kinds_kind ON contract_kinds(kind);
                 CREATE INDEX contract_kinds_contract ON contract_kinds(contract_id);
+                CREATE TABLE purchases(id INTEGER PRIMARY KEY, org TEXT, name TEXT, amount INTEGER, units INTEGER,
+                                       bundle INTEGER, signed TEXT, vendor TEXT);
+                CREATE TABLE purchase_kinds(purchase_id INTEGER, kind TEXT);
             ''')
             for number, row in enumerate(rows, 1):
                 values = {**row, 'vendor': clean_vendor(row.get('vendor'))}
@@ -160,6 +166,13 @@ def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Se
                            (number, *(values.get(column) for column in _NOTICE_COLUMNS[1:])))
                 db.executemany('INSERT INTO notice_kinds VALUES (?,?)',
                                [(number, kind) for kind in notice.get('kinds') or ()])
+            for number, purchase in enumerate(purchases, 1):
+                values = {**purchase, 'vendor': clean_vendor(purchase.get('vendor')),
+                          'bundle': int(bool(purchase.get('bundle')))}
+                db.execute(f'INSERT INTO purchases VALUES ({",".join("?" * (len(_PURCHASE_COLUMNS) + 1))})',
+                           (number, *(values.get(column) for column in _PURCHASE_COLUMNS)))
+                db.executemany('INSERT INTO purchase_kinds VALUES (?,?)',
+                               [(number, kind) for kind in purchase.get('kinds') or ()])
             result = dict(schema=SCHEMA, data_as_of=data_as_of, contracts=len(rows))
             db.executemany('INSERT INTO meta VALUES (?,?)', [(k, str(v)) for k, v in result.items()])
             db.commit()
