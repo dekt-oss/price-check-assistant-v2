@@ -69,3 +69,8 @@ def test_table_shortens_only_the_shown_names():
     assert view.hospital_name("가상공단") == "가상공단"
     row = _row("A", 1, vendor="주식회사 가상코리아, (주)가상메디칼")
     assert view.table_rows([row], per="1대 1년(원)")[0]["업체"] == "가상코리아, 가상메디칼"
+
+
+def test_kind_word_typed_as_a_model_shows_the_kind():
+    _app, text = _run({"model_rows": [], "kind_rows": [_row("다른", 1_000_000)]}, [None], "PACS")
+    assert "PACS 전체 기준입니다." in text and "찾지 못했습니다" not in text and "1대" not in text
