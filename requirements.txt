@@ -1,3 +1,4 @@
+# Revision 2027-01-01j: restart so the stacked recent purchase column is not indented.
 # Revision 2027-01-01h: restart for the yearly price and recent purchase columns.
 # Revision 2027-01-01d: restart for condition files in the maintenance tab.
 # Revision 2027-01-01c: restart for PACS and other kind words in the maintenance tab.
