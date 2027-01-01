@@ -902,6 +902,7 @@ def choose_period(
 
 # Runtime marker: the dashboard reloads a retained copy that lacks the period URL helpers.
 PERIOD_URL_V1 = True
+YEAR_TABLE_BLANK_V1 = True  # 표식: 연도별 표의 빈 '다른 단위 거래' 열을 뺀다
 PERIOD_URL_PARAM = "period"
 PERIOD_URL_TOKENS: tuple[tuple[str, str], ...] = (
     ("최근 3년", "3y"),
@@ -1008,6 +1009,10 @@ def year_summary_rows(
                 "다른 단위 거래(건)": other or None,
             }
         )
+    if not any(row["다른 단위 거래(건)"] for row in output):
+        # An all-empty column shows "None" in every cell of the grid.
+        for row in output:
+            del row["다른 단위 거래(건)"]
     return output
 
 
