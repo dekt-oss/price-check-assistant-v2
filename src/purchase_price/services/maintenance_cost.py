@@ -23,10 +23,27 @@ PREFIX = 'derived/v1/maintenance-cost'
 STATE_NAME = 'maintenance-cost-current'
 MAINTENANCE_CONDITIONS_V1 = True
 DISCLOSED_PURCHASES_V1 = True  # build(purchases=)
+PURCHASE_DETAIL_V1 = True  # purchases with model and contract detail
 _COLUMNS = ('source', 'org', 'name', 'sort', 'amount', 'units', 'days', 'yearly', 'signed', 'vendor', 'url', 'doc_url')
 _NOTICE_COLUMNS = ('id', 'posted', 'org', 'name', 'work_url', 'terms_url', 'detail_url', 'url',
                    'conditions', 'yearly', 'repeat')
-_PURCHASE_COLUMNS = ('org', 'name', 'amount', 'units', 'bundle', 'signed', 'vendor')
+_PURCHASE_COLUMNS = ('org', 'name', 'amount', 'units', 'bundle', 'signed', 'vendor', 'content', 'period', 'estimate',
+                     'dept', 'why', 'model', 'maker', 'model_source', 'notice_no', 'notice_url', 'specs', 'bidders',
+                     'org_page')
+# 계약내용 that says nothing the name does not.
+_EMPTY_CONTENT = re.compile(r'(위)?(계약)?(건)?명(과|와|을)?(같음|동일|참조|상동)|상동|물품(구매)?|수의|수의시담|의료기기|의료비품|의료장비(구매|구입)?'
+                            r'|입찰후수의시담|기타연구비용|기타계약수의')
+
+
+def clean_content(content, name) -> str:
+    """계약내용 for the detail window; empty when it repeats the name, is a generic word or carries an account."""
+    def bare(text):
+        return re.sub(r'\W|계약', '', text or '')
+
+    text = (content or '').strip()
+    if '계좌' in text or not bare(text) or bare(text) == bare(name) or _EMPTY_CONTENT.fullmatch(re.sub(r'\W', '', text)):
+        return ''
+    return text
 # Condition files of a notice, in the order that wins when one file names several.
 _CONDITIONS = (('work', re.compile(r'과업|과\s*제\s*지시|시방서|규격서|사양서|내용서|설명서')),
                ('terms', re.compile(r'특수\s*(\(일반\)\s*)?조건|특약|계약\s*조건|유의\s*사항')),
@@ -149,7 +166,10 @@ def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Se
                 CREATE INDEX contract_kinds_kind ON contract_kinds(kind);
                 CREATE INDEX contract_kinds_contract ON contract_kinds(contract_id);
                 CREATE TABLE purchases(id INTEGER PRIMARY KEY, org TEXT, name TEXT, amount INTEGER, units INTEGER,
-                                       bundle INTEGER, signed TEXT, vendor TEXT);
+                                       bundle INTEGER, signed TEXT, vendor TEXT, content TEXT, period TEXT,
+                                       estimate INTEGER, dept TEXT, why TEXT, model TEXT, maker TEXT,
+                                       model_source TEXT, notice_no TEXT, notice_url TEXT, specs TEXT, bidders TEXT,
+                                       org_page TEXT);
                 CREATE TABLE purchase_kinds(purchase_id INTEGER, kind TEXT);
             ''')
             for number, row in enumerate(rows, 1):
@@ -168,7 +188,13 @@ def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Se
                                [(number, kind) for kind in notice.get('kinds') or ()])
             for number, purchase in enumerate(purchases, 1):
                 values = {**purchase, 'vendor': clean_vendor(purchase.get('vendor')),
-                          'bundle': int(bool(purchase.get('bundle')))}
+                          'bundle': int(bool(purchase.get('bundle'))),
+                          'content': clean_content(purchase.get('content'), purchase.get('name')),
+                          'specs': json.dumps(purchase.get('specs') or [], ensure_ascii=False),
+                          # a bidder that may be a person is left out
+                          'bidders': json.dumps([[rank, company, amount] for rank, vendor, amount
+                                                 in purchase.get('bidders') or ()
+                                                 if (company := clean_vendor(vendor))], ensure_ascii=False)}
                 db.execute(f'INSERT INTO purchases VALUES ({",".join("?" * (len(_PURCHASE_COLUMNS) + 1))})',
                            (number, *(values.get(column) for column in _PURCHASE_COLUMNS)))
                 db.executemany('INSERT INTO purchase_kinds VALUES (?,?)',
@@ -211,7 +237,7 @@ def _matches(db, table: str, link: str, order: str, kind: str | None, pattern) -
             row['conditions'] = json.loads(row.get('conditions') or '{}')
             row.setdefault('yearly', None)
             row.setdefault('repeat', 0)
-    return ([r for r in rows if pattern and pattern.search(r['name'] or '')
+    return ([r for r in rows if pattern and (pattern.search(r['name'] or '') or pattern.search(r.get('model') or ''))
              and not (kind and kinds.get(r['id']) and kind not in kinds[r['id']])],
             [r for r in rows if kind in kinds.get(r['id'], ())])
 
