@@ -259,6 +259,9 @@ def test_only_a_contract_name_cell_opens_and_resets_the_table():
     state["b::v0"] = {"selection": {"rows": [], "cells": [(1, "계약명")]}}
     callback()
     assert opened == [1] and state["b::version"] == 1
+    state["b::v1"] = {"selection": {"rows": [], "cells": [(0, "모델")]}}
+    callback()
+    assert opened == [1, 0]
 
 
 def test_middle_value_only_when_models_are_close():
@@ -271,6 +274,21 @@ def test_middle_value_only_when_models_are_close():
     assert "가운데 값 <b>200원</b> · 최저 ~ 최고 100원 ~ 400원 (대수가 적힌 3건)" in view.price_line(rows(100, 200, 400))
     wide = view.price_line(rows(100, 200, 401))
     assert "가운데 값 <b>" not in wide and "기종 차이가 커서" in wide
+
+
+def test_a_known_model_shows_although_the_trade_above_overlaps():
+    trade = SimpleNamespace(institution="가상병원", total_amount=Decimal(1_000), unit_price=Decimal(1_000),
+                            quantity=Decimal(1), transaction_date="2026-01-01")
+    rows = [_purchase("MRI 도입", 1_000), {**_purchase("MRI 구매", 1_000), "model": "AB-1"}]
+    for scope in ("model_rows", "kind_rows"):
+        found = {"model_rows": [], "kind_rows": [], scope: rows}
+        app, text = _run(found, ["MRI"], "AB-1", [SimpleNamespace(trade=trade)])
+        assert list(app.dataframe[0].value["계약명"]) == ["MRI 구매"]
+        assert "모델을 아는 계약은 위 거래와 겹쳐도 보입니다." in text
+
+
+def test_repair_words_are_not_a_purchase():
+    assert h.classify("(세종)[장비수선비] ESU battrey pack", 5_000_000) is None
 
 
 def test_has_rows_matches_what_the_tab_draws(monkeypatch):

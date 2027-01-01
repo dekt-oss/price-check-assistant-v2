@@ -252,8 +252,8 @@ _UI_RUNTIME_MARKERS = (
     # 2027-01-01: 병원 공시 구매의 모델 칸과 계약 상세 (의존 순서대로).
     ("purchase_price.ui.table_actions", "PURCHASE_DETAIL_V1"),
     ("purchase_price.services.maintenance_cost", "PURCHASE_DETAIL_V1"),
-    ("purchase_price.services.disclosed_purchases", "PURCHASE_DETAIL_V1"),
-    ("purchase_price.ui.disclosed_purchases", "PURCHASE_DETAIL_V3"),
+    ("purchase_price.services.disclosed_purchases", "PURCHASE_DETAIL_V2"),
+    ("purchase_price.ui.disclosed_purchases", "PURCHASE_DETAIL_V4"),
     # 2026-12-30: 판매사 연락처(조달청 사용자정보 + 낙찰자료 보완).
     ("purchase_price.services.supplier_contact", "SUPPLIER_CONTACT_V1"),
     ("purchase_price.ui.supplier_contact", "SUPPLIER_CONTACT_V2"),
