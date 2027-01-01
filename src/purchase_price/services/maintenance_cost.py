@@ -192,6 +192,12 @@ def _matches(db, table: str, link: str, order: str, kind: str | None, pattern) -
     kinds: dict[int, set[str]] = {}
     for row_id, name in db.execute(f'SELECT {link}, kind FROM {table}_kinds'):
         kinds.setdefault(row_id, set()).add(name)
+    if table == 'notice':  # here, once per row: both returned lists share the dicts
+        for row in rows:
+            # A snapshot from before the condition comparison has none of these columns.
+            row['conditions'] = json.loads(row.get('conditions') or '{}')
+            row.setdefault('yearly', None)
+            row.setdefault('repeat', 0)
     return ([r for r in rows if pattern and pattern.search(r['name'] or '')
              and not (kind and kinds.get(r['id']) and kind not in kinds[r['id']])],
             [r for r in rows if kind in kinds.get(r['id'], ())])
@@ -207,11 +213,6 @@ def lookup(path, *, kind: str | None, model: str | None) -> dict[str, list[dict]
         model_notices, kind_notices = ([], []) if old else _matches(db, 'notice', 'notice_id', 'posted', kind, pattern)
     for row in (*model_rows, *kind_rows):
         row.setdefault('doc_url', None)
-    # A snapshot from before the condition comparison has none of the three columns.
-    for row in (*model_notices, *kind_notices):
-        row['conditions'] = json.loads(row.get('conditions') or '{}')
-        row.setdefault('yearly', None)
-        row.setdefault('repeat', 0)
     return {'model_rows': model_rows, 'kind_rows': kind_rows,
             'model_notices': model_notices, 'kind_notices': kind_notices}
 
