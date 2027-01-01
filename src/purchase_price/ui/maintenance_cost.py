@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import logging
+import re
 import tempfile
-from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -14,10 +14,9 @@ import streamlit as st
 from purchase_price.config import get_settings
 from purchase_price.services import maintenance_cost as service
 from purchase_price.ui.model_trace import safe_url
-from purchase_price.ui.number_columns import number_column_config
 from purchase_price.ui.theme import esc, pill_html
 
-MAINTENANCE_V1 = True
+MAINTENANCE_V2 = True
 NO_DATA = "자료가 없습니다."
 LOAD_FAILED = "지금은 유지보수 자료를 불러오지 못했습니다."
 FEW = "계약이 적어 참고만 하세요"
@@ -25,6 +24,10 @@ NOTE = (
     "나라장터 계약과 병원 공시 기준 · 부품비 포함 여부는 계약마다 달라 원문 확인이 필요합니다. "
     "병원 공시는 계약기간이 없어 1년 비용 계산에 넣지 않았습니다. 견적 판정에는 쓰지 않습니다."
 )
+# Pixels; the ten columns fit the 1,030px table at 1440px.
+_WIDTHS = {"계약일": 90, "병원": 150, "계약명": 215, "대수": 50, "기간": 55, "계약금액(원)": 100, "업체": 145,
+           "출처": 70, "원문": 50}
+_CORPORATION = re.compile(r"^.*?공단\s*([가-힣]{2,}.*?(?:병원|의료원).*)$")
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-maintenance-cost"
 _CSS = """<style>
 .mc-nums {display:flex; flex-wrap:wrap; gap:12px 24px; align-items:flex-end; border-bottom:1px solid var(--pc-border); padding-bottom:16px; word-break:keep-all; overflow-wrap:anywhere;}
@@ -33,9 +36,10 @@ _CSS = """<style>
 .mc-value {font-size:18px; color:var(--pc-text);}
 .mc-main {flex:1 1 220px;}
 .mc-main .mc-value {font-size:30px; font-weight:800; letter-spacing:-.5px;}
+.mc-line:last-child {padding-bottom:16px;}
 .mc-line {padding-top:12px; font-size:14.5px; word-break:keep-all; overflow-wrap:anywhere;}
 .mc-line small {font-size:12.5px; color:var(--pc-muted);}
-@media (max-width:600px) {.mc-main {flex-basis:100%;} .mc-nums > .mc-main + div {border-left:0; padding-left:0;}}
+@media (max-width:600px) {.mc-main {flex-basis:100%;} .mc-nums > div + div {border-left:0; padding-left:0;}}
 </style>"""
 
 
@@ -58,6 +62,12 @@ def _period(days: int | None) -> str | None:
     return f"{months // 12}년" if months % 12 == 0 else f"{months}개월"
 
 
+def hospital_name(org: str) -> str:
+    """"…공단 일산병원" shows as "일산병원"; the stored name is unchanged."""
+    found = _CORPORATION.match(org)
+    return found[1] if found else org
+
+
 def table_rows(rows: Sequence[Mapping[str, Any]], *, per: str, repair: bool = False) -> list[dict[str, Any]]:
     out = []
     for row in rows:
@@ -66,12 +76,12 @@ def table_rows(rows: Sequence[Mapping[str, Any]], *, per: str, repair: bool = Fa
         }
         out.append({
             "계약일": row.get("signed") or None,
-            "병원": row.get("org") or None,
+            "병원": hospital_name(row.get("org") or "") or None,
             "계약명": row.get("name") or None,
             **yearly,
             "계약금액(원)": row.get("amount"),
             **({} if repair else {per: row.get("yearly")}),
-            "업체": row.get("vendor") or None,
+            "업체": ", ".join(service.company_names(row.get("vendor"))) or None,
             "출처": row.get("source") or None,
             "원문": safe_url(row.get("url")),
         })
@@ -80,9 +90,15 @@ def table_rows(rows: Sequence[Mapping[str, Any]], *, per: str, repair: bool = Fa
 
 def _table(rows, *, per: str, repair: bool = False) -> None:
     table = table_rows(rows, per=per, repair=repair)
-    links = {"원문": st.column_config.LinkColumn("원문", display_text="열기")}
-    st.dataframe(table, hide_index=True, row_height=36, placeholder="—",
-                 column_config=number_column_config(table, links))
+    columns = {}
+    for name, width in {**_WIDTHS, per: 100}.items():
+        if name in ("대수", "계약금액(원)", per):
+            columns[name] = st.column_config.NumberColumn(name, format="localized", width=width)
+        elif name == "원문":
+            columns[name] = st.column_config.LinkColumn(name, display_text="열기", width=width)
+        else:
+            columns[name] = st.column_config.TextColumn(name, width=width)
+    st.dataframe(table, hide_index=True, row_height=36, placeholder="—", column_config=columns)
 
 
 def _numbers(label: str, stats: Mapping[str, Any], *, spread: Sequence[tuple[str, str]]) -> str:
@@ -172,7 +188,7 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
         st.caption("검색한 모델 기준" if repair_scope == "model" else f"{kind} 전체 기준")
         _table(repairs[repair_scope], per=per, repair=True)
 
-    vendors = Counter(r["vendor"] for r in maintenance["kind"] if r["vendor"]).most_common(6)
+    vendors = service.top_vendors(maintenance["kind"])
     if vendors:
         st.markdown(f"##### {kind} 유지보수를 많이 맡은 업체")
         _html('<div class="pc-chips">' + "".join(pill_html(f"{name} {count:,}건") for name, count in vendors) + "</div>")
