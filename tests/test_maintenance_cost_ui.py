@@ -99,3 +99,19 @@ def test_notices_show_without_contracts_and_are_left_out_without_notices():
     assert "자료가 없습니다." not in text and "1년 비용" not in text.split("나라장터 계약과")[0]
     app, text = _run({"model_rows": [], "kind_rows": [_row("다른", 1_000_000)]}, ["CT"], None)
     assert "세부조건 파일" not in text and 'data-files="0"' in text
+
+
+def test_count_is_what_the_tab_lists(monkeypatch):
+    from purchase_price.ui import maintenance_cost as view
+
+    def count(found):
+        monkeypatch.setattr(view, "snapshot_path", lambda: "x" if found is not None else None)
+        monkeypatch.setattr(view.service, "lookup", lambda *a, **k: found)
+        return view.count(item_names=["CT"], model="X100")
+
+    rows = [_row("가", 1_000_000), _row("수리건", None, "수리·부품")]
+    assert count({"model_rows": [], "kind_rows": rows, "kind_notices": [_notice()]}) == 2
+    assert count({"model_rows": [], "kind_rows": [], "kind_notices": [_notice()]}) == 1
+    assert count(None) == 0
+    monkeypatch.setattr(view, "snapshot_path", lambda: 1 / 0)
+    assert view.count(item_names=["CT"]) is None
