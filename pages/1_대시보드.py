@@ -342,6 +342,7 @@ _UI_RUNTIME_MARKERS = (
     # UX v1.1 P2b: alias registries cached per file (grading read the CSVs once per row).
     ("purchase_price.services.product_matching", "ALIAS_REGISTRY_CACHE_V1"),
     ("purchase_price.services.search_routing", "COMMON_ITEM_NAMES_V1"),
+    ("purchase_price.services.search_routing", "COMMON_ITEM_NAMES_V2"),
     # 회수 조회가 이름으로 가져다 쓰는 응답 해석기를 먼저 다시 읽는다.
     ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_BUDGET_V1"),
