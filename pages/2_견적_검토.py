@@ -13,6 +13,12 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.track_b_db_quote_comparison", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_live_gap_fill", "ORIGIN_COUNTRIES_V1"),
     ("purchase_price.services.track_b_quote_with_live", "ORIGIN_COUNTRIES_V1"),
+    # 2027-01-01: 폐업·휴업 딱지(서비스 -> 화면, 쓰이는 모듈 -> 쓰는 모듈).
+    ("purchase_price.services.supplier_contact", "CLOSED_BADGE_V1"),
+    ("purchase_price.ui.supplier_contact", "CLOSED_BADGE_V1"),
+    ("purchase_price.ui.result_board", "CLOSED_BADGE_V1"),
+    ("purchase_price.ui.category_market", "CLOSED_BADGE_V1"),
+    ("purchase_price.ui.trade_ledger", "CLOSED_BADGE_V1"),
     # 2026-12-27: 단위 규칙을 가져다 쓰는 모듈은 의존 순서대로 다시 읽는다.
     ("purchase_price.services.price_entry_check", "MACHINE_UNITS_V1"),
     ("purchase_price.services.category_market", "MACHINE_UNITS_V1"),

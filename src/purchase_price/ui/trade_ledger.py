@@ -13,6 +13,7 @@ from typing import Any
 from purchase_price.ui import result_board, result_summary, table_actions, theme
 
 TRADE_LEDGER_V5 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
+CLOSED_BADGE_V1 = True
 MAX_ROWS = 300
 FIRST_ROWS = 10
 SORTS = ("최신순", "싼 순", "비싼 순")
@@ -155,9 +156,11 @@ def render_conditions(rows, *, summary, quote, quote_key, period_label):
     return shown, ids, order
 
 
-def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None) -> str:
+def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None, contacts=None) -> str:
     if not rows:
         return '<p class="pc-ledger-empty">이 조건에 맞는 거래가 없습니다.</p>'
+    from purchase_price.ui import supplier_contact as contact_ui
+
     token = "ledger-" + hashlib.sha256(key.encode()).hexdigest()[:16]
     priced_units = {result_summary.unit_key(row.get("단위")) for row in rows if row.get("원천기록") in priced_ids}
     priced_units.add(result_summary.unit_key(main_unit))  # 걸러 보면 가격에 쓴 거래가 목록에 없을 수 있다
@@ -183,12 +186,14 @@ def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None) -> 
         if priced_units and unit_id and unit_id not in priced_units:
             reason = f"단위가 달라({unit}) 가격 계산에서 뺌"
         excluded = f'<small class="pc-ledger-out">{text(reason)}</small>' if row.get("원천기록") not in priced_ids else ""
+        badge = contact_ui.closed_badge_html(contact_ui.get_contact(contacts, name(row.get("판매처"))))
+        badge = f"<br>{badge}" if badge else ""
         lines.append(
             f'<label class="pc-ledger-row{" pc-ledger-extra" if i >= FIRST_ROWS else ""}" data-index="{i}">'
             f'<input type="radio" name="{token}" value="{i}" aria-label="{text(row.get("거래일"))} {text(row.get("구매처"))} 거래 상세">'
             f'<span>{text(row.get("거래일"))}</span><span><b>{text(row.get("구매처"))}</b>'
             f'<small>{text(row.get("사업명"))}</small></span><span>{qty}</span><span><b>{price}</b>{excluded}</span>'
-            f'<span>{text(row.get("판매처"))}</span></label>'
+            f'<span>{text(row.get("판매처"))}{badge}</span></label>'
         )
         fields = [("거래일", row.get("거래일")), ("기관", row.get("구매처")), ("사업명", row.get("사업명")),
                   ("납품업체", row.get("판매처")),
@@ -197,7 +202,8 @@ def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None) -> 
         url = result_summary._g2b_url(row.get("원천기록"))
         details.append(f'<article class="pc-ledger-detail" data-index="{i}"><strong>{price}</strong>'
                        f'<p>1{text(unit)} 기준{excluded}</p><dl>'
-                       + "".join(f'<div><dt>{label}</dt><dd>{text(value)}</dd></div>' for label, value in fields)
+                       + "".join(f'<div><dt>{label}</dt><dd>{text(value)}{badge if label == "납품업체" else ""}</dd></div>'
+                                  for label, value in fields)
                        + '</dl>' + (f'<a href="{theme.esc(url)}" target="_blank" rel="noopener">나라장터 원문 ↗</a>' if url else "") + '</article>')
     rules = "".join(f'#{token}:has(.pc-ledger-row[data-index="{i}"] input:checked) .pc-ledger-detail[data-index="{i}"]{{display:block}}' for i in range(len(shown)))
     more = (f'<label class="pc-ledger-more"><input type="checkbox" aria-label="거래 더 보기">'
