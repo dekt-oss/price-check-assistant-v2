@@ -26,7 +26,7 @@ HOSPITAL_INDEX_PREFIX = "derived/v1/track-b-hospital"
 HOSPITAL_INDEX_SCHEMA = "track-b-hospital-sqlite-v1"
 POINTER_SCHEMA = "track-b-hospital-index-pointer-v1"
 # Bump when the copied rows or columns change: the next publisher run then uploads a new copy.
-HOSPITAL_INDEX_VERSION = "track-b-hospital-index-v1"
+HOSPITAL_INDEX_VERSION = "track-b-hospital-index-v2"
 CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-equipment-radar"
 
 _TABLE = "track_b_delivery_lines"
@@ -42,6 +42,13 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _order_key(row: tuple[Any, ...]) -> tuple[str, str] | None:
+    """Same order key as purchase_deliveries._latest_lines (its _clean); None when both parts are empty."""
+
+    key = (" ".join(str(row[10] or "").split()), " ".join(str(row[11] or "").split()))
+    return key if key[0] or key[1] else None
+
+
 def build(source: Path, destination: Path) -> dict[str, int]:
     """Write the copy of ``source`` to ``destination``. Same source, same content (rows are sorted)."""
 
@@ -52,12 +59,19 @@ def build(source: Path, destination: Path) -> dict[str, int]:
         types = {row[1]: row[2] for row in src.execute(f"PRAGMA table_info({_TABLE})")}
         dst.execute(f"CREATE TABLE {_TABLE} ({', '.join(f'{c} {types[c]}'.strip() for c in _COLUMNS)})")
         # All periods, conflicts and cancelled / changed orders stay: the readers decide (latest order wins).
+        # An order is copied whole when any of its lines names a hospital, so a newest change order with an
+        # empty or non-hospital institution still hides the older ones exactly like in the full index.
+        rows = src.execute(
+            f"SELECT {', '.join(_COLUMNS)} FROM {_TABLE} WHERE detail_code>='42' AND detail_code<'43'"
+        ).fetchall()
+        keys = [_order_key(row) for row in rows]
+        hospital_orders = {
+            key for row, key in zip(rows, keys) if key and purchase_notices.is_hospital(str(row[1] or ""))
+        }
         lines = [
             row
-            for row in src.execute(
-                f"SELECT {', '.join(_COLUMNS)} FROM {_TABLE} WHERE detail_code>='42' AND detail_code<'43'"
-            )
-            if purchase_notices.is_hospital(str(row[1] or ""))
+            for row, key in zip(rows, keys)
+            if (key in hospital_orders if key else purchase_notices.is_hospital(str(row[1] or "")))
         ]
         lines.sort(key=lambda row: tuple("" if value is None else str(value) for value in row))
         dst.executemany(f"INSERT INTO {_TABLE} VALUES ({', '.join('?' for _ in _COLUMNS)})", lines)
@@ -125,13 +139,14 @@ def publish(
             **counts,
         },
     )
+    result: dict[str, Any] = {"status": "PUBLISHED", "index_key": ref.key, "stored_bytes": ref.stored_bytes, **counts}
     previous_key = pointer.get("key") if isinstance(pointer, Mapping) else None
     if previous_key and previous_key != ref.key:
         try:
             artifact_store.delete(str(previous_key))
-        except Exception:  # noqa: BLE001 - the new pointer is live; a stale copy is only wasted space
-            pass
-    return {"status": "PUBLISHED", "index_key": ref.key, "stored_bytes": ref.stored_bytes, **counts}
+        except Exception as error:  # noqa: BLE001 - the new pointer is live; a stale copy is only wasted space
+            result["cleanup_error"] = type(error).__name__  # type name only: messages may carry addresses
+    return result
 
 
 def hospital_snapshot(settings: Any, cache_dir: Path = CACHE_DIR) -> tuple[Path | None, dict[str, Any] | None]:

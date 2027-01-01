@@ -337,3 +337,46 @@ def test_collection_job_can_import_the_module_and_the_sync_script_without_pandas
     )
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0 and "IMPORT OK" in done.stdout, done.stderr
+
+
+def test_an_order_is_copied_whole_when_its_newest_change_order_has_no_hospital_institution(tmp_path: Path) -> None:
+    source = _source(tmp_path / "full.sqlite")
+    with sqlite3.connect(source) as db:  # D-CANCEL 최신 차수(취소)의 수요기관이 비었다
+        db.execute(
+            "UPDATE track_b_delivery_lines SET demand_institution=NULL "
+            "WHERE delivery_request_number='D-CANCEL' AND change_order_number=1"
+        )
+    copy = tmp_path / "copy.sqlite"
+    hospital_index.build(source, copy)
+    assert len([row for row in _table(copy) if row[0] == "D-CANCEL"]) == 2
+    assert deliveries.read_deliveries(copy, today=TODAY) == deliveries.read_deliveries(source, today=TODAY)
+    assert [r["delivery_request_number"] for r in deliveries.read_deliveries(copy, today=TODAY)] == ["D-OK"]
+
+
+def test_a_failed_cleanup_of_the_previous_copy_is_reported_by_type_only(tmp_path: Path) -> None:
+    source = _source(tmp_path / "full.sqlite")
+    events: list = []
+    state, artifacts = RecordingState(events=events), RecordingArtifacts(tmp_path / "up", events)
+    assert "cleanup_error" not in _publish(state, artifacts, source, "a" * 64)
+
+    def refuse(_key: str) -> None:
+        raise PermissionError("secret-host.example")
+
+    artifacts.delete = refuse
+    result = _publish(state, artifacts, source, "b" * 64)
+    assert result["status"] == "PUBLISHED" and result["cleanup_error"] == "PermissionError"
+    assert "secret-host" not in str(result)
+
+
+def test_an_empty_pointer_is_an_error_and_never_falls_back_to_the_full_index(tmp_path: Path, monkeypatch) -> None:
+    from purchase_price.storage import r2_state
+    from purchase_price.services import track_b_r2_quote_index
+
+    full = []
+    monkeypatch.setattr(track_b_r2_quote_index, "_local_index_snapshot", lambda settings: full.append(1))
+    monkeypatch.setattr(
+        r2_state.R2OperationalStateStore, "from_settings", classmethod(lambda cls, settings: SimpleNamespace(read_json=lambda name: {}))
+    )
+    with pytest.raises(KeyError):
+        hospital_index.hospital_snapshot(object(), tmp_path)
+    assert full == []

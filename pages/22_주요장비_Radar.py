@@ -17,6 +17,7 @@ import streamlit as st
 
 # 재시작 없는 배포: Home.py 가 옛 ui.equipment_radar 를 먼저 읽어 두므로, 표식이 없는 옛 모듈은 의존 순서대로 다시 읽는다.
 _RUNTIME_MARKERS = (
+    ("purchase_price.services.equipment_radar", "EMPTY_POINTER_IS_ERROR_V1"),
     ("purchase_price.services.track_b_hospital_index", "HOSPITAL_INDEX_VERSION"),
     ("purchase_price.services.equipment_trends", "HOLDINGS_V1"),
     ("purchase_price.services.equipment_trends", "TRENDS_COMPARE_V2"),
@@ -29,7 +30,7 @@ _RUNTIME_MARKERS = (
     ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V4"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V3"),
     ("purchase_price.services.bed_comparison", "BED_COMPARISON_V1"),
-    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V3"),
+    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V4"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)

@@ -20,7 +20,7 @@ from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import theme
 from purchase_price.ui.number_columns import number_column_config
 
-BED_COMPARE_VIEW_V3 = True
+BED_COMPARE_VIEW_V4 = True
 
 BY_HOSPITAL = "병원 기준"
 BY_EQUIPMENT = "장비 기준"
