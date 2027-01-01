@@ -18,6 +18,7 @@ from purchase_price.ui import table_actions
 from purchase_price.ui.theme import esc
 
 DISCLOSED_PURCHASES_V1 = True
+TAB_COUNTS_V1 = True  # 표식: 탭 제목용 has_rows()
 PURCHASE_DETAIL_V1 = True
 PURCHASE_DETAIL_V2 = True  # known models first; one line per detail item
 PURCHASE_DETAIL_V3 = True  # only 계약명 opens a contract; a trade hides a purchase within 45 days
@@ -170,27 +171,44 @@ def render(*, item_names: Iterable[str | None], model: str | None, trades: Seque
         logging.getLogger(__name__).warning("%s", type(exc).__name__)
 
 
-def _render(item_names: list, model: str | None, trades: Sequence[Any], key: str) -> None:
+def has_rows(*, item_names: Iterable[str | None], model: str | None, trades: Sequence[Any]) -> bool:
+    """Whether render() would draw purchases; the tab title must not say (0) then."""
+
+    try:
+        return _select(list(item_names), model, trades) is not None
+    except Exception as exc:  # noqa: BLE001 - never breaks the result
+        logging.getLogger(__name__).warning("%s", type(exc).__name__)
+        return False
+
+
+def _select(item_names: list, model: str | None, trades: Sequence[Any]) -> tuple | None:
+    """(model, kind, scope, rows) to draw, or None."""
+
     if model and not re.search(r"\d", model) and service.item_kind(model):
         # "MRI" typed as a model is the kind of device itself.
         item_names, model = [*item_names, model], None
     kind = next((found for name in item_names if (found := service.item_kind(name))), None)
     if not (kind or model):
-        return
+        return None
     path = maintenance_ui.snapshot_path()
     if not path:
-        return
+        return None
     found = service.lookup(path, kind=kind, model=model)
     for scope in ("model", "kind"):
         rows = [row for row in found[f"{scope}_rows"] if not _shown_above(row, trades)]
         if rows:
-            break
-    else:
+            return model, kind, scope, rows
+    return None
+
+
+def _render(item_names: list, model: str | None, trades: Sequence[Any], key: str) -> None:
+    selected = _select(item_names, model, trades)
+    if selected is None:
         return
+    model, kind, scope, rows = selected
     known = sum(1 for row in rows if row.get("model"))
     if scope == "kind":
         rows = sorted(rows, key=lambda row: not row.get("model"))  # stable: newest first within each group
-
     st.markdown(f"##### 병원 공시 구매 · {model if scope == 'model' else kind} {len(rows):,}건")
     line = price_line(rows)
     if line:

@@ -102,14 +102,14 @@ def test_full_tables_are_one_expander_away() -> None:
     # 거래 탭은 장부 뒤 접힌 원본 표·요약 표, 탭 밖은 기존 표를 유지한다.
     from purchase_price.ui.result_board import RESULT_TABS
 
-    assert RESULT_TABS == ("가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전")
-    assert 'table_actions_ui.remember_tab_target(quote_key, tabs_key, "가격정보")' in source
+    assert RESULT_TABS == ("가격정보", "다른 모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전")
+    assert 'table_actions_ui.remember_tab_target(quote_key, tabs_key, tab_titles[0])' in source
     assert "result_summary_ui.unit_group_rows(direct_rows" in source
     assert "result_summary_ui.trade_table_rows(shown_rows)" in source  # direct_rows narrowed by a Q3 filter
     assert 'trade_ledger.render_conditions(' in source
     assert 'trade_ledger.ledger_html(' in source
     assert 'st.expander("표로 보기 · 줄을 누르면 조달청 공개 원문", expanded=False) if in_tab else nullcontext()' in source
-    assert 'st.expander("연도별·단위별 표", expanded=False) if in_tab else nullcontext()' in source
+    assert 'st.expander("단위·조건별 표", expanded=False) if in_tab else nullcontext()' in source
     assert "supplier_summary_rows(" in source
     assert "same_item_summary_rows(" in source
 

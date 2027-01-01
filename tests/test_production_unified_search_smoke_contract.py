@@ -17,7 +17,7 @@ def test_production_unified_search_smoke_uses_user_visible_result_contract() -> 
     assert 'get_by_label("내 견적 단가", exact=True)' in script
     assert '"내 견적가 12,000,000원은" in body' in script
     assert 'report["supplier_section_rendered"] = True' in script
-    assert 'report["comparison_section_rendered"] = _tab_shows(page, "세부모델"' in script
+    assert 'report["comparison_section_rendered"] = _tab_shows(page, "다른 모델"' in script
     assert 'report["price_section_rendered"] = True' in script
     assert 'report["direct_research_status"] = _research_status(page)' in script
     assert "Initial DFM100 A/B workspace exceeded 25 second latency gate" in script
@@ -37,8 +37,8 @@ def test_smoke_follows_the_evidence_tabs_of_the_result() -> None:
 
     script = Path("scripts/production_unified_search_smoke.py").read_text(encoding="utf-8")
 
-    assert 'TRADE_TAB_PATTERN = re.compile(r"^가격정보$")' in script
-    assert 'MODELS_TAB_PATTERN = re.compile(r"^세부모델$")' in script
+    assert 'TRADE_TAB_PATTERN = re.compile(r"^가격정보")' in script
+    assert 'MODELS_TAB_PATTERN = re.compile(r"^다른 모델")' in script
     # 점검이 여는 탭 이름은 화면이 그리는 이름과 같아야 한다.
     from purchase_price.ui.result_board import RESULT_TABS
 

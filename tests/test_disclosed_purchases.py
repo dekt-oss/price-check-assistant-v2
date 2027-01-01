@@ -273,6 +273,19 @@ def test_middle_value_only_when_models_are_close():
     assert "가운데 값 <b>" not in wide and "기종 차이가 커서" in wide
 
 
+def test_has_rows_matches_what_the_tab_draws(monkeypatch):
+    from purchase_price.ui import disclosed_purchases as view
+
+    def has_rows(found):
+        monkeypatch.setattr(view.maintenance_ui, "snapshot_path", lambda: "x")
+        monkeypatch.setattr(view.service, "lookup", lambda *a, **k: found)
+        return view.has_rows(item_names=["MRI"], model=None, trades=[])
+
+    assert has_rows({"model_rows": [], "kind_rows": [_purchase("MRI", 1_000)]})
+    assert not has_rows({"model_rows": [], "kind_rows": []})
+    assert not has_rows(None)
+
+
 @pytest.mark.parametrize("content", ["의료소모품", "검사재료", "약국재료", "주사약품", "방사선재료", "검사수수료",
                                      "건물유지보수비", "2024년도 정규 단가계약 의뢰(검사재료)"])
 def test_content_of_consumables_is_not_a_purchase(content):
