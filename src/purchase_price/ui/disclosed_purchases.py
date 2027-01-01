@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import statistics
@@ -13,13 +14,15 @@ import streamlit as st
 from purchase_price.services import disclosed_purchases as service
 from purchase_price.services.maintenance_cost import company_names
 from purchase_price.ui import maintenance_cost as maintenance_ui
+from purchase_price.ui import table_actions
 from purchase_price.ui.theme import esc
 
 DISCLOSED_PURCHASES_V1 = True
+PURCHASE_DETAIL_V1 = True
 CAPTION = ("공공병원이 알리오에 공개한 수의계약입니다. 위 시세 계산에는 넣지 않았습니다. "
-           "계약명에 대수가 없으면 1대 가격을 비웁니다.")
-# Pixels; seven columns fit the 1,030px table at 1440px.
-_WIDTHS = {"계약일": 90, "병원": 140, "계약명": 360, "대수": 80, "1대 가격(원)": 110, "계약금액(원)": 110, "업체": 140}
+           "계약명에 대수가 없으면 1대 가격을 비웁니다. 계약을 누르면 세부내용이 열립니다.")
+# Pixels; eight columns fit the 1,030px table at 1440px.
+_WIDTHS = {"계약일": 90, "병원": 140, "모델": 120, "계약명": 240, "대수": 80, "1대 가격(원)": 110, "계약금액(원)": 110, "업체": 140}
 
 
 def _unit_price(row: dict) -> int | None:
@@ -56,12 +59,78 @@ def table_rows(rows: Sequence[dict]) -> list[dict[str, Any]]:
     return [{
         "계약일": row.get("signed") or None,
         "병원": maintenance_ui.hospital_name(row.get("org") or "") or None,
+        "모델": row.get("model") or None,
         "계약명": row.get("name") or None,
         "대수": "여러 품목" if row.get("bundle") else str(row["units"]) if row.get("units") else None,
         "1대 가격(원)": _unit_price(row),
         "계약금액(원)": row.get("amount"),
         "업체": ", ".join(company_names(row.get("vendor"))) or None,
     } for row in rows]
+
+
+def _pairs(value, size: int) -> list[list]:
+    """The stored JSON list of lists; empty for an older snapshot or a broken value."""
+    try:
+        found = json.loads(value or "[]")
+    except (ValueError, TypeError):
+        return []
+    return [row for row in found if isinstance(row, list) and len(row) == size] if isinstance(found, list) else []
+
+
+def _link(url, label) -> str:
+    url = maintenance_ui.safe_url(url)
+    return f'<a href="{esc(url)}" target="_blank" rel="noopener noreferrer">{esc(label)}</a>' if url else ""
+
+
+def detail_html(row: dict) -> str:
+    """Only the values the contract has; every text is escaped and every link checked."""
+    def line(label: str, body: str) -> str:
+        return f'<div class="mc-line"><div class="mc-label">{esc(label)}</div>{body}</div>' if body else ""
+
+    def text(label: str, value) -> str:
+        return line(label, esc(value) if value else "")
+
+    if row.get("model"):
+        source = "나라장터 계약에서 확인" if row.get("model_source") == "나라장터" else "계약명에 적힘"
+        maker = f' ({esc(row["maker"])})' if row.get("maker") else ""
+        model = line("모델", f'{esc(row["model"])}{maker} <small>{source}</small>')
+    else:
+        model = '<div class="mc-line">모델: 공시에 적혀 있지 않습니다</div>'
+    specs = [link for name, url in _pairs(row.get("specs"), 2) if (link := _link(url, name))]
+    if specs:
+        model += '<div class="mc-line"><small>규격서에서 모델·사양을 확인할 수 있습니다</small></div>'
+    org = row.get("org") or ""
+    if org and row.get("dept"):
+        org = f'{org} ({row["dept"]})'
+    amount, units = row.get("amount"), row.get("units")
+    count = "여러 품목" if row.get("bundle") else f"{units:,}대 · 1대 {_unit_price(row):,}원" if units else ""
+    bidders = "".join(
+        f'<div>{esc(f"{rank}위" if rank else "순위 없음")} · {esc(company)}'
+        f'{esc(f" · {price:,}원") if isinstance(price, int) else ""}</div>'
+        for rank, company, price in _pairs(row.get("bidders"), 3))
+    links = " · ".join(filter(None, (_link(row.get("notice_url"), "나라장터 공고"),
+                                     _link(row.get("org_page"), "알리오 병원 공시"))))
+    return "".join((
+        model,
+        text("병원", org),
+        text("계약일", row.get("signed")),
+        text("계약기간", row.get("period")),
+        text("업체", ", ".join(company_names(row.get("vendor")))),
+        text("계약금액", f"{amount:,}원" if amount else ""),
+        text("대수", count),
+        text("예정가격", f'{row["estimate"]:,}원' if row.get("estimate") else ""),
+        text("계약내용", row.get("content")),
+        text("수의계약 사유", row.get("why")),
+        line("참여업체", bidders),
+        line("파일", "".join(f"<div>{link}</div>" for link in specs)),
+        line("링크", links),
+    ))
+
+
+def _open_detail(row: dict) -> None:
+    # The dialog title is markdown; a contract name is shown as written.
+    title = re.sub(r"([\\`*_\[\]<>~$:#|])", r"\\\1", row.get("name") or "계약 세부내용")
+    st.dialog(title, width="large")(lambda: maintenance_ui._html(detail_html(row)))()
 
 
 def render(*, item_names: Iterable[str | None], model: str | None, trades: Sequence[Any], key: str) -> None:
@@ -98,7 +167,18 @@ def _render(item_names: list, model: str | None, trades: Sequence[Any], key: str
     st.caption(("같은 종류 장비입니다. " if scope == "kind" and model else "") + CAPTION)
     columns = {name: st.column_config.NumberColumn(name, format="localized", width=width) if name.endswith("(원)")
                else st.column_config.TextColumn(name, width=width) for name, width in _WIDTHS.items()}
+    # The key changes after every pick, so the same row opens again and a rerun opens nothing.
+    base = f"disclosed_purchases::{key}"
+
+    def picked(index: int) -> None:
+        if 0 <= index < len(rows):
+            table_actions.queue_dialog(base, rows[index])
+
     st.dataframe(table_rows(rows), hide_index=True, row_height=36, placeholder="—", column_config=columns,
-                 key=f"disclosed_purchases::{key}")
+                 on_select=table_actions.pick_callback(base, picked), selection_mode="single-cell",
+                 key=table_actions.table_key(base))
+    pending = table_actions.take_dialog(base)
+    if pending is not None:
+        _open_detail(pending)
     st.markdown(f'<span id="disclosed-purchases-v1" data-scope="{scope}" data-rows="{len(rows)}" '
                 'style="display:none"></span>', unsafe_allow_html=True)

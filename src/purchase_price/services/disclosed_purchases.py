@@ -6,10 +6,14 @@ Rules: docs/metrics/price.md (병원 공시 구매). The rows live in the mainte
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
+from functools import cache
 
 from purchase_price.services import maintenance_cost as snapshot
 
 DISCLOSED_PURCHASES_V1 = True
+PURCHASE_DETAIL_V1 = True
 
 # (kind, words in the contract name, lowest contract amount in 만원); an earlier kind wins on screen.
 _RULES = [(kind, re.compile(pattern, re.I), floor * 10_000) for kind, pattern, floor in [
@@ -90,7 +94,8 @@ _NOT_DEVICE = re.compile(r'''유지\s*(보수|관리)|수리|보수|정비|점�
 |여과기|보호구|시청각|외주|전수\s*조사|slide|슬라이드|digital\s*camera|시공|mirror|\bpak\b|CPM,|K\s*CPM|CPM\s*(?:systems|\()|circuit|flat\s*panel|솔루션|고시가|공동\s*운영|animal|micro-?CT|영상분석|워킹\s*테이블|벨트|belt|필터|서비스|service|repair|A/S|\bSN\b|손상|수관\s*소독|유산지|리본|(?:(?<!순환)기|장치|펌프|체어)\s*용(?!량|\s*\()|(?:기|장치|펌프|체어)\s*용\)|heater|oxygenator|membrane|detector|디텍터|\brod\b|resin|panel\s*set|계측기|부스|시제품|injector|인젝터|LCD|\bbra\b|specimen|분전함|미러링|(?:SR|DR|VR|XT|QUAD|HF)\s*-?\s*(?:T\s*)?MRI|MRI\s*(?:SR|DR|VR|XT|QUAD|SURESCAN)|ACCENT|ENDURITY|ASSURITY|EDORA|ENITICRA|EVIA|ELUNA|ENITRA|AMVIA|ATTAIN|ECMO\s*(?:set|circuit|cannula)|캐뉼라|cannula|귀마개|가운|사료|책상|의자|데스크탑|컴퓨터\s*(구|등|외)|PC\b|모니터(?!링|\s*시스템|\s*\d)(?=.{0,4}(암|거치))|서버|server|스토리지|storage|백업|워크스테이션|workstation|네트워크|전산(?!화)|인테리어|도면|출입|차폐|도어|냉난방|에어컨|공조|배관|정수|전기\s*공급|UPS|무정전|감시\s*카메라|CCTV|무인|가구|인쇄|책자|홍보|교육(?!인재|시뮬|연구)|연수|행사|심포지엄|학회|보험|위탁|검사\s*의뢰|분석\s*의뢰|시험\s*분석|시험분석|컨설팅|감리|평가|인증|설계|시설|개선|환경|세척제|소독제|세정제|소독액|세척액|시험지|배지|가스(?!\s*(멸균|마취|분석|\s*[\(]?EO))|조영제|주사(?!기용?\s*(수주|펌프))|정\s*\d+\s*mg|mg\b|ml\b|광고|방역|공동\s*연구|연구\s*용|실험|동물|축산|수의사|마우스|쥐
 |거치대|선반|보관함|보관장|카트(?!리)|\bcart\b|스탠드|stand\b|테이블\s*(커|보)|이동\s*설치|재배치|설치비|운반|운송|해체
 |투관침|캐뉼러|트로카|이식형
-|일회용|올가미|브러[쉬시]|검사지|프리즘|적출기|박리자|내시경\s*(기자|칼|확장기)|적정성''', re.I | re.X)
+|일회용|올가미|브러[쉬시]|검사지|프리즘|적출기|박리자|내시경\s*(기자|칼|확장기)|적정성
+|\bpaper\b|판독|\bfactor\b|혈구\s*여과|농축액|의료용\s*캡슐|capsule\s*endoscope\b|\bcontrol\b|validation(?!\s*포함)|single[\s-]?use|library|설문|팬텀''', re.I | re.X)
 # Device names that contain a word of _NOT_DEVICE (시약, lamp).
 _DEVICE_WORDS = re.compile(r'slit\s*lamp|시약\s*(보관\s*)?(용\s*)?(냉장|냉동)', re.I)
 # A 품목 name may be PACS alone; a contract name needs the purchase words of _RULES.
@@ -143,12 +148,18 @@ def item_kind(text) -> str | None:
     return next(iter(_kinds(text)), 'PACS' if _PACS_ITEM.search(text) else None)
 
 
-def classify(name, amount) -> dict | None:
-    """{kinds, units, bundle} of a contract that bought equipment; None otherwise.
+# 계약내용 that is an account of consumables or fees, not a device.
+_NOT_BOUGHT = re.compile(r'소모품|재료|주사\s*약품|^\W*(의)?약품비?\W*$|수수료|유지\s*(보수|관리)|단가\s*계약')
+_GROUP_NAME = re.compile(r'\d+\s*종\D{0,6}\d+\s*점')  # "… 등 16종 46점": 계약내용 says which item this line is
+_CLEANING = re.compile(r'(세척|소독|보관)\s*(용|기|장)')
+_BREAKDOWN = re.compile(r'\([^)]*[가-힣A-Za-z]\d+\s*[,)]')  # "(상부11, 대장7)": mixed items, no 1대 가격
 
-    units only when the name states one count (1~200) and is not a bundle.
-    """
-    name = re.sub(r'\s+', ' ', name or '')
+
+def _counts(text: str) -> list[int]:
+    return [int(value[0] if isinstance(value, tuple) else value) for value in _QUANTITY.findall(text)]
+
+
+def _classify(name: str, amount, bundle_text: str) -> dict | None:
     if _not_device(name):
         return None
     others = _MANY_OTHERS.search(name)
@@ -157,10 +168,178 @@ def classify(name, amount) -> dict | None:
     kinds = [kind for kind in _kinds(name) if (amount or 0) >= _FLOOR[kind]]
     if not kinds:
         return None
-    bundle = bool(_BUNDLE.search(name))
-    counts = [int(value[0] if isinstance(value, tuple) else value) for value in _QUANTITY.findall(name)]
+    bundle = bool(_BUNDLE.search(bundle_text))
+    counts = _counts(name)
     units = counts[0] if not bundle and len(counts) == 1 and 0 < counts[0] <= 200 else None
     return {'kinds': kinds, 'units': units, 'bundle': bundle}
+
+
+def classify(name, amount, content=None) -> dict | None:
+    """{kinds, units, bundle} of a contract that bought equipment; None otherwise.
+
+    units only when the text states one count (1~200) and is not a bundle.
+    content (계약내용) can rule a contract out, say which item of a group it is, or name the device.
+    """
+    name = re.sub(r'\s+', ' ', name or '')
+    content = re.sub(r'\s+', ' ', content or '').strip()
+    if _NOT_BOUGHT.search(content):
+        return None
+    if content and content != name:
+        if _GROUP_NAME.search(name) and _counts(content):
+            found = _classify(content, amount, content)
+            if found and _BREAKDOWN.search(content):
+                found['units'] = None
+            return found
+        # Nothing in the name says what it is and nothing rules it out.
+        if not _kinds(name) and not _not_device(name) and not _CLEANING.search(f'{name} {content}'):
+            return _classify(content, amount, f'{name} {content}')
+    return _classify(name, amount, name)
+
+
+# ── Model of a purchase ──
+
+_SEPARATORS = re.compile(r'[\s\-_./]')
+_MANAGEMENT = re.compile(r'\[[^\]]*\d{4}\s*-[^\]]*\]|(?<![A-Za-z0-9])[A-Z]{0,6}\d{4}(-\d+)+(?![A-Za-z0-9])')
+# Words with letters and digits that are not a model: reagent, rotor, blood product and tubing numbers,
+# gases, programmes, versions.
+_NOT_MODEL = re.compile(r'N\d{4,}|(ET)?CO2|SPO2|FIO2|PO2|N2O|H2O2|HBA1C|COVID-?19|(VER|NO|REV|TYPE|CLASS|LEVEL|PHASE|STEP|LOT)-?\d+'
+                        r'|FA-?\d.*|MSMLS.*|.*-\d+EA|X\d{4}|NPU\d+', re.I)
+
+
+def model_key(text) -> str:
+    return _SEPARATORS.sub('', text or '').upper()
+
+
+def _model_shaped(key: str) -> bool:
+    """Letters and digits, 4 or more, not starting with a number (1set, 3MOTOR, 6000CPM, 128ch)."""
+    return bool(len(key) >= 4 and re.match(r'[A-Z]', key) and re.search(r'\d', key)) and not _NOT_MODEL.fullmatch(key)
+
+
+def known_models(rows: Iterable[tuple]) -> dict[str, tuple[str, str | None, set[str]]]:
+    """{key: (spelling seen most, its maker, device kinds)} of the ledger's (model, maker, item) rows."""
+    spellings: dict[str, dict] = {}
+    kinds: dict[str, set[str]] = {}
+    for model, maker, item in rows:
+        key = model_key(model)
+        if len(key) >= 4 and re.search(r'\d', key) and re.search(r'[A-Z]', key) and not (
+                _NOT_MODEL.fullmatch(key) or re.fullmatch(r'\d+[A-Z]{1,7}', key)):  # 128CH is a size
+            seen = spellings.setdefault(key, {})
+            pair = (model.strip(), (maker or '').strip() or None)
+            seen[pair] = seen.get(pair, 0) + 1
+            kinds.setdefault(key, set()).update(_record_kinds(item))
+    return {key: (*max(seen, key=seen.get), kinds[key]) for key, seen in spellings.items()}
+
+
+def model_in_name(name, known: Mapping[str, tuple], kinds: Sequence[str] = ()) -> tuple[str, str | None] | None:
+    """(model, maker) written in the contract name; None when there is none or more than one.
+
+    First a ledger model equal to 1~3 neighbouring words, else one word of letters and digits.
+    The ledger's maker is used only when the ledger knows that model as the same kind of device.
+    """
+    text = _MANAGEMENT.sub(' | ', name or '')
+    found: list[tuple[int, int, str]] = []
+    for run in re.finditer(r'[A-Za-z0-9]+(?:[\s\-_./]+[A-Za-z0-9]+)*', text):
+        words = list(re.finditer(r'[A-Za-z0-9]+', run[0]))
+        for first in range(len(words)):
+            for last in range(first, min(first + 3, len(words))):
+                start, end = run.start() + words[first].start(), run.start() + words[last].end()
+                if model_key(text[start:end]) in known:
+                    found.append((start, end, model_key(text[start:end])))
+    # A match inside a longer one is the same model written in part.
+    keys = {key for start, end, key in found
+            if not any(s <= start and end <= e and e - s > end - start for s, e, _ in found)}
+    # "6.7/8.4 FR" cut short and "... TILTING 추가" (an add-on) are not models.
+    words = {model_key(m[0]): m[0]
+             for m in re.finditer(r'[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![A-Za-z0-9-]|\.\d|\s*추가)', text)
+             if _model_shaped(model_key(m[0])) and not any(s < m.end() and m.start() < e for s, e, _ in found)}
+    if keys:
+        if len(keys) != 1 or words:
+            return None
+        model, maker, theirs = known[keys.pop()]
+        return model, maker if theirs & set(kinds) else None
+    return (next(iter(words.values())), None) if len(words) == 1 else None
+
+
+# ── 나라장터 records of the same purchase ──
+
+_LEGAL = re.compile(r'\((주|재|의|학|사|유)\)|㈜|㈔|주식회사|유한책임회사|유한회사|재단법인|사단법인|의료법인|학교법인|사회복지법인|특수법인|\s')
+_BRANCHED = ('근로복지공단', '한국보훈복지의료공단', '대한적십자사')
+_TITLE_NOISE = re.compile(r'\W|20\d\d년?도?|계약|재공고|공고|입찰|수의시담|전자|안내|긴급|체결|완료')
+_GENERIC_TITLE = re.compile(r'의료|장비|기기|장치|물품|구매|구입|제조|설치|[0-9]+차?|년도?|건|외|등|종|점|대|식')
+
+
+def org_key(org) -> str:
+    return _LEGAL.sub('', org or '')
+
+
+def same_org(ours, theirs) -> bool:
+    ours, theirs = org_key(ours), org_key(theirs)
+    return bool(ours and theirs) and (ours == theirs or (ours in _BRANCHED and theirs.startswith(ours)))
+
+
+def _same_title(ours, theirs) -> bool:
+    left, right = _TITLE_NOISE.sub('', ours or ''), _TITLE_NOISE.sub('', theirs or '')
+    return len(left) >= 4 and left == right and bool(_GENERIC_TITLE.sub('', left))
+
+
+def _company(text) -> str:
+    return _LEGAL.sub('', re.sub(r'\([^)]{2,}\)', '', text or '')).upper()
+
+
+def _days(later, earlier) -> int | None:
+    try:
+        return (date.fromisoformat((later or '')[:10]) - date.fromisoformat((earlier or '')[:10])).days
+    except ValueError:
+        return None
+
+
+@cache
+def _record_kinds(*texts) -> frozenset[str]:
+    return frozenset(kind for text in texts if (kind := item_kind(text)))
+
+
+def match_trades(purchase: Mapping, trades: Sequence[Mapping]) -> tuple[str, str | None, int | None] | None:
+    """(model, maker, units) when the 나라장터 trades of this purchase name exactly one model."""
+    if purchase.get('bundle'):  # the record names one item of several
+        return None
+    models: dict[str, Mapping] = {}
+    for trade in trades:
+        gap = _days(purchase['signed'], trade['date'])
+        if (trade['total_amount'] != purchase['amount'] or gap is None or abs(gap) > 45
+                or not same_org(purchase['org'], trade['institution']) or not re.search(r'[A-Z0-9]', model_key(trade['model']))):
+            continue
+        kinds = _record_kinds(trade['item'], trade['title'])
+        if kinds and not kinds & set(purchase['kinds']):
+            continue
+        if not (kinds or _same_title(purchase['name'], trade['title'])):
+            continue
+        models.setdefault(model_key(trade['model']), trade)
+    if len(models) != 1:
+        return None
+    trade = next(iter(models.values()))
+    quantity, price = trade['quantity'] or 0, trade['unit_price'] or 0
+    whole = quantity == int(quantity) and 0 < quantity <= 200 and price * quantity == purchase['amount']
+    return trade['model'].strip(), (trade['maker'] or '').strip() or None, int(quantity) if whole else None
+
+
+def match_notice(purchase: Mapping, notices: Sequence[Mapping]) -> Mapping | None:
+    """The latest notice before the contract that is this purchase; None when none surely is."""
+    vendor, kinds = _company(purchase['vendor']), set(purchase['kinds'])
+    found = []
+    for notice in notices:
+        gap = _days(purchase['signed'], notice['posted'])
+        if gap is None or not -3 <= gap <= 150 or not same_org(purchase['org'], notice['institution']):
+            continue
+        theirs = _record_kinds(notice['item'], notice['title'])
+        if theirs and not theirs & kinds:
+            continue
+        award, winner = notice['award_amount'], _company(notice['winner'])
+        by_award = award == purchase['amount'] and (bool(winner and winner == vendor) or bool(theirs & kinds))
+        by_title = (_same_title(purchase['name'], notice['title']) and (not award or award == purchase['amount'])
+                    and (not (winner and vendor) or winner == vendor))
+        if by_award or by_title:
+            found.append(notice)
+    return max(found, key=lambda n: ((_days(purchase['signed'], n['posted']) or 0) >= 0, n['posted']), default=None)
 
 
 def lookup(path, *, kind: str | None, model: str | None) -> dict[str, list[dict]]:
