@@ -1,3 +1,5 @@
+import sqlite3
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -276,3 +278,17 @@ def test_spec_link_reaches_the_search_box_and_older_snapshots_still_open(monkeyp
     script.run(7, end=date(2024, 6, 14), dry_run=False, output=None, target="award-history")
     new, _ = history.download_current(SimpleNamespace(), tmp_path)
     assert {r["notice_no"]: r["spec_url"] for r in history.lookup(new, ["4220171201"])[0]} == {"R1": None, "R2": "u2"}
+
+
+def test_lookup_returns_deadline_and_award_rate_and_blanks_without_the_columns(tmp_path: Path) -> None:
+    raw = {"bid": [_bid(bidNtceDt="2026-06-03 10:00:00", bidClseDt="2026-06-10 11:00:00")], "award": [_award()]}
+    path = _snapshot(tmp_path, raw)
+    row = history.lookup(path, ["4220171201"])[0][0]
+    assert (row["deadline"], row["award_rate"]) == ("2026-06-10", "93.3")
+
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("ALTER TABLE notices DROP COLUMN deadline")
+        db.execute("ALTER TABLE notices DROP COLUMN award_rate")
+        db.commit()
+    row = history.lookup(path, ["4220171201"])[0][0]
+    assert (row["deadline"], row["award_rate"]) == (None, None)
