@@ -109,7 +109,7 @@ def test_full_tables_are_one_expander_away() -> None:
     assert 'trade_ledger.render_conditions(' in source
     assert 'trade_ledger.ledger_html(' in source
     assert 'st.expander("표로 보기 · 줄을 누르면 조달청 공개 원문", expanded=False) if in_tab else nullcontext()' in source
-    assert 'st.expander("연도별·단위별 표", expanded=False) if in_tab else nullcontext()' in source
+    assert 'st.expander("단위·조건별 표", expanded=False) if in_tab else nullcontext()' in source
     assert "supplier_summary_rows(" in source
     assert "same_item_summary_rows(" in source
 
