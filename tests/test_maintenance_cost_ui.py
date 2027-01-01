@@ -59,3 +59,13 @@ def test_no_data_and_read_failure_are_different():
     assert "자료가 없습니다." in _run({"model_rows": [], "kind_rows": []}, ["심장충격기"], None)[1]
     text = _run(None, ["CT"], None, broken=True)[1]
     assert "지금은 유지보수 자료를 불러오지 못했습니다." in text and "secret" not in text
+
+
+def test_table_shortens_only_the_shown_names():
+    from purchase_price.ui import maintenance_cost as view
+
+    assert view.hospital_name("국민건강보험공단 일산병원") == "일산병원"
+    assert view.hospital_name("한국보훈복지의료공단 부산보훈병원") == "부산보훈병원"
+    assert view.hospital_name("가상공단") == "가상공단"
+    row = _row("A", 1, vendor="주식회사 가상코리아, (주)가상메디칼")
+    assert view.table_rows([row], per="1대 1년(원)")[0]["업체"] == "가상코리아, 가상메디칼"

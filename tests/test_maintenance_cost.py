@@ -67,3 +67,19 @@ def test_wrong_schema_is_refused(tmp_path):
 def test_clean_vendor_keeps_latin_makers():
     assert m.clean_vendor("SIEMENS HEALTHINEERS") == "SIEMENS HEALTHINEERS"
     assert m.clean_vendor("SIEMENS AG") == "SIEMENS AG"
+
+
+@pytest.mark.parametrize(("name", "kind"), [
+    ("초음파내시경", "내시경"), ("초음파위내시경 수리", "내시경"), ("초음파 기관지내시경", "내시경"),
+    ("초음파, 내시경 유지보수", "초음파영상진단장치"), ("초음파 및 내시경", "초음파영상진단장치"),
+])
+def test_ultrasound_endoscope_is_an_endoscope(name, kind):
+    assert m.item_kind(name) == kind
+    both = ["초음파영상진단장치", "내시경"]
+    assert m.without_scope_ultrasound(name, both) == (["내시경"] if kind == "내시경" else both)
+
+
+def test_vendors_ignore_legal_form_and_spaces():
+    assert m.company_names("주식회사 가상코리아, (주)가상메디칼") == ["가상코리아", "가상메디칼"]
+    rows = [{"vendor": v} for v in ("주식회사 가상코리아", "(주)가상코리아", "가상 코리아㈜, 유한책임회사 가상", "")]
+    assert m.top_vendors(rows) == [("가상코리아", 3), ("가상", 1)]

@@ -10,6 +10,7 @@ import re
 import sqlite3
 import statistics
 import tempfile
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -19,7 +20,7 @@ from purchase_price.services import equipment_radar as radar
 SCHEMA = 'maintenance-cost-sqlite-v1'
 PREFIX = 'derived/v1/maintenance-cost'
 STATE_NAME = 'maintenance-cost-current'
-MAINTENANCE_V1 = True
+MAINTENANCE_V2 = True
 _COLUMNS = ('source', 'org', 'name', 'sort', 'amount', 'units', 'days', 'yearly', 'signed', 'vendor', 'url')
 
 # Same patterns as the collection tool (price-check-data/tools/build_maintenance.py).
@@ -36,6 +37,36 @@ _PRIORITY = ('MRI', '감마카메라·PET', '혈관조영장치', '유방촬영�
 _ACCESSORY = re.compile('필름|젤|겔|세척|소독|포장|카트|튜브|프로브|카세트|지시제|테이프|백(?![혈내])|파우치|커버')
 
 
+_COMPANY_FORM = re.compile(r'주식회사|유한책임회사|유한회사|\(주\)|㈜|\(유\)')
+# 초음파내시경(EUS) is an endoscope; a listing with a comma, ·, / or 및 names two devices.
+_SCOPE_ULTRASOUND = re.compile(r'초음파[^,/·및]{0,12}?내시경|내시경[^,/·및]{0,12}?초음파')
+
+
+def company_names(vendor) -> list[str]:
+    """Companies of a vendor cell without the legal form."""
+    names = (_COMPANY_FORM.sub('', part).strip() for part in (vendor or '').split(', '))
+    return [name for name in names if name]
+
+
+def top_vendors(rows: Sequence[Mapping], limit: int = 6) -> list[tuple[str, int]]:
+    """(company, contracts), most first; spellings differing only in spaces count as one company."""
+    spellings: dict[str, Counter] = {}
+    for row in rows:
+        for key, name in {re.sub(r'\s', '', n): n for n in company_names(row.get('vendor'))}.items():
+            spellings.setdefault(key, Counter())[name] += 1
+    found = [(counts.most_common(1)[0][0], sum(counts.values())) for counts in spellings.values()]
+    return sorted(found, key=lambda item: -item[1])[:limit]
+
+
+def without_scope_ultrasound(text, kinds: Sequence[str]) -> list[str]:
+    """Drop the ultrasound kind when every 초음파 in the name belongs to an ultrasound endoscope."""
+    kinds = list(kinds)
+    if '초음파영상진단장치' in kinds and '내시경' in kinds and _SCOPE_ULTRASOUND.search(text or ''):
+        if '초음파' not in _SCOPE_ULTRASOUND.sub('', text):
+            kinds.remove('초음파영상진단장치')
+    return kinds
+
+
 def kinds_of(text) -> list[str]:
     return [kind for kind, pattern in KINDS if pattern.search(text or '')]
 
@@ -46,6 +77,7 @@ def item_kind(text) -> str | None:
     if _ACCESSORY.search(text):
         return None
     found = {kind: match.start() for kind, pattern in KINDS if (match := pattern.search(text))}
+    found = {kind: found[kind] for kind in without_scope_ultrasound(text, found)}
     for kind in _PRIORITY:
         if kind in found:
             return kind
