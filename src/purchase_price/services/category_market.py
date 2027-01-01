@@ -13,6 +13,8 @@ answers that from the same serving index, under explicit rules:
     purchase is not a hospital price.
   - 부품·수리: 부품·소모품·소모성·수리·점검·유지보수·센서·필터·배터리·케이블·부속·액세서리 -
     a flow sensor or a repair is not the price of the machine.
+    With "가속" in the 사업명 or 품명, a 사업명 with 고전압·전자빔·탄뎀 is a research accelerator
+    component too (they are registered under the linac's 품명).
   - Equipment purchases that remain are listed as 도입 기관 and counted for 납품업체, including the
     many lines whose model is not stated ("수요기관규격" -> "모델 미기재").
   - The price level uses the most common unit only, and drops prices more than 3 times above or
@@ -90,6 +92,9 @@ PART_KEYWORDS = (
     "액세서리",
     "악세사리",
 )
+# 연구용 가속기 구성품 are registered as "치료용하전입자가속장치" and pushed the real linacs out as
+# price outliers. shortcut: a linac bought under a 사업명 naming 전자빔 would be dropped too.
+ACCELERATOR_PART_KEYWORDS = ("고전압", "전자빔", "탄뎀")
 # Whole words only: bare "동물" also hits "마을공동물품" and bare "수의" hits "소액수의(계약)" and
 # "성수의료재단" (found on the 저출력심장충격기 trades), so the list names animal uses explicitly.
 VETERINARY_KEYWORDS = (
@@ -116,7 +121,7 @@ MACHINE_UNIT_LABEL = "대·세트·식"
 
 RULE_NOTE = (
     "사업명·구매 기관·품명에 '동물용·동물병원·실험동물·수의과' 등이 있으면 동물용, '부품·소모품·수리·점검·센서·필터' "
-    "등이 있으면 부품·수리로 보고 시세와 도입 기관에서 뺐습니다. 대·세트·식은 장비 1대로 보고, 시세는 가장 많은 단위 거래만 씁니다. "
+    "등이 있으면 부품·수리로 보고 시세와 도입 기관에서 뺐습니다(가속기는 사업명의 '고전압·전자빔·탄뎀'도 부품). 대·세트·식은 장비 1대로 보고, 시세는 가장 많은 단위 거래만 씁니다. "
     "가운데 값과 3배 넘게 차이 나는 거래(묶음 계약·부품일 수 있음)는 시세 계산에서만 뺐습니다. "
     "단가가 10원 이하이거나 제외 목록에 있는 거래는 1대 가격이 아닌 거래로 시세에서 뺐습니다."
 )
@@ -192,6 +197,10 @@ def parts_reason(trade: CategoryTrade) -> str:
     for word in PART_KEYWORDS:
         if word in lowered:
             return f"'{word}'"
+    if "가속" in _texts(trade, "business_name", "product_title"):
+        for word in ACCELERATOR_PART_KEYWORDS:
+            if word in trade.business_name:
+                return f"'{word}'"
     return ""
 
 
@@ -1010,3 +1019,4 @@ def identity_from_same_product(records: Iterable[Any], model_name: str) -> tuple
 ONE_MARKET_PRICE_V1 = True
 
 MACHINE_UNITS_V1 = True
+ACCELERATOR_PARTS_V1 = True  # 표식: 연구용 가속기 구성품은 부품·수리

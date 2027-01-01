@@ -665,3 +665,56 @@ def test_reference_price_line_does_not_depend_on_a_product_name():
     market = replace(_market(), product_name="")
     html = result_board.price_line_html(market.level, unit=market.level.unit, reference=True)
     assert "제품군 시세" in html and f"{market.level.median:,.0f}원" in html
+
+
+def test_price_cards_stay_apart_with_the_contact_style_between_them() -> None:
+    from purchase_price.ui import theme
+
+    # recent_html puts the contact <style> before its card, so "+" between the cards never matches.
+    html = ui.recent_html(_market(), contacts={})
+    assert html.index("<style") < html.index('class="pc-card"')
+    assert theme.THEME_CSS.count(".cm-grid > .pc-card ~ .pc-card {") == 2
+    assert ".cm-grid > .pc-card + .pc-card" not in theme.THEME_CSS
+    assert ".cm-grid .pc-table td:last-child {white-space:normal; word-break:keep-all;}" in (
+        theme.THEME_CSS.split("@container (max-width:560px)")[0])
+
+
+def test_price_cards_stack_style_at_the_same_width_as_the_grid() -> None:
+    from purchase_price.ui import theme
+
+    source = Path(ui.__file__).read_text(encoding="utf-8")
+    stacked = "@container (max-width: 760px) {\n  .cm-grid {grid-template-columns:minmax(0,1fr);}"
+    assert stacked in source
+    block = theme.THEME_CSS.split("@container (max-width:760px) {")[1].split("@container")[0]
+    assert ".cm-grid > .pc-card ~ .pc-card {border-left:0; border-top:1px solid" in block
+
+
+def test_research_accelerator_parts_do_not_set_the_linac_price() -> None:
+    parts = (
+        "가속기 축소형 750 kV 초고전압 고압 절연 챔버 및 가속기 핵심장치 구축",
+        "임상 실증용 2.4 MeV 탄뎀 가속기 핵심장치 제작",
+        "2.4 MeV 탄뎀가속기 방사선 자체차폐 챔버 제작",
+        "-200kV 고전압 Deck 및 정전압 전자 억제가속관 Assy & 가속관",
+        "50MeV FLASH 전자빔 가속기용 RF 구동시스템",
+        "1.2 MV 고전압 차폐 및 유지 시스템",
+        "50MeV FLASH 전자빔 가속기 고주파 및 전원시스템",
+        "50MeV 선형가속기를 위한 대출력 고주파 및 전자빔 발생 시스템",
+    )
+    linacs = {
+        "방사선종양학과(신관) 선형가속기 1SET 구매": "9800000000",
+        "서울의료원 방사선종양학과 치료용하전입자가속장치(선형가속기) 구매": "6580000000",
+        "선형가속기 구입": "7180000000",
+        "선형가속기 1세트": "8370000000",
+    }
+    from dataclasses import replace
+
+    rows = [*((name, "500000000") for name in parts), *linacs.items()]
+    trades = [
+        replace(_trade(price, business=name, number=str(index)), product_title="치료용하전입자가속장치")
+        for index, (name, price) in enumerate(rows)
+    ]
+    classified, _unit = cm.classify_trades(trades)
+    kinds = {row.trade.business_name: row.kind for row in classified}
+    assert kinds == {**dict.fromkeys(parts, cm.KIND_PARTS), **dict.fromkeys(linacs, cm.KIND_EQUIPMENT)}
+    # 고전압 alone is not a part word: other equipment uses it.
+    assert not cm.parts_reason(_trade("3000000", business="고전압 전위치료기"))

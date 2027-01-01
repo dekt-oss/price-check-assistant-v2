@@ -128,6 +128,7 @@ from purchase_price.services.unified_search_intent import (
 )
 from purchase_price.ui import award_history as award_history_ui
 from purchase_price.ui import category_market as category_market_ui
+from purchase_price.ui import disclosed_purchases as disclosed_purchases_ui
 from purchase_price.ui import hira_report as hira_report_ui
 from purchase_price.ui import maintenance_cost as maintenance_cost_ui
 from purchase_price.ui import model_links as model_links_ui
@@ -248,6 +249,11 @@ _TRACK_B_RUNTIME_MARKERS = (
 # was started before the deploy keeps the old copies (the page updates, its imports do not), so the
 # cards would show the new layout with the old developer words.
 _UI_RUNTIME_MARKERS = (
+    # 2027-01-01: 병원 공시 구매의 모델 칸과 계약 상세 (의존 순서대로).
+    ("purchase_price.ui.table_actions", "PURCHASE_DETAIL_V1"),
+    ("purchase_price.services.maintenance_cost", "PURCHASE_DETAIL_V1"),
+    ("purchase_price.services.disclosed_purchases", "PURCHASE_DETAIL_V2"),
+    ("purchase_price.ui.disclosed_purchases", "PURCHASE_DETAIL_V4"),
     # 2026-12-30: 판매사 연락처(조달청 사용자정보 + 낙찰자료 보완).
     ("purchase_price.services.supplier_contact", "SUPPLIER_CONTACT_V1"),
     ("purchase_price.ui.supplier_contact", "SUPPLIER_CONTACT_V2"),
@@ -342,6 +348,7 @@ _UI_RUNTIME_MARKERS = (
     # UX v1.1 P2b: alias registries cached per file (grading read the CSVs once per row).
     ("purchase_price.services.product_matching", "ALIAS_REGISTRY_CACHE_V1"),
     ("purchase_price.services.search_routing", "COMMON_ITEM_NAMES_V1"),
+    ("purchase_price.services.search_routing", "COMMON_ITEM_NAMES_V2"),
     # 회수 조회가 이름으로 가져다 쓰는 응답 해석기를 먼저 다시 읽는다.
     ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_BUDGET_V1"),
@@ -460,13 +467,22 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.theme", "REFERENCE_BANNER_V1"),
     ("purchase_price.ui.category_market", "REFERENCE_BANNER_V2"),
     # 2027-01-01 유지보수 탭(서비스 먼저, 그것을 쓰는 화면 모듈 나중).
-    ("purchase_price.services.maintenance_cost", "MAINTENANCE_DOCS_V1"),
-    ("purchase_price.ui.maintenance_cost", "MAINTENANCE_DOCS_V1"),
+    ("purchase_price.services.maintenance_cost", "MAINTENANCE_CONDITIONS_V1"),
+    ("purchase_price.ui.maintenance_cost", "MAINTENANCE_CONDITIONS_V1"),
+    ("purchase_price.ui.maintenance_cost", "MAINTENANCE_ALL_KINDS_V1"),
+    # 2027-01-01 병원 공시 구매(새 모듈): 스냅샷 서비스 → 분류·조회 → 화면.
+    ("purchase_price.services.maintenance_cost", "DISCLOSED_PURCHASES_V1"),
+    ("purchase_price.services.disclosed_purchases", "DISCLOSED_PURCHASES_V1"),
+    ("purchase_price.ui.disclosed_purchases", "DISCLOSED_PURCHASES_V1"),
     ("purchase_price.ui.theme", "SIX_TABS_V1"),
     ("purchase_price.ui.result_board", "SIX_TABS_V1"),
+    ("purchase_price.ui.theme", "PRICE_COLUMNS_V2"),
+    ("purchase_price.services.category_market", "ACCELERATOR_PARTS_V1"),
+    ("purchase_price.ui.category_market", "ACCELERATOR_PARTS_V1"),
     # 2027-01-01 탭 제목의 건수와 「다른 모델」 탭 이름.
     ("purchase_price.ui.maintenance_cost", "TAB_COUNTS_V1"),
     ("purchase_price.ui.result_board", "TAB_COUNTS_V1"),
+    ("purchase_price.ui.disclosed_purchases", "TAB_COUNTS_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
@@ -2179,6 +2195,10 @@ def _render_overview(state: dict[str, Any]) -> None:
             model_count = len(result_summary_ui.overview_model_rows(crosslinks))
             price_count = buyers_count = spec_count = 0
             models_count = model_count or (None if all_models else 0)
+        # 병원 공시 구매도 가격정보 탭에 보이므로 그때는 (0)을 붙이지 않는다.
+        if price_count == 0 and disclosed_purchases_ui.has_rows(
+                item_names=maintenance_names, model=None, trades=market.trades if market is not None else []):
+            price_count = None
         counts = (
             price_count, models_count, buyers_count, spec_count,
             maintenance_cost_ui.count(item_names=maintenance_names), None,
@@ -2196,6 +2216,9 @@ def _render_overview(state: dict[str, Any]) -> None:
                 _render_result_market(market, part="prices", key=f"overview::{heading}", records=records)
             else:
                 st.caption("자료가 없습니다.")
+            disclosed_purchases_ui.render(item_names=maintenance_names, model=None,
+                                         trades=market.trades if market is not None else [],
+                                         key=f"overview::{heading}")
         with buyers_tab:
             if market is not None:
                 _render_result_market(market, part="buyers", key=f"overview::{heading}", records=records)
@@ -5234,15 +5257,13 @@ def _render_search_result(state: dict[str, Any]) -> None:
     codes = ([code.code for code in category_market.codes] if category_market is not None and not fallback_used
              else [own_code] if own_code else [])
     award = _award_history(codes)
-    maintenance_args = {
-        "item_names": [
-            own_name,
-            *([code.name for code in category_market.codes]
-              if category_market is not None and not fallback_used else []),
-            identity_product,
-        ],
-        "model": str(getattr(query, "model_name", "") or "") or str(heading),
-    }
+    item_names = [
+        own_name,
+        *([code.name for code in category_market.codes]
+          if category_market is not None and not fallback_used else []),
+        identity_product,
+    ]
+    searched_model = str(getattr(query, "model_name", "") or "") or str(heading)
     no_price_data = track_b.status in {"unavailable", "not_ingested"}
     if market_main:
         price_count, models_count, buyers_count = _market_tab_counts(category_market)
@@ -5265,10 +5286,15 @@ def _render_search_result(state: dict[str, Any]) -> None:
             or (not any_direct and (state.get("model_alternatives") or {}).get("suggestions"))
         )
         models_count = others or (0 if nothing else None)
+    # 병원 공시 구매도 가격정보 탭에 보이므로 그때는 (0)을 붙이지 않는다.
+    if price_count == 0 and disclosed_purchases_ui.has_rows(
+            item_names=item_names, model=searched_model,
+            trades=category_market.trades if category_market is not None else []):
+        price_count = None
     spec_count = len(award[0]) if award else 0 if not codes and research_status in {"pending", "failure"} else None
     counts = (
         price_count, models_count, buyers_count, spec_count,
-        maintenance_cost_ui.count(**maintenance_args), None,
+        maintenance_cost_ui.count(item_names=item_names, model=searched_model), None,
     )
     tab_titles = [result_board_ui.tab_title(name, n) for name, n in zip(result_board_ui.RESULT_TABS, counts)]
     with result_area:
@@ -5599,7 +5625,12 @@ def _render_search_result(state: dict[str, Any]) -> None:
             if not codes and not award:
                 st.caption("자료가 없습니다.")
         with maintenance_tab:
-            maintenance_cost_ui.render(**maintenance_args, key=quote_key)
+            maintenance_cost_ui.render(item_names=item_names, model=searched_model, key=quote_key)
+        # 가격정보 탭 맨 아래: the item names are known only here.
+        with trade_tab:
+            disclosed_purchases_ui.render(item_names=item_names, model=searched_model,
+                                         trades=category_market.trades if category_market is not None else [],
+                                         key=quote_key)
 
     # ── 2단계 · 상세 자료 (한 묶음) ──
     # 안전정보·식약처 원자료는 허가·안전 탭에 있어 접기에는 남은 내용만 둔다.

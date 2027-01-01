@@ -118,3 +118,27 @@ def test_vendors_ignore_legal_form_and_spaces():
     assert m.company_names("주식회사 가상코리아, (주)가상메디칼") == ["가상코리아", "가상메디칼"]
     rows = [{"vendor": v} for v in ("주식회사 가상코리아", "(주)가상코리아", "가상 코리아㈜, 유한책임회사 가상", "")]
     assert m.top_vendors(rows) == [("가상코리아", 3), ("가상", 1)]
+
+
+def test_notice_conditions_and_old_notice_table(tmp_path):
+    path = tmp_path / "a.sqlite"
+    notice = {"posted": "2026-01-01", "org": "가상병원", "name": "CT 유지보수", "kinds": ["CT"],
+              "work_url": "https://www.g2b.go.kr/1", "conditions": {"uptime": 95, "tube": "제외"}, "yearly": 100,
+              "repeat": 1}
+    m.build([_row("A", kinds=("CT",))], path, data_as_of="2027-01-01", notices=[notice])
+    found = m.lookup(path, kind="CT", model=None)["kind_notices"][0]
+    assert (found["conditions"], found["yearly"], found["repeat"]) == ({"uptime": 95, "tube": "제외"}, 100, 1)
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("ALTER TABLE notices DROP COLUMN conditions; ALTER TABLE notices DROP COLUMN yearly;"
+                         "ALTER TABLE notices DROP COLUMN repeat")
+    old = m.lookup(path, kind="CT", model=None)["kind_notices"][0]
+    assert (old["conditions"], old["yearly"], old["repeat"]) == ({}, None, 0)
+
+
+def test_notice_in_both_lists_keeps_its_conditions(tmp_path):
+    path = tmp_path / "a.sqlite"
+    notice = {"posted": "2026-01-01", "org": "가상병원", "name": "ABC100 유지보수", "kinds": ["CT"],
+              "work_url": "https://www.g2b.go.kr/1", "conditions": {"uptime": 95}}
+    m.build([], path, data_as_of="2027-01-01", notices=[notice])
+    found = m.lookup(path, kind="CT", model="ABC100")
+    assert found["model_notices"][0]["conditions"] == found["kind_notices"][0]["conditions"] == {"uptime": 95}
