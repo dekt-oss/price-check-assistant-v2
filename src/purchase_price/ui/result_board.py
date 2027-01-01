@@ -25,7 +25,8 @@ from purchase_price.services.price_metrics import (
 from purchase_price.ui import theme
 
 FIVE_SECTIONS_V1 = True
-RESULT_TABS = ("가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전")
+SIX_TABS_V1 = True  # 표식: 유지보수 탭
+RESULT_TABS = ("가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전")
 
 RESULT_BOARD_V1 = True
 # C안 PR 2b: 근거 구역이 탭 네 개로 묶였다. 배포 전부터 떠 있던 프로세스의 옛 모듈을 다시 읽게 하는 표식.

@@ -1,4 +1,4 @@
-"""The result screen keeps prices visible and moves evidence into exactly five tabs."""
+"""The result screen keeps prices visible and moves evidence into exactly six tabs."""
 
 import dataclasses
 import json
@@ -13,7 +13,7 @@ from purchase_price.services import category_market as cm
 from purchase_price.services.track_b_db_quote_comparison import TrackBReferenceCandidate
 from purchase_price.ui import award_history, spec_conditions
 
-LABELS = ["가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전"]
+LABELS = ["가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전"]
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ def test_price_and_evidence_locations(market, direct):
     assert_only(app.tabs, 1, "같은 품목 모델" if direct else "많이 거래된 모델")
     assert_only(app.tabs, 2, "rl-who" if direct else "##### 구매 기관")
     assert_only(app.tabs, 3, "입찰·계약 참고자료")
-    assert_only(app.tabs, 4, "##### 식약처 원자료")
+    assert_only(app.tabs, 5, "##### 식약처 원자료")
     assert 'class="pc-metrics"' not in _tab_texts(app.tabs[0])
     assert [e.label for e in app.expander if "견적 조건" in e.label] == ["견적 조건 · 자료 기준"]
 
@@ -91,8 +91,8 @@ def test_product_overview_uses_same_tabs_and_keeps_model_picker(market):
     assert_only(app.tabs, 1, "많이 거래된 모델")
     assert_only(app.tabs, 1, "##### 업체별 모델과 나라장터 가격")
     assert_only(app.tabs, 2, "##### 구매 기관")
-    assert_only(app.tabs, 4, "##### 분류번호·등급별")
-    assert app.tabs[4].dataframe[0].value.iloc[0]['등급'] == "3"
+    assert_only(app.tabs, 5, "##### 분류번호·등급별")
+    assert app.tabs[5].dataframe[0].value.iloc[0]['등급'] == "3"
     assert app.tabs[1].selectbox[0].label == "다른 모델 고르기"
 
 

@@ -120,8 +120,8 @@ def test_verdict_headline_uses_comparison_values() -> None:
 # ── 위치 띠 ──
 
 
-def test_five_tabs_and_price_line_use_summary_values():
-    assert rb.RESULT_TABS == ("가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전")
+def test_six_tabs_and_price_line_use_summary_values():
+    assert rb.RESULT_TABS == ("가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전")
     level = SimpleNamespace(median=D(4400000), low=D(4000000), high=D(5200000), priced_count=6)
     html = rb.price_line_html(level, unit="대")
     assert "시장단가 · 1대" in html
