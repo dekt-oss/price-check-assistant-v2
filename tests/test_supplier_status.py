@@ -176,3 +176,18 @@ def test_category_market_labels_name_but_picks_original(monkeypatch) -> None:
     cm_ui._render_suppliers(market, key="k", render_company_lookup=None)
     callbacks[0](0)
     assert picked == ["가 업체"]
+
+
+def test_unregistered_number_has_no_badge_from_collection_to_screen(tmp_path) -> None:
+    def handler(request):
+        numbers = json.loads(request.content)["b_no"]
+        data = [{"b_no": n, "b_stt": "", "b_stt_cd": "", "end_dt": ""} for n in numbers]
+        return httpx.Response(200, json={"status_code": "OK", "data": data})
+
+    targets, status = _targets(tmp_path, {"가업체": NAMES["가업체"]}), tmp_path / "status.jsonl"
+    assert collector.collect(targets, status, KEY, _client(handler)) == {"영업": 0, "휴업": 0, "폐업": 0, "미등록": 1}
+    usr = tmp_path / "usr.jsonl"
+    usr.write_text(json.dumps({"bizno": NAMES["가업체"], "status": "ok", "data": {"telNo": "02-000-0000"}}), encoding="utf-8")
+    svc.build(targets, usr, tmp_path / "c.sqlite", status_jsonl=status)
+    found = svc.lookup(tmp_path / "c.sqlite", ["가업체"])["가업체"]
+    assert found.tel and ui.closed_badge_html(found) == ""
