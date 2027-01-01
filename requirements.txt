@@ -1,3 +1,4 @@
+# Revision 2027-01-01m: restart for the contract detail layout.
 # Revision 2027-01-01l: restart for the purchase model column and contract detail.
 # Revision 2027-01-01k: restart so research accelerator parts leave the linac price.
 # Revision 2027-01-01j: restart so the stacked recent purchase column is not indented.

@@ -253,7 +253,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.table_actions", "PURCHASE_DETAIL_V1"),
     ("purchase_price.services.maintenance_cost", "PURCHASE_DETAIL_V1"),
     ("purchase_price.services.disclosed_purchases", "PURCHASE_DETAIL_V1"),
-    ("purchase_price.ui.disclosed_purchases", "PURCHASE_DETAIL_V1"),
+    ("purchase_price.ui.disclosed_purchases", "PURCHASE_DETAIL_V2"),
     # 2026-12-30: 판매사 연락처(조달청 사용자정보 + 낙찰자료 보완).
     ("purchase_price.services.supplier_contact", "SUPPLIER_CONTACT_V1"),
     ("purchase_price.ui.supplier_contact", "SUPPLIER_CONTACT_V2"),
