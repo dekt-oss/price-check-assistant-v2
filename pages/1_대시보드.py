@@ -3748,28 +3748,31 @@ def _render_price_sections(
             picked_record = table_actions_ui.take_dialog(record_base)
             if picked_record is not None:
                 _open_trade_dialog(picked_record)
-        with st.expander("연도별·단위별 표", expanded=False) if in_tab else nullcontext():
-            if price_result is not None:
-                _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
-            year_rows = result_summary_ui.year_summary_rows(direct_rows, main_unit=unit_split.main_unit)
-            if year_rows:
-                st.markdown("##### 연도별")
-                year_base = f"workspace_year_table::{quote_key}::{period_label}"
-                st.dataframe(
-                    year_rows,
-                    use_container_width=True,
-                    hide_index=True,
-                    key=table_actions_ui.table_key(year_base),
-                    on_select=_filter_pick_callback(
-                        year_base, quote_key, [str(row.get("연도") or "") for row in year_rows], "year"
-                    ),
-                    selection_mode="single-row",
-                    column_config=number_columns_ui.number_column_config(year_rows),
-                )
-            st.caption(
-                "연도를 누르면 위 표가 그 연도 거래만 보여줍니다."
-                + (" 기준 단위만 가격에 넣었습니다." if unit_split.mixed else "")
+        year_rows = result_summary_ui.year_summary_rows(direct_rows, main_unit=unit_split.main_unit)
+        if year_rows:
+            st.markdown("#### 연도별 가격 추이")
+            st.caption("물가 보정 없이 그해 거래 가격 그대로입니다. 시장단가는 바뀌지 않습니다.")
+        if price_result is not None:
+            _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
+        if year_rows:
+            st.markdown("##### 연도별")
+            year_base = f"workspace_year_table::{quote_key}::{period_label}"
+            st.dataframe(
+                year_rows,
+                use_container_width=True,
+                hide_index=True,
+                key=table_actions_ui.table_key(year_base),
+                on_select=_filter_pick_callback(
+                    year_base, quote_key, [str(row.get("연도") or "") for row in year_rows], "year"
+                ),
+                selection_mode="single-row",
+                column_config=number_columns_ui.number_column_config(year_rows),
             )
+        st.caption(
+            "연도를 누르면 위 표가 그 연도 거래만 보여줍니다."
+            + (" 기준 단위만 가격에 넣었습니다." if unit_split.mixed else "")
+        )
+        with st.expander("단위·조건별 표", expanded=False) if in_tab else nullcontext():
             st.markdown("##### 단위·조건별")
             all_groups = result_summary_ui.unit_group_rows(direct_rows, limit=len(direct_rows))
             if all_groups:
