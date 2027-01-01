@@ -283,14 +283,15 @@ def test_evidence_is_four_tabs_in_the_asked_order_with_counts() -> None:
     assert "가격 분포" in trades and "입찰·계약 참고자료" in specs
     assert "가격 분포" not in models + suppliers + specs + safety
     # 조건·장부 다음에 접힌 원본 표, 펼쳐진 연도별 추이, 접힌 단위·조건별 표가 이어진다.
-    positions = [trades.index(m) for m in ("이 조건은 거래 내역에만 적용됩니다", 'class="pc-ledger"', "#### 연도별 가격 추이", "물가 보정 없이", "##### 기간별", "##### 연도별", "##### 단위·조건별")]
+    positions = [trades.index(m) for m in ("이 조건은 거래 내역에만 적용됩니다", 'class="pc-ledger"', "#### 연도별 가격 추이", "물가 보정 없이", "##### 단위·조건별")]
     assert positions == sorted(positions)
     expanders = {e.label: e for e in app.tabs[0].expander}
     assert not expanders['표로 보기 · 줄을 누르면 조달청 공개 원문'].proto.expanded
     assert not expanders['단위·조건별 표'].proto.expanded
     folded = _tab_texts(expanders['단위·조건별 표'])
     assert "##### 단위·조건별" in folded
-    assert not any(text in folded for text in ("연도별 가격 추이", "##### 기간별", "##### 연도별"))
+    assert not any(text in folded for text in ("연도별 가격 추이", "물가 보정 없이"))
+    assert not any(m in trades for m in ("##### 기간별", "##### 연도별"))  # 제목은 하나
     assert "'거래 전체'" not in trades and "연도를 누르면 위 표가 그 연도 거래만 보여줍니다" in trades
     assert "rl-who" in suppliers and "최근 납품" in suppliers
     # 업체가 적어도 누르면 걸러지는 표가 있다(요약 표만 남기면 거르기와 업허가 확인이 사라진다).

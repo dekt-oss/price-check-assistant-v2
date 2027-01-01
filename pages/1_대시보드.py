@@ -3664,7 +3664,6 @@ def _render_price_trend(price_result: Any, *, quote: Decimal | None, unit: str |
             chart.to_dict()  # validate here, so a chart error never reaches the page
     except Exception:
         chart = None
-    st.markdown("##### 기간별")
     if chart is not None:
         st.markdown('<div id="purchase-price-trend-v1"></div>', unsafe_allow_html=True)
         st.altair_chart(chart, use_container_width=True)
@@ -3807,7 +3806,6 @@ def _render_price_sections(
         if price_result is not None:
             _render_price_trend(price_result, quote=quote, unit=unit_split.main_unit, key=quote_key)
         if year_rows:
-            st.markdown("##### 연도별")
             year_base = f"workspace_year_table::{quote_key}::{period_label}"
             st.dataframe(
                 year_rows,
