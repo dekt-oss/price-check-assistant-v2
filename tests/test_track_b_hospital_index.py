@@ -369,8 +369,8 @@ def test_a_failed_cleanup_of_the_previous_copy_is_reported_by_type_only(tmp_path
 
 
 def test_an_empty_pointer_is_an_error_and_never_falls_back_to_the_full_index(tmp_path: Path, monkeypatch) -> None:
-    from purchase_price.storage import r2_state
     from purchase_price.services import track_b_r2_quote_index
+    from purchase_price.storage import r2_state
 
     full = []
     monkeypatch.setattr(track_b_r2_quote_index, "_local_index_snapshot", lambda settings: full.append(1))
