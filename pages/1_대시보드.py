@@ -265,8 +265,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.market_survey_export", "MACHINE_UNITS_V1"),
     ("purchase_price.services.model_trace", "MACHINE_UNITS_V1"),
     ("purchase_price.ui.model_trace", "MACHINE_UNITS_V1"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
-    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V5"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V5"),
 
     ("purchase_price.services.price_entry_check", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.price_metrics", "ONE_MARKET_PRICE_V1"),
@@ -463,8 +463,8 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
-    ("purchase_price.ui.theme", "TRADE_LEDGER_V4"),
-    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V4"),
+    ("purchase_price.ui.theme", "TRADE_LEDGER_V5"),
+    ("purchase_price.ui.trade_ledger", "TRADE_LEDGER_V5"),
 )
 
 # 탭 묶음으로 가는 링크(위치 띠·그래프 막대·「전체 N곳 보기」)는 스크롤만 하므로, 맞는 탭도 함께 연다.
