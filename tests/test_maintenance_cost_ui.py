@@ -74,3 +74,28 @@ def test_table_shortens_only_the_shown_names():
 def test_kind_word_typed_as_a_model_shows_the_kind():
     _app, text = _run({"model_rows": [], "kind_rows": [_row("다른", 1_000_000)]}, [None], "PACS")
     assert "PACS 전체 기준입니다." in text and "찾지 못했습니다" not in text and "1대" not in text
+
+
+def _notice(url="https://www.g2b.go.kr/1"):
+    return {"posted": "2026-01-01", "org": "가상병원", "name": "CT 유지보수", "work_url": url, "terms_url": None,
+            "detail_url": "javascript:x", "url": url}
+
+
+def test_condition_file_link_sits_next_to_the_contract_name():
+    row = {**_row("다른", 1_000_000), "doc_url": "https://www.g2b.go.kr/1"}
+    app, text = _run({"model_rows": [], "kind_rows": [row], "model_notices": [], "kind_notices": [_notice()]},
+                     ["CT"], None)
+    contracts, notices = [frame.value for frame in app.dataframe]
+    assert list(contracts.columns)[2:4] == ["계약명", "조건 파일"]
+    assert contracts["조건 파일"][0] == "https://www.g2b.go.kr/1"
+    assert "세부조건 파일 1건" in text and "같은 종류 장비(CT) 공고입니다." in text and 'data-files="1"' in text
+    assert notices["과업지시서"][0] == "https://www.g2b.go.kr/1" and notices["내역서"].isna().all()
+
+
+def test_notices_show_without_contracts_and_are_left_out_without_notices():
+    found = {"model_rows": [], "kind_rows": [], "model_notices": [_notice()], "kind_notices": [_notice()]}
+    app, text = _run(found, ["CT"], "X100")
+    assert len(app.dataframe) == 1 and "검색한 모델의 공고입니다" in text
+    assert "자료가 없습니다." not in text and "1년 비용" not in text.split("나라장터 계약과")[0]
+    app, text = _run({"model_rows": [], "kind_rows": [_row("다른", 1_000_000)]}, ["CT"], None)
+    assert "세부조건 파일" not in text and 'data-files="0"' in text

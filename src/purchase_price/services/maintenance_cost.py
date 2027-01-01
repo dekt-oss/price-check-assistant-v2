@@ -20,8 +20,16 @@ from purchase_price.services import equipment_radar as radar
 SCHEMA = 'maintenance-cost-sqlite-v1'
 PREFIX = 'derived/v1/maintenance-cost'
 STATE_NAME = 'maintenance-cost-current'
-MAINTENANCE_V2 = True
-_COLUMNS = ('source', 'org', 'name', 'sort', 'amount', 'units', 'days', 'yearly', 'signed', 'vendor', 'url')
+MAINTENANCE_DOCS_V1 = True
+_COLUMNS = ('source', 'org', 'name', 'sort', 'amount', 'units', 'days', 'yearly', 'signed', 'vendor', 'url', 'doc_url')
+_NOTICE_COLUMNS = ('id', 'posted', 'org', 'name', 'work_url', 'terms_url', 'detail_url', 'url')
+# Condition files of a notice, in the order that wins when one file names several.
+_CONDITIONS = (('work', re.compile(r'과업|과\s*제\s*지시|시방서|규격서|사양서|내용서|설명서')),
+               ('terms', re.compile(r'특수\s*(\(일반\)\s*)?조건|특약|계약\s*조건|유의\s*사항')),
+               ('detail', re.compile(r'내역서')))
+_GENERIC_FILE = re.compile(r'예규|공고문|청렴|서약|입찰\s*유의서|제출\s*서류|안내|양식|각서|협약|확약|동의|시장\s*조사')
+_FILE_PREFIX = re.compile(r'^\d{11}-\d\d_\d+_|\((수의시담\s*)?공고용\)')
+_GENERAL_TERMS = re.compile(r'일반\s*(계약\s*)?조건')
 
 # Same patterns as the collection tool (price-check-data/tools/build_maintenance.py).
 KINDS = [(k, re.compile(p, re.I)) for k, p in [
@@ -92,6 +100,20 @@ def clean_vendor(text) -> str:
                      and not _LATIN_PERSON.fullmatch(p))
 
 
+def condition_files(files) -> dict[str, str]:
+    """{work|terms|detail: url} of [(name, url), ...]: the first 나라장터 file of each; generic papers are left out."""
+    found: dict[str, str] = {}
+    for name, url in files or ():
+        name = _FILE_PREFIX.sub('', name or '')
+        if not (url or '').startswith('https://www.g2b.go.kr/') or _GENERIC_FILE.search(name):
+            continue
+        name = _GENERAL_TERMS.sub('', name)
+        key = next((key for key, pattern in _CONDITIONS if pattern.search(name)), None)
+        if key:
+            found.setdefault(key, url)
+    return found
+
+
 @contextmanager
 def _database(path):
     with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)) as db:
@@ -101,8 +123,8 @@ def _database(path):
         yield db
 
 
-def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str) -> dict:
-    """Write the public columns atomically; every vendor passes clean_vendor."""
+def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Sequence[Mapping] = ()) -> dict:
+    """Write the public columns atomically; every vendor passes clean_vendor. Notices without a file are left out."""
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=output.name + '.', suffix='.tmp', dir=output.parent)
     os.close(fd)
@@ -113,17 +135,26 @@ def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str) -> dict:
                 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
                 CREATE TABLE contracts(id INTEGER PRIMARY KEY, source TEXT, org TEXT, name TEXT, sort TEXT,
                                        amount INTEGER, units INTEGER, days INTEGER, yearly INTEGER,
-                                       signed TEXT, vendor TEXT, url TEXT);
+                                       signed TEXT, vendor TEXT, url TEXT, doc_url TEXT);
+                CREATE TABLE notices(id INTEGER PRIMARY KEY, posted TEXT, org TEXT, name TEXT, work_url TEXT,
+                                     terms_url TEXT, detail_url TEXT, url TEXT);
+                CREATE TABLE notice_kinds(notice_id INTEGER, kind TEXT);
                 CREATE TABLE contract_kinds(contract_id INTEGER, kind TEXT);
                 CREATE INDEX contract_kinds_kind ON contract_kinds(kind);
                 CREATE INDEX contract_kinds_contract ON contract_kinds(contract_id);
             ''')
             for number, row in enumerate(rows, 1):
                 values = {**row, 'vendor': clean_vendor(row.get('vendor'))}
-                db.execute(f'INSERT INTO contracts VALUES ({",".join("?" * 12)})',
+                db.execute(f'INSERT INTO contracts VALUES ({",".join("?" * (len(_COLUMNS) + 1))})',
                            (number, *(values.get(column) for column in _COLUMNS)))
                 db.executemany('INSERT INTO contract_kinds VALUES (?,?)',
                                [(number, kind) for kind in row.get('kinds') or ()])
+            filed = [n for n in notices if n.get('work_url') or n.get('terms_url') or n.get('detail_url')]
+            for number, notice in enumerate(filed, 1):
+                db.execute('INSERT INTO notices VALUES (?,?,?,?,?,?,?,?)',
+                           (number, *(notice.get(column) for column in _NOTICE_COLUMNS[1:])))
+                db.executemany('INSERT INTO notice_kinds VALUES (?,?)',
+                               [(number, kind) for kind in notice.get('kinds') or ()])
             result = dict(schema=SCHEMA, data_as_of=data_as_of, contracts=len(rows))
             db.executemany('INSERT INTO meta VALUES (?,?)', [(k, str(v)) for k, v in result.items()])
             db.commit()
@@ -150,19 +181,29 @@ def _model_pattern(model) -> re.Pattern | None:
     return re.compile(rf'(?<![A-Za-z0-9]){body}(?![-./]?\d)', re.I)
 
 
+def _matches(db, table: str, link: str, order: str, kind: str | None, pattern) -> tuple[list[dict], list[dict]]:
+    """(rows naming the model, rows of the kind) of one table and its kind table."""
+    rows = [dict(r) for r in db.execute(f'SELECT * FROM {table}s ORDER BY {order} DESC, id')]
+    kinds: dict[int, set[str]] = {}
+    for row_id, name in db.execute(f'SELECT {link}, kind FROM {table}_kinds'):
+        kinds.setdefault(row_id, set()).add(name)
+    return ([r for r in rows if pattern and pattern.search(r['name'] or '')
+             and not (kind and kinds.get(r['id']) and kind not in kinds[r['id']])],
+            [r for r in rows if kind in kinds.get(r['id'], ())])
+
+
 def lookup(path, *, kind: str | None, model: str | None) -> dict[str, list[dict]]:
-    """Contracts naming the model and contracts of the kind, newest first."""
-    with _database(path) as db:
-        rows = [dict(r) for r in db.execute('SELECT * FROM contracts ORDER BY signed DESC, id')]
-        kinds: dict[int, set[str]] = {}
-        for contract_id, name in db.execute('SELECT contract_id, kind FROM contract_kinds'):
-            kinds.setdefault(contract_id, set()).add(name)
+    """Contracts and notices naming the model and those of the kind, newest first."""
     pattern = _model_pattern(model)
-    return {
-        'model_rows': [r for r in rows if pattern and pattern.search(r['name'] or '')
-                       and not (kind and kinds.get(r['id']) and kind not in kinds[r['id']])],
-        'kind_rows': [r for r in rows if kind in kinds.get(r['id'], ())],
-    }
+    with _database(path) as db:
+        model_rows, kind_rows = _matches(db, 'contract', 'contract_id', 'signed', kind, pattern)
+        # A snapshot from before the condition files has neither the table nor doc_url.
+        old = not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'notices'").fetchone()
+        model_notices, kind_notices = ([], []) if old else _matches(db, 'notice', 'notice_id', 'posted', kind, pattern)
+    for row in (*model_rows, *kind_rows):
+        row.setdefault('doc_url', None)
+    return {'model_rows': model_rows, 'kind_rows': kind_rows,
+            'model_notices': model_notices, 'kind_notices': kind_notices}
 
 
 def summary(rows: Sequence[Mapping]) -> dict:

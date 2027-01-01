@@ -64,6 +64,41 @@ def test_wrong_schema_is_refused(tmp_path):
         m.lookup(path, kind=None, model=None)
 
 
+@pytest.mark.parametrize(("name", "key"), [
+    ("R26BK01887514-00_1_과업지시서(공고용).hwp", "work"), ("용역내역서, 과업지시서 및 계약조건.hwp", "work"),
+    ("2. 수의시담 유의사항 및 계약조건 등.hwp", "terms"), ("유지보수 계약특수조건.hwp", "terms"),
+    ("의료장비 유지보수 용역계약 특수(일반)조건.hwp", "terms"), ("산출내역서(수의시담 공고용).xlsx", "detail"),
+    ("용역계약 일반조건.hwp", None), ("물품구매계약 일반계약조건.hwp", None), ("계약예규 특수조건.hwp", None),
+    ("입찰공고문.hwp", None), ("청렴계약 특수조건.hwp", None), ("산출내역서 양식.xlsx", None),
+    ("시장조사 과업지시서.hwp", None), ("입찰유의서.hwp", None),
+])
+def test_condition_files(name, key):
+    url = "https://www.g2b.go.kr/a"
+    assert m.condition_files([[name, url]]) == ({key: url} if key else {})
+
+
+def test_condition_files_keeps_the_first_g2b_file():
+    files = [["과업지시서", "https://evil.example/x"], ["과업지시서", "https://www.g2b.go.kr/1"],
+             ["시방서", "https://www.g2b.go.kr/2"]]
+    assert m.condition_files(files) == {"work": "https://www.g2b.go.kr/1"}
+
+
+def test_notices_and_old_snapshot(tmp_path):
+    path = tmp_path / "a.sqlite"
+    notice = {"posted": "2025-01-01", "org": "가상병원", "name": "ABC100 유지보수", "kinds": ["CT"],
+              "work_url": "https://www.g2b.go.kr/1", "url": "https://www.g2b.go.kr/n"}
+    m.build([_row("ABC100", kinds=("CT",))], path, data_as_of="2027-01-01", notices=[
+        notice, {**notice, "posted": "2026-01-01", "name": "다른"}, {**notice, "work_url": None}])
+    found = m.lookup(path, kind="CT", model="ABC100")
+    assert [n["posted"] for n in found["kind_notices"]] == ["2026-01-01", "2025-01-01"]
+    assert [n["name"] for n in found["model_notices"]] == ["ABC100 유지보수"]
+    assert found["kind_rows"][0]["doc_url"] is None
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("DROP TABLE notices; DROP TABLE notice_kinds; ALTER TABLE contracts DROP COLUMN doc_url")
+    old = m.lookup(path, kind="CT", model="ABC100")
+    assert old["model_notices"] == old["kind_notices"] == [] and old["kind_rows"][0]["doc_url"] is None
+
+
 def test_clean_vendor_keeps_latin_makers():
     assert m.clean_vendor("SIEMENS HEALTHINEERS") == "SIEMENS HEALTHINEERS"
     assert m.clean_vendor("SIEMENS AG") == "SIEMENS AG"
