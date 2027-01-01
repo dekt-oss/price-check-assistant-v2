@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>버전 3 화면 비교 목업</title>
+<style>
+  body { margin:0; font-family:var(--font-sans,system-ui,sans-serif); background:var(--background,#fff); color:var(--foreground,#171717); font-size:14px; line-height:1.5; }
+  h2 { font-size:16px; margin:32px 0 4px; }
+  h2:first-child { margin-top:0; }
+  .lead { margin:0 0 12px; color:var(--muted-foreground,#6b7280); font-size:13px; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+  @media (max-width:700px){ .pair { grid-template-columns:1fr; } }
+  .cap { font-size:12.5px; font-weight:700; margin:0 0 6px; }
+  .cap.after { color:var(--chart-2,#15803d); }
+  .note { font-size:12px; color:var(--muted-foreground,#6b7280); margin:20px 0 0; }
+
+  /* 목업 전용 고정 색 */
+  .mock { --m-bg:#ffffff; --m-ink:#1f2937; --m-sub:#6b7280; --m-line:#e5e7eb; --m-soft:#f3f4f6; --m-green:#15803d; --m-greenbg:#ecfdf5; --m-new:#fef9c3;
+    background:var(--m-bg); color:var(--m-ink); border:1px solid var(--m-line); border-radius:var(--radius,8px); padding:16px; font-size:12.5px; }
+  .mock .title { font-size:14px; font-weight:700; margin:0 0 2px; }
+  .mock .sub { color:var(--m-sub); font-size:11.5px; margin:0 0 10px; }
+  .mock .tabs { display:flex; margin-bottom:10px; border:1px solid var(--m-line); border-radius:6px; overflow:hidden; }
+  .mock .tabs span { flex:1; text-align:center; padding:5px 2px; font-size:11px; background:var(--m-soft); color:var(--m-sub); border-right:1px solid var(--m-line); }
+  .mock .tabs span:last-child { border-right:0; }
+  .mock .tabs span.on { background:var(--m-green); color:#fff; font-weight:700; }
+  .mock .price { display:flex; align-items:baseline; gap:8px; padding:10px 12px; background:var(--m-soft); border-radius:6px; margin-bottom:10px; }
+  .mock .price b { font-size:20px; }
+  .mock table { width:100%; border-collapse:collapse; }
+  .mock th, .mock td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--m-line); font-size:11.5px; white-space:nowrap; }
+  .mock th { color:var(--m-sub); font-weight:600; }
+  .mock .new { background:var(--m-new); }
+  .mock .chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  .mock .chip { padding:2px 10px; border:1px solid var(--m-line); border-radius:999px; font-size:11.5px; color:var(--m-sub); }
+  .mock .chip.on { background:var(--m-green); color:#fff; border-color:var(--m-green); }
+  .mock .badge { display:inline-block; padding:0 6px; border-radius:4px; font-size:10.5px; background:var(--m-greenbg); color:var(--m-green); border:1px solid #a7f3d0; }
+  .mock .badge.closed { background:#fef2f2; color:#b91c1c; border-color:#fecaca; }
+  .mock .row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid var(--m-line); }
+  .mock .row:last-child { border-bottom:0; }
+  .mock .end { margin-top:10px; padding:8px; text-align:center; color:var(--m-sub); border:1px dashed var(--m-line); border-radius:6px; font-size:11.5px; }
+  .mock .section { margin-top:10px; padding:10px; border-radius:6px; background:var(--m-new); }
+  .mock .section h4 { margin:0 0 6px; font-size:12px; }
+  .mock .btn { display:inline-block; margin-top:8px; padding:3px 10px; border-radius:6px; background:var(--m-green); color:#fff; font-size:11.5px; }
+  .mock .kind { display:inline-block; min-width:46px; text-align:center; padding:0 6px; border-radius:4px; font-size:10.5px; background:var(--m-soft); color:var(--m-ink); margin-right:6px; }
+  .mock .sep { margin:10px 0 6px; font-size:11px; color:var(--m-sub); border-top:2px solid var(--m-line); padding-top:6px; }
+  .legend { display:inline-block; width:12px; height:12px; background:#fef9c3; border:1px solid #e5e7eb; vertical-align:-2px; margin-right:4px; }
+</style>
+</head>
+<body>
+
+<p class="lead" style="margin-bottom:18px"><span class="legend"></span>노란 부분이 새로 생기는 곳입니다. 화면은 단순화했고 숫자·기관·업체 이름은 모두 예시입니다.</p>
+
+<h2>① 가격 조사 — 같은 모델, "비슷한 병원"의 가격만 보기</h2>
+<p class="lead">첫 화면의 단가 하나와 다섯 탭은 그대로입니다. 구매·납품 탭 안쪽만 달라집니다.</p>
+<div class="pair">
+  <div>
+    <p class="cap">지금</p>
+    <div class="mock">
+      <p class="title">초음파 진단기 · 모델 A</p>
+      <div class="price"><b>1억 2,000만 원</b><span>시장단가 · 거래 14건</span></div>
+      <div class="tabs"><span>가격정보</span><span>세부모델</span><span class="on">구매·납품</span><span>규격·입찰</span><span>허가·안전</span></div>
+      <table>
+        <tr><th>구매 기관</th><th>날짜</th><th>단가</th><th>업체</th></tr>
+        <tr><td>○○대학교병원</td><td>2026-09</td><td>1억 1,800만</td><td>가 업체</td></tr>
+        <tr><td>△△군 보건소</td><td>2026-07</td><td>1억 3,500만</td><td>나 업체</td></tr>
+        <tr><td>□□의료원</td><td>2026-03</td><td>1억 2,200만</td><td>가 업체</td></tr>
+        <tr><td>◇◇교도소</td><td>2025-11</td><td>1억 4,000만</td><td>다 업체</td></tr>
+      </table>
+      <div class="end">기관 종류가 섞여 있어 우리와 비슷한 곳을 눈으로 골라야 함</div>
+    </div>
+  </div>
+  <div>
+    <p class="cap after">버전 3</p>
+    <div class="mock">
+      <p class="title">초음파 진단기 · 모델 A</p>
+      <div class="price"><b>1억 2,000만 원</b><span>시장단가 · 거래 14건</span></div>
+      <div class="tabs"><span>가격정보</span><span>세부모델</span><span class="on">구매·납품</span><span>규격·입찰</span><span>허가·안전</span></div>
+      <div class="chips new" style="padding:6px;border-radius:6px">
+        <span class="chip">전체 14</span><span class="chip on">대학병원 5</span><span class="chip">병원·의료원 6</span><span class="chip">기타 3</span>
+      </div>
+      <table>
+        <tr><th>구매 기관</th><th>날짜</th><th>단가</th><th>업체</th></tr>
+        <tr><td>○○대학교병원</td><td>2026-09</td><td>1억 1,800만</td><td>가 업체</td></tr>
+        <tr><td>●●대학교병원</td><td>2026-02</td><td>1억 1,500만</td><td>가 업체</td></tr>
+        <tr><td>◎◎대학교병원</td><td>2025-08</td><td>1억 2,400만</td><td class="new">라 업체<br><span class="badge closed">폐업</span></td></tr>
+      </table>
+      <div class="end new">대학병원 5곳만 추려 보기 · 폐업한 업체는 이름 아래 딱지</div>
+    </div>
+  </div>
+</div>
+
+<h2>② 병원별 보유 비교 — 보유 대수에서 끝나지 않고 가격까지</h2>
+<p class="lead">지금도 도입 추세 탭에는 구매 기록이 있지만, 병원별 보유 비교 화면에서는 보유 대수에서 끝납니다.</p>
+<div class="pair">
+  <div>
+    <p class="cap">지금</p>
+    <div class="mock">
+      <p class="title">주요장비 비교 · CT</p>
+      <p class="sub">우리 병원과 비슷한 규모 8곳</p>
+      <div class="row"><span>우리 병원</span><b>2대</b></div>
+      <div class="row"><span>○○대학교병원</span><b>4대</b></div>
+      <div class="row"><span>●●대학교병원</span><b>3대</b></div>
+      <div class="row"><span>비교 병원 가운데 값</span><b>3대</b></div>
+      <div class="end">이 화면은 여기서 끝 · 구매 기록은 도입 추세 탭에서 따로 찾아야 함</div>
+    </div>
+  </div>
+  <div>
+    <p class="cap after">버전 3</p>
+    <div class="mock">
+      <p class="title">주요장비 비교 · CT</p>
+      <p class="sub">우리 병원과 비슷한 규모 8곳 (우리 병원은 매번 고르지 않아도 기본 선택)</p>
+      <div class="row"><span>우리 병원</span><b>2대</b></div>
+      <div class="row"><span>○○대학교병원</span><b>4대</b></div>
+      <div class="row"><span>비교 병원 가운데 값</span><b>3대</b></div>
+      <div class="section">
+        <h4>같은 장비 구매 기록</h4>
+        <table>
+          <tr><th>구매 기관</th><th>모델</th><th>날짜</th><th>단가</th></tr>
+          <tr><td>○○대학교병원</td><td>모델 B</td><td>2026-05</td><td>14억 2,000만</td></tr>
+          <tr><td>□□의료원</td><td>모델 C</td><td>2025-10</td><td>12억 8,000만</td></tr>
+        </table>
+        <span class="btn">이 모델 가격 조사로 이동</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>③ 뉴스 — 기사 목록에서 "구매에 영향을 주는 일"로</h2>
+<p class="lead">회수·타병원 공고 같은 자료는 이미 모으고 있지만 지금은 다른 화면에 흩어져 있습니다.</p>
+<div class="pair">
+  <div>
+    <p class="cap">지금</p>
+    <div class="mock">
+      <p class="title">병원 뉴스</p>
+      <p class="sub">기사 제목과 링크</p>
+      <div class="row"><span>○○병원, 새 암센터 개원</span><span>12-30</span></div>
+      <div class="row"><span>의료기기 업계 수출 동향</span><span>12-30</span></div>
+      <div class="row"><span>△△대병원 로봇수술 1만 례</span><span>12-29</span></div>
+      <div class="row"><span>건강보험 수가 개편 논의</span><span>12-29</span></div>
+      <div class="end">기사만 보임 · 내가 보는 장비와 관련 있는지는 직접 판단</div>
+    </div>
+  </div>
+  <div>
+    <p class="cap after">버전 3</p>
+    <div class="mock">
+      <p class="title">구매 소식</p>
+      <p class="sub">관심 품목: 초음파 진단기 모델 A, 혈관조영장치</p>
+      <div class="section" style="margin-top:0">
+        <div class="row"><span><span class="kind">회수</span>모델 A 탐촉자 일부 회수 (식약처)</span><span>12-30</span></div>
+        <div class="row"><span><span class="kind">공고</span>●●대학교병원 혈관조영장치 입찰 공고</span><span>12-29</span></div>
+        <div class="row"><span><span class="kind">낙찰</span>□□의료원 초음파 3대 낙찰</span><span>12-28</span></div>
+        <div class="row"><span><span class="kind">예정</span>◎◎대병원 2027년 MRI 구매 예정</span><span>12-27</span></div>
+        <span class="btn">관심 품목 소식 메일로 받기</span>
+      </div>
+      <div class="sep">뉴스 기사 (검색 결과 그대로)</div>
+      <div class="row"><span>○○병원, 새 암센터 개원</span><span>12-30</span></div>
+      <div class="row"><span>의료기기 업계 수출 동향</span><span>12-30</span></div>
+    </div>
+  </div>
+</div>
+
+<p class="note">실제 화면 디자인이 아니라 차이를 설명하기 위한 그림입니다. 실제 목업은 운영 자료를 넣어 따로 만들어야 합니다.</p>
+
+</body>
+</html>

@@ -368,6 +368,9 @@ _UI_RUNTIME_MARKERS = (
     # #395 and #396 (2026-11): quote short models, official-name rows, compact 같은 품목.
     ("purchase_price.services.unified_search_intent", "QUOTE_MODEL_ALIAS_V1"),
     ("purchase_price.ui.quote_review_steps", "QUOTE_MODEL_ALIAS_V1"),
+    # 올린 파일 크기 한도: 검사 모듈 먼저, 그 예외를 가져오는 화면 모듈 나중.
+    ("purchase_price.services.quote_upload_security", "QUOTE_UPLOAD_LIMITS_V1"),
+    ("purchase_price.ui.quote_review_steps", "QUOTE_UPLOAD_LIMITS_V1"),
     ("purchase_price.ui.quote_market_research", "QUOTE_MODEL_ALIAS_V1"),
     ("purchase_price.ui.product_identity", "OFFICIAL_NAME_ROWS_V1"),
     ("purchase_price.ui.category_market", "CATEGORY_MARKET_COMPACT_V1"),

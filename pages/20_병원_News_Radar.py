@@ -74,6 +74,7 @@ SESSION_STATUSES_KEY = "news_radar_session_statuses"
 SAVED_STATUSES_KEY = "news_radar_saved_statuses"
 STATUS_SESSION_ONLY_KEY = "news_radar_status_session_only"
 INDEX_CACHE_SECONDS = 300
+SCAN_COOLDOWN = timedelta(minutes=5)
 STALE_AFTER = timedelta(hours=10)  # 2-hour runs, paused 00:00~06:00 KST (8 h gap)
 SORT_EXPLANATIONS = {
     "중요도순": "중요도순: 제목에 키워드가 있는 기사, 우리병원·경쟁병원 기사, 의학·병원 전문지 기사를 앞에 둡니다.",
@@ -118,15 +119,20 @@ def _subscriber_store() -> subs.SubscriberStore | None:
 
 
 def _handle_subscription_links(store: subs.SubscriberStore | None) -> None:
-    """``?confirm=`` and ``?unsubscribe=`` links from the emails."""
+    """``?confirm=`` and ``?unsubscribe=`` links from the emails.
+
+    Opening a link only shows a button: mail scanners and link previews open links on their own.
+    """
 
     params = st.query_params
-    for name in ("confirm", "unsubscribe"):
+    for name, label in (("confirm", "알림 받기 확인"), ("unsubscribe", "알림 그만 받기")):
         token = params.get(name)
         if not token:
             continue
         if store is None:
             st.warning("이메일 알림 저장소가 아직 연결되지 않아 처리하지 못했습니다. 관리자에게 알려 주세요.")
+        elif not st.button(label, type="primary", key=f"news_subscription_{name}"):
+            continue
         else:
             try:
                 if name == "confirm":
@@ -138,6 +144,16 @@ def _handle_subscription_links(store: subs.SubscriberStore | None) -> None:
             except subs.SubscriptionError as exc:
                 st.warning(str(exc))
         del st.query_params[name]
+
+
+@st.cache_resource
+def _last_direct_scan() -> dict[str, datetime]:
+    """Shared by every visitor (``state.last_scan_at`` is one session's only).
+
+    shortcut: process memory, resets on restart; move to R2 if the app ever runs on several servers.
+    """
+
+    return {}
 
 
 def _naver_credentials() -> tuple[str, str] | None:
@@ -297,7 +313,13 @@ if credentials is None:
         "NAVER_CLIENT_ID 와 NAVER_CLIENT_SECRET 을 운영 설정에 넣으면 바로 새 기사 확인을 "
         "시작할 수 있습니다. 키워드 관리는 지금도 가능합니다."
     )
+elif run_scan and (
+    (last := _last_direct_scan().get("at")) is not None
+    and (elapsed := datetime.now(UTC) - radar.to_seoul(last)) < SCAN_COOLDOWN
+):
+    st.info(f"{max(1, int(elapsed.total_seconds() // 60))}분 전에 확인했습니다. 잠시 뒤 다시 눌러 주세요.")
 elif run_scan:
+    _last_direct_scan()["at"] = datetime.now(UTC)  # before the call, so parallel clicks wait too
     client_id, client_secret = credentials
     settings = get_settings()
     with st.spinner("키워드별로 새 기사를 확인하는 중입니다."):
@@ -486,8 +508,8 @@ if subscriber_store is not None:
         want_immediate = st.checkbox(subs.PREF_LABELS[subs.PREF_IMMEDIATE], value=True)
         want_daily = st.checkbox(subs.PREF_LABELS[subs.PREF_DAILY], value=False)
         st.caption(
-            "입력한 주소로 확인 메일을 먼저 보내고, 메일 속 링크를 눌러야 알림이 시작됩니다. 주소는 알림 발송에만 "
-            "쓰고, 확인하지 않은 신청은 7일 뒤, 수신 거부하면 즉시 지웁니다. 모든 알림 메일에 수신 거부 링크가 있습니다."
+            "입력한 주소로 확인 메일을 먼저 보내고, 메일 속 링크를 열어 확인 단추를 눌러야 알림이 시작됩니다. 주소는 알림 발송에만 "
+            "쓰고, 확인하지 않은 신청은 24시간 뒤, 수신 거부하면 즉시 지웁니다. 모든 알림 메일에 수신 거부 링크가 있습니다."
         )
         submitted = st.form_submit_button("알림 신청")
     if submitted:
@@ -497,4 +519,4 @@ if subscriber_store is not None:
         except subs.SubscriptionError as exc:
             st.warning(str(exc))
         else:
-            st.success("신청을 받았습니다. 10분 안에 확인 메일이 갑니다. 메일 속 링크를 눌러 주세요.")
+            st.success("신청을 받았습니다. 확인 메일은 2시간마다 보냅니다(밤 10시 뒤 신청은 다음 날 아침 6시쯤). 메일 속 링크를 눌러 주세요.")

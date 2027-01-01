@@ -76,7 +76,9 @@ def test_rate_limit_and_pending_expiry(store) -> None:
         subs.request_subscription(store, "x@y.kr", [subs.PREF_DAILY], now=NOW + timedelta(minutes=minute))
     with pytest.raises(subs.SubscriptionError, match="너무 많습니다"):
         subs.request_subscription(store, "x@y.kr", [subs.PREF_DAILY], now=NOW + timedelta(minutes=5))
-    assert subs.purge_stale(store, now=NOW + timedelta(days=8)) == 1 and store.all() == []
+    created = store.all()[0].created_at
+    assert subs.purge_stale(store, now=created + timedelta(hours=23)) == 0
+    assert subs.purge_stale(store, now=created + timedelta(hours=25)) == 1 and store.all() == []
 
 
 def test_confirmed_address_needs_a_new_click_to_change_choices(store, outbox) -> None:

@@ -12,6 +12,7 @@ from purchase_price.clients.naver_news import NaverNewsItem
 from purchase_price.config import get_settings
 from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
+from purchase_price.services import news_subscriptions as subs
 
 AppTest = importlib.import_module("streamlit.testing.v1").AppTest
 PAGE = Path(__file__).resolve().parents[1] / "pages" / "20_병원_News_Radar.py"
@@ -240,3 +241,51 @@ def test_issue_table_and_article_rows_escape_text_and_link_only_http() -> None:
     table = news_board.issues_table_html([issue], {"a": entry})
     assert "&lt;i&gt;이슈" in table and "<i>이슈" not in table and "javascript:" not in table
     assert "분류 확인 안 됨" in table and "관련 기사 1건" in table
+
+
+@pytest.mark.parametrize(("name", "label"), [("confirm", "알림 받기 확인"), ("unsubscribe", "알림 그만 받기")])
+def test_mail_link_changes_nothing_until_the_button_is_pressed(stored_list, tmp_path, monkeypatch, name, label) -> None:
+    monkeypatch.setenv("SUBSCRIBER_STORE_PATH", str(tmp_path / "subs"))
+    store = subs.LocalSubscriberStore(tmp_path / "subs")
+    person = subs.request_subscription(store, "user@example.com", [subs.PREF_DAILY])
+    before = store.all()
+    app = AppTest.from_file(str(PAGE), default_timeout=30)
+    app.query_params[name] = person.confirm_link_token if name == "confirm" else person.unsubscribe_link_token
+
+    app.run()
+    app.run()  # 새로 고쳐도 단추가 남고 저장 상태는 그대로
+    assert store.all() == before
+
+    next(b for b in app.button if b.label == label).click().run()
+    assert [item.value for item in app.exception] == [] and len(app.success) == 1
+    assert [s.status for s in store.all()] == ([subs.STATUS_CONFIRMED] if name == "confirm" else [])
+    assert name not in app.query_params
+
+
+def test_direct_scan_waits_five_minutes_across_visitors(stored_list, monkeypatch) -> None:
+    import streamlit as st
+
+    calls: list[int] = []
+
+    def fake_scan(state, keywords, search):
+        calls.append(1)
+        state.last_scan_at = datetime.now(UTC)
+        return 0
+
+    monkeypatch.setattr(radar, "scan_keywords", fake_scan)
+    monkeypatch.setenv("NAVER_CLIENT_ID", "test-id")
+    monkeypatch.setenv("NAVER_CLIENT_SECRET", "test-secret")
+    get_settings.cache_clear()
+    st.cache_resource.clear()
+
+    def press() -> AppTest:  # 새 방문자
+        app = _run()
+        next(b for b in app.button if b.label == "새 기사 확인").click().run()
+        assert [item.value for item in app.exception] == []
+        return app
+
+    press()
+    second = press()
+    assert len(calls) == 1
+    assert any("분 전에 확인했습니다. 잠시 뒤 다시 눌러 주세요." in item.value for item in second.info)
+    st.cache_resource.clear()
