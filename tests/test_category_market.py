@@ -677,3 +677,13 @@ def test_price_cards_stay_apart_with_the_contact_style_between_them() -> None:
     assert ".cm-grid > .pc-card + .pc-card" not in theme.THEME_CSS
     assert ".cm-grid .pc-table td:last-child {white-space:normal; word-break:keep-all;}" in (
         theme.THEME_CSS.split("@container (max-width:560px)")[0])
+
+
+def test_price_cards_stack_style_at_the_same_width_as_the_grid() -> None:
+    from purchase_price.ui import theme
+
+    source = Path(ui.__file__).read_text(encoding="utf-8")
+    stacked = "@container (max-width: 760px) {\n  .cm-grid {grid-template-columns:minmax(0,1fr);}"
+    assert stacked in source
+    block = theme.THEME_CSS.split("@container (max-width:760px) {")[1].split("@container")[0]
+    assert ".cm-grid > .pc-card ~ .pc-card {border-left:0; border-top:1px solid" in block

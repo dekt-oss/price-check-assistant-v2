@@ -467,7 +467,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.disclosed_purchases", "DISCLOSED_PURCHASES_V1"),
     ("purchase_price.ui.theme", "SIX_TABS_V1"),
     ("purchase_price.ui.result_board", "SIX_TABS_V1"),
-    ("purchase_price.ui.theme", "PRICE_COLUMNS_V1"),
+    ("purchase_price.ui.theme", "PRICE_COLUMNS_V2"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),

@@ -1,3 +1,4 @@
+# Revision 2027-01-01j: restart so the stacked recent purchase column is not indented.
 # Revision 2027-01-01i: restart for the hospital disclosure purchases.
 # Revision 2027-01-01h: restart for the yearly price and recent purchase columns.
 # Revision 2027-01-01g: restart for the condition comparison of all device kinds.
