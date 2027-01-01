@@ -16,17 +16,20 @@ from purchase_price.services import maintenance_cost as service
 from purchase_price.ui.model_trace import safe_url
 from purchase_price.ui.theme import esc, pill_html
 
-MAINTENANCE_V3 = True
+MAINTENANCE_DOCS_V1 = True
 NO_DATA = "자료가 없습니다."
 LOAD_FAILED = "지금은 유지보수 자료를 불러오지 못했습니다."
 FEW = "계약이 적어 참고만 하세요"
 NOTE = (
     "나라장터 계약과 병원 공시 기준 · 부품비 포함 여부는 계약마다 달라 원문 확인이 필요합니다. "
-    "병원 공시는 계약기간이 없어 1년 비용 계산에 넣지 않았습니다. 견적 판정에는 쓰지 않습니다."
+    "병원 공시는 계약기간이 없어 1년 비용 계산에 넣지 않았습니다. 견적 판정에는 쓰지 않습니다. "
+    "조건 파일은 입찰·수의시담 공고에 첨부된 것만 있습니다. 공고 없이 맺은 수의계약에는 파일이 없습니다."
 )
-# Pixels; the ten columns fit the 1,030px table at 1440px.
-_WIDTHS = {"계약일": 90, "병원": 150, "계약명": 215, "대수": 50, "기간": 55, "계약금액(원)": 100, "업체": 145,
-           "출처": 70, "원문": 50}
+# Pixels; the eleven columns fit the 1,030px table at 1440px.
+_WIDTHS = {"계약일": 90, "병원": 130, "계약명": 195, "조건 파일": 70, "대수": 50, "기간": 55, "계약금액(원)": 100,
+           "업체": 120, "출처": 65, "원문": 50}
+_NOTICE_WIDTHS = {"공고일": 90, "병원": 170, "공고명": 440, "과업지시서": 80, "계약조건": 80, "내역서": 70, "공고": 50}
+_NOTICE_LINKS = {"과업지시서": "work_url", "계약조건": "terms_url", "내역서": "detail_url", "공고": "url"}
 _CORPORATION = re.compile(r"^.*?공단\s*([가-힣]{2,}.*?(?:병원|의료원).*)$")
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-maintenance-cost"
 _CSS = """<style>
@@ -78,6 +81,7 @@ def table_rows(rows: Sequence[Mapping[str, Any]], *, per: str, repair: bool = Fa
             "계약일": row.get("signed") or None,
             "병원": hospital_name(row.get("org") or "") or None,
             "계약명": row.get("name") or None,
+            **({} if repair else {"조건 파일": safe_url(row.get("doc_url"))}),
             **yearly,
             "계약금액(원)": row.get("amount"),
             **({} if repair else {per: row.get("yearly")}),
@@ -94,10 +98,21 @@ def _table(rows, *, per: str, repair: bool = False) -> None:
     for name, width in {**_WIDTHS, per: 100}.items():
         if name in ("대수", "계약금액(원)", per):
             columns[name] = st.column_config.NumberColumn(name, format="localized", width=width)
-        elif name == "원문":
+        elif name in ("조건 파일", "원문"):
             columns[name] = st.column_config.LinkColumn(name, display_text="열기", width=width)
         else:
             columns[name] = st.column_config.TextColumn(name, width=width)
+    st.dataframe(table, hide_index=True, row_height=36, placeholder="—", column_config=columns)
+
+
+def _notices(rows: Sequence[Mapping[str, Any]], *, caption: str) -> None:
+    st.markdown(f"##### 세부조건 파일 {len(rows):,}건")
+    st.caption(caption)
+    table = [{"공고일": row.get("posted") or None, "병원": hospital_name(row.get("org") or "") or None,
+              "공고명": row.get("name") or None,
+              **{name: safe_url(row.get(column)) for name, column in _NOTICE_LINKS.items()}} for row in rows]
+    columns = {name: st.column_config.LinkColumn(name, display_text="열기", width=width) if name in _NOTICE_LINKS
+               else st.column_config.TextColumn(name, width=width) for name, width in _NOTICE_WIDTHS.items()}
     st.dataframe(table, hide_index=True, row_height=36, placeholder="—", column_config=columns)
 
 
@@ -114,9 +129,9 @@ def _html(body: str) -> None:
     st.markdown(_CSS + body, unsafe_allow_html=True)
 
 
-def _marker(scope: str, contracts: int) -> None:
+def _marker(scope: str, contracts: int, files: int = 0) -> None:
     st.markdown(f'<span id="maintenance-cost-v1" data-scope="{scope}" data-contracts="{contracts}" '
-                'style="display:none"></span>', unsafe_allow_html=True)
+                f'data-files="{files}" style="display:none"></span>', unsafe_allow_html=True)
 
 
 def render(*, item_names: Iterable[str | None], model: str | None = None, key: str) -> None:
@@ -142,7 +157,9 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
     repairs = {scope: [r for r in found[f"{scope}_rows"] if r["sort"] == "수리·부품"] for scope in ("model", "kind")}
     scope = "model" if maintenance["model"] else "kind" if maintenance["kind"] else "none"
     shown = maintenance.get(scope, [])
-    if scope == "none" and not repairs["model"] and not repairs["kind"]:
+    notices = found.get("model_notices") or found.get("kind_notices") or []
+    priced = scope != "none" or bool(repairs["model"] or repairs["kind"])  # any contract at all
+    if not priced and not notices:
         st.caption(NO_DATA)
         _marker(scope, 0)
         return
@@ -157,7 +174,9 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
     def half() -> tuple[tuple[str, str]]:
         return (("절반 구간", f"{_won(whole['q1'])} ~ {_won(whole['q3'])}"),)
 
-    if own["count"]:
+    if not priced:
+        pass  # only notices: no cost block to explain
+    elif own["count"]:
         body = _numbers(label, own, spread=(("최저", _won(own["low"])), ("최고", _won(own["high"]))))
         if whole["count"]:
             body += (f'<div class="mc-line">{esc(kind)} 전체 1년 유지보수비 <b>{_won(whole["median"])}</b> '
@@ -185,6 +204,10 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
         st.markdown(f"##### {title} {len(shown):,}건")
         _table(shown, per=per)
 
+    if notices:
+        _notices(notices, caption="검색한 모델의 공고입니다" if found.get("model_notices") else
+                 f"같은 종류 장비({kind}) 공고입니다. 부품 포함 여부, 수리 착수 시간, 가동률 같은 조건을 확인할 수 있습니다.")
+
     repair_scope = "model" if repairs["model"] else "kind"
     if repairs[repair_scope]:
         st.markdown(f"##### 수리·부품 교체 사례 {len(repairs[repair_scope]):,}건")
@@ -197,4 +220,4 @@ def _render(item_names: Iterable[str | None], model: str | None) -> None:
         _html('<div class="pc-chips">' + "".join(pill_html(f"{name} {count:,}건") for name, count in vendors) + "</div>")
 
     st.caption(NOTE)
-    _marker(scope, len(shown))
+    _marker(scope, len(shown), len(notices))
