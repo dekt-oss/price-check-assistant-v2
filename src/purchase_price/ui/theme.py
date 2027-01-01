@@ -335,8 +335,8 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .st-key-rl_result .cm-top-table :is(th, td):not(:first-child), .st-key-rl_result td.rl-num {{text-align:right; font-weight:600; font-variant-numeric:tabular-nums;}}
 [data-testid="stApp"]:has(.st-key-rl_result) [data-testid="stHeader"] {{background:var(--pc-bg);}}
 @media (max-width:600px) {{.st-key-rl_result [role="tablist"] {{gap:3px !important;}}
-  .st-key-rl_result [role="tab"] {{min-height:46px !important; padding:10px 0 !important;}}
-  .st-key-rl_result [role="tab"] p {{font-size:14px !important; letter-spacing:-.5px;}}
+  .st-key-rl_result [role="tab"] {{flex:1 1 auto !important; min-height:46px !important; padding:10px 0 !important;}}
+  .st-key-rl_result [role="tab"] p {{font-size:13px !important; letter-spacing:-.5px;}}
   .st-key-rl_result [role="tabpanel"] {{padding:20px 14px 20px !important;}}
   .st-key-rl_result .pc-chart-tools {{position:static; margin:10px 0 0;}}
   {_SECTION} {{margin-top:25px;}}
@@ -693,4 +693,5 @@ ONE_MARKET_PRICE_V1 = True
 
 FIVE_SECTIONS_V1 = True
 FIVE_TABS_LOOK_V1 = True
+SIX_TABS_V1 = True  # 표식: 여섯 탭이 좁은 화면에서 글 길이에 맞춰 나뉜다
 RESULT_POLISH_V1 = True

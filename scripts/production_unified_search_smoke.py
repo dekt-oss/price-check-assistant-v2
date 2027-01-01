@@ -32,7 +32,7 @@ TRACK_H_PAGES = (
 WORKSPACE_DIRECT_PATTERN = re.compile(r"거래 내역\s*전체\s*(\d+)건")
 REFERENCE_PATTERN = re.compile(r"비슷한 품목 거래\s*(\d+)건")
 RESULT_SECTIONS = ("시장단가", "가격 분포")
-RESULT_TABS = ("가격정보", "세부모델", "구매·납품", "규격·입찰", "허가·안전")
+RESULT_TABS = ("가격정보", "세부모델", "구매·납품", "규격·입찰", "유지보수", "허가·안전")
 QUOTE_REVIEW_TEXTS = ("견적서 검토", "품목별 비교표", "DFM100")
 # The selected item's card, drawn last. It counts from 1 trade; the verdict sentence only from 3.
 QUOTE_REVIEW_DIRECT_PATTERN = re.compile(r"같은 제품\s*(\d+)건 ·")
@@ -256,7 +256,7 @@ def _tab_shows(page: Any, tab: str, text: str, *, timeout_seconds: float = 30) -
 
 
 def _verify_workspace_sections_persist_result(page: Any, report: dict[str, object]) -> None:
-    """The result is one price line and five tabs: open the tabs that hold the suppliers, models and
+    """The result is one price line and six tabs: open the tabs that hold the suppliers, models and
     bids, then change the quote price (a Streamlit rerun) and confirm the result is still shown."""
 
     started = time.monotonic()
