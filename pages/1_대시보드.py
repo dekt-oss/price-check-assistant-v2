@@ -129,6 +129,7 @@ from purchase_price.services.unified_search_intent import (
 from purchase_price.ui import award_history as award_history_ui
 from purchase_price.ui import category_market as category_market_ui
 from purchase_price.ui import hira_report as hira_report_ui
+from purchase_price.ui import maintenance_cost as maintenance_cost_ui
 from purchase_price.ui import model_links as model_links_ui
 from purchase_price.ui import number_columns as number_columns_ui
 from purchase_price.ui import price_trend as price_trend_ui
@@ -451,6 +452,11 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.category_market", "QUOTE_TOP_V1"),
     ("purchase_price.ui.theme", "REFERENCE_BANNER_V1"),
     ("purchase_price.ui.category_market", "REFERENCE_BANNER_V2"),
+    # 2027-01-01 유지보수 탭(서비스 먼저, 그것을 쓰는 화면 모듈 나중).
+    ("purchase_price.services.maintenance_cost", "MAINTENANCE_V1"),
+    ("purchase_price.ui.maintenance_cost", "MAINTENANCE_V1"),
+    ("purchase_price.ui.theme", "SIX_TABS_V1"),
+    ("purchase_price.ui.result_board", "SIX_TABS_V1"),
     ("purchase_price.ui.theme", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_layout", "PRICE_BINS_V5"),
     ("purchase_price.ui.result_board", "PRICE_BINS_V5"),
@@ -2142,7 +2148,7 @@ def _render_overview(state: dict[str, Any]) -> None:
             st.markdown(result_board_ui.price_line_html(market.level, unit=market.level.unit, reference=True),
                         unsafe_allow_html=True)
         with st.container(key="rl_result"):
-            price_tab, models_tab, buyers_tab, specs_tab, safety_tab = table_actions_ui.result_tabs(
+            price_tab, models_tab, buyers_tab, specs_tab, maintenance_tab, safety_tab = table_actions_ui.result_tabs(
                 result_board_ui.RESULT_TABS, result_key=category_market_ui.filter_result_key(f"overview::{heading}"),
                 tabs_key=f"overview_tabs::{heading}",
             )
@@ -2158,6 +2164,9 @@ def _render_overview(state: dict[str, Any]) -> None:
                 _render_result_market(market, part="buyers", key=f"overview::{heading}", records=records)
             else:
                 st.caption("자료가 없습니다.")
+        with maintenance_tab:
+            names = [code.name for code in market.codes] if market is not None else []
+            maintenance_cost_ui.render(item_names=[*names, heading], key=f"overview::{heading}")
         with safety_tab:
             st.markdown("##### 분류번호·등급별")
             if class_rows:
@@ -5157,7 +5166,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
     with result_area:
         tabs_key = f"workspace_price_tabs::{quote_key}::{period_choice.label}"
         table_actions_ui.remember_tab_target(quote_key, tabs_key, "가격정보")
-        trade_tab, models_tab, supplier_tab, spec_tab, safety_tab = table_actions_ui.result_tabs(
+        trade_tab, models_tab, supplier_tab, spec_tab, maintenance_tab, safety_tab = table_actions_ui.result_tabs(
             result_board_ui.RESULT_TABS,
             result_key=category_market_ui.filter_result_key(quote_key) if market_main else quote_key,
             tabs_key=tabs_key,
@@ -5494,7 +5503,10 @@ def _render_search_result(state: dict[str, Any]) -> None:
                 identity_known=identity_known, query=query,
             )
         with spec_tab:
-            own_code = product_identity_ui.detail_class_of(strict_comparison_candidates(state["track_b"]))[1] if any_direct else None
+            own_name, own_code = (
+                product_identity_ui.detail_class_of(strict_comparison_candidates(state["track_b"]))
+                if any_direct else (None, None)
+            )
             codes = ([code.code for code in category_market.codes] if category_market is not None and not fallback_used
                      else [own_code] if own_code else [])
             if codes:
@@ -5510,6 +5522,17 @@ def _render_search_result(state: dict[str, Any]) -> None:
                     logging.getLogger(__name__).warning("award history box skipped: %s", type(exc).__name__)
             if not codes and not award:
                 st.caption("자료가 없습니다.")
+        with maintenance_tab:
+            maintenance_cost_ui.render(
+                item_names=[
+                    own_name,
+                    *([code.name for code in category_market.codes]
+                      if category_market is not None and not fallback_used else []),
+                    identity_product,
+                ],
+                model=str(getattr(query, "model_name", "") or "") or str(heading),
+                key=quote_key,
+            )
 
     # ── 2단계 · 상세 자료 (한 묶음) ──
     # 안전정보·식약처 원자료는 허가·안전 탭에 있어 접기에는 남은 내용만 둔다.

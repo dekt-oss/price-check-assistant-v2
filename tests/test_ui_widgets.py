@@ -130,4 +130,4 @@ def test_five_section_theme_replaces_the_spy_with_sticky_tabs_and_price_line() -
     assert '.pc-price-line .pc-price-grid > div:first-child dd {font-size:32px;' in css and 'font-variant-numeric:tabular-nums' in css
     assert '.pc-judge-hint' in css and '.pc-bin-dot' in css and '.pc-bin-mid' in css
     assert 'st-key-rl_sec_' in css and theme.RESULT_POLISH_V1
-    assert '@media (max-width:600px)' in css and 'font-size:14px !important; letter-spacing:-.5px;' in css
+    assert '@media (max-width:600px)' in css and 'font-size:13px !important; letter-spacing:-.5px;' in css
