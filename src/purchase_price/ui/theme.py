@@ -316,8 +316,11 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .st-key-rl_result :is(.rl-suggest .rl-eyebrow, .cm-top-title) {{font-size:18px; font-weight:750; line-height:28px; letter-spacing:-.4px; color:var(--pc-navy);}}
 .st-key-rl_result .rl-suggest .rl-eyebrow::before {{display:none;}}
 .st-key-rl_result [role="tabpanel"] .stElementContainer:has([data-testid="stMarkdownContainer"] > style:only-child) {{display:none;}}
-@container (max-width:560px) {{
+/* 위아래로 쌓는 기준은 ui/category_market.py 의 .cm-grid 와 같다. */
+@container (max-width:760px) {{
   .st-key-rl_result .cm-grid > .pc-card ~ .pc-card {{border-left:0; border-top:1px solid var(--pc-border); padding:20px 0 0; margin:20px 0 0;}}
+}}
+@container (max-width:560px) {{
   .st-key-rl_result .cm-grid .pc-table td {{font-size:13px;}}
   .st-key-rl_result .cm-card-title span {{display:inline;}}
 }}
@@ -696,4 +699,4 @@ FIVE_SECTIONS_V1 = True
 FIVE_TABS_LOOK_V1 = True
 SIX_TABS_V1 = True  # 표식: 여섯 탭이 좁은 화면에서 글 길이에 맞춰 나뉜다
 RESULT_POLISH_V1 = True
-PRICE_COLUMNS_V1 = True  # 표식: 연도별 시세와 최근 구매가 붙지 않는다
+PRICE_COLUMNS_V2 = True  # 표식: 연도별 시세와 최근 구매가 붙지 않고, 쌓이면 밀리지 않는다
