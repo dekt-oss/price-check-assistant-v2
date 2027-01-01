@@ -22,8 +22,9 @@ TAB_COUNTS_V1 = True  # 표식: 탭 제목용 has_rows()
 PURCHASE_DETAIL_V1 = True
 PURCHASE_DETAIL_V2 = True  # known models first; one line per detail item
 PURCHASE_DETAIL_V3 = True  # only 계약명 opens a contract; a trade hides a purchase within 45 days
+PURCHASE_DETAIL_V4 = True  # a known model always shows; 모델 opens a contract too
 CAPTION = ("공공병원이 알리오에 공개한 수의계약입니다. 위 시세 계산에는 넣지 않았습니다. "
-           "계약명에 대수가 없으면 1대 가격을 비웁니다. 계약명을 누르면 세부내용이 열립니다.")
+           "계약명에 대수가 없으면 1대 가격을 비웁니다. 계약명이나 모델을 누르면 세부내용이 열립니다.")
 # Pixels; eight columns fit the 1,030px table at 1440px.
 _WIDTHS = {"계약일": 90, "병원": 140, "모델": 120, "계약명": 240, "대수": 80, "1대 가격(원)": 110, "계약금액(원)": 110, "업체": 140}
 _DETAIL_CSS = """<style>
@@ -144,13 +145,13 @@ def detail_html(row: dict) -> str:
 
 
 def _name_pick(base: str, on_pick, state=None):
-    """pick_callback for a cell of 계약명 only: any other cell (a header click sorts) leaves the table as it is."""
+    """pick_callback for a cell of 계약명 or 모델 only (모델 is on screen on a phone): any other cell (a header click sorts) leaves the table as it is."""
     open_pick = table_actions.pick_callback(base, on_pick, state)
 
     def callback() -> None:
         current = st.session_state if state is None else state
         value = current.get(table_actions.table_key(base, current)) or {}
-        if any(column == "계약명" for _, column in value.get("selection", {}).get("cells", [])):
+        if any(column in ("계약명", "모델") for _, column in value.get("selection", {}).get("cells", [])):
             open_pick()
 
     return callback
@@ -195,7 +196,8 @@ def _select(item_names: list, model: str | None, trades: Sequence[Any]) -> tuple
         return None
     found = service.lookup(path, kind=kind, model=model)
     for scope in ("model", "kind"):
-        rows = [row for row in found[f"{scope}_rows"] if not _shown_above(row, trades)]
+        # The trade above often states no model, so a purchase with a known one stays.
+        rows = [row for row in found[f"{scope}_rows"] if row.get("model") or not _shown_above(row, trades)]
         if rows:
             return model, kind, scope, rows
     return None
@@ -214,7 +216,8 @@ def _render(item_names: list, model: str | None, trades: Sequence[Any], key: str
     if line:
         maintenance_ui._html(f'<div class="mc-line">{line}</div>')
     first = f" 모델이 확인된 {known:,}건을 먼저 보입니다." if scope == "kind" and known else ""
-    st.caption(("같은 종류 장비입니다. " if scope == "kind" and model else "") + CAPTION + first)
+    stays = " 모델을 아는 계약은 위 거래와 겹쳐도 보입니다." if known else ""
+    st.caption(("같은 종류 장비입니다. " if scope == "kind" and model else "") + CAPTION + first + stays)
     columns = {name: st.column_config.NumberColumn(name, format="localized", width=width) if name.endswith("(원)")
                else st.column_config.TextColumn(name, width=width) for name, width in _WIDTHS.items()}
     # The key changes after every pick, so the same row opens again and a rerun opens nothing.

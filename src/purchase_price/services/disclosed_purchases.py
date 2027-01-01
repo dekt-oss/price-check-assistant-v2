@@ -14,6 +14,7 @@ from purchase_price.services import maintenance_cost as snapshot
 
 DISCLOSED_PURCHASES_V1 = True
 PURCHASE_DETAIL_V1 = True
+PURCHASE_DETAIL_V2 = True  # 수선 is not a purchase
 
 # (kind, words in the contract name, lowest contract amount in 만원); an earlier kind wins on screen.
 _RULES = [(kind, re.compile(pattern, re.I), floor * 10_000) for kind, pattern, floor in [
@@ -87,7 +88,7 @@ _RULES = [(kind, re.compile(pattern, re.I), floor * 10_000) for kind, pattern, f
 ]]
 _FLOOR = {kind: floor for kind, _, floor in _RULES}
 # Not a purchase of the device itself: service, rent, part, consumable, software, construction ...
-_NOT_DEVICE = re.compile(r'''유지\s*(보수|관리)|수리|보수|정비|점검|(?<!검)교정(?!과)|용역|공사|임대|임차|렌탈|렌트|대여|리스\b|이전\s*(설치|작업)|이설|철거|(?<!심)폐기(?!능)|반납
+_NOT_DEVICE = re.compile(r'''유지\s*(보수|관리)|수리|수선|보수|정비|점검|(?<!검)교정(?!과)|용역|공사|임대|임차|렌탈|렌트|대여|리스\b|이전\s*(설치|작업)|이설|철거|(?<!심)폐기(?!능)|반납
 |교체|교환|소유권\s*이전|시뮬레이터|인터뷰|내시경\s*흡인|C-?\s?arm\s*(용\s*)?(테이블|table)|TRANSFLUX|KLOTPAD|ACTICLOT|grasper|endoscopic\s*cabinet|camera\s*system\s*for|벽체|공기\s*조화|부품|소모|시약|재료|소재|단가|라이[선센]스|licen[sc]e|(?<![A-Z])S/?W(?![A-Z])|소프트웨어|software|program|프로그램|업그레이드|upgrade|연동|인터페이스|interface|연결|구독
 |필름|film|젤\b|겔\b|커버|cover|드레이프|drape|파우치|포장지|카트리지|cartridge|카세트|cassette|라벨|용지|테이프|튜브(?!\s*(봉합|봉착))|(?<![A-Z])tubes?(?![A-Z])|카테터|catheter|프로브|probe|트랜스듀서|transducer|탐촉자|코일|coil|전극|electrode|패드|\bpads?\b|케이블|cable|배터리|밧데리|battery|필터|filter|센서|sensor|램프|lamp|보드|board|PCB|모듈(?!식)|module|밸브|valve|라인|\bline|\bkit\b|키트|syringe(?!\s*pump)|시린지(?!\s*(주입\s*)?펌프)|bulb|핸드피스|hand\s*piece|어플리케이터|applicator|어댑터|adapt[eo]r|악세사리|액세서리|accessor|부속|옵션|option|렌즈|lens|호스|마스크|mask|매트리스|시트|트레이|tray|드럼|토너|기구|instrument|겸자|forceps|가위|scissor|stent|스텐트|balloon|스코프\s*수|needle|니들|바늘|clip|클립|blade|drill\s*bit|saw
 |pacemaker|심박|제세동\s*전극|implant|임플란트|이식(?!\s*혈관|외과)|AZURE|COBALT|ACCOLADE|INGENIO|VALITUDE|ICD\b|CRT\b|LEAD\b|리드

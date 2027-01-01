@@ -1,3 +1,4 @@
+# Revision 2027-01-01o: restart so purchases with a known model always show.
 # Revision 2027-01-01n: restart for the purchase table sorting and duplicate rule.
 # Revision 2027-01-01m: restart for the contract detail layout.
 # Revision 2027-01-01l: restart for the purchase model column and contract detail.
