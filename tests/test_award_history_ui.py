@@ -194,3 +194,19 @@ def test_links_outside_the_box_use_the_only_spec_file_and_never_pick_among_sever
 
     monkeypatch.setattr(view, "detail_path", broken)
     assert {r["spec_url"] for r in view.with_spec_urls(rows)} == {"https://example.org/old"}
+
+
+def test_rate_column_and_detail_line_show_only_stored_values() -> None:
+    row = dict(ROWS[0], award_rate="87.74512", deadline="2026-06-10", estimate=136_000_000)
+    assert view.table_rows([row])[0]["낙찰률(%)"] == 87.745
+    assert list(view.table_rows([row])[0]).index("낙찰률(%)") == list(view.table_rows([row])[0]).index("낙찰총액(원)") + 1
+    assert view.table_rows([ROWS[0]])[0]["낙찰률(%)"] is None
+    assert view._bid_values(row) == (
+        "입찰 마감일 2026-06-10 · 배정예산 150,000,000원 · 추정가격 136,000,000원 · 낙찰률 87.745% · 참고 · 견적 판정에 쓰지 않음"
+    )
+    assert view._bid_values(ROWS[1]) == "추정가격 90,000,000원 · 참고 · 견적 판정에 쓰지 않음"
+    assert view._bid_values(ROWS[2]) == ""
+
+    app = AppTest.from_function(_selected_box, args=(row, "stored")).run(timeout=60)
+    assert not app.exception
+    assert any(t.value == view._bid_values(row) for t in app.text)

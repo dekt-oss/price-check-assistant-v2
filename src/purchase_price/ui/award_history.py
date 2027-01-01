@@ -30,6 +30,7 @@ NOTE = (
 )
 SPEC_LINK_V1 = True  # 표식: 규격서 칸은 이름으로 확인된 규격서만 연다
 BID_DETAIL_V1 = True
+BID_VALUES_V1 = True  # 표식: 낙찰률 열과 상세의 마감일·예산·추정가격 줄
 FIVE_SECTIONS_V1 = True
 QUOTE_TOP_V1 = True
 LOOKUP_FAILED = "지금은 참여업체를 조회하지 못했습니다(하루 조회 한도일 수 있습니다). 나라장터 원문에서 확인하세요."
@@ -81,6 +82,25 @@ def _award_won(row: Mapping[str, Any]) -> int | float | None:
     return number(row.get("award_amount")) or number(row.get("award_raw")) or None
 
 
+def _award_rate(row: Mapping[str, Any]) -> int | float | str | None:
+    """낙찰률(%) to three decimals; text that is not a number stays as the API gave it."""
+
+    value = number(row.get("award_rate"))
+    return (row.get("award_rate") or None) if value is None else round(value, 3)
+
+
+def _bid_values(row: Mapping[str, Any]) -> str:
+    """The stored figures the notice has, marked as reference; "" when it has none."""
+
+    parts = [f"입찰 마감일 {row['deadline']}"] if row.get("deadline") else []
+    for label, key in (("배정예산", "budget"), ("추정가격", "estimate")):
+        if (won := number(row.get(key))) is not None:
+            parts.append(f"{label} {won:,.0f}원")
+    if (rate := _award_rate(row)) is not None:
+        parts.append(f"낙찰률 {rate}" if isinstance(rate, str) else f"낙찰률 {rate}%")
+    return " · ".join([*parts, "참고 · 견적 판정에 쓰지 않음"]) if parts else ""
+
+
 def _remark(row: Mapping[str, Any]) -> str:
     parts = []
     if not row.get("awarded"):
@@ -128,6 +148,7 @@ def table_rows(rows: Sequence[Mapping[str, Any]], counts=None) -> list[dict[str,
                 "수량": " ".join(str(part) for part in (row.get("quantity"), row.get("unit")) if part),
                 "배정예산(원)": row.get("budget") or row.get("estimate"),
                 "낙찰총액(원)": _award_won(row),
+                "낙찰률(%)": _award_rate(row),
                 "낙찰업체": row.get("winner") or "",
                 "참여업체 수": number(row.get("participants")),
                 "낙찰일": row.get("award_date") or "",
@@ -162,6 +183,8 @@ def render_detail(path, row):
     amount = _award_won(row)
     won = f'{amount:,.0f}원' if amount is not None else '미확인'
     st.text(f"{row.get('institution') or '기관 미확인'} · 낙찰업체 {row.get('winner') or '미확인'} · 낙찰총액 {won}")
+    if values := _bid_values(row):
+        st.text(values)
     bidders, specs = [], []
     if path:
         try:
