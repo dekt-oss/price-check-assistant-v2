@@ -451,6 +451,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.award_history", "FIVE_SECTIONS_V1"),
     ("purchase_price.services.award_history", "QUOTE_TOP_V1"),
     ("purchase_price.ui.award_history", "QUOTE_TOP_V1"),
+    # 2027-01-01 입찰 기록의 낙찰률·마감일·추정가격(서비스 먼저, 그것을 쓰는 화면 모듈 나중).
+    ("purchase_price.services.award_history", "BID_VALUES_V1"),
+    ("purchase_price.ui.award_history", "BID_VALUES_V1"),
     ("purchase_price.ui.theme", "QUOTE_TOP_V1"),
     ("purchase_price.ui.category_market", "QUOTE_TOP_V1"),
     ("purchase_price.ui.theme", "REFERENCE_BANNER_V1"),

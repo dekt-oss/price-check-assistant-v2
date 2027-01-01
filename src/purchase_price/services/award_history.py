@@ -22,6 +22,7 @@ SCHEMA = "award-history-sqlite-v1"
 PREFIX = "derived/v1/award-history"
 STATE_NAME = "award-history-current"
 BID_DETAIL_V1 = True
+BID_VALUES_V1 = True  # 표식: lookup 이 입찰 마감일·낙찰률도 돌려준다
 # award_raw: 낙찰액 as the API gave it. `award_amount` follows the radar rule (under 1만 원 = 미기재), but 6% of
 # award rows are under 1만 원 (단가 입찰), and refetching five years costs about 1,500 calls.
 COLUMNS = (*radar.COLUMNS, "quantity", "unit", "url", "notice_kind", "award_lots", "award_raw", "spec_url")
@@ -214,14 +215,17 @@ def lookup(path: Path | str, codes: Iterable[str]) -> tuple[list[dict[str, Any]]
         if meta.get("schema") != SCHEMA:
             raise ValueError(f"not a {SCHEMA} snapshot: {meta.get('schema')}")
         # Snapshots written before 2026-12-28 have no spec_url: the table then links the notice only.
-        spec = "b.spec_url" if "spec_url" in {r[1] for r in db.execute("PRAGMA table_info(notices)")} else "NULL"
+        columns = {r[1] for r in db.execute("PRAGMA table_info(notices)")}
+        spec = "b.spec_url" if "spec_url" in columns else "NULL"
+        deadline = "b.deadline" if "deadline" in columns else "NULL"
+        rate = "a.award_rate" if "award_rate" in columns else "NULL"
         found = [
             dict(row)
             for row in db.execute(
                 f"""SELECT b.notice_no, b.notice_order, b.posted, b.institution, b.title, b.detail_name, b.quantity, b.unit,
-                           b.budget, b.estimate, {spec} AS spec_url, b.url, b.notice_kind,
+                           b.budget, b.estimate, {deadline} AS deadline, {spec} AS spec_url, b.url, b.notice_kind,
                            a.notice_no IS NOT NULL AS awarded, a.posted AS award_date, a.award_amount,
-                           a.award_raw, a.award_lots, a.winner, a.participants
+                           a.award_raw, a.award_lots, a.winner, a.participants, {rate} AS award_rate
                     FROM notices b LEFT JOIN notices a ON a.kind = 'award' AND a.notice_no = b.notice_no
                     WHERE b.kind = 'bid' AND b.detail_code IN ({", ".join("?" for _ in wanted)})
                       AND COALESCE(b.notice_kind, '') != '취소공고'
