@@ -21,7 +21,7 @@
 | 신의료기술 고시 화면 | `data/medtech/` (고시 원문에서 만든 JSON·CSV, 식약처 조회로 만든 업체·제품 `makers.csv`) | 같은 파일 | 고시는 매달 사람이 수동으로 갱신한다: [`docs/operations/MEDTECH_REFRESH.md`](MEDTECH_REFRESH.md) |
 | 심평원 신고 사례 | `data/hira_report/` (심평원 「의료장비 상세 현황」에서 만든 CSV 2개와 `meta.json`, 기준일 2025-12-31) | 같은 파일 | 원본 CSV(약 144MB)는 커밋하지 않는다. 연 1회 사람이 갱신한다: [`docs/operations/HIRA_REPORT_REFRESH.md`](HIRA_REPORT_REFRESH.md) |
 
-업체 폐업·휴업 딱지 자료 갱신(PC에서 손으로, 국세청 API 활용신청 승인 필요): 환경변수 `DATA_GO_KR_SERVICE_KEY` 를 두고
+업체 폐업·휴업 딱지 자료 갱신(PC에서 손으로, 국세청 API 활용신청 승인 필요): 환경변수 `G2B_RESEARCH_SERVICE_KEY` 를 두고
 `python -m purchase_price.scripts.collect_supplier_status --targets <target_biznos.json> --out <상태 JSONL>` 로 전체를 다시 받는다.
 이어서 업체 연락처 자료를 다시 만들 때 `services/supplier_contact.build(..., status_jsonl=<상태 JSONL>)` 로 넘기고 평소처럼 올린다.
 `status_jsonl` 을 빼고 만들면 딱지가 사라진다.
