@@ -237,11 +237,28 @@ def test_model_rows_else_same_kind_else_nothing():
 
 
 def test_trade_shown_above_is_left_out():
-    trade = SimpleNamespace(trade=SimpleNamespace(institution="재단 가상병원", total_amount=Decimal(1_000),
-                                                  unit_price=Decimal(500), quantity=Decimal(2)))
+    trade = SimpleNamespace(institution="재단 가상병원", total_amount=Decimal(1_000), unit_price=Decimal(500),
+                            quantity=Decimal(2), transaction_date="2026-02-15")  # 45 days after the contract
     rows = [_purchase("MRI", 1_000), _purchase("MRI", 2_000)]
-    app, _ = _run({"model_rows": [], "kind_rows": rows}, ["MRI"], None, [trade])
+    app, _ = _run({"model_rows": [], "kind_rows": rows}, ["MRI"], None, [SimpleNamespace(trade=trade)])
     assert list(app.dataframe[0].value["계약금액(원)"]) == [2_000]
+    for day in ("2026-02-16", "2023-01-01", ""):
+        trade.transaction_date = day
+        app, _ = _run({"model_rows": [], "kind_rows": rows}, ["MRI"], None, [SimpleNamespace(trade=trade)])
+        assert list(app.dataframe[0].value["계약금액(원)"]) == [1_000, 2_000], day
+
+
+def test_only_a_contract_name_cell_opens_and_resets_the_table():
+    from purchase_price.ui import disclosed_purchases as view
+
+    opened = []
+    state = {"b::v0": {"selection": {"rows": [], "cells": [(1, "계약금액(원)")]}}}
+    callback = view._name_pick("b", opened.append, state)
+    callback()
+    assert not opened and "b::version" not in state
+    state["b::v0"] = {"selection": {"rows": [], "cells": [(1, "계약명")]}}
+    callback()
+    assert opened == [1] and state["b::version"] == 1
 
 
 def test_middle_value_only_when_models_are_close():
