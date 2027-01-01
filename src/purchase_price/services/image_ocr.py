@@ -6,6 +6,11 @@ from pathlib import Path
 
 from purchase_price.services.pdf_ocr import _ocr_words_and_text
 from purchase_price.services.pdf_word_geometry import extract_word_geometry_rows_from_words
+from purchase_price.services.quote_upload_security import (
+    IMAGE_TOO_LARGE_MESSAGE,
+    MAX_IMAGE_PIXELS,
+    QuoteUploadTooLarge,
+)
 from purchase_price.services.tesseract_runtime import (
     TesseractRuntimeError,
     configured_pytesseract,
@@ -95,6 +100,8 @@ def run_local_image_ocr(
 
     try:
         with Image.open(path) as source:
+            if source.width * source.height > MAX_IMAGE_PIXELS:
+                raise QuoteUploadTooLarge(IMAGE_TOO_LARGE_MESSAGE)
             image = ImageOps.exif_transpose(source).convert("RGB")
             with configured_pytesseract(
                 pytesseract,
@@ -108,6 +115,8 @@ def run_local_image_ocr(
                     output_type=Output.DICT,
                     timeout=_OCR_TIMEOUT_SECONDS,
                 )
+    except QuoteUploadTooLarge:
+        raise
     except Exception as exc:
         raise ImageOcrUnavailableError(
             "이미지 견적 로컬 OCR 실행에 실패했습니다. 이미지 파일과 OCR 런타임을 확인하세요."

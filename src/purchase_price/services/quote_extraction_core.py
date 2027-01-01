@@ -9,6 +9,20 @@ from pathlib import Path
 from purchase_price.schemas import ProductQuery
 from purchase_price.services.pdf_ocr import PdfOcrUnavailableError, run_local_pdf_ocr
 from purchase_price.services.pdf_word_geometry import extract_word_geometry_rows
+from purchase_price.services.quote_upload_security import (
+    MAX_PDF_PAGES,
+    QuoteUploadTooLarge,
+)
+
+_MAX_SHEETS = 20
+_MAX_SHEET_ROWS = 20_000
+_EXCEL_TOO_LARGE_MESSAGE = (
+    f"엑셀의 시트나 행이 너무 많습니다(최대 시트 {_MAX_SHEETS}개, 시트당 {_MAX_SHEET_ROWS:,}행). "
+    "견적 시트만 남겨 다시 올려 주세요."
+)
+_PDF_TOO_LARGE_MESSAGE = (
+    f"PDF 쪽수가 너무 많습니다(최대 {MAX_PDF_PAGES}쪽). 견적 쪽만 나눠서 올려 주세요."
+)
 
 
 class QuoteExtractionError(RuntimeError):
@@ -245,6 +259,13 @@ def _extract_sheet_rows(
     return items, None
 
 
+def _limited_rows(rows: Iterable[tuple[object, ...]]) -> Iterable[tuple[object, ...]]:
+    for index, row in enumerate(rows):
+        if index >= _MAX_SHEET_ROWS:
+            raise QuoteUploadTooLarge(_EXCEL_TOO_LARGE_MESSAGE)
+        yield row
+
+
 def extract_excel_quote(path: Path) -> QuoteExtractionResult:
     try:
         from openpyxl import load_workbook
@@ -260,9 +281,12 @@ def extract_excel_quote(path: Path) -> QuoteExtractionResult:
     items: list[QuoteItem] = []
     warnings: list[str] = []
     try:
+        if len(workbook.worksheets) > _MAX_SHEETS:
+            raise QuoteUploadTooLarge(_EXCEL_TOO_LARGE_MESSAGE)
         for sheet in workbook.worksheets:
+            rows = (tuple(values) for values in sheet.iter_rows(values_only=True))
             sheet_items, warning = _extract_sheet_rows(
-                sheet.title, (tuple(values) for values in sheet.iter_rows(values_only=True))
+                sheet.title, _limited_rows(rows)
             )
             items.extend(sheet_items)
             if warning:
@@ -289,9 +313,12 @@ def extract_legacy_excel_quote(path: Path) -> QuoteExtractionResult:
     items: list[QuoteItem] = []
     warnings: list[str] = []
     try:
+        if workbook.nsheets > _MAX_SHEETS:  # sheets() 는 모든 시트를 읽으므로 그 전에 센다
+            raise QuoteUploadTooLarge(_EXCEL_TOO_LARGE_MESSAGE)
         for sheet in workbook.sheets():
+            rows = (tuple(sheet.row_values(index)) for index in range(sheet.nrows))
             sheet_items, warning = _extract_sheet_rows(
-                sheet.name, (tuple(sheet.row_values(index)) for index in range(sheet.nrows))
+                sheet.name, _limited_rows(rows)
             )
             items.extend(sheet_items)
             if warning:
@@ -494,6 +521,8 @@ def _extract_with_pdfplumber(path: Path) -> tuple[list[QuoteItem], list[str], li
     saw_text = False
     try:
         with pdfplumber.open(path) as pdf:
+            if len(pdf.pages) > MAX_PDF_PAGES:
+                raise QuoteUploadTooLarge(_PDF_TOO_LARGE_MESSAGE)
             for page_number, page in enumerate(pdf.pages, start=1):
                 try:
                     text = page.extract_text(x_tolerance=1, y_tolerance=3) or ""
@@ -527,6 +556,8 @@ def _extract_with_pdfplumber(path: Path) -> tuple[list[QuoteItem], list[str], li
                             page_items.extend(word_items)
                             warnings.append(f"PDF {page_number}페이지: 표 선을 찾지 못해 단어 X/Y 좌표로 열을 재구성했습니다.")
                 items.extend(page_items)
+    except QuoteUploadTooLarge:
+        raise
     except Exception as exc:
         warnings.append(f"PDF 좌표 기반 파서 사용 실패 ({exc})")
         return [], [], warnings, False
@@ -545,6 +576,8 @@ def _extract_pypdf_text(path: Path) -> tuple[list[str], list[str], bool]:
     texts: list[str] = []
     warnings: list[str] = []
     saw_text = False
+    if len(reader.pages) > MAX_PDF_PAGES:
+        raise QuoteUploadTooLarge(_PDF_TOO_LARGE_MESSAGE)
     for page_number, page in enumerate(reader.pages, start=1):
         try:
             try:
