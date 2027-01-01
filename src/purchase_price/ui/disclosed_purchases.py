@@ -1,4 +1,4 @@
-"""「가격정보」 탭 맨 아래의 병원 공시 구매. 분류·조회는 services/hospital_purchases.py 가 한다."""
+"""「가격정보」 탭 맨 아래의 병원 공시 구매. 분류·조회는 services/disclosed_purchases.py 가 한다."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from typing import Any
 
 import streamlit as st
 
-from purchase_price.services import hospital_purchases as service
+from purchase_price.services import disclosed_purchases as service
 from purchase_price.services.maintenance_cost import company_names
 from purchase_price.ui import maintenance_cost as maintenance_ui
 from purchase_price.ui.theme import esc
 
-HOSPITAL_PURCHASES_V1 = True
+DISCLOSED_PURCHASES_V1 = True
 CAPTION = ("공공병원이 알리오에 공개한 수의계약입니다. 위 시세 계산에는 넣지 않았습니다. "
            "계약명에 대수가 없으면 1대 가격을 비웁니다.")
 # Pixels; seven columns fit the 1,030px table at 1440px.
@@ -99,6 +99,6 @@ def _render(item_names: list, model: str | None, trades: Sequence[Any], key: str
     columns = {name: st.column_config.NumberColumn(name, format="localized", width=width) if name.endswith("(원)")
                else st.column_config.TextColumn(name, width=width) for name, width in _WIDTHS.items()}
     st.dataframe(table_rows(rows), hide_index=True, row_height=36, placeholder="—", column_config=columns,
-                 key=f"hospital_purchases::{key}")
-    st.markdown(f'<span id="hospital-purchases-v1" data-scope="{scope}" data-rows="{len(rows)}" '
+                 key=f"disclosed_purchases::{key}")
+    st.markdown(f'<span id="disclosed-purchases-v1" data-scope="{scope}" data-rows="{len(rows)}" '
                 'style="display:none"></span>', unsafe_allow_html=True)

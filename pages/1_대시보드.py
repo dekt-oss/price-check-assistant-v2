@@ -128,8 +128,8 @@ from purchase_price.services.unified_search_intent import (
 )
 from purchase_price.ui import award_history as award_history_ui
 from purchase_price.ui import category_market as category_market_ui
+from purchase_price.ui import disclosed_purchases as disclosed_purchases_ui
 from purchase_price.ui import hira_report as hira_report_ui
-from purchase_price.ui import hospital_purchases as hospital_purchases_ui
 from purchase_price.ui import maintenance_cost as maintenance_cost_ui
 from purchase_price.ui import model_links as model_links_ui
 from purchase_price.ui import number_columns as number_columns_ui
@@ -462,9 +462,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.maintenance_cost", "MAINTENANCE_CONDITIONS_V1"),
     ("purchase_price.ui.maintenance_cost", "MAINTENANCE_ALL_KINDS_V1"),
     # 2027-01-01 병원 공시 구매(새 모듈): 스냅샷 서비스 → 분류·조회 → 화면.
-    ("purchase_price.services.maintenance_cost", "HOSPITAL_PURCHASES_V1"),
-    ("purchase_price.services.hospital_purchases", "HOSPITAL_PURCHASES_V1"),
-    ("purchase_price.ui.hospital_purchases", "HOSPITAL_PURCHASES_V1"),
+    ("purchase_price.services.maintenance_cost", "DISCLOSED_PURCHASES_V1"),
+    ("purchase_price.services.disclosed_purchases", "DISCLOSED_PURCHASES_V1"),
+    ("purchase_price.ui.disclosed_purchases", "DISCLOSED_PURCHASES_V1"),
     ("purchase_price.ui.theme", "SIX_TABS_V1"),
     ("purchase_price.ui.result_board", "SIX_TABS_V1"),
     ("purchase_price.ui.theme", "PRICE_COLUMNS_V1"),
@@ -2171,7 +2171,7 @@ def _render_overview(state: dict[str, Any]) -> None:
                 _render_result_market(market, part="prices", key=f"overview::{heading}", records=records)
             else:
                 st.caption("자료가 없습니다.")
-            hospital_purchases_ui.render(item_names=[*names, heading], model=None,
+            disclosed_purchases_ui.render(item_names=[*names, heading], model=None,
                                          trades=market.trades if market is not None else [],
                                          key=f"overview::{heading}")
         with buyers_tab:
@@ -5547,7 +5547,7 @@ def _render_search_result(state: dict[str, Any]) -> None:
             maintenance_cost_ui.render(item_names=item_names, model=searched_model, key=quote_key)
         # 가격정보 탭 맨 아래: the item names are known only here.
         with trade_tab:
-            hospital_purchases_ui.render(item_names=item_names, model=searched_model,
+            disclosed_purchases_ui.render(item_names=item_names, model=searched_model,
                                          trades=category_market.trades if category_market is not None else [],
                                          key=quote_key)
 

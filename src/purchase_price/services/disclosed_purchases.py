@@ -9,22 +9,22 @@ import re
 
 from purchase_price.services import maintenance_cost as snapshot
 
-HOSPITAL_PURCHASES_V1 = True
+DISCLOSED_PURCHASES_V1 = True
 
 # (kind, words in the contract name, lowest contract amount in 만원); an earlier kind wins on screen.
 _RULES = [(kind, re.compile(pattern, re.I), floor * 10_000) for kind, pattern, floor in [
-    ('MRI',r'(?<![A-Z])MRI(?![A-Z]|-?\s?(comp|conditional|용))|자기\s*공명|MAGNETOM',10000),
+    ('MRI',r'(?<![A-Z])MRI(?![A-Z]|-?\s?(comp|conditional|용))|자기\s*공명|MAGNETOM',50000),
     ('감마카메라·PET',r'감마\s*카메라|(?<![A-Z])PET(?![A-Z])|(?<![A-Z])SPECT(?![A-Z])|단일\s*광자|양전자',10000),
-    ('혈관조영장치',r'혈관\s*(조영|촬영)|심혈관\s*촬영|angio(graphy)?\s*(system|장치|장비)|순환기용\s*엑스선',20000),
+    ('혈관조영장치',r'(?<!단층)(?<!단층 )(?<!안저)(?<!안저 )혈관\s*(조영|촬영)|심혈관\s*촬영|(?<!retina )(?<!retinal )angio(graphy)?\s*(system|장치|장비)|순환기용\s*엑스선',20000),
     ('유방촬영장치',r'유방\s*(용|암)?\s*(엑스선|X-?ray|촬영)|맘모|mammo',2000),
     ('골밀도측정기',r'골밀도',1000),
     ('치과용 CT',r'치과.{0,6}(전산화|CT|cone)|CBCT|cone\s*beam',2000),
-    ('CT',r'(?<![A-Z])(MD|CB)?CT(?![A-Z])|전산화\s*단층|컴퓨터\s*단층|SOMATOM',5000),
+    ('CT',r'(?<![A-Z])(MD|CB)?CT(?![A-Z])|전산화\s*단층|컴퓨터\s*단층|SOMATOM',15000),
     ('C-arm',r'C-?\s?arm|엑스선\s*투시|X-?ray\s*투시|투시\s*(촬영|조영)',2000),
     ('엑스선촬영장치',r'(?<!무)엑스선(?!.{0,4}(단층|골밀도))|X-?\s?RAY|방사선\s*촬영|디지털\s*방사선',1500),
     ('선형가속기',r'선형\s*가속|LINAC|사이버\s*나이프|cyberknife|토모테라피|하전\s*입자\s*가속',50000),
     ('초음파영상진단장치',r'초음파\s*(영상|진단|검사기|기(?![가-힣])|장비|기기|장치|촬영|스캐너)|ultrasound\s*(system|scanner|imaging)',1000),
-    ('내시경',r'대장경|내시경(?!\s*(용|실\s*(?!.*내시경)|자동\s*세척|세척|소독|침대|흡인|누출|건조))|endoscop(?!e?\s*(reproc|wash|plus))|(복강경|관절경|흉강경)(?!\s*용)|(colono|gastro|broncho|duodeno|naso|cysto|uretero)\s*(video)?\s*(fiber)?\s*scope',500),
+    ('내시경',r'대장경|내시경(?!\s*(용|실|전달|홀딩|바지|자동\s*세척|세척|소독|침대|흡인|누출|건조))|endoscop(?!e?\s*(reproc|wash|plus))|(복강경|관절경|흉강경)(?!\s*용)|(colono|gastro|broncho|duodeno|naso|cysto|uretero)\s*(video)?\s*(fiber)?\s*scope',500),
     ('수술로봇',r'(다빈치|da\s?vinci).{0,12}(system|시스템|수술\s*기|로봇)|로봇\s*수술\s*(기|시스템|장비)|수술\s*(용\s*)?로봇',30000),
     ('AED',r'자동\s*(심장\s*)?(제세동기|충격기)|저출력\s*심장\s*충격기|(?<![A-Z])AED(?![A-Z])',100),
     ('제세동기',r'제세동기|심장\s*충격기|defibrillator|(?<![A-Z])AED(?![A-Z])',100),
@@ -32,7 +32,7 @@ _RULES = [(kind, re.compile(pattern, re.I), floor * 10_000) for kind, pattern, f
     ('마취기',r'마취기|anesthesia\s*(machine|system)',500),
     ('환자감시장치',r'환자\s*(중앙\s*)?감시|patient\s*monitor|중앙\s*감시\s*장치|환자\s*모니터',200),
     ('투석기',r'투석(여과)?\s*기|투석\s*(장비|장치)|인공\s*신장기|CRRT',500),
-    ('체외순환·에크모',r'ECMO|에크모|체외\s*막|인공\s*심폐|심폐기',1000),
+    ('체외순환·에크모',r'ECMO|에크모|체외\s*막|인공\s*심폐(?!\s*소생)|심폐기',1000),
     ('체외충격파',r'충격파|쇄석기',1000),
     ('멸균기',r'멸균\s*(기|장치|시스템)(?![가-힣])|sterilizer|autoclave',500),
     ('의약품주입펌프',r'(수액|의약품|약물|정밀|자동)\s*(자동\s*)?(정밀\s*)?주입\s*(기|펌프)|(infusion|syringe)\s*pump|인퓨[전젼]\s*펌프|시린지\s*펌프|주입\s*펌프',100),
@@ -83,14 +83,18 @@ _RULES = [(kind, re.compile(pattern, re.I), floor * 10_000) for kind, pattern, f
 ]]
 _FLOOR = {kind: floor for kind, _, floor in _RULES}
 # Not a purchase of the device itself: service, rent, part, consumable, software, construction ...
-_NOT_DEVICE = re.compile(r'''유지\s*(보수|관리)|수리|보수|정비|점검|(?<!검)교정(?!과)|용역|공사|임대|임차|렌탈|렌트|대여|리스\b|이전\s*(설치|작업)|이설|철거|폐기|반납
-|교체|교환|부품|소모|시약|재료|소재|단가|라이[선센]스|licen[sc]e|S/?W|소프트웨어|software|program|프로그램|업그레이드|upgrade|연동|인터페이스|interface|연결|구독
-|필름|film|젤\b|겔\b|커버|cover|드레이프|drape|파우치|포장지|카트리지|cartridge|카세트|cassette|라벨|용지|테이프|튜브(?!\s*(봉합|봉착))|\btubes?\b|카테터|catheter|프로브|probe|트랜스듀서|transducer|탐촉자|코일|coil|전극|electrode|패드|\bpads?\b|케이블|cable|배터리|밧데리|battery|필터|filter|센서|sensor|램프|lamp|보드|board|PCB|모듈(?!식)|module|밸브|valve|라인|\bline|\bkit\b|키트|syringe(?!\s*pump)|시린지(?!\s*펌프)|bulb|핸드피스|hand\s*piece|어플리케이터|applicator|어댑터|adapt[eo]r|악세사리|액세서리|accessor|부속|옵션|option|렌즈|lens|호스|마스크|mask|매트리스|시트|트레이|tray|드럼|토너|기구|instrument|겸자|forceps|가위|scissor|stent|스텐트|balloon|스코프\s*수|needle|니들|바늘|clip|클립|blade|drill\s*bit|saw
+_NOT_DEVICE = re.compile(r'''유지\s*(보수|관리)|수리|보수|정비|점검|(?<!검)교정(?!과)|용역|공사|임대|임차|렌탈|렌트|대여|리스\b|이전\s*(설치|작업)|이설|철거|(?<!심)폐기(?!능)|반납
+|교체|교환|소유권\s*이전|시뮬레이터|인터뷰|내시경\s*흡인|C-?\s?arm\s*(용\s*)?(테이블|table)|TRANSFLUX|KLOTPAD|ACTICLOT|grasper|endoscopic\s*cabinet|camera\s*system\s*for|벽체|공기\s*조화|부품|소모|시약|재료|소재|단가|라이[선센]스|licen[sc]e|(?<![A-Z])S/?W(?![A-Z])|소프트웨어|software|program|프로그램|업그레이드|upgrade|연동|인터페이스|interface|연결|구독
+|필름|film|젤\b|겔\b|커버|cover|드레이프|drape|파우치|포장지|카트리지|cartridge|카세트|cassette|라벨|용지|테이프|튜브(?!\s*(봉합|봉착))|(?<![A-Z])tubes?(?![A-Z])|카테터|catheter|프로브|probe|트랜스듀서|transducer|탐촉자|코일|coil|전극|electrode|패드|\bpads?\b|케이블|cable|배터리|밧데리|battery|필터|filter|센서|sensor|램프|lamp|보드|board|PCB|모듈(?!식)|module|밸브|valve|라인|\bline|\bkit\b|키트|syringe(?!\s*pump)|시린지(?!\s*(주입\s*)?펌프)|bulb|핸드피스|hand\s*piece|어플리케이터|applicator|어댑터|adapt[eo]r|악세사리|액세서리|accessor|부속|옵션|option|렌즈|lens|호스|마스크|mask|매트리스|시트|트레이|tray|드럼|토너|기구|instrument|겸자|forceps|가위|scissor|stent|스텐트|balloon|스코프\s*수|needle|니들|바늘|clip|클립|blade|drill\s*bit|saw
 |pacemaker|심박|제세동\s*전극|implant|임플란트|이식(?!\s*혈관|외과)|AZURE|COBALT|ACCOLADE|INGENIO|VALITUDE|ICD\b|CRT\b|LEAD\b|리드
 |여과기|보호구|시청각|외주|전수\s*조사|slide|슬라이드|digital\s*camera|시공|mirror|\bpak\b|CPM,|K\s*CPM|CPM\s*(?:systems|\()|circuit|flat\s*panel|솔루션|고시가|공동\s*운영|animal|micro-?CT|영상분석|워킹\s*테이블|벨트|belt|필터|서비스|service|repair|A/S|\bSN\b|손상|수관\s*소독|유산지|리본|(?:(?<!순환)기|장치|펌프|체어)\s*용(?!량|\s*\()|(?:기|장치|펌프|체어)\s*용\)|heater|oxygenator|membrane|detector|디텍터|\brod\b|resin|panel\s*set|계측기|부스|시제품|injector|인젝터|LCD|\bbra\b|specimen|분전함|미러링|(?:SR|DR|VR|XT|QUAD|HF)\s*-?\s*(?:T\s*)?MRI|MRI\s*(?:SR|DR|VR|XT|QUAD|SURESCAN)|ACCENT|ENDURITY|ASSURITY|EDORA|ENITICRA|EVIA|ELUNA|ENITRA|AMVIA|ATTAIN|ECMO\s*(?:set|circuit|cannula)|캐뉼라|cannula|귀마개|가운|사료|책상|의자|데스크탑|컴퓨터\s*(구|등|외)|PC\b|모니터(?!링|\s*시스템|\s*\d)(?=.{0,4}(암|거치))|서버|server|스토리지|storage|백업|워크스테이션|workstation|네트워크|전산(?!화)|인테리어|도면|출입|차폐|도어|냉난방|에어컨|공조|배관|정수|전기\s*공급|UPS|무정전|감시\s*카메라|CCTV|무인|가구|인쇄|책자|홍보|교육(?!인재|시뮬|연구)|연수|행사|심포지엄|학회|보험|위탁|검사\s*의뢰|분석\s*의뢰|시험\s*분석|시험분석|컨설팅|감리|평가|인증|설계|시설|개선|환경|세척제|소독제|세정제|소독액|세척액|시험지|배지|가스(?!\s*(멸균|마취|분석|\s*[\(]?EO))|조영제|주사(?!기용?\s*(수주|펌프))|정\s*\d+\s*mg|mg\b|ml\b|광고|방역|공동\s*연구|연구\s*용|실험|동물|축산|수의사|마우스|쥐
 |거치대|선반|보관함|보관장|카트(?!리)|\bcart\b|스탠드|stand\b|테이블\s*(커|보)|이동\s*설치|재배치|설치비|운반|운송|해체
 |투관침|캐뉼러|트로카|이식형
 |일회용|올가미|브러[쉬시]|검사지|프리즘|적출기|박리자|내시경\s*(기자|칼|확장기)|적정성''', re.I | re.X)
+# Device names that contain a word of _NOT_DEVICE (시약, lamp).
+_DEVICE_WORDS = re.compile(r'slit\s*lamp|시약\s*(보관\s*)?(용\s*)?(냉장|냉동)', re.I)
+# A 품목 name may be PACS alone; a contract name needs the purchase words of _RULES.
+_PACS_ITEM = re.compile(r'(?<![A-Z])PACS(?![A-Z])|영상\s*저장\s*(및\s*)?전송\s*(장치|시스템)', re.I)
 _BUNDLE = re.compile(r'외\s*\d*\s*[종건식점개대]|외\s*\d+|등\s*\d+\s*[종건식점]|\d+\s*종|등\s*(구매|구입|의료)|및|,(?!\d)|·|\+|/(?=\s*[가-힣]{3})', re.I)
 _QUANTITY = re.compile(r'(?<![\d.,A-Z-])(\d{1,3})\s*(?:대(?![가-힣]*학)|set|sets|셋트|세트|ea|식|조|점|unit|개|sys(?:tem)?)(?![a-z가-힣])', re.I)
 _MANY_OTHERS = re.compile(r'외\s*(\d+)\s*[종건식점개]')
@@ -127,12 +131,16 @@ def _kinds(name: str) -> list[str]:
     return [kind for kind in found if kind not in covered]
 
 
+def _not_device(text: str) -> bool:
+    return bool(_NOT_DEVICE.search(_DEVICE_WORDS.sub(' ', text)))
+
+
 def item_kind(text) -> str | None:
     """One kind for a 품목 name; None for anything that is not the device itself."""
     text = re.sub(r'\s+', ' ', text or '')
-    if _NOT_DEVICE.search(text):
+    if _not_device(text):
         return None
-    return next(iter(_kinds(text)), None)
+    return next(iter(_kinds(text)), 'PACS' if _PACS_ITEM.search(text) else None)
 
 
 def classify(name, amount) -> dict | None:
@@ -141,7 +149,7 @@ def classify(name, amount) -> dict | None:
     units only when the name states one count (1~200) and is not a bundle.
     """
     name = re.sub(r'\s+', ' ', name or '')
-    if _NOT_DEVICE.search(name):
+    if _not_device(name):
         return None
     others = _MANY_OTHERS.search(name)
     if others and int(others[1]) >= 10:

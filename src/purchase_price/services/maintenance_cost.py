@@ -22,7 +22,7 @@ SCHEMA = 'maintenance-cost-sqlite-v1'
 PREFIX = 'derived/v1/maintenance-cost'
 STATE_NAME = 'maintenance-cost-current'
 MAINTENANCE_CONDITIONS_V1 = True
-HOSPITAL_PURCHASES_V1 = True  # build(purchases=)
+DISCLOSED_PURCHASES_V1 = True  # build(purchases=)
 _COLUMNS = ('source', 'org', 'name', 'sort', 'amount', 'units', 'days', 'yearly', 'signed', 'vendor', 'url', 'doc_url')
 _NOTICE_COLUMNS = ('id', 'posted', 'org', 'name', 'work_url', 'terms_url', 'detail_url', 'url',
                    'conditions', 'yearly', 'repeat')
