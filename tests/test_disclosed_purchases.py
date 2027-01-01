@@ -361,11 +361,11 @@ def test_detail_fields_are_stored_searched_and_escaped(tmp_path):
     assert "홍길동" not in row["bidders"] and row["content"] == "<script>"
     text = view.detail_html({**row, "name": FULL["name"]})
     assert "<script>" not in text and "<i>" not in text and "<업체>" not in text and "javascript:" not in text
-    assert "&lt;업체&gt;" in text and "나라장터 계약에서 확인" in text and "2대 · 1대 1,000원" in text
+    assert "&lt;업체&gt;" in text and "나라장터 계약에서 확인" in text and ">2대</div>" in text and ">1대 가격</div>" in text and ">1,000원</div>" in text
     assert "예정가격" in text and "규격서에서 모델·사양을 확인할 수 있습니다" in text
     assert 'href="https://www.g2b.go.kr/a?b=1&amp;c=2"' in text and "알리오 병원 공시" in text
     empty = view.detail_html(_purchase("MRI", None, units=None))
-    assert "모델: 공시에 적혀 있지 않습니다" in empty and "계약금액" not in empty and "파일" not in empty
+    assert ">모델</div><div class=\"dp-value\">공시에 적혀 있지 않습니다<" in empty and "계약금액" not in empty and "파일" not in empty
 
 
 def test_content_that_repeats_the_name_is_empty():
@@ -404,3 +404,12 @@ def test_two_models_or_a_size_give_no_model():
     assert h.model_in_name("환자감시장치 PVM-4761 및 CM120 등 2종", known) is None
     assert h.model_in_name("CT 128ch 구매", known) is None
     assert h.model_in_name("환자감시장치(PVM-4761) 1set", known, ["환자감시장치"]) == ("PVM-4761", "Nihon Kohden")
+
+
+def test_known_models_come_first_and_the_picked_row_follows_that_order():
+    newer, known = _purchase("MRI 구매", 2_000), {**_purchase("MRI 도입", 3_000, signed="2025-01-01"), "model": "AB-1"}
+    app, text = _run({"model_rows": [], "kind_rows": [newer, known]}, ["MRI"], None, [])
+    assert list(app.dataframe[0].value["계약금액(원)"]) == [3_000, 2_000]
+    assert "모델이 확인된 1건을 먼저 보입니다." in text
+    app, text = _run({"model_rows": [newer, known], "kind_rows": []}, ["MRI"], "AB-1", [])
+    assert list(app.dataframe[0].value["계약금액(원)"]) == [2_000, 3_000] and "먼저 보입니다" not in text
