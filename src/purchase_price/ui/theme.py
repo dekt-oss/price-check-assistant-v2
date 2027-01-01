@@ -52,7 +52,7 @@ TONE_DANGER = "danger"
 TONE_MUTED = "muted"
 TONES = (TONE_OK, TONE_INFO, TONE_WARN, TONE_DANGER, TONE_MUTED)
 
-TRADE_LEDGER_V4 = True
+TRADE_LEDGER_V5 = True
 LEDGER_CSS = """
 <style>
 .pc-ledger {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border:1px solid var(--pc-border);border-radius:8px;margin-bottom:12px;background:var(--pc-surface);font-size:13px;line-height:1.5;color:var(--pc-text);word-break:keep-all;overflow-wrap:anywhere}

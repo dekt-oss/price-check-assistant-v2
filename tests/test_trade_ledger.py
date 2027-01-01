@@ -10,15 +10,24 @@ from purchase_price.ui import trade_ledger as ledger
 
 @pytest.mark.parametrize(('buyer', 'group'), [
     ('서울특별시서울의료원', '병원·보건'), ('대한적십자사 통영적십자병원', '병원·보건'),
-    ('인하대학교 의과대학 부속병원', '병원·보건'), ('전북특별자치도 익산시 보건소', '병원·보건'),
+    ('인하대학교 의과대학 부속병원', '대학병원'), ('전북특별자치도 익산시 보건소', '병원·보건'),
     ('전남광주통합특별시 구례소방서', '소방'), ('제주특별자치도 소방안전본부', '소방'),
     ('국립소방병원', '병원·보건'), ('보건복지부 국립재활원', '병원·보건'), ('보건복지부 국립정신건강센터', '병원·보건'), ('중앙119구조본부', '소방'), ('육군 제1191부대', '그 밖'), ('제119보병여단', '그 밖'),
     ('승일희망재단', '그 밖'), ('한국공항공사 양양공항', '그 밖'),
     ('전북대학교', '그 밖'), ('서울특별시의회', '그 밖'), ('운영위원회', '그 밖'),
     ('국회의원회', '그 밖'), ('행복의원', '병원·보건'), ('', '그 밖'), (None, '그 밖'),
+    ('서울대학교병원', '대학병원'), ('학교법인 ○○학원 ○○대학교 ○○병원', '대학병원'),
+    ('연세대학교 의료원', '대학병원'), ('○○대학교 치과병원', '대학병원'),
+    ('○○대학교 수의과대학 동물병원', '병원·보건'), ('○○대학교 산학협력단', '그 밖'), ('○○대학교', '그 밖'),
 ])
 def test_buyer_groups(buyer, group):
     assert ledger.buyer_group(buyer) == group
+
+
+def test_university_hospital_choice_keeps_only_university_hospital_trades():
+    rows = [row(1, 구매처='서울대학교병원'), row(2, 구매처='서울특별시서울의료원'), row(3, 구매처='○○대학교')]
+    assert ledger.select_rows(rows, table_actions.TradeFilter(), group='대학병원') == rows[:1]
+    assert ledger.select_rows(rows, table_actions.TradeFilter(), group='병원·보건') == rows[1:2]
 
 
 def row(i, price=100, day='2026-01-01', **extra):
