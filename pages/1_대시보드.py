@@ -436,6 +436,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.mfds_item_status_index", "STATUS_TO_CHECK"),
     ("purchase_price.ui.same_item_compare", "STATUS_TO_CHECK"),
     ("purchase_price.ui.result_summary", "STATUS_TO_CHECK_V1"),
+    ("purchase_price.ui.result_summary", "YEAR_TABLE_BLANK_V1"),
     ("purchase_price.ui.category_market", "STATUS_TO_CHECK_V1"),
     ("purchase_price.ui.product_identity", "STATUS_TO_CHECK_V1"),
     ("purchase_price.ui.theme", "THEME_REFERENCE_V1"),
