@@ -487,11 +487,12 @@ def _page(monkeypatch, tmp_path, history, radar_rows, deliveries=()):
     monkeypatch.setattr(hp, "read_history", give(history))
     monkeypatch.setattr(radar, "download_current", lambda *_: (tmp_path / "x.sqlite", {}))
     monkeypatch.setattr(radar, "read_sqlite", lambda _p: (radar_rows, {"data_as_of": "2026-12-24"}))
-    monkeypatch.setattr(
-        pd_svc,
-        "load_deliveries",
-        give(deliveries if isinstance(deliveries, Exception) else (list(deliveries), "2026-12-25")),
-    )
+    if deliveries is not None:  # None: 진짜 load_deliveries 가 병원 납품 사본을 읽는다
+        monkeypatch.setattr(
+            pd_svc,
+            "load_deliveries",
+            give(deliveries if isinstance(deliveries, Exception) else (list(deliveries), "2026-12-25")),
+        )
     monkeypatch.setattr(trends, "download_current", lambda *_: None)
     st.cache_data.clear()
     st.cache_resource.clear()
@@ -557,3 +558,94 @@ def test_page_still_works_when_deliveries_fail_to_load(monkeypatch, tmp_path) ->
     assert any("납품 자료(OSError)" in w.value for w in app.warning)
     listing = next(d.value for d in app.tabs[0].dataframe if "공고 종류" in d.value.columns)
     assert len(listing) == 1
+
+
+def test_page_reads_deliveries_from_the_hospital_copy_and_never_downloads_the_full_index(monkeypatch, tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from test_purchase_deliveries import _make_db, _row
+
+    from purchase_price import config
+    from purchase_price.services import track_b_hospital_index as hospital_index
+    from purchase_price.services import track_b_r2_quote_index as full_index
+
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+    copy = _make_db(tmp_path / "copy.sqlite", [_row(transaction_date=today)])
+    reads: list[int] = []
+    monkeypatch.setattr(config, "get_settings", lambda: SimpleNamespace(r2_configured=True))
+    monkeypatch.setattr(
+        hospital_index, "hospital_snapshot", lambda *_: (reads.append(1), (copy, {"data_as_of": "2026-12-30"}))[1]
+    )
+
+    def full_index_is_never_read(*_a, **_k):
+        raise AssertionError("사본이 있으면 전체 색인을 받지 않는다")
+
+    monkeypatch.setattr(full_index, "_local_index_snapshot", full_index_is_never_read)
+    app = _page(
+        monkeypatch,
+        tmp_path,
+        [_notice(posted=today, institution="서울대학교병원")],
+        [],
+        deliveries=None,
+    )
+    recent = next(d.value for d in app.tabs[0].dataframe if "모델" in d.value.columns)
+    assert list(recent["모델"]) == ["Voluson E10"] and reads == [1]
+    assert any("2026-12-30" in m.value for m in app.markdown)  # 자료 기준일은 사본 포인터의 것
+
+
+def test_a_storage_error_on_the_copy_reads_as_could_not_load_and_is_not_kept(monkeypatch, tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from purchase_price import config
+    from purchase_price.services import track_b_hospital_index as hospital_index
+
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+    calls: list[int] = []
+
+    def down(*_a, **_k):
+        calls.append(1)
+        raise ConnectionError("r2 down")
+
+    monkeypatch.setattr(config, "get_settings", lambda: SimpleNamespace(r2_configured=True))
+    monkeypatch.setattr(hospital_index, "hospital_snapshot", down)
+    app = _page(monkeypatch, tmp_path, [_notice(posted=today, institution="서울대학교병원")], [], deliveries=None)
+    assert any("납품 자료(ConnectionError)" in w.value for w in app.warning)  # 「납품 없음」이 아니다
+    assert not any("납품 기록이 없습니다" in m.value for m in app.markdown)
+    app.run()  # 실패는 캐시에 남지 않아 다음 실행에서 다시 읽는다
+    assert len(calls) == 2
+
+
+def test_feed_filters_survive_a_visit_to_another_tab_and_a_stale_choice_falls_back(monkeypatch, tmp_path) -> None:
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+    app = _page(
+        monkeypatch,
+        tmp_path,
+        [_notice(posted=today, institution="서울대학교병원"), _award(posted=today)],
+        [],
+        deliveries=[_delivery(date=today)],
+    )
+
+    def show(tab: str, widget=None) -> None:
+        app.session_state["radar_tab"] = tab  # AppTest 는 위젯을 누를 때 탭을 처음 값으로 되돌린다
+        (widget or app).run()
+        assert not app.exception, tab
+
+    show("병원 구매 현황", app.text_input(key="feed_text").set_value("인공호흡기"))
+    show("병원 구매 현황", app.checkbox(key="feed_awarded").check())
+    show("병원 구매 현황", app.multiselect(key="feed_institutions").set_value(["서울대학교병원"]))
+    chosen_period = app.selectbox(key="feed_period").value
+    show("도입 추세")
+    show("병상당 비교")
+    show("병원 구매 현황")
+    assert app.text_input(key="feed_text").value == "인공호흡기"
+    assert app.checkbox(key="feed_awarded").value is True
+    assert app.multiselect(key="feed_institutions").value == ["서울대학교병원"]
+    assert app.selectbox(key="feed_period").value == chosen_period
+
+    # 자료가 바뀌어 고른 기간·병원이 선택지에 없으면 기본값으로 돌아가고 오류가 없다
+    show("도입 추세")
+    app.session_state["feed_period"] = ("year", 1999)
+    app.session_state["feed_institutions"] = ["없어진병원"]
+    show("병원 구매 현황")
+    assert app.selectbox(key="feed_period").value != ("year", 1999)
+    assert app.multiselect(key="feed_institutions").value == []
