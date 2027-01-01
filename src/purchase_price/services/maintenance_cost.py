@@ -5,6 +5,7 @@ Rules: docs/metrics/price.md (유지보수비).
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
@@ -20,9 +21,10 @@ from purchase_price.services import equipment_radar as radar
 SCHEMA = 'maintenance-cost-sqlite-v1'
 PREFIX = 'derived/v1/maintenance-cost'
 STATE_NAME = 'maintenance-cost-current'
-MAINTENANCE_DOCS_V1 = True
+MAINTENANCE_CONDITIONS_V1 = True
 _COLUMNS = ('source', 'org', 'name', 'sort', 'amount', 'units', 'days', 'yearly', 'signed', 'vendor', 'url', 'doc_url')
-_NOTICE_COLUMNS = ('id', 'posted', 'org', 'name', 'work_url', 'terms_url', 'detail_url', 'url')
+_NOTICE_COLUMNS = ('id', 'posted', 'org', 'name', 'work_url', 'terms_url', 'detail_url', 'url',
+                   'conditions', 'yearly', 'repeat')
 # Condition files of a notice, in the order that wins when one file names several.
 _CONDITIONS = (('work', re.compile(r'과업|과\s*제\s*지시|시방서|규격서|사양서|내용서|설명서')),
                ('terms', re.compile(r'특수\s*(\(일반\)\s*)?조건|특약|계약\s*조건|유의\s*사항')),
@@ -137,7 +139,8 @@ def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Se
                                        amount INTEGER, units INTEGER, days INTEGER, yearly INTEGER,
                                        signed TEXT, vendor TEXT, url TEXT, doc_url TEXT);
                 CREATE TABLE notices(id INTEGER PRIMARY KEY, posted TEXT, org TEXT, name TEXT, work_url TEXT,
-                                     terms_url TEXT, detail_url TEXT, url TEXT);
+                                     terms_url TEXT, detail_url TEXT, url TEXT, conditions TEXT,
+                                     yearly INTEGER, repeat INTEGER);
                 CREATE TABLE notice_kinds(notice_id INTEGER, kind TEXT);
                 CREATE TABLE contract_kinds(contract_id INTEGER, kind TEXT);
                 CREATE INDEX contract_kinds_kind ON contract_kinds(kind);
@@ -151,8 +154,10 @@ def build(rows: Sequence[Mapping], output: Path, *, data_as_of: str, notices: Se
                                [(number, kind) for kind in row.get('kinds') or ()])
             filed = [n for n in notices if n.get('work_url') or n.get('terms_url') or n.get('detail_url')]
             for number, notice in enumerate(filed, 1):
-                db.execute('INSERT INTO notices VALUES (?,?,?,?,?,?,?,?)',
-                           (number, *(notice.get(column) for column in _NOTICE_COLUMNS[1:])))
+                values = {**notice, 'conditions': json.dumps(notice.get('conditions') or {}, ensure_ascii=False),
+                          'repeat': int(bool(notice.get('repeat')))}
+                db.execute(f'INSERT INTO notices VALUES ({",".join("?" * len(_NOTICE_COLUMNS))})',
+                           (number, *(values.get(column) for column in _NOTICE_COLUMNS[1:])))
                 db.executemany('INSERT INTO notice_kinds VALUES (?,?)',
                                [(number, kind) for kind in notice.get('kinds') or ()])
             result = dict(schema=SCHEMA, data_as_of=data_as_of, contracts=len(rows))
@@ -202,6 +207,11 @@ def lookup(path, *, kind: str | None, model: str | None) -> dict[str, list[dict]
         model_notices, kind_notices = ([], []) if old else _matches(db, 'notice', 'notice_id', 'posted', kind, pattern)
     for row in (*model_rows, *kind_rows):
         row.setdefault('doc_url', None)
+    # A snapshot from before the condition comparison has none of the three columns.
+    for row in (*model_notices, *kind_notices):
+        row['conditions'] = json.loads(row.get('conditions') or '{}')
+        row.setdefault('yearly', None)
+        row.setdefault('repeat', 0)
     return {'model_rows': model_rows, 'kind_rows': kind_rows,
             'model_notices': model_notices, 'kind_notices': kind_notices}
 

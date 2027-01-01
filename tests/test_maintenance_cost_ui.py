@@ -99,3 +99,44 @@ def test_notices_show_without_contracts_and_are_left_out_without_notices():
     assert "자료가 없습니다." not in text and "1년 비용" not in text.split("나라장터 계약과")[0]
     app, text = _run({"model_rows": [], "kind_rows": [_row("다른", 1_000_000)]}, ["CT"], None)
     assert "세부조건 파일" not in text and 'data-files="0"' in text
+
+
+def test_comparison_rows_and_summary():
+    from purchase_price.ui import maintenance_cost as view
+
+    conditions = {"uptime": 95, "response_hours": 8, "visits": "원문 확인", "tube": "제외", "magnet": "포함"}
+    rows = [{**_notice(), "conditions": conditions, "yearly": 100},
+            {**_notice(), "conditions": {"uptime": 90, "response_hours": 8, "tube": "포함"}, "work_url": None,
+             "detail_url": "https://www.g2b.go.kr/2"},
+            {**_notice(), "conditions": conditions, "repeat": 1}]
+    table = view.comparison_rows(rows, "CT")
+    assert len(table) == 2 and "마그넷" not in table[0]
+    assert [table[0][k] for k in ("튜브", "디텍터", "가동률", "수리 착수", "정기점검", "1대 1년(원)")] == [
+        "제외", None, "95% 이상", "8시간 이내", "원문 확인", 100]
+    assert table[1]["과업지시서"] == "https://www.g2b.go.kr/2"
+    assert view.comparison_summary(table, "CT") == [
+        "튜브 포함 1건 · 제외 1건", "가동률 95% 이상 1건, 90% 이상 2건", "수리 착수는 8시간 이내가 가장 많음(2건)"]
+    assert {"마그넷", "헬륨"} <= set(view.comparison_rows(rows, "MRI")[0])
+    assert view.comparison_summary(view.comparison_rows(rows, "MRI"), "MRI")[0] == "마그넷 포함 1건 · 제외 0건"
+
+
+def test_comparison_replaces_the_file_table_for_ct_and_mri_only():
+    notice = {**_notice(), "conditions": {"uptime": 95}}
+    found = {"model_rows": [], "kind_rows": [], "model_notices": [], "kind_notices": [notice]}
+    app, text = _run(found, ["CT"], None)
+    assert len(app.dataframe) == 1 and "CT 유지보수 조건 비교 1건" in text and "세부조건 파일" not in text
+    assert 'data-conditions="1"' in text and "튜브" in app.dataframe[0].value.columns
+    assert "가동률 95% 이상 1건" in text
+    text = _run(found, ["유방촬영용엑스선장치"], None)[1]
+    assert "세부조건 파일 1건" in text and "조건 비교" not in text and 'data-conditions="0"' in text
+
+
+def test_tube_cost_needs_three_priced_rows_on_both_sides():
+    from purchase_price.ui import maintenance_cost as view
+
+    def rows(side, *costs):
+        return [{"튜브": side, "1대 1년(원)": cost} for cost in costs]
+
+    line = view.tube_cost_line(rows("포함", 100, 200, 900, None) + rows("제외", 10, 20, 30, 40))
+    assert "튜브 포함 <b>200원</b>(3건) · 튜브 제외 <b>25원</b>(4건)" in line and "<small>" in line
+    assert view.tube_cost_line(rows("포함", 100, 200, 900) + rows("제외", 10, 20, None)) == ""
