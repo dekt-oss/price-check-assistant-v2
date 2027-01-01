@@ -49,6 +49,9 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.ui.quote_review_summary", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.ui.quote_market_research", "ONE_MARKET_PRICE_V1"),
     ("purchase_price.services.quote_upload_security", "QUOTE_UPLOAD_IMAGES_V1"),
+    # 올린 파일 크기 한도: 검사 모듈 먼저, 그 예외를 가져오는 화면 모듈 나중.
+    ("purchase_price.services.quote_upload_security", "QUOTE_UPLOAD_LIMITS_V1"),
+    ("purchase_price.ui.quote_review_steps", "QUOTE_UPLOAD_LIMITS_V1"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
     ("purchase_price.ui.quote_review_layout", "QUOTE_REVIEW_ACCEPTANCE_V3"),
     # 인자가 바뀐 모듈: 아래 어느 줄이 quote_market_research 를 다시 읽든 그보다 먼저 새 판이어야 한다.

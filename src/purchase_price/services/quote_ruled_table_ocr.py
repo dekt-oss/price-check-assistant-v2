@@ -5,6 +5,7 @@ from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from purchase_price.services.pdf_ocr import render_scale
 from purchase_price.services.quote_extraction_core import QuoteItem
 
 _OCR_DPI = 220
@@ -417,7 +418,7 @@ def recover_sparse_ruled_table_scanned_quote(
             page = document[page_index]
             bitmap = None
             try:
-                bitmap = page.render(scale=_OCR_DPI / 72)
+                bitmap = page.render(scale=render_scale(page, _OCR_DPI))
                 image = bitmap.to_pil()
                 original_text = _ocr_image(
                     image,

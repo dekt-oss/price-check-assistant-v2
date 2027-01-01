@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-import tempfile
 import time
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -23,6 +21,10 @@ from purchase_price.services.quote_uat_strategy import (
     UAT_STRATEGY_LABELS,
     default_uat_strategy,
     uat_strategy_options,
+)
+from purchase_price.services.quote_upload_security import (
+    QuoteUploadTooLarge,
+    temporary_quote_upload,
 )
 
 st.set_page_config(page_title="견적추출 UAT", page_icon="🧪", layout="wide")
@@ -112,24 +114,24 @@ for case_index, uploaded in enumerate(uploaded_files or (), start=1):
     payload = uploaded.getvalue()
     fingerprint = hashlib.sha256(payload).hexdigest()[:12]
     case_key = f"{case_index}_{fingerprint}"
-    suffix = Path(uploaded.name).suffix.casefold()
 
     extraction_error: QuoteExtractionError | None = None
     extraction_started = time.perf_counter()
-    with tempfile.NamedTemporaryFile(delete=True, suffix=suffix) as tmp:
-        tmp.write(payload)
-        tmp.flush()
-        path = Path(tmp.name)
-        try:
-            extraction = extract_quote_file(path)
-            diagnostics = diagnose_quote_extraction(path, extraction)
-            actual_items = extraction.items
-            warnings = extraction.warnings
-        except QuoteExtractionError as exc:
-            extraction_error = exc
-            diagnostics = diagnose_quote_extraction_error(path, exc)
-            actual_items = ()
-            warnings = (str(exc),)
+    try:
+        with temporary_quote_upload(uploaded) as path:
+            try:
+                extraction = extract_quote_file(path)
+                diagnostics = diagnose_quote_extraction(path, extraction)
+                actual_items = extraction.items
+                warnings = extraction.warnings
+            except QuoteExtractionError as exc:
+                extraction_error = exc
+                diagnostics = diagnose_quote_extraction_error(path, exc)
+                actual_items = ()
+                warnings = (str(exc),)
+    except QuoteUploadTooLarge as exc:
+        st.error(f"{case_id} · {uploaded.name}: {exc}")
+        continue
     processing_seconds = time.perf_counter() - extraction_started
 
     with st.expander(
