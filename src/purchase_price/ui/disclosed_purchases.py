@@ -20,8 +20,9 @@ from purchase_price.ui.theme import esc
 DISCLOSED_PURCHASES_V1 = True
 PURCHASE_DETAIL_V1 = True
 PURCHASE_DETAIL_V2 = True  # known models first; one line per detail item
+PURCHASE_DETAIL_V3 = True  # only 계약명 opens a contract; a trade hides a purchase within 45 days
 CAPTION = ("공공병원이 알리오에 공개한 수의계약입니다. 위 시세 계산에는 넣지 않았습니다. "
-           "계약명에 대수가 없으면 1대 가격을 비웁니다. 계약을 누르면 세부내용이 열립니다.")
+           "계약명에 대수가 없으면 1대 가격을 비웁니다. 계약명을 누르면 세부내용이 열립니다.")
 # Pixels; eight columns fit the 1,030px table at 1440px.
 _WIDTHS = {"계약일": 90, "병원": 140, "모델": 120, "계약명": 240, "대수": 80, "1대 가격(원)": 110, "계약금액(원)": 110, "업체": 140}
 _DETAIL_CSS = """<style>
@@ -39,13 +40,15 @@ def _unit_price(row: dict) -> int | None:
 
 
 def _shown_above(row: dict, trades: Sequence[Any]) -> bool:
-    """The same purchase as a 나라장터 trade: same amount and one institution name inside the other."""
+    """The same purchase as a 나라장터 trade: same amount, one institution name inside the other, 45 days."""
     org = re.sub(r"\s", "", row.get("org") or "")
     for item in trades:
         trade = item.trade
         amount = trade.total_amount or (trade.unit_price * trade.quantity if trade.quantity else trade.unit_price)
         other = re.sub(r"\s", "", trade.institution or "")
-        if amount == row["amount"] and org and other and (org in other or other in org):
+        gap = service._days(row.get("signed"), str(trade.transaction_date or ""))
+        if amount == row["amount"] and org and other and (org in other or other in org) \
+                and gap is not None and abs(gap) <= 45:
             return True
     return False
 
@@ -139,6 +142,19 @@ def detail_html(row: dict) -> str:
     ))
 
 
+def _name_pick(base: str, on_pick, state=None):
+    """pick_callback for a cell of 계약명 only: any other cell (a header click sorts) leaves the table as it is."""
+    open_pick = table_actions.pick_callback(base, on_pick, state)
+
+    def callback() -> None:
+        current = st.session_state if state is None else state
+        value = current.get(table_actions.table_key(base, current)) or {}
+        if any(column == "계약명" for _, column in value.get("selection", {}).get("cells", [])):
+            open_pick()
+
+    return callback
+
+
 def _open_detail(row: dict) -> None:
     # The dialog title is markdown; a contract name is shown as written.
     title = re.sub(r"([\\`*_\[\]<>~$:#|])", r"\\\1", row.get("name") or "계약 세부내용")
@@ -191,7 +207,7 @@ def _render(item_names: list, model: str | None, trades: Sequence[Any], key: str
             table_actions.queue_dialog(base, rows[index])
 
     st.dataframe(table_rows(rows), hide_index=True, row_height=36, placeholder="—", column_config=columns,
-                 on_select=table_actions.pick_callback(base, picked), selection_mode="single-cell",
+                 on_select=_name_pick(base, picked), selection_mode="single-cell",
                  key=table_actions.table_key(base))
     pending = table_actions.take_dialog(base)
     if pending is not None:
