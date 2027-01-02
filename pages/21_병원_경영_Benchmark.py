@@ -54,7 +54,7 @@ def _reload_retained_modules() -> None:
     )
     if all(hasattr(obj, name) for obj, name in markers) and getattr(
         benchmark, "MODULES_REVISION", ""
-    ) == "2026-10-13-final":
+    ) == "2027-01-02-all-38":
         return
     for name in (
         "purchase_price.services.hospital_metrics",
@@ -235,6 +235,18 @@ if peer_kind == master_service.PEER_SIMILAR_SIZE:
         step=10,
         help="심평원 현재 허가병상수 기준입니다(없으면 회계공시 병상수). 전국 상급종합·종합병원 중 이 범위 병원을 비교합니다.",
     )
+fiscal_years = data.fiscal_years
+if not fiscal_years:
+    st.info("회계자료가 아직 적재되지 않았습니다. 아래 표는 모두 '자료 없음'으로 표시됩니다.")
+    fiscal_year = None
+else:
+    fiscal_year = year_col.selectbox(
+        "회계연도",
+        fiscal_years,
+        index=0,
+        help="공시 회계연도입니다. 학교법인 병원은 그해 3월부터 다음 해 2월까지가 한 회계연도입니다.",
+    )
+
 peers = master.peer_group(target, peer_kind, custom_ids=custom_ids, bed_range=bed_range)
 peers_ready = True
 if peer_kind == master_service.PEER_SIMILAR_SIZE and target.size_beds is None:
@@ -247,6 +259,17 @@ elif not peers:
     st.info("이 조건에 맞는 비교 병원이 없습니다. 비교 방식을 바꿔 주세요.")
     peers_ready = False
 else:
+    target_period_now = (
+        benchmark.target_period(data, target.hospital_id, fiscal_year) if fiscal_year is not None else None
+    )
+
+    def _period_cell(hospital_id: str) -> str:
+        period = benchmark.target_period(data, hospital_id, fiscal_year) if fiscal_year is not None else None
+        if period is None:
+            return "자료 없음"
+        differs = target_period_now is not None and not metrics.same_fiscal_period(period, target_period_now)
+        return f"{period[0]} ~ {period[1]}" + (" (다름)" if differs else "")
+
     peer_table = pd.DataFrame(
         [
             {
@@ -259,12 +282,14 @@ else:
                 "회계자료 연도": (
                     f"{years[0]}~{years[-1]}" if (years := data.years_for(peer.hospital_id)) else "자료 없음"
                 ),
+                "회계기간": _period_cell(peer.hospital_id),
+                "의사 수": f"{peer.doctor_count:,}명" if peer.doctor_count is not None else "자료 없음",
             }
             for peer in peers
         ]
     )
     peer_names = ", ".join(peer.short_name for peer in peers)
-    peers_box = bar.expander(f"비교 병원 {len(peers)}곳 · {peer_names}")
+    peers_box = bar.expander(f"비교 병원 {len(peers)}곳" + (f" · {peer_names}" if len(peers) <= 8 else ""))
     edited = peers_box.data_editor(
         peer_table,
         hide_index=True,
@@ -288,18 +313,6 @@ else:
     peers = tuple(included)
 if not peers_ready:
     peers = ()
-
-fiscal_years = data.fiscal_years
-if not fiscal_years:
-    st.info("회계자료가 아직 적재되지 않았습니다. 아래 표는 모두 '자료 없음'으로 표시됩니다.")
-    fiscal_year = None
-else:
-    fiscal_year = year_col.selectbox(
-        "회계연도",
-        fiscal_years,
-        index=0,
-        help="공시 회계연도입니다. 학교법인 병원은 그해 3월부터 다음 해 2월까지가 한 회계연도입니다.",
-    )
 
 screen_report = None
 if fiscal_year is None:
@@ -337,6 +350,14 @@ if briefing_held:
 
 with theme.sheet("benchmark_metrics"):
     st.markdown(theme.section_title_html("핵심 지표"), unsafe_allow_html=True)
+    if fiscal_year is not None and (own_period := benchmark.target_period(data, target.hospital_id, fiscal_year)):
+        other_period = [
+            p.short_name
+            for p in peers
+            if (hy := data.get(p.hospital_id, fiscal_year)) and not metrics.same_fiscal_period(hy.period, own_period)
+        ]
+        if other_period:
+            st.caption(f"회계기간이 다른 비교 병원 {len(other_period)}곳: " + ", ".join(other_period))
     st.dataframe(
         pd.DataFrame(
             [
@@ -344,6 +365,7 @@ with theme.sheet("benchmark_metrics"):
                     "지표": row.label,
                     target.short_name: metrics.format_metric(row.value, row.unit),
                     "비교군 평균": metrics.format_metric(row.peer_average, row.unit),
+                    "비교군 가운데 값": metrics.format_metric(row.peer_median, row.unit),
                     "비교 병원 수": f"{row.peer_count}곳",
                     "위치": row.position_text,
                 }
@@ -357,9 +379,49 @@ with theme.sheet("benchmark_metrics"):
         # 글자로 된 숫자 열도 오른쪽에 맞춘다.
         column_config={
             name: st.column_config.TextColumn(alignment="right")
-            for name in (target.short_name, "비교군 평균", "비교 병원 수")
+            for name in (target.short_name, "비교군 평균", "비교군 가운데 값", "비교 병원 수")
         },
     )
+
+with theme.sheet("benchmark_staff"):
+    st.markdown(theme.section_title_html("의료 인력"), unsafe_allow_html=True)
+    if all(h.doctor_count is None for h in hospitals):
+        st.caption("의사 수 자료가 아직 없습니다.")
+    else:
+
+        def _people(value: Decimal | None, digits: int) -> str:
+            return "자료 없음" if value is None else f"{value:,.{digits}f}명"
+
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "항목": row.label,
+                        target.short_name: _people(row.value, 1 if row.metric_key == "doctors_per_100_beds" else 0),
+                        "비교군 평균": _people(row.peer_average, 1),
+                        "비교군 가운데 값": _people(row.peer_median, 1),
+                        "비교 병원 수": f"{row.peer_count}곳",
+                    }
+                    for row in benchmark.medical_staff(target, peers)
+                ]
+            ),
+            hide_index=True,
+            width="stretch",
+            row_height=36,
+            placeholder="—",
+            column_config={
+                name: st.column_config.TextColumn(alignment="right")
+                for name in (target.short_name, "비교군 평균", "비교군 가운데 값", "비교 병원 수")
+            },
+        )
+        as_of = target.doctor_count_as_of or max(
+            (h.doctor_count_as_of for h in peers if h.doctor_count_as_of), default=None
+        )
+        st.caption(
+            "심평원 신고 기준"
+            + (f"({as_of} 조회)" if as_of else "")
+            + " · 의사 수에는 치과의사·한의사·전공의가 들어 있음 · 회계연도와 시점이 다름"
+        )
 
 with theme.sheet("benchmark_trend"):
     st.markdown(theme.section_title_html("의료수익·의료이익률 추이"), unsafe_allow_html=True)
@@ -438,12 +500,19 @@ if screen_report is not None and peers:
 if fiscal_year is not None:
     with st.expander("병원별 전체 지표 보기"):
         compare_hospitals = [target, *peers]
+        summary = {
+            row.metric_key: row
+            for row in benchmark.compare(data, target, peers, fiscal_year, tuple(metrics.METRIC_SPECS))
+        }
         table = []
         for key, (label, unit, _) in metrics.METRIC_SPECS.items():
             entry = {"지표": label}
             for hospital in compare_hospitals:
                 values = benchmark.metrics_for(data, hospital, fiscal_year)
                 entry[hospital.short_name] = metrics.format_metric(values.get(key) if values else None, unit)
+                if hospital is target:
+                    entry["비교군 평균"] = metrics.format_metric(summary[key].peer_average, unit)
+                    entry["비교군 가운데 값"] = metrics.format_metric(summary[key].peer_median, unit)
             table.append(entry)
         st.dataframe(
             pd.DataFrame(table),
@@ -452,7 +521,8 @@ if fiscal_year is not None:
             row_height=36,
             placeholder="—",
             column_config={
-                hospital.short_name: st.column_config.TextColumn(alignment="right") for hospital in compare_hospitals
+                name: st.column_config.TextColumn(alignment="right")
+                for name in ("비교군 평균", "비교군 가운데 값", *(h.short_name for h in compare_hospitals))
             },
         )
 
@@ -499,9 +569,9 @@ else:
     target_period = benchmark.target_period(data, target.hospital_id, fiscal_year)
     with theme.sheet("quality"):
         st.caption(
-            f"회계정보 공시는 회계연도가 끝나고 약 10~12개월 뒤에 올라옵니다(2024년 자료는 2026년 1월 6일 공개). "
+            f"회계정보 공시는 회계연도가 끝나고 약 10~12개월 뒤에 올라옵니다(2025년 자료는 2026년 12월 18일 공개). "
             f"그래서 지금은 {fiscal_years[0]}년이 최신이고, {fiscal_years[0] + 1}년 자료는 "
-            f"{fiscal_years[0] + 3}년 1월 전후에 나올 예정입니다."
+            f"{fiscal_years[0] + 2}년 12월 ~ {fiscal_years[0] + 3}년 1월 무렵에 나올 예정입니다."
         )
         st.markdown(
             f"**{target.short_name} {fiscal_year} 회계기간:** "

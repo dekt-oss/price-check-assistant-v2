@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
 from purchase_price.services import hospital_metrics as hm
 
 ACCOUNTS = {
@@ -279,3 +281,19 @@ def test_management_briefing_uses_the_same_rounding_for_threshold_and_display() 
 
     assert briefing.differences == ()
     assert briefing.status == "허용폭을 넘는 차이가 없거나 비교할 자료가 부족합니다."
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [(["1", "9", "2"], Decimal(2)), (["1", "9", "2", "4"], Decimal(3)), (["5", None], Decimal(5)), ([None], None), ([], None)],
+)
+def test_peer_median_ignores_missing_values(values: list[str | None], expected: Decimal | None) -> None:
+    peers = [{"labor_ratio": None if v is None else Decimal(v)} for v in values]
+    (row,) = hm.compare_to_peers({}, peers, metric_keys=["labor_ratio"])
+    assert row.peer_median == expected
+
+
+def test_fiscal_periods_starting_in_the_same_month_are_the_same_period() -> None:
+    periods = {"A": ("2025-03-01", "2026-02-28"), "B": ("2025-03-03", "2026-02-28")}
+    assert hm.fiscal_period_warnings(periods, "A") == []
+    assert hm.fiscal_period_warnings(periods, "B") == []
