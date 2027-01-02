@@ -545,31 +545,6 @@ def test_capped_recall_list_reads_from_the_newer_end(newest_last: bool, expected
     assert [r.model_name for r in result.records] == expected
 
 
-@pytest.mark.parametrize(("oldest_first", "expected"), [(True, ["5", "4"]), (False, ["1", "2"])])
-def test_failed_last_page_is_retried_only_when_page_one_is_old(oldest_first: bool, expected: list[str]) -> None:
-    class FlakyLastPage(FakeRecallPortal):
-        def get_json(self, base_url: str, endpoint: str, **params):
-            if params["pageNo"] == 5 and not any(c[2]["pageNo"] == 5 for c in self.calls):
-                self.calls.append((base_url, endpoint, params))
-                raise PublicDataClientError("timeout")
-            return super().get_json(base_url, endpoint, **params)
-
-    def _day(page: int) -> str:
-        if oldest_first:
-            return "20110101" if page == 1 else (date.today() - timedelta(days=5 - page)).strftime("%Y%m%d")
-        return (date.today() - timedelta(days=page)).strftime("%Y%m%d")
-
-    portal = FlakyLastPage(
-        {
-            n: _recall_payload([{"TYPE_NAME": str(n), "REPORT_SUBMIT_DATE": _day(n)}], total_count=5, page_no=n)
-            for n in range(1, 6)
-        }
-    )
-    result = list_recent_recalls(client=portal, num_of_rows=1, max_pages=2)
-    assert result.status == "partial"
-    assert [r.model_name for r in result.records] == expected
-
-
 # ---------------------------------------------------------------- UI 헬퍼 & 안전 규칙
 
 

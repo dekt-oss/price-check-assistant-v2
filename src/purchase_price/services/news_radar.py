@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from purchase_price.clients.naver_news import NaverNewsClientError, NaverNewsItem
 
 DEFAULT_KEYWORD_FILE = Path(__file__).resolve().parents[3] / "data" / "news_keywords.json"
-MODULES_REVISION = "2027-01-03-article-time"
+MODULES_REVISION = "2027-01-03-topic-front"
 ISSUE_WINDOW = timedelta(hours=96)
 ISSUE_RECENT_WINDOW = timedelta(hours=72)
 ISSUE_SIMILARITY_THRESHOLD = 0.18
@@ -210,6 +210,24 @@ def source_tier(domain: str, tiers: Iterable[SourceTier]) -> SourceTier | None:
         if any(host == d or host.endswith("." + d) for d in tier.domains):
             return tier
     return None
+
+
+# 병원 뉴스 화면의 주제. 위에서부터 처음 맞는 것 하나.
+TOPIC_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("백병원", ("our_hospital", "paik_network")),
+    ("부산 병원", ("peer_hospitals",)),
+    ("구매·안전", ("procurement",)),
+    ("경영·정책", ("management",)),
+    ("AI·디지털", ("ai_digital",)),
+)
+OTHER_TOPIC = "기타"
+
+
+def topic_of(group_keys: Iterable[str]) -> str:
+    """기사에 맞은 키워드들의 그룹으로 정한 주제 하나. 모르는 그룹뿐이면 ``OTHER_TOPIC``."""
+
+    found = set(group_keys)
+    return next((topic for topic, keys in TOPIC_GROUPS if found.intersection(keys)), OTHER_TOPIC)
 
 
 GROUP_WEIGHTS = {"our_hospital": 4, "peer_hospitals": 2}

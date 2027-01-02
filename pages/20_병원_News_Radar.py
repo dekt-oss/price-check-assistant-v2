@@ -48,7 +48,7 @@ def _reload_retained_modules() -> None:
     import importlib
     import sys
 
-    if getattr(radar, "MODULES_REVISION", "") == "2027-01-03-article-time":
+    if getattr(radar, "MODULES_REVISION", "") == "2027-01-03-topic-front":
         return
     for name in (
         "purchase_price.clients.naver_news",
@@ -64,15 +64,21 @@ def _reload_retained_modules() -> None:
 
 _reload_retained_modules()
 
-NEWS_PAGE_REVISION = "2027-01-03-article-time"
-# 가격 쪽과 뉴스 쪽은 서로 import 하지 않아 두 화면에 같은 값을 둔다.
-NEWS_TABS = (("pages/25_구매_소식.py", "구매 소식"), ("pages/20_병원_News_Radar.py", "병원 뉴스"))
+NEWS_PAGE_REVISION = "2027-01-03-topic-front"
 NEWS_STATE_KEY = "news_radar_state"
 GROUP_TOGGLE_PREFIX = "news_radar_group::"
-STATUS_WIDGET_PREFIX = "news_radar_status::"
-STATUS_OPTIONS = tuple(radar.STATUS_LABELS)
-PAGE_SIZE = 50
+TOPIC_KEY = "news_radar_topic"
+QUERY_KEY = "news_radar_query"
+BODY_ONLY_KEY = "news_radar_body_only"
+VIEW_KEY = "news_radar_view"  # (주제, 찾는 말): 바뀌면 처음 30건으로
+PAGE_SIZE_KEY = "news_radar_page_size"
+HOME_VIEW = "한눈에"
+STARRED_VIEW = "담은 기사"
+TOPIC_NAMES = tuple(topic for topic, _ in radar.TOPIC_GROUPS)
+BOX_SIZE = 5
+PAGE_SIZE = 30
 SESSION_STATUSES_KEY = "news_radar_session_statuses"
+CLICKED_STATUSES_KEY = "news_radar_clicked_statuses"  # 직접 누른 것만 브라우저에 쓴다(불러온 값은 안 쓴다)
 MARKS_READY_KEY = "news_marks_ready"  # 브라우저 값을 받은 뒤에만 브라우저에 쓴다
 INDEX_CACHE_SECONDS = 300
 SCAN_COOLDOWN = timedelta(minutes=5)
@@ -199,10 +205,16 @@ def _group_enabled(group: radar.KeywordGroup) -> bool:
     return bool(st.session_state.get(GROUP_TOGGLE_PREFIX + group.key, group.enabled))
 
 
-def _apply_status(entry_id: str) -> None:
-    status = st.session_state[STATUS_WIDGET_PREFIX + entry_id]
+def _toggle_star(entry_id: str) -> None:
+    current = _state().entries[entry_id].status
+    status = radar.STATUS_NEW if current == radar.STATUS_IMPORTANT else radar.STATUS_IMPORTANT
     _state().set_status(entry_id, status)
     _session_statuses()[entry_id] = status
+    st.session_state.setdefault(CLICKED_STATUSES_KEY, {})[entry_id] = status
+
+
+def _open_topic(topic: str) -> None:
+    st.session_state[TOPIC_KEY] = topic
 
 
 def _load_marks() -> None:
@@ -212,12 +224,7 @@ def _load_marks() -> None:
     for entry_id, status in news_marks.loaded().items():
         if entry_id not in chosen:
             chosen[entry_id] = status
-            st.session_state[STATUS_WIDGET_PREFIX + entry_id] = status
     st.session_state[MARKS_READY_KEY] = True
-
-
-def _time_text(value: datetime | None) -> str:
-    return radar.seoul_time_text(value)
 
 
 groups = radar.load_keyword_groups()
@@ -230,36 +237,28 @@ nri.seed_state(state, stored_index, _session_statuses())
 subscriber_store = _subscriber_store()
 _handle_subscription_links(subscriber_store)
 
-# 「새 기사 확인」과 확인 시각은 제목 오른쪽이라, 칸을 먼저 잡고 키워드를 읽은 뒤 채운다.
+# 「새 기사 확인」과 확인 시각은 제목 오른쪽.
 title_col, action_col = st.columns([2.4, 3], vertical_alignment="top")
 title_col.markdown(theme.page_header_html("병원 뉴스"), unsafe_allow_html=True)
 
-# Counts cover articles whose title matches a keyword; other search results are not counted.
-_all_keywords = [k for g in groups for k in g.keywords]
-summary = radar.summarize(
-    r.entry for r in radar.rank_entries(state.entries.values(), _all_keywords, include_ignored=True) if r.relevant
-)
 enabled_overrides = {group.key: _group_enabled(group) for group in groups}
 keywords = radar.active_keywords(groups, enabled_overrides)
 active_groups = [group.name for group in groups if enabled_overrides[group.key]]
 last_run = stored_index.last_run if stored_index is not None else None
-last_checked_at = last_run.finished_at if last_run is not None else state.last_scan_at
-last_checked_text = _time_text(last_checked_at) if last_checked_at is not None else "확인 전"
+checked = [
+    radar.to_seoul(value)
+    for value in (last_run.finished_at if last_run is not None else None, state.last_scan_at)
+    if value is not None
+]
+last_checked_text = radar.seoul_time_text(max(checked)) if checked else "확인 전"
 
 with action_col, st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
+    st.caption(f"마지막 확인 {last_checked_text}", width="content")
     if credentials is None:
-        st.caption(f"현재 {len(keywords)}개 키워드 · 뉴스 검색 연결 후 직접 확인할 수 있습니다.", width="content")
         st.button("새 기사 확인", type="primary", disabled=True)
         run_scan = False
     else:
-        st.caption(f"현재 {len(keywords)}개 키워드 확인 · 마지막 직접 확인 {_time_text(state.last_scan_at)}", width="content")
         run_scan = st.button("새 기사 확인", disabled=not keywords)
-
-theme.switch_links(NEWS_TABS, "pages/20_병원_News_Radar.py")
-
-st.caption(
-    f"오늘 나온 기사 {summary.today}건 · 읽지 않은 새 기사 {summary.unread}건 · 마지막 확인 {last_checked_text}"
-)
 
 if credentials is None:
     st.info(
@@ -300,9 +299,6 @@ elif run_scan:
                 st.success(f"새 기사 {new_count}건을 찾았습니다.")
             st.rerun()
 
-if subscriber_store is not None:
-    st.caption("문자 알림 준비 중 · 이메일 알림은 화면 아래에서 신청할 수 있습니다.")
-
 # 자동 수집 실패·멈춤 경고는 접기 밖에서 보인다.
 if store is not None:
     if index_failed:
@@ -319,8 +315,113 @@ if failed_logs:
         + ", ".join(log.keyword for log in failed_logs)
     )
 
-keyword_col, filter_box = st.columns(2)
-with keyword_col.expander("관심 키워드 설정", expanded=False):
+# 찾는 말과 「키워드 없는 결과도 보기」는 아래에서 그리는 부품이라 세션 값을 먼저 읽는다.
+query = str(st.session_state.get(QUERY_KEY, "")).strip()
+show_body_only = bool(st.session_state.get(BODY_ONLY_KEY, False))
+needle = "".join(query.split()).casefold()
+
+
+def _found(entry: radar.NewsEntry) -> bool:
+    return not needle or any(needle in "".join(text.split()).casefold() for text in (entry.title, entry.source_domain))
+
+
+# 예전에 저장된 읽음·관심없음 값 때문에 기사가 사라지지 않게 모두 담는다.
+ranked = radar.rank_entries(state.entries.values(), keywords, include_ignored=True)
+group_of = {keyword.text: keyword.group_key for keyword in keywords}
+topic_by_id = {r.entry.article_id: radar.topic_of(group_of[text] for text in r.matched_keywords) for r in ranked}
+shown = [r for r in ranked if (r.relevant or show_body_only) and _found(r.entry)]
+starred = [r for r in ranked if r.entry.status == radar.STATUS_IMPORTANT and _found(r.entry)]
+topic_names = (*TOPIC_NAMES, radar.OTHER_TOPIC) if show_body_only else TOPIC_NAMES
+by_topic = {topic: [r for r in shown if topic_by_id[r.entry.article_id] == topic] for topic in topic_names}
+options = (HOME_VIEW, *topic_names, STARRED_VIEW)
+if st.session_state.get(TOPIC_KEY) not in options:  # 처음, 선택을 푼 때, 「기타」가 사라진 때
+    st.session_state[TOPIC_KEY] = HOME_VIEW
+
+
+def _option_text(option: str) -> str:
+    if option == HOME_VIEW:
+        return option
+    if option == STARRED_VIEW:
+        return f"★ {option} {len(starred)}"
+    return f"{option} {len(by_topic[option])}"
+
+
+pick_col, search_col = st.columns([3, 1], vertical_alignment="center")
+picked = pick_col.pills("주제", options, key=TOPIC_KEY, format_func=_option_text, label_visibility="collapsed")
+search_col.text_input("찾기", key=QUERY_KEY, placeholder="기사 제목·언론사", label_visibility="collapsed")
+view = picked or HOME_VIEW
+if st.session_state.get(VIEW_KEY) != (view, query):
+    st.session_state[VIEW_KEY] = (view, query)
+    st.session_state[PAGE_SIZE_KEY] = PAGE_SIZE
+
+today = datetime.now(radar.SEOUL).date()
+
+
+def _row_html(item: radar.RankedEntry, *, topic: bool = False, compact: bool = False) -> str:
+    return news_board.article_row_html(
+        item.entry,
+        today=today,
+        topic=topic_by_id[item.entry.article_id] if topic else None,
+        unmatched=not item.relevant,
+        compact=compact,
+    )
+
+
+def _topic_box(topic: str) -> None:
+    items = by_topic[topic]
+    with theme.sheet(f"news_box_{TOPIC_NAMES.index(topic)}"):
+        rows = "".join(_row_html(item, compact=True) for item in items[:BOX_SIZE])
+        st.markdown(
+            theme.section_title_html(topic) + (f'<div class="nb-list">{rows}</div>' if rows else ""),
+            unsafe_allow_html=True,
+        )
+        if items:
+            st.button(f"{len(items)}건 모두 보기", key=f"news_radar_all_{topic}", on_click=_open_topic, args=(topic,))
+        else:
+            st.write("최근 3주 기사가 없습니다.")
+
+
+st.markdown(news_board.NEWS_LIST_CSS, unsafe_allow_html=True)
+if not keywords:
+    st.info("활성화된 관심 키워드가 없습니다. 키워드·수집 설정에서 한 개 이상 켜 주세요.")
+if not state.entries:
+    st.write("아직 확인된 기사가 없습니다. 뉴스 검색 연결 뒤 새 기사 확인을 누르거나 다음 자동 확인을 기다려 주세요.")
+
+if view == HOME_VIEW and not needle:
+    _topic_box(TOPIC_NAMES[0])
+    for left in range(1, len(TOPIC_NAMES), 2):
+        for column, topic in zip(st.columns(2), TOPIC_NAMES[left : left + 2], strict=False):
+            with column:
+                _topic_box(topic)
+else:
+    items = shown if view == HOME_VIEW else starred if view == STARRED_VIEW else by_topic[view]
+    mixed = view in (HOME_VIEW, STARRED_VIEW)
+    page_size = st.session_state[PAGE_SIZE_KEY]
+    with theme.sheet("news_list"):
+        if not items:
+            if needle:
+                st.write("선택한 조건에 맞는 기사가 없습니다. 찾는 말을 확인해 주세요.")
+            else:
+                st.write("담은 기사가 없습니다." if view == STARRED_VIEW else "최근 3주 기사가 없습니다.")
+        for index, item in enumerate(items[:page_size]):
+            with st.container(key=f"news_row_{index}", horizontal=True, vertical_alignment="center"):
+                st.markdown(_row_html(item, topic=mixed), unsafe_allow_html=True)
+                on = item.entry.status == radar.STATUS_IMPORTANT
+                st.button(
+                    "★" if on else "☆",
+                    key=f"news_star_{item.entry.article_id}",
+                    type="tertiary",
+                    help="담기 취소" if on else "담아 두기",
+                    on_click=_toggle_star,
+                    args=(item.entry.article_id,),
+                )
+    if len(items) > page_size:
+        st.button(
+            f"{PAGE_SIZE}건 더 보기",
+            on_click=lambda: st.session_state.update({PAGE_SIZE_KEY: page_size + PAGE_SIZE}),
+        )
+
+with st.expander("키워드·수집 설정", expanded=False):
     st.caption(
         f"관심 키워드 {len(keywords)}개"
         + (f" · 활성 그룹: {', '.join(active_groups)}" if active_groups else " · 활성 그룹 없음")
@@ -332,8 +433,6 @@ with keyword_col.expander("관심 키워드 설정", expanded=False):
             st.toggle(group.name, value=group.enabled, key=GROUP_TOGGLE_PREFIX + group.key)
         with list_col:
             st.write(" · ".join(keyword.text for keyword in group.keywords))
-
-with filter_box.expander("상세 필터", expanded=False):
     if store is not None:
         if not index_failed and last_run is None:
             st.caption("자동 수집 상태: 아직 자동으로 모은 기사가 없습니다. 첫 자동 확인이 끝나면 여기에 쌓입니다.")
@@ -345,102 +444,36 @@ with filter_box.expander("상세 필터", expanded=False):
                 f"{last_run.ok_count}개 확인 · 새 기사 {last_run.new_count}건 · 06~22시 2시간마다 자동 확인(밤 12시~아침 6시 쉼)"
             )
             st.caption(status_text)
-    st.caption("읽음·중요·관심없음 표시는 이 브라우저에만 30일 동안 저장됩니다.")
-
-    keyword_filter = st.multiselect(
-        "키워드로 좁혀 보기", [keyword.text for keyword in keywords], placeholder="전체 키워드"
+    st.checkbox(
+        "제목에 키워드가 없는 검색 결과도 보기",
+        key=BODY_ONLY_KEY,
+        help="검색 결과에는 포함됐지만 제목이 관심 키워드 조건과 맞지 않는 기사입니다. 기본으로 숨깁니다.",
     )
-    body_col_opt, ignored_col = st.columns(2)
-    with body_col_opt:
-        show_body_only = st.checkbox(
-            "제목에 키워드가 없는 검색 결과도 보기",
-            value=False,
-            help="검색 결과에는 포함됐지만 제목이 관심 키워드 조건과 맞지 않는 기사입니다. 기본으로 숨깁니다.",
-        )
-    with ignored_col:
-        show_ignored = st.checkbox("관심없음으로 표시한 기사도 보기", value=False)
-
-ranked = radar.rank_entries(state.entries.values(), keywords, include_ignored=show_ignored)
-hidden_body_only = sum(1 for r in ranked if not r.relevant)
-if not show_body_only:
-    ranked = [r for r in ranked if r.relevant]
-if keyword_filter:
-    wanted = set(keyword_filter)
-    ranked = [r for r in ranked if wanted & set(r.matched_keywords or r.entry.keywords)]
-entries = [r.entry for r in ranked]
-rank_by_id = {r.entry.article_id: r for r in ranked}
-
-# Hundreds of cards make the page sluggish; show the first batch and let the reader extend it.
-page_size = st.session_state.setdefault("news_radar_page_size", PAGE_SIZE)
-visible_entries = entries[:page_size]
-
-caption = "네이버 뉴스 검색 결과를 나온 시간 순서대로 보여 줍니다." + (
-    f" 제목에 키워드가 없는 검색 결과 {hidden_body_only}건은 숨겼습니다."
-    if not show_body_only and hidden_body_only
-    else ""
-)
-if len(entries) > len(visible_entries):
-    caption += f" {len(visible_entries)}건을 보여 줍니다 (전체 {len(entries)}건)."
-with theme.sheet("news_list"):
-    st.markdown(
-        news_board.NEWS_LIST_CSS + theme.section_title_html("최신 기사"), unsafe_allow_html=True
-    )
-    st.caption(caption)
-    if not keywords:
-        st.info("활성화된 관심 키워드가 없습니다. 관심 키워드 설정에서 한 개 이상 켜 주세요.")
-    elif not entries:
-        if state.entries:
-            st.write("선택한 조건에 맞는 기사가 없습니다. 키워드 필터를 확인해 주세요.")
-        else:
-            st.write("아직 확인된 기사가 없습니다. 뉴스 검색 연결 뒤 새 기사 확인을 누르거나 다음 자동 확인을 기다려 주세요.")
-
-    for entry in visible_entries:
-        body_col, status_col = st.columns([6, 1.2])
-        body_col.markdown(
-            news_board.article_row_html(entry, rank_by_id.get(entry.article_id), keywords),
-            unsafe_allow_html=True,
-        )
-        widget_key = STATUS_WIDGET_PREFIX + entry.article_id
-        if widget_key not in st.session_state:
-            st.session_state[widget_key] = entry.status
-        status_col.selectbox(
-            "상태",
-            STATUS_OPTIONS,
-            key=widget_key,
-            format_func=lambda value: radar.STATUS_LABELS[value],
-            on_change=_apply_status,
-            args=(entry.article_id,),
-            label_visibility="collapsed",
-        )
-
-if len(entries) > len(visible_entries):
-    if st.button(f"기사 {PAGE_SIZE}건 더 보기"):
-        st.session_state["news_radar_page_size"] = page_size + PAGE_SIZE
-        st.rerun()
+    st.caption("별표는 이 브라우저에만 30일 동안 저장됩니다. 기사는 3주까지만 보관됩니다.")
+    st.caption("네이버 뉴스 검색 결과를 나온 시간 순서대로 보여 줍니다.")
 
 if subscriber_store is not None:
-    st.divider()
-    st.markdown(theme.section_title_html("이메일 알림"), unsafe_allow_html=True)
-    st.caption(
-        "우리병원 기사가 제목에 나오면 빠르게 알려 드리고, 매일 아침에는 병원 전체 동향을 모아 보냅니다."
-    )
-    with st.form("news_subscribe", clear_on_submit=True):
-        email = st.text_input("이메일 주소", placeholder="name@example.com")
-        want_immediate = st.checkbox(subs.PREF_LABELS[subs.PREF_IMMEDIATE], value=True)
-        want_daily = st.checkbox(subs.PREF_LABELS[subs.PREF_DAILY], value=False)
+    with st.expander("이메일 알림 받기", expanded=False):
         st.caption(
-            "입력한 주소로 확인 메일을 먼저 보내고, 메일 속 링크를 열어 확인 단추를 눌러야 알림이 시작됩니다. 주소는 알림 발송에만 "
-            "쓰고, 확인하지 않은 신청은 24시간 뒤, 수신 거부하면 즉시 지웁니다. 모든 알림 메일에 수신 거부 링크가 있습니다."
+            "우리병원 기사가 제목에 나오면 빠르게 알려 드리고, 매일 아침에는 병원 전체 동향을 모아 보냅니다."
         )
-        submitted = st.form_submit_button("알림 신청")
-    if submitted:
-        prefs = [p for p, on in ((subs.PREF_IMMEDIATE, want_immediate), (subs.PREF_DAILY, want_daily)) if on]
-        try:
-            subs.request_subscription(subscriber_store, email, prefs)
-        except subs.SubscriptionError as exc:
-            st.warning(str(exc))
-        else:
-            st.success("신청을 받았습니다. 확인 메일은 2시간마다 보냅니다(밤 10시 뒤 신청은 다음 날 아침 6시쯤). 메일 속 링크를 눌러 주세요.")
+        with st.form("news_subscribe", clear_on_submit=True):
+            email = st.text_input("이메일 주소", placeholder="name@example.com")
+            want_immediate = st.checkbox(subs.PREF_LABELS[subs.PREF_IMMEDIATE], value=True)
+            want_daily = st.checkbox(subs.PREF_LABELS[subs.PREF_DAILY], value=False)
+            st.caption(
+                "입력한 주소로 확인 메일을 먼저 보내고, 메일 속 링크를 열어 확인 단추를 눌러야 알림이 시작됩니다. 주소는 알림 발송에만 "
+                "쓰고, 확인하지 않은 신청은 24시간 뒤, 수신 거부하면 즉시 지웁니다. 모든 알림 메일에 수신 거부 링크가 있습니다."
+            )
+            submitted = st.form_submit_button("알림 신청")
+        if submitted:
+            prefs = [p for p, on in ((subs.PREF_IMMEDIATE, want_immediate), (subs.PREF_DAILY, want_daily)) if on]
+            try:
+                subs.request_subscription(subscriber_store, email, prefs)
+            except subs.SubscriptionError as exc:
+                st.warning(str(exc))
+            else:
+                st.success("신청을 받았습니다. 확인 메일은 2시간마다 보냅니다(밤 10시 뒤 신청은 다음 날 아침 6시쯤). 메일 속 링크를 눌러 주세요.")
 
 # 맨 끝에서 조건 없이 단다. 브라우저 값을 받기 전에는 None 을 보내 덮어쓰지 않는다.
-news_marks.sync(_session_statuses() if st.session_state.get(MARKS_READY_KEY) else None, _load_marks)
+news_marks.sync(st.session_state.get(CLICKED_STATUSES_KEY, {}) if st.session_state.get(MARKS_READY_KEY) else None, _load_marks)

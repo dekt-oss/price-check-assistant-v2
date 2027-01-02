@@ -28,7 +28,6 @@ _RUNTIME_MARKERS = (
     ("purchase_price.services.purchase_deliveries", "HOSPITAL_SNAPSHOT_V1"),
     ("purchase_price.services.purchase_deliveries", "EQUIPMENT_LINKS_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.purchase_feed", "PURCHASE_FEED_HELPER_V1"),
     ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V7"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V5"),
     ("purchase_price.services.bed_comparison", "BED_COMPARISON_V3"),
@@ -44,6 +43,7 @@ for _name, _marker in _RUNTIME_MARKERS:
             pass
 
 from purchase_price.config import get_settings
+from purchase_price.services import equipment_radar as radar
 from purchase_price.services import equipment_trends as trends
 from purchase_price.services import (
     purchase_deliveries,
@@ -51,7 +51,8 @@ from purchase_price.services import (
     track_b_hospital_index,
     track_b_model_stats,
 )
-from purchase_price.ui import bed_compare_view, model_links, purchase_feed, theme
+from purchase_price.ui import award_history as award_history_view
+from purchase_price.ui import bed_compare_view, model_links, theme
 from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import equipment_radar as view
 from purchase_price.ui.number_columns import number_column_config
@@ -65,7 +66,24 @@ _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-equipment-radar"
 def _load() -> tuple[list[dict], str, list[str]]:
     """(구매 목록, 자료 기준일 문장, 못 읽은 자료 이름). 두 자료는 따로 읽어 한쪽이 없어도 화면이 뜬다."""
 
-    return purchase_feed.load_notices(get_settings(), _CACHE_DIR)
+    history: list[dict] = []
+    radar_rows: list[dict] = []
+    as_of, failed = [], []
+    try:
+        path = award_history_view.snapshot_path() if award_history_view.enabled() else None
+        if path:
+            history = purchase_notices.read_history(path)
+            as_of.append(f"전국 병원 {max((r['posted'] or '' for r in history if r['kind'] == 'bid'), default='미확인')}까지")
+    except Exception as exc:  # noqa: BLE001 - 대학병원 자료만으로도 보여 준다
+        failed.append(f"전국 병원 자료({type(exc).__name__})")
+    try:
+        found = radar.download_current(get_settings(), _CACHE_DIR)
+        if found:
+            radar_rows, meta = radar.read_sqlite(found[0])
+            as_of.append(f"대학병원 {meta.get('data_as_of', '미확인')}까지")
+    except Exception as exc:  # noqa: BLE001 - 전국 자료만으로도 보여 준다
+        failed.append(f"대학병원 자료({type(exc).__name__})")
+    return purchase_notices.purchases(history, radar_rows), " · ".join(as_of), failed
 
 
 @st.cache_data(ttl=600, show_spinner="납품 자료를 불러오는 중…")

@@ -183,7 +183,6 @@ model_trace_page = st.Page("pages/24_모델_추적.py", title="모델 추적", u
 # production smokes and purchasing-team bookmarks expect.
 home_page = st.Page("pages/0_홈.py", title="홈", url_path="home")
 # Titles match the page headings (병원 뉴스 / 병원 경영 비교) so the browser tab says the same thing.
-purchase_news_page = st.Page("pages/25_구매_소식.py", title="구매 소식", url_path="purchase-news")
 news_page = st.Page("pages/20_병원_News_Radar.py", title="병원 뉴스", url_path="news-radar")
 benchmark_page = st.Page(
     "pages/21_병원_경영_Benchmark.py",
@@ -218,7 +217,6 @@ page = st.navigation(
         price_page,
         model_trace_page,
         home_page,
-        purchase_news_page,
         news_page,
         benchmark_page,
         medtech_page,
@@ -259,10 +257,10 @@ with st.sidebar:
         _menu_link(radar_page, "의료장비 최신동향", medical_page)
     else:
         _menu_link(medical_page, "의료기기 허가·안전")
-    _menu_link(purchase_news_page, "구매 소식", news_page)
     if medtech_enabled():
         _menu_link(medtech_page, "신의료기술 고시")
     st.markdown(sidebar_group_html("병원 경영 정보"), unsafe_allow_html=True)
+    _menu_link(news_page, "병원 뉴스")
     _menu_link(benchmark_page, "병원 경영 비교")
     st.markdown(
         '<div class="pc-sidefoot">나라장터 거래자료 · 식약처 허가정보 기준<br>'

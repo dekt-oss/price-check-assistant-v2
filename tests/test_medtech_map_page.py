@@ -223,7 +223,7 @@ def test_menu_shows_the_notices_link_last_in_the_purchase_group_unless_the_switc
 
     groups_default, links_default = sidebar(None)  # 값이 없으면 켜진다
     assert [re.sub("<[^>]+>", "", g) for g in groups_default] == ["구매 업무", "병원 경영 정보"]
-    assert links_default[0] == "홈" and links_default.index(MENU_LABEL) == links_default.index("병원 경영 비교") - 1
+    assert links_default[0] == "홈" and links_default.index(MENU_LABEL) == links_default.index("병원 뉴스") - 1
     groups_on, links_on = sidebar("1")
     assert (groups_on, links_on) == (groups_default, links_default)
     for off in ("0", " 0 "):

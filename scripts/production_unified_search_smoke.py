@@ -25,7 +25,7 @@ STREAMLIT_WAKE_TEXT = "Yes, get this app back up!"
 # The news and management pages are served from their own files; Production has kept an old copy of
 # a page after a deploy before (2026-10-13), so the smoke opens both and checks their new headings.
 TRACK_H_PAGES = (
-    ("news-radar", "병원 뉴스", "최신 기사"),
+    ("news-radar", "병원 뉴스", "한눈에"),
     ("hospital-benchmark", "병원 경영 비교", "경영 브리핑"),
 )
 # The first tab (가격정보, open by default) states the count under the 거래 내역 heading.

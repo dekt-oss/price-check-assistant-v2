@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
@@ -436,8 +436,6 @@ def lookup_mfds_recall_within(
 # ── Recent recall / sale-stop feed (getTypeNameList04 without type_name) ──
 
 MFDS_RECALL_LIST_RECENT_V1 = True
-# Runtime marker: an old first page is not used when the last page fails; the newest pages are read.
-MFDS_RECALL_TAIL_RETRY_V1 = True
 RECENT_RECALLS_PAGE_SIZE = 100
 RECENT_RECALLS_MAX_PAGES = 60
 RECENT_RECALLS_MAX_WORKERS = 4
@@ -676,14 +674,8 @@ def list_recent_recalls(
                     )
                     tail_records = [parse_model_recall_record(item) for item in tail.items]
                 except Exception:  # noqa: BLE001 - order unknown; keep reading from the front
-                    tail_records = None
-                year_ago = f"{datetime.now(ZoneInfo('Asia/Seoul')) - timedelta(days=365):%Y%m%d}"
-                if tail_records is None:
-                    # Page 1 over a year old means oldest-first: reading from the front finds nothing recent.
-                    if "" < _newest_date(pages_records[1]) < year_ago:
-                        pages_records = {}
-                        remaining_pages = list(range(expected_pages, expected_pages - page_cap, -1))
-                elif _newest_date(tail_records) > _newest_date(pages_records[1]):
+                    tail_records = []
+                if _newest_date(tail_records) > _newest_date(pages_records[1]):
                     pages_records = {expected_pages: tail_records}
                     remaining_pages = list(range(expected_pages - 1, expected_pages - page_cap, -1))
         elif len(first_page.items) >= page_size:

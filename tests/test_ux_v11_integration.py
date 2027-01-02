@@ -215,7 +215,7 @@ def test_production_smoke_checks_the_news_and_management_pages() -> None:
     smoke = (ROOT / "scripts" / "production_unified_search_smoke.py").read_text(encoding="utf-8")
     assert "_verify_track_h_pages" in smoke
     assert '"news-radar"' in smoke and '"hospital-benchmark"' in smoke
-    assert "최신 기사" in smoke and "경영 브리핑" in smoke
+    assert "한눈에" in smoke and "경영 브리핑" in smoke
 
 
 def test_production_smoke_waits_for_the_current_deployment_marker() -> None:

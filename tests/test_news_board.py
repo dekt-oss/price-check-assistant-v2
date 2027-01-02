@@ -63,33 +63,45 @@ def test_article_list_escapes_text_and_links_only_http() -> None:
     assert 'href="https://a.kr/&quot;onmouseover=&quot;x"' in html
 
 
-def test_article_row_keeps_source_time_new_badge_and_escapes_text() -> None:
-    kw = _keyword(("제목",))
-    new_entry = entry(
-        1,
-        "<script>제목",
-        1,
-        url="javascript:alert(1)",
-        naver_link="https://n.news.naver.com/1",
-    )
-    row = nb.article_row_html(new_entry, radar.RankedEntry(new_entry, False, (), None, 9), [kw])
-    assert "<script>" not in row and "&lt;script&gt;<b>제목</b>" in row
+TODAY = radar.to_seoul(NOW).date()
+
+
+def test_article_row_shows_date_time_source_and_escapes_text() -> None:
+    item = entry(1, "<script>제목", 1, url="javascript:alert(1)", naver_link="https://n.news.naver.com/1")
+    row = nb.article_row_html(item, today=TODAY, topic="백병원", unmatched=True)
+    assert "<script>" not in row and "&lt;script&gt;제목" in row and "<b>" not in row
     assert "javascript:" not in row
-    assert row.count("12-25 11:00") == 1
-    assert "<b>NEW</b> · s1.kr · 12-25 11:00 · 제목에 키워드 없음" in row
+    assert "<span>12-25 (금)</span><span>11:00</span>" in row and "nb-today" in row
+    assert "s1.kr" in row and '<span class="nb-topic">백병원</span>' in row and "제목에 키워드 없음" in row
     assert 'href="https://n.news.naver.com/1"' in row and "네이버에서 보기" in row
-    assert "점수" not in row and "9점" not in row
+    assert "NEW" not in row
 
 
-def test_article_row_marks_read_without_new_badge() -> None:
-    read_entry = entry(2, "읽은 기사", 2, status=radar.STATUS_READ)
-    row = nb.article_row_html(read_entry, radar.RankedEntry(read_entry, True, ("k",), None, 3))
-    assert "nb-read" in row and "<b>NEW</b>" not in row and "제목에 키워드 없음" not in row
+def test_article_row_for_an_older_article_in_a_box() -> None:
+    row = nb.article_row_html(entry(2, "지난 기사", 30, status=radar.STATUS_IGNORED), today=TODAY, compact=True)
+    assert 'class="nb-art nb-box"' in row and "<span>12-24 (목)</span><span>06:00</span>" in row
+    assert "nb-today" not in row and "nb-topic" not in row and 'class="nb-title"' in row
 
 
 def test_article_row_says_when_time_is_unknown() -> None:
-    row = nb.article_row_html(entry(3, "시각 없는 기사", 1, published=False), None)
-    assert "s3.kr · 시간 확인 안 됨" in row
+    row = nb.article_row_html(entry(3, "시각 없는 기사", 1, published=False), today=TODAY)
+    assert "<span>시간 확인 안 됨</span>" in row and "nb-today" not in row
+
+
+def test_topic_takes_the_first_matching_group_in_order() -> None:
+    assert radar.topic_of(["ai_digital", "paik_network", "peer_hospitals"]) == "백병원"
+    assert radar.topic_of(["ai_digital", "management", "procurement", "peer_hospitals"]) == "부산 병원"
+    assert radar.topic_of(["ai_digital", "management", "procurement"]) == "구매·안전"
+    assert radar.topic_of(["ai_digital", "management"]) == "경영·정책"
+    assert radar.topic_of(["ai_digital"]) == "AI·디지털"
+    assert radar.topic_of([]) == radar.topic_of(["new_group"]) == "기타"
+
+
+def test_hospital_ai_adoption_is_ai_not_procurement() -> None:
+    keywords = radar.active_keywords(radar.load_keyword_groups())
+    matched = [k for k in keywords if radar.title_matches("가나병원 AI 도입", k)]
+    assert radar.topic_of(k.group_key for k in matched) == "AI·디지털"
+    assert not any(k.text == "병원 의료장비 도입" for k in matched)
 
 
 def test_removed_issue_and_board_helpers_are_gone_and_css_is_trimmed() -> None:
@@ -119,3 +131,12 @@ def test_common_words_and_titles_that_do_not_match_stay_plain() -> None:
     both = _keyword(("병원",), ("입찰",))
     assert nb.title_html("병원 장비 입찰", [both]) == "병원 장비 <b>입찰</b>"
     assert "<b>" not in nb.title_html("병원 장비 소식", [both])
+
+
+def test_purchase_keyword_needs_an_equipment_word_and_skips_animal_hospitals() -> None:
+    keyword = next(
+        k for g in radar.load_keyword_groups() for k in g.keywords if k.text == "병원 의료장비 도입"
+    )
+    assert radar.title_matches("가나병원, AI 내시경 장비 도입", keyword)
+    assert not radar.title_matches("가나병원 심층진료 제도 도입", keyword)
+    assert not radar.title_matches("동물병원 초음파 도입", keyword)

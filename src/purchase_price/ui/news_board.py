@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
+from datetime import date
 
 from purchase_price.services import news_radar as radar
 from purchase_price.ui.theme import esc
 
 NO_SOURCE = "출처 확인 안 됨"  # 기사 카드와 같은 글
+_WEEKDAYS = "월화수목금토일"
 
 # 어느 병원 기사에나 나오는 말은 굵게 해도 눈길을 끌 정보가 없다.
 _COMMON_WORDS = frozenset({"병원", "의료", "의료원", "분원", "진료"})
@@ -64,43 +66,68 @@ def article_list_html(
 NEWS_LIST_CSS = """
 <style>
 .st-key-news_marks {display:none;}  /* 보이지 않는 표시 저장 부품 */
-.nb-art a {color:var(--pc-text); font-weight:600; font-size:15px; text-decoration:underline;
-  text-decoration-color:var(--pc-border-strong); text-underline-offset:3px;}
-.nb-art > a {font-weight:400; font-size:16px;} .nb-art > a b {font-weight:750;}
-.nb-art a:hover {color:var(--pc-primary);}
-.nb-art {font-size:12px; line-height:1.6; color:var(--pc-muted); padding-bottom:8px;}
-.nb-art.nb-read > a:not(:hover) {color:var(--pc-muted);}
-.nb-art a.nb-small {font-size:12px; font-weight:400; color:var(--pc-muted);}
-.st-key-pc_sheet_news_list {gap:6px;}
-/* Streamlit 의 markdown 음수 여백이 아래 padding 을 먹어 글이 구분선에 붙는다. */
-.st-key-pc_sheet_news_list [data-testid="stMarkdownContainer"]:has(> .nb-art) {margin-bottom:0;}
-/* 상태 선택: 작게, 오른쪽 끝, 제목 첫 줄과 가운데 맞춤. */
-.st-key-pc_sheet_news_list [data-testid="stSelectbox"] {width:120px; max-width:100%; margin:-4px 0 0 auto;}
-.st-key-pc_sheet_news_list [data-testid="stElementContainer"]:has(> [data-testid="stSelectbox"]) {width:100%;}
-.st-key-pc_sheet_news_list [data-testid="stSelectbox"] [role="group"],
-.st-key-pc_sheet_news_list [data-testid="stSelectbox"] [data-baseweb="select"] > div {height:32px; min-height:32px;}
-.st-key-pc_sheet_news_list [data-testid="stSelectbox"] :is(input, [role="group"], [data-baseweb="select"]) {font-size:13px;}
-.st-key-pc_sheet_news_list > [data-testid="stLayoutWrapper"] + [data-testid="stLayoutWrapper"] {border-top:1px solid var(--pc-border); padding-top:8px;}
+.nb-art {display:flex; gap:14px; align-items:flex-start; padding:9px 0;}
+.nb-art + .nb-art {border-top:1px solid var(--pc-border);}
+.nb-when {flex:0 0 78px; display:flex; flex-direction:column; font-size:13.5px; line-height:1.55; color:var(--pc-text);
+  font-variant-numeric:tabular-nums; word-break:keep-all;}
+.nb-box .nb-when {flex-basis:122px; flex-direction:row; flex-wrap:wrap; column-gap:7px;}
+.nb-today .nb-when {color:var(--pc-primary); font-weight:700;}
+.nb-main {flex:1 1 0; min-width:0;}
+.nb-art .nb-title {display:block; font-size:16px; font-weight:600; line-height:1.5; color:var(--pc-text);
+  text-decoration:none; overflow-wrap:anywhere;}
+.nb-art a.nb-title:visited {color:var(--pc-muted);}
+.nb-art a.nb-title:hover {color:var(--pc-primary); text-decoration:underline; text-underline-offset:3px;}
+.nb-box .nb-title {font-size:15px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;}
+.nb-meta {font-size:12px; line-height:1.6; color:var(--pc-muted);}
+.nb-meta .nb-topic {padding:0 6px; border:1px solid var(--pc-border); border-radius:4px;}
+.nb-art .nb-meta a {color:var(--pc-muted);}
+[data-testid="stMarkdownContainer"]:has(> .nb-art, > .nb-list) {margin-bottom:0;}
+/* 목록 한 줄: 기사와 별표를 좁은 화면에서도 한 줄에 둔다. */
+.st-key-pc_sheet_news_list {gap:0;}
+[class*="st-key-news_row_"] {flex-wrap:nowrap; gap:8px; border-bottom:1px solid var(--pc-border);}
+[class*="st-key-news_row_"] > :first-child {flex:1 1 0; min-width:0;}
+@media (max-width: 640px) {
+  .nb-art {gap:10px;}
+  .nb-box .nb-when {flex-basis:78px; flex-direction:column;}
+}
 </style>
 """
 
 
-def article_row_html(
-    entry: radar.NewsEntry, info: radar.RankedEntry | None, keywords: Iterable[radar.Keyword] = ()
-) -> str:
-    """최신 기사 한 줄: 제목(원문 링크, 관심 키워드만 굵게)과 그 아래 작은 출처·보도 시각."""
+def _http(url: str | None) -> bool:
+    return bool(url) and url.startswith(("http://", "https://"))
 
-    facts = [entry.source_domain or NO_SOURCE, radar.seoul_time_text(entry.published_at)]
-    if info and not info.relevant:
+
+def article_row_html(
+    entry: radar.NewsEntry,
+    *,
+    today: date,
+    topic: str | None = None,
+    unmatched: bool = False,
+    compact: bool = False,
+) -> str:
+    """기사 한 줄: 왼쪽에 나온 날짜·시각, 가운데 제목(원문 링크)과 출처. ``compact`` 는 한눈에 상자용."""
+
+    published = radar.to_seoul(entry.published_at) if entry.published_at else None
+    when = (
+        f"<span>{published:%m-%d} ({_WEEKDAYS[published.weekday()]})</span><span>{published:%H:%M}</span>"
+        if published
+        else f"<span>{radar.UNKNOWN_TIME_TEXT}</span>"
+    )
+    title = (
+        f'<a class="nb-title" href="{esc(entry.url)}" target="_blank" rel="noopener noreferrer">{esc(entry.title)}</a>'
+        if _http(entry.url)
+        else f'<span class="nb-title">{esc(entry.title)}</span>'
+    )
+    facts = [esc(entry.source_domain or NO_SOURCE)]
+    if topic:
+        facts.append(f'<span class="nb-topic">{esc(topic)}</span>')
+    if unmatched:
         facts.append("제목에 키워드 없음")
-    new = entry.status == radar.STATUS_NEW
-    naver = ""
-    if entry.naver_link and entry.naver_link != entry.url and entry.naver_link.startswith(("http://", "https://")):
-        naver = (
-            f' · <a class="nb-small" href="{esc(entry.naver_link)}" target="_blank" rel="noopener noreferrer">네이버에서 보기</a>'
-        )
+    if entry.naver_link != entry.url and _http(entry.naver_link):
+        facts.append(f'<a href="{esc(entry.naver_link)}" target="_blank" rel="noopener noreferrer">네이버에서 보기</a>')
+    classes = "nb-art" + (" nb-box" if compact else "") + (" nb-today" if published and published.date() == today else "")
     return (
-        f'<div class="nb-art{"" if new else " nb-read"}">'
-        f'{_link(entry.title, entry.url, keywords)}'
-        f'<div>{"<b>NEW</b> · " if new else ""}{esc(" · ".join(facts))}{naver}</div></div>'
+        f'<div class="{classes}"><div class="nb-when">{when}</div>'
+        f'<div class="nb-main">{title}<div class="nb-meta">{" · ".join(facts)}</div></div></div>'
     )
