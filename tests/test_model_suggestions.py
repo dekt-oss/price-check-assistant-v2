@@ -11,7 +11,13 @@ from types import SimpleNamespace
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from test_track_b_search_index_sync import FakeArtifactStore, FakeStateStore, _line, _v3_file
+from test_track_b_search_index_sync import (
+    FakeArtifactStore,
+    FakeStateStore,
+    _line,
+    _v3_file,
+    store_factory,
+)
 
 from purchase_price.db import Base
 from purchase_price.models import TrackBDeliveryLine
@@ -131,7 +137,7 @@ def test_publisher_publishes_a_file_that_only_gained_the_model_table(tmp_path: P
     monkeypatch.setattr(sync_script, "Settings", lambda: SimpleNamespace(r2_configured=True))
     monkeypatch.setattr(sync_script.R2OperationalStateStore, "from_settings", lambda _s: state)
     monkeypatch.setattr(sync_script.R2RawEvidenceReader, "from_settings", lambda _s: object())
-    monkeypatch.setattr(sync_script.R2ServingIndexStore, "from_settings", lambda _s: artifacts)
+    monkeypatch.setattr(sync_script.R2ServingIndexStore, "from_settings", store_factory(artifacts, tmp_path))
     assert sync_script.sync(max_bootstrap_objects=10, output=tmp_path / "1.json") == 0
 
     # A file published before this change: side index already there, model table not yet.
@@ -336,7 +342,7 @@ def test_a_failing_model_table_never_blocks_publishing_the_trade_index(tmp_path:
     monkeypatch.setattr(sync_script, "Settings", lambda: SimpleNamespace(r2_configured=True))
     monkeypatch.setattr(sync_script.R2OperationalStateStore, "from_settings", lambda _s: state)
     monkeypatch.setattr(sync_script.R2RawEvidenceReader, "from_settings", lambda _s: object())
-    monkeypatch.setattr(sync_script.R2ServingIndexStore, "from_settings", lambda _s: artifacts)
+    monkeypatch.setattr(sync_script.R2ServingIndexStore, "from_settings", store_factory(artifacts, tmp_path))
 
     def broken(*_args, **_kwargs):
         raise sqlite3.OperationalError("disk I/O error")

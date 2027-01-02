@@ -20,7 +20,7 @@ from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import theme
 from purchase_price.ui.number_columns import number_column_config
 
-BED_COMPARE_VIEW_V3 = True
+BED_COMPARE_VIEW_V4 = True
 
 BY_HOSPITAL = "병원 기준"
 BY_EQUIPMENT = "장비 기준"
@@ -346,7 +346,8 @@ def _render_equipment(index: beds.BedIndex, year: str, c_major: Any, c_view: Any
     codes = sorted(index.majors, key=lambda code: (-sum(index.devices[code].values()), index.majors[code]))
     st.session_state.setdefault("bed_major", DEFAULT_MAJOR if DEFAULT_MAJOR in codes else codes[0])
     code = c_major.selectbox("장비 선택", codes, format_func=lambda c: compare.searchable_name(index.majors[c]), key="bed_major")
-    view = c_view.segmented_control("나누기", [BY_KIND, BY_SIDO], default=BY_KIND, key="bed_split") or BY_KIND
+    st.session_state.setdefault("bed_split", BY_KIND)
+    view = c_view.segmented_control("나누기", [BY_KIND, BY_SIDO], key="bed_split") or BY_KIND
     sheet = theme.sheet("bed_equipment")
     stats = beds.equipment_comparison(index, code)
     kinds = (beds.ALL, *trends.HOLDING_KINDS)
@@ -391,9 +392,8 @@ def _render_hospital_result(index: beds.BedIndex, year: str, inst_id: str) -> No
 
     names = group_names(hospital)
     fallback = default_group(hospital)
-    label = (
-        st.segmented_control("비교할 평균", list(names), default=fallback, key=f"bed_group::{inst_id}") or fallback
-    )
+    st.session_state.setdefault(f"bed_group::{inst_id}", fallback)
+    label = st.segmented_control("비교할 평균", list(names), key=f"bed_group::{inst_id}") or fallback
     group = names[label]
     shown_label = group if label == SAME_SIDO else label
     c_find, c_all = st.columns([3, 1.2], vertical_alignment="bottom")
@@ -456,9 +456,10 @@ def render(path: Path) -> None:
     year = meta.get("holdings_year", "")
     bar = theme.filter_bar("radar_bed")
     c_mode, c_pick, c_other = bar.columns([1.6, 3.4, 2], vertical_alignment="bottom")
+    st.session_state.setdefault("bed_mode", BY_EQUIPMENT)
     mode = (
         c_mode.segmented_control(
-            "비교 방식", [BY_HOSPITAL, BY_EQUIPMENT], default=BY_EQUIPMENT, key="bed_mode", label_visibility="collapsed"
+            "비교 방식", [BY_HOSPITAL, BY_EQUIPMENT], key="bed_mode", label_visibility="collapsed"
         )
         or BY_EQUIPMENT
     )

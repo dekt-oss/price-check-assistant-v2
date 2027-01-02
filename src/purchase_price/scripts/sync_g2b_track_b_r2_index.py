@@ -16,6 +16,7 @@ from purchase_price.db import Base
 from purchase_price.models import TrackBDeliveryLine
 from purchase_price.scripts.import_g2b_track_b_r2_to_db import TRACK_B_PAGE_OPERATION
 from purchase_price.scripts.import_g2b_track_b_r2_to_db import run as import_r2_pages
+from purchase_price.services import track_b_hospital_index
 from purchase_price.services.g2b_track_b_normalization import TrackBRawPage
 from purchase_price.services.track_b_db_quote_comparison import ingest_track_b_page
 from purchase_price.services.track_b_history_state import (
@@ -71,6 +72,26 @@ def _serving_schema_is_current(engine) -> bool:
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _publish_hospital_copy(settings, state_store, db_path: Path, source_sha256: str, data_as_of) -> dict[str, Any]:
+    """Hospital-only copy of the index for the equipment screen. Whatever fails here is only reported:
+    the main index is already published and must not be failed or blocked by its small derivative."""
+
+    try:
+        return track_b_hospital_index.publish(
+            state_store=state_store,
+            artifact_store=R2ServingIndexStore.from_settings(
+                settings,
+                prefix=track_b_hospital_index.HOSPITAL_INDEX_PREFIX,
+                schema=track_b_hospital_index.HOSPITAL_INDEX_SCHEMA,
+            ),
+            source_db=db_path,
+            source_sha256=source_sha256,
+            data_as_of=data_as_of,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "FAILED", "error": type(exc).__name__}
 
 
 def _data_as_of(pipeline: TrackBPipelineState) -> str | None:
@@ -307,6 +328,9 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
                 refreshed_pointer["data_as_of"] = _data_as_of(pipeline)
                 refreshed_pointer["updated_at"] = _now()
                 state_store.write_json(SERVING_INDEX_STATE_NAME, refreshed_pointer)
+            hospital_index = _publish_hospital_copy(
+                settings, state_store, db_path, previous_ref.sha256, _data_as_of(pipeline)
+            )
             final = {
                 "status": "NO_CHANGE",
                 "mode": mode,
@@ -315,6 +339,7 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
                 "row_count": row_count,
                 "search_index": search_summary,
                 "model_stats": model_stats_report,
+                "hospital_index": hospital_index,
                 **report,
             }
             if state_recovered:
@@ -382,6 +407,8 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
                 # failing the live index because cleanup permissions were narrower.
                 pass
 
+        hospital_index = _publish_hospital_copy(settings, state_store, db_path, ref.sha256, _data_as_of(pipeline))
+
         final = {
             "status": "PARTIAL" if report["invalid_rows"] or report["conflicts"] else "SUCCESS",
             "mode": mode,
@@ -394,6 +421,7 @@ def sync(*, max_bootstrap_objects: int, output: Path) -> int:
             "uncompressed_bytes": ref.uncompressed_bytes,
             "search_index": search_summary,
             "model_stats": model_stats_report,
+            "hospital_index": hospital_index,
             **report,
         }
         output.parent.mkdir(parents=True, exist_ok=True)

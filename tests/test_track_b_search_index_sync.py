@@ -71,6 +71,7 @@ class FakeArtifactStore:
     def __init__(self, files: dict[str, Path], tmp_path: Path) -> None:
         self.files = files
         self.tmp_path = tmp_path
+        tmp_path.mkdir(parents=True, exist_ok=True)
         self.uploads: list[Path] = []
 
     def download_sqlite(self, ref: R2ServingIndexRef, destination: Path) -> Path:
@@ -93,6 +94,16 @@ class FakeArtifactStore:
 
     def delete(self, key: str) -> None:
         self.files.pop(key, None)
+
+
+def store_factory(artifacts: FakeArtifactStore, tmp_path: Path):
+    """``R2ServingIndexStore.from_settings`` stand-in: the main index store, and a separate fake for the
+    hospital copy (the only caller that passes prefix/schema keywords)."""
+
+    hospital = FakeArtifactStore({}, tmp_path / "hospital")
+    factory = lambda _settings, **keywords: hospital if keywords else artifacts  # noqa: E731
+    factory.hospital = hospital
+    return factory
 
 
 def _v3_file(path: Path) -> Path:
@@ -130,7 +141,7 @@ def test_sync_adds_side_index_to_existing_file_then_reports_no_change(tmp_path: 
     monkeypatch.setattr(sync_script, "Settings", lambda: SimpleNamespace(r2_configured=True))
     monkeypatch.setattr(sync_script.R2OperationalStateStore, "from_settings", lambda _s: state)
     monkeypatch.setattr(sync_script.R2RawEvidenceReader, "from_settings", lambda _s: object())
-    monkeypatch.setattr(sync_script.R2ServingIndexStore, "from_settings", lambda _s: artifacts)
+    monkeypatch.setattr(sync_script.R2ServingIndexStore, "from_settings", store_factory(artifacts, tmp_path))
 
     output = tmp_path / "first.json"
     assert sync_script.sync(max_bootstrap_objects=10, output=output) == 0

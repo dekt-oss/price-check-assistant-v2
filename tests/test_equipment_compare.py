@@ -221,13 +221,24 @@ def test_charts_build_valid_specs_with_minimum_font_size_and_selections() -> Non
     assert all(size >= 13 for size in _walk_font_sizes(detail))
 
 
-def test_trends_and_holdings_tabs_render_without_exception(monkeypatch, tmp_path: Path) -> None:
-    import streamlit as st
+def _open(page: Path, tab: str):
+    """그 탭을 연 채로 화면을 돈다(탭은 열려 있을 때만 그려진다)."""
+
     from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(str(page), default_timeout=30)
+    app.session_state["radar_tab"] = tab
+    return app.run()
+
+
+def _radar_fixture(monkeypatch, tmp_path: Path):
+    """도입 추세 스냅샷(병원 7곳)을 준비하고 (화면 경로, 스냅샷 경로)를 돌려준다. 병원 납품 사본은 아직 없다."""
+
+    import streamlit as st
 
     from purchase_price.services import equipment_radar as radar
     from purchase_price.services import purchase_notices as hp
-    from purchase_price.services import track_b_r2_quote_index as r2_index
+    from purchase_price.services import track_b_hospital_index as hospital_index
     from purchase_price.ui import award_history
 
     def _row(inst, model, count, major_code="B301", major="자기공명영상진단기"):
@@ -262,21 +273,35 @@ def test_trends_and_holdings_tabs_render_without_exception(monkeypatch, tmp_path
     monkeypatch.setattr(hp, "read_history", lambda *_: [])
     monkeypatch.setattr(radar, "download_current", lambda *_: None)
     monkeypatch.setattr(trends, "download_current", lambda *_: db_path)
-    monkeypatch.setattr(r2_index, "_local_index_snapshot", lambda *_: (None, None))
+    monkeypatch.setattr(hospital_index, "hospital_snapshot", lambda *_: (None, None))
     st.cache_data.clear()
     st.cache_resource.clear()
 
     page = Path(__file__).resolve().parents[1] / "pages" / "22_주요장비_Radar.py"
+    return page, db_path
+
+
+def test_trends_and_holdings_tabs_render_without_exception(monkeypatch, tmp_path: Path) -> None:
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    from purchase_price.services import track_b_hospital_index as hospital_index
+
+    page, db_path = _radar_fixture(monkeypatch, tmp_path)
+
     app = AppTest.from_file(str(page), default_timeout=30).run()
     assert not app.exception
-    assert not app.tabs[1].warning and not app.tabs[2].warning
+    for tab in ("도입 추세", "보유 비교"):
+        app = _open(page, tab)
+        assert not app.exception
+        assert not app.tabs[1].warning and not app.tabs[2].warning
 
     # 거래 통계를 못 읽으면 0건이 아니라 실패라고 쓰고, 읽었으면 0건과 모델 미기재 납품·공고를 보여 준다
     real_selected = compare.selected_value
     monkeypatch.setattr(
         compare, "selected_value", lambda e, p, f: "MAGNETOM Vida" if f == "model" else real_selected(e, p, f)
     )
-    app = AppTest.from_file(str(page), default_timeout=30).run()
+    app = _open(page, "도입 추세")
     assert not app.exception
     assert compare.TRADE_UNAVAILABLE_MESSAGE in [w.value for w in app.warning]
     assert not any("조달 기록 0건" in m.value for m in app.markdown)
@@ -287,7 +312,7 @@ def test_trends_and_holdings_tabs_render_without_exception(monkeypatch, tmp_path
         "date": "2026-10-15", "institution": "국군수도병원", "unit_price": 3_172_000_000, "quantity": 1, "unit": "대",
         "model_name": "수요기관규격", "business_name": "MRI 구매", "same_company": True,
     }
-    monkeypatch.setattr(r2_index, "_local_index_snapshot", lambda *_: (db_path, {}))
+    monkeypatch.setattr(hospital_index, "hospital_snapshot", lambda *_: (db_path, {}))
     monkeypatch.setattr(track_b_model_stats, "read_model_stats", lambda *_a, **_k: [])
     monkeypatch.setattr(
         purchase_deliveries, "equipment_codes", lambda *_: {"자기공명영상진단기": {"detail_code": "4220160101"}}
@@ -297,8 +322,9 @@ def test_trends_and_holdings_tabs_render_without_exception(monkeypatch, tmp_path
         "unnamed_deliveries",
         lambda *_: [delivery, {**delivery, "institution": "다른 공급사 병원", "same_company": False}],
     )
+    st.cache_data.clear()
     st.cache_resource.clear()
-    app = AppTest.from_file(str(page), default_timeout=30).run()
+    app = _open(page, "도입 추세")
     assert not app.exception
     text = " ".join(m.value for m in app.markdown)
     assert "모델명이 일치하는 조달 기록 0건" in text and "이 기록만으로 MAGNETOM Vida 납품인지는 알 수 없습니다" in text
@@ -306,7 +332,7 @@ def test_trends_and_holdings_tabs_render_without_exception(monkeypatch, tmp_path
     shown = next(d.value for d in app.dataframe if "모델란" in d.value.columns)
     assert list(shown["병원"]) == ["국군수도병원"]  # 다른 공급사 납품은 넣지 않는다
     monkeypatch.setattr(compare, "selected_value", real_selected)
-    app = AppTest.from_file(str(page), default_timeout=30).run()
+    app = _open(page, "보유 비교")
 
     # 보유 비교 탭에서 첫 병원을 골라 위치도와 미보유 목록이 오류 없이 그려지는지 확인
     holdings_tab = app.tabs[2]
@@ -324,3 +350,152 @@ def test_equipment_names_carry_common_abbreviations_for_search() -> None:
     assert compare.searchable_name("전산화단층촬영장치") == "전산화단층촬영장치 (CT)"
     assert compare.searchable_name("인공호흡기") == "인공호흡기"
     assert compare.searchable_name("콘 빔(Cone beam) CT") == "콘 빔(Cone beam) CT"
+
+
+def _hospital_copy(monkeypatch, db_path: Path) -> list[int]:
+    """병원 납품 사본이 있는 것으로 꾸미고, 사본을 받으러 간 횟수를 세는 목록을 돌려준다."""
+
+    from purchase_price.services import track_b_hospital_index as hospital_index
+
+    calls: list[int] = []
+    monkeypatch.setattr(
+        hospital_index,
+        "hospital_snapshot",
+        lambda *_: (calls.append(1), (db_path, {"data_as_of": "2026-12-30"}))[1],
+    )
+    return calls
+
+
+def test_a_closed_tab_reads_and_computes_nothing_and_the_copy_is_read_once(monkeypatch, tmp_path: Path) -> None:
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    from purchase_price.services import track_b_model_stats
+
+    page, db_path = _radar_fixture(monkeypatch, tmp_path)
+    copies = _hospital_copy(monkeypatch, db_path)
+    counts = {"trends": 0, "stats": 0, "full_table": 0}
+    real_download, real_stats, real_table = trends.download_current, track_b_model_stats.read_model_stats, trends.model_table
+
+    def counted(name, real):
+        def call(*args, **kwargs):
+            counts[name] += 1
+            return real(*args, **kwargs)
+
+        return call
+
+    monkeypatch.setattr(trends, "download_current", counted("trends", real_download))
+    monkeypatch.setattr(track_b_model_stats, "read_model_stats", counted("stats", real_stats))
+    monkeypatch.setattr(trends, "model_table", counted("full_table", real_table))
+
+    app = AppTest.from_file(str(page), default_timeout=30).run()  # 처음 열 때: 첫 탭만
+    assert not app.exception
+    assert counts == {"trends": 0, "stats": 0, "full_table": 0} and copies == []
+
+    app = _open(page, "도입 추세")
+    assert not app.exception
+    assert counts["trends"] == 1 and counts["stats"] == 1 and len(copies) == 1
+    assert counts["full_table"] == 0  # 접힌 「전체 모델 보기」는 표를 만들지 않는다
+    assert not any(d.value is not None and "모델" in d.value.columns for d in app.tabs[1].dataframe)
+
+    app = AppTest.from_file(str(page), default_timeout=30)
+    app.session_state["radar_tab"] = "도입 추세"
+    app.session_state["trends_full_models"] = True
+    app.run()
+    assert not app.exception and counts["full_table"] == 1
+    assert any("모델" in d.value.columns for d in app.tabs[1].dataframe)
+
+    app = _open(page, "보유 비교")  # 다른 탭을 열어도 사본은 한 번만 받는다(10분 캐시)
+    assert not app.exception and len(copies) == 1
+    st.cache_data.clear()
+    st.cache_resource.clear()
+
+
+def test_values_chosen_in_each_tab_survive_visits_to_the_other_tabs(monkeypatch, tmp_path: Path) -> None:
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    page, db_path = _radar_fixture(monkeypatch, tmp_path)
+    _hospital_copy(monkeypatch, db_path)
+    app = AppTest.from_file(str(page), default_timeout=30)
+
+    def go(tab: str) -> None:
+        app.session_state["radar_tab"] = tab
+        app.run()
+        assert not app.exception, tab
+        assert all("불러오지 못했" not in w.value and "Session State" not in w.value for w in app.warning), tab
+
+    def choose(tab: str, widget) -> None:
+        app.session_state["radar_tab"] = tab  # AppTest 는 위젯을 누를 때 탭을 처음 값으로 되돌린다
+        widget.run()
+        assert not app.exception, tab
+
+    go("도입 추세")
+    choose("도입 추세", app.selectbox(key="trends_major").select("A206"))
+    choose("도입 추세", app.multiselect(key="trends_kinds").set_value(["상급종합병원"]))
+    choose("도입 추세", app.segmented_control(key="trends_sort").set_value("많이 가진 순"))
+    go("보유 비교")
+    choose("보유 비교", app.selectbox(key="holdings_inst").select_index(1))
+    choose("보유 비교", app.checkbox(key="holdings_same_sido").check())
+    go("병상당 비교")
+    choose("병상당 비교", app.segmented_control(key="bed_mode").set_value("병원 기준"))
+    choose("병상당 비교", app.selectbox(key="bed_inst").select_index(2))
+    choose("병상당 비교", app.text_input(key="bed_find").set_value("MRI"))
+    picked = {key: app.session_state[key] for key in ("holdings_inst", "bed_inst", "bed_find", "bed_mode")}
+
+    for tab in ("병원 구매 현황", "도입 추세", "보유 비교", "병상당 비교", "도입 추세", "병상당 비교"):
+        go(tab)
+    go("도입 추세")
+    assert app.selectbox(key="trends_major").value == "A206"
+    assert app.multiselect(key="trends_kinds").value == ["상급종합병원"]
+    assert app.segmented_control(key="trends_sort").value == "많이 가진 순"
+    go("보유 비교")
+    assert app.selectbox(key="holdings_inst").value == picked["holdings_inst"]
+    assert app.checkbox(key="holdings_same_sido").value is True
+    go("병상당 비교")
+    assert app.segmented_control(key="bed_mode").value == "병원 기준"
+    assert app.selectbox(key="bed_inst").value == picked["bed_inst"]
+    assert app.text_input(key="bed_find").value == "MRI"
+    st.cache_data.clear()
+    st.cache_resource.clear()
+
+
+def test_a_closed_detail_dialog_is_not_reopened_after_visiting_another_tab_but_opens_on_a_new_click(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import streamlit as st
+
+    from purchase_price.services import track_b_model_stats
+
+    page, db_path = _radar_fixture(monkeypatch, tmp_path)
+    _hospital_copy(monkeypatch, db_path)
+    monkeypatch.setattr(track_b_model_stats, "read_model_stats", lambda *_a, **_k: [])
+    clicked = {"model": "MAGNETOM Vida"}
+    real_selected = compare.selected_value
+    monkeypatch.setattr(
+        compare, "selected_value", lambda e, p, f: clicked["model"] if f == "model" else real_selected(e, p, f)
+    )
+
+    def dialog_is_open(app) -> bool:
+        return any("모델명이 일치하는 조달 기록" in m.value for m in app.markdown)
+
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(str(page), default_timeout=30)
+
+    def go(tab: str):
+        app.session_state["radar_tab"] = tab
+        app.run()
+        assert not app.exception, tab
+        return dialog_is_open(app)
+
+    assert go("도입 추세") is True  # 줄을 눌러 창이 열린다
+    assert go("도입 추세") is False  # 같은 선택이 남아 있어도 다시 열리지 않는다
+    assert go("보유 비교") is False and go("병상당 비교") is False
+    assert go("도입 추세") is False  # 탭을 돌아와도 닫은 창은 닫힌 채
+    clicked["model"] = None  # 탭을 떠나 있는 동안 그림의 선택이 지워진 것과 같다
+    assert go("도입 추세") is False
+    clicked["model"] = "MAGNETOM Vida"  # 같은 줄을 다시 누른다
+    assert go("도입 추세") is True
+    st.cache_data.clear()
+    st.cache_resource.clear()

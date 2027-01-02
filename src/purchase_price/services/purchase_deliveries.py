@@ -11,7 +11,7 @@ import math
 import re
 import sqlite3
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
@@ -24,13 +24,13 @@ from purchase_price.services import (
     equipment_classify,
     equipment_trends,
     purchase_notices,
-    track_b_r2_quote_index,
 )
 from purchase_price.services.matching import normalize_text
 from purchase_price.services.supplier_names import same_supplier
 from purchase_price.services.track_b_model_stats import ModelStat
 
 UNNAMED_DELIVERIES_V1 = True
+HOSPITAL_SNAPSHOT_V1 = True  # 표식: load_deliveries 가 snapshot 인자를 받는다(옛 모듈이 남아 있으면 화면이 다시 읽는다)
 MIN_UNIT_PRICE = 1_000_000  # 100만원 미만은 소모품·부품 비중이 커서 제외
 MIN_QUANTITY = 1
 PERIOD_UNIT = re.compile(r"\d*\s*(?:개월|월|년|일)")  # 사용료: 장비를 산 값이 아니다
@@ -319,14 +319,17 @@ def unnamed_deliveries(path: Path | str, detail_code: str, registered_company: s
 def load_deliveries(
     settings: Settings | None = None,
     *,
+    snapshot: Callable[[], tuple[Path | None, Mapping[str, Any] | None]],
     today: date | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
-    """(병원 장비 납품 목록, 자료 기준일). R2 설정이나 스냅샷이 없으면 「납품 없음」과 헷갈리지 않게 실패한다."""
+    """(병원 장비 납품 목록, 자료 기준일). R2 설정이나 스냅샷이 없으면 「납품 없음」과 헷갈리지 않게 실패한다.
+
+    ``snapshot`` 은 track_b_hospital_index.hospital_snapshot 을 감싼 것이다(화면이 한 번만 받게 캐시한다)."""
 
     cfg = settings or Settings()
     if not cfg.r2_configured:
         raise RuntimeError("R2 is not configured")
-    path, pointer = track_b_r2_quote_index._local_index_snapshot(cfg)
+    path, pointer = snapshot()
     if path is None:
         raise RuntimeError("no delivery index snapshot")
     rows = read_deliveries(path, today=today)
