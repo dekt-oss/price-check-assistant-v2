@@ -13,7 +13,7 @@ from purchase_price.services.equipment_trends import UNKNOWN_MODEL
 from purchase_price.ui import model_links, theme
 
 HOLDINGS_V1 = True
-PURCHASE_FEED_V5 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
+PURCHASE_FEED_V6 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
 
 CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
 TOP_ITEMS_LIMIT = 8
@@ -117,27 +117,35 @@ def filter_deliveries(
     return out
 
 
-PERIOD_ALL: tuple = ("all",)  # 기간 선택지 키: ("all",) · ("year", 연도) · ("quarter", 연도, 분기)
+PERIOD_ALL: tuple = ("all",)  # 기간 선택지 키: ("recent",) · ("all",) · ("year", 연도) · ("quarter", 연도, 분기)
+PERIOD_RECENT: tuple = ("recent",)
 
 
-def period_options(rows: Iterable[Mapping[str, Any]]) -> list[tuple]:
-    """전체, 연도(최신순), 분기(최신순). 공고 날짜가 실제로 있는 연도·분기만."""
+def period_options(rows: Iterable[Mapping[str, Any]], today: date) -> list[tuple]:
+    """최근 12개월, 전체, 연도(최신순), 분기(최신순). 공고 날짜가 실제로 있는 기간만(전체는 항상)."""
 
     dates = {d for r in rows if (d := _posted(r))}
     years = sorted({d.year for d in dates}, reverse=True)
     quarters = sorted({(d.year, (d.month - 1) // 3 + 1) for d in dates}, reverse=True)
-    return [PERIOD_ALL, *(("year", y) for y in years), *(("quarter", y, q) for y, q in quarters)]
+    since, until = period_range(PERIOD_RECENT, today)
+    recent = [PERIOD_RECENT] if any(since <= d <= until for d in dates) else []
+    return [*recent, PERIOD_ALL, *(("year", y) for y in years), *(("quarter", y, q) for y, q in quarters)]
 
 
 def period_label(key: tuple) -> str:
+    if key == PERIOD_RECENT:
+        return "최근 12개월"
     if key[0] == "year":
         return f"{key[1]}년"
     return f"{key[1]}년 {key[2]}분기" if key[0] == "quarter" else "전체"
 
 
-def period_range(key: tuple) -> tuple[date | None, date | None]:
+def period_range(key: tuple, today: date) -> tuple[date | None, date | None]:
     """선택한 기간의 (시작일, 끝일), 둘 다 포함. 달력 분기."""
 
+    if key == PERIOD_RECENT:  # 2월 29일의 1년 전은 2월 28일
+        day = 28 if (today.month, today.day) == (2, 29) else today.day
+        return date(today.year - 1, today.month, day), today
     if key[0] == "year":
         return date(key[1], 1, 1), date(key[1], 12, 31)
     if key[0] == "quarter":
@@ -147,11 +155,12 @@ def period_range(key: tuple) -> tuple[date | None, date | None]:
     return None, None
 
 
-def default_period(options: list[tuple], today: date) -> tuple:
-    """올해가 선택지에 있으면 올해, 없으면 가장 최근 연도, 그것도 없으면 전체."""
+def default_period(options: list[tuple]) -> tuple:
+    """최근 12개월이 선택지에 있으면 그것, 없으면 가장 최근 연도, 그것도 없으면 전체."""
 
-    years = [o for o in options if o[0] == "year"]
-    return ("year", today.year) if ("year", today.year) in years else (years[0] if years else PERIOD_ALL)
+    if PERIOD_RECENT in options:
+        return PERIOD_RECENT
+    return next((o for o in options if o[0] == "year"), PERIOD_ALL)
 
 
 def short_won(value: float) -> str:

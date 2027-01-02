@@ -437,22 +437,22 @@ def _dated(*days):
 
 
 def test_period_options_are_all_then_years_then_quarters_newest_first_only_with_data() -> None:
-    options = view.period_options(_dated("2026-02-01", "2026-12-31", "2025-07-01", None, "미확인"))
-    assert [view.period_label(o) for o in options] == ["전체", "2026년", "2025년", "2026년 4분기", "2026년 1분기", "2025년 3분기"]
+    options = view.period_options(_dated("2026-02-01", "2026-12-31", "2025-07-01", None, "미확인"), date(2027, 1, 2))
+    assert [view.period_label(o) for o in options] == ["최근 12개월", "전체", "2026년", "2025년", "2026년 4분기", "2026년 1분기", "2025년 3분기"]
 
 
 def test_period_range_uses_calendar_quarters_and_filter_applies_both_ends() -> None:
-    assert view.period_range(("quarter", 2026, 1)) == (date(2026, 1, 1), date(2026, 3, 31))
-    assert view.period_range(("quarter", 2026, 4)) == (date(2026, 10, 1), date(2026, 12, 31))
-    assert view.period_range(("year", 2025)) == (date(2025, 1, 1), date(2025, 12, 31))
-    assert view.period_range(view.PERIOD_ALL) == (None, None)
+    assert view.period_range(("quarter", 2026, 1), date(2027, 1, 2)) == (date(2026, 1, 1), date(2026, 3, 31))
+    assert view.period_range(("quarter", 2026, 4), date(2027, 1, 2)) == (date(2026, 10, 1), date(2026, 12, 31))
+    assert view.period_range(("year", 2025), date(2027, 1, 2)) == (date(2025, 1, 1), date(2025, 12, 31))
+    assert view.period_range(view.PERIOD_ALL, date(2027, 1, 2)) == (None, None)
     rows = _rows(
         *(
             _notice(notice_no=str(n), posted=d, title=f"구매{n}")
             for n, d in enumerate(["2026-03-31", "2026-04-01", "2026-06-30", "2026-07-01", None, "깨진값"])
         )
     )
-    since, until = view.period_range(("quarter", 2026, 2))
+    since, until = view.period_range(("quarter", 2026, 2), date(2027, 1, 2))
     assert [r["posted"] for r in view.filter_rows(rows, categories=["equipment"], since=since, until=until)] == [
         "2026-06-30",
         "2026-04-01",
@@ -460,11 +460,23 @@ def test_period_range_uses_calendar_quarters_and_filter_applies_both_ends() -> N
     assert len(view.filter_rows(rows, categories=["equipment"])) == 6  # 전체일 때만 날짜 없는 행도 남는다
 
 
-def test_default_period_is_this_year_else_latest_year_else_all() -> None:
-    options = view.period_options(_dated("2026-05-01", "2025-05-01"))
-    assert view.default_period(options, date(2026, 1, 2)) == ("year", 2026)
-    assert view.default_period(options, date(2027, 1, 2)) == ("year", 2026)  # 묵은 스냅샷
-    assert view.default_period(view.period_options(_dated(None)), date(2026, 1, 2)) == view.PERIOD_ALL
+def test_default_period_is_recent_12_months_else_latest_year_else_all() -> None:
+    today = date(2027, 1, 2)
+    options = view.period_options(_dated("2026-02-01", "2027-01-02", "2025-05-01"), today)
+    assert view.default_period(options) == view.PERIOD_RECENT  # 새해 첫 공고가 있어도 올해만 보지 않는다
+    since, until = view.period_range(view.PERIOD_RECENT, today)
+    assert since <= date(2026, 2, 1) <= until
+    old = view.period_options(_dated("2025-05-01", "2024-05-01"), today)
+    assert view.PERIOD_RECENT not in old and view.default_period(old) == ("year", 2025)
+    assert view.default_period(view.period_options(_dated(None), today)) == view.PERIOD_ALL
+
+
+def test_recent_12_months_includes_both_ends_and_handles_leap_day() -> None:
+    today = date(2027, 1, 2)
+    assert view.period_range(view.PERIOD_RECENT, today) == (date(2026, 1, 2), today)
+    assert view.period_range(view.PERIOD_RECENT, date(2028, 2, 29)) == (date(2027, 2, 28), date(2028, 2, 29))
+    for day, inside in (("2026-01-01", False), ("2026-01-02", True), ("2027-01-02", True), ("2027-01-03", False)):
+        assert (view.PERIOD_RECENT in view.period_options(_dated(day), today)) is inside, day
 
 
 def _page(monkeypatch, tmp_path, history, radar_rows, deliveries=()):
@@ -634,6 +646,7 @@ def test_feed_filters_survive_a_visit_to_another_tab_and_a_stale_choice_falls_ba
     show("병원 구매 현황", app.checkbox(key="feed_awarded").check())
     show("병원 구매 현황", app.multiselect(key="feed_institutions").set_value(["서울대학교병원"]))
     chosen_period = app.selectbox(key="feed_period").value
+    assert chosen_period == view.PERIOD_RECENT  # 처음 연 화면의 기본 기간
     show("도입 추세")
     show("병원 비교")
     show("병원 구매 현황")
