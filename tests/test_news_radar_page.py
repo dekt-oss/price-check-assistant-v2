@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -88,7 +89,7 @@ def test_page_shows_stored_articles_and_collection_status_in_korean_time(stored_
     assert [w.value for w in app.warning if "확인 못 한 키워드: 병원 AI 도입" in w.value]
     assert "읽음·중요·관심없음 표시는 이 브라우저에만 30일 동안 저장됩니다." in captions
     assert len(app.selectbox) == 3
-    assert any("<div><b>NEW</b> · a.kr</div>" in str(item.value) for item in app.markdown)
+    assert any(re.search(r"<div><b>NEW</b> · a\.kr · \d\d-\d\d \d\d:\d\d</div>", str(item.value)) for item in app.markdown)
     assert all("HTTP 500" not in warning.value for warning in app.warning)
     assert all("HTTP 500" not in caption for caption in captions)
 
@@ -317,9 +318,9 @@ def test_page_source_never_uses_issues_or_by_priority() -> None:
     assert "recent_news_issues" not in source
     assert "by_priority" not in source
     assert "SORT_EXPLANATIONS" not in source
-    assert 'NEWS_PAGE_REVISION = "2027-01-03-as-received"' in source
+    assert 'NEWS_PAGE_REVISION = "2027-01-03-article-time"' in source
     assert '"purchase_price.ui.news_board"' in source
-    assert radar.MODULES_REVISION == "2027-01-03-as-received"
+    assert radar.MODULES_REVISION == "2027-01-03-article-time"
 
 
 def test_page_survives_a_stale_theme_copy_without_board_parts(stored_list, monkeypatch) -> None:

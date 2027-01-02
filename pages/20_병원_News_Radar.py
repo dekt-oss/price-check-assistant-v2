@@ -48,7 +48,7 @@ def _reload_retained_modules() -> None:
     import importlib
     import sys
 
-    if getattr(radar, "MODULES_REVISION", "") == "2027-01-03-as-received":
+    if getattr(radar, "MODULES_REVISION", "") == "2027-01-03-article-time":
         return
     for name in (
         "purchase_price.clients.naver_news",
@@ -64,7 +64,7 @@ def _reload_retained_modules() -> None:
 
 _reload_retained_modules()
 
-NEWS_PAGE_REVISION = "2027-01-03-as-received"
+NEWS_PAGE_REVISION = "2027-01-03-article-time"
 # 가격 쪽과 뉴스 쪽은 서로 import 하지 않아 두 화면에 같은 값을 둔다.
 NEWS_TABS = (("pages/25_구매_소식.py", "구매 소식"), ("pages/20_병원_News_Radar.py", "병원 뉴스"))
 NEWS_STATE_KEY = "news_radar_state"

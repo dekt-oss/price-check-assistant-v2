@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -255,6 +256,16 @@ def test_page_shows_four_kinds_and_pills_filter_rows(monkeypatch) -> None:
     assert list(filtered["구분"]) == ["회수"]
     st.cache_data.clear()
     st.cache_resource.clear()
+
+
+def test_page_fixes_amount_column_width_and_keeps_format(monkeypatch) -> None:
+    _patch_sources(monkeypatch)
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    columns = json.loads(app.dataframe[0].proto.columns)
+    assert columns["금액(원)"]["width"] == 130
+    assert columns["금액(원)"]["type_config"]["format"] == "localized"
+    assert columns["원문"]["type_config"]["type"] == "link"
+    assert "width" not in columns.get("내용", {})
 
 
 def test_page_warns_when_recalls_fail_and_still_shows_other_sources(monkeypatch) -> None:
