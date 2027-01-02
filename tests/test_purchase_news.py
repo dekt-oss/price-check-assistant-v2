@@ -265,7 +265,10 @@ def test_page_fixes_amount_column_width_and_keeps_format(monkeypatch) -> None:
     assert columns["금액(원)"]["width"] == 130
     assert columns["금액(원)"]["type_config"]["format"] == "localized"
     assert columns["원문"]["type_config"]["type"] == "link"
-    assert "width" not in columns.get("내용", {})
+    names = ("날짜", "구분", "내용", "기관·업체", "설명", "금액(원)", "원문")
+    widths = [columns[name]["width"] for name in names]
+    assert all(isinstance(width, int) for width in widths)
+    assert sum(widths) <= 1036
 
 
 def test_page_warns_when_recalls_fail_and_still_shows_other_sources(monkeypatch) -> None:

@@ -55,7 +55,7 @@ PERIOD_OPTIONS = (7, 30, 90)
 DEFAULT_PERIOD = 30
 MAX_ROWS = 200
 ALL_KIND = "전체"
-COLUMN_WIDTHS = {"날짜": 100, "구분": 64, "기관·업체": 150, "설명": 240, "금액(원)": 130, "원문": 64}
+COLUMN_WIDTHS = {"날짜": 100, "구분": 64, "내용": 320, "기관·업체": 150, "설명": 190, "금액(원)": 130, "원문": 64}
 
 
 class _RecentRecallsError(Exception):
@@ -249,7 +249,7 @@ with theme.sheet("purchase_news"):
             display_rows,
             {"원문": st.column_config.LinkColumn("원문", display_text="열기")},
         )
-        # 「내용」은 폭을 정하지 않아 남는 자리를 쓴다.
+        # 폭 합계가 1440px 화면의 표 너비(약 1,036px)를 넘으면 금액이 잘린다.
         for name, width in COLUMN_WIDTHS.items():
             columns[name] = {**columns.get(name, st.column_config.Column()), "width": width}
         st.dataframe(
