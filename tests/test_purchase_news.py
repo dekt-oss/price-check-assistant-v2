@@ -270,6 +270,20 @@ def test_page_warns_when_recalls_fail_and_still_shows_other_sources(monkeypatch)
     st.cache_resource.clear()
 
 
+def test_page_treats_partial_old_recalls_as_not_checked(monkeypatch) -> None:
+    old = MfdsRecentRecallsResult(
+        status="partial",
+        records=(_recall(day="2011-01-01", product="초음파영상진단장치", model="O-1", maker="나업체"),),
+    )
+    _patch_sources(monkeypatch, recalls=old)
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert [e.value for e in app.exception] == []
+    assert any("불러오지 못한 자료" in w.value and "회수" in w.value for w in app.warning)
+    assert any("회수 확인 안 됨" in option for option in app.pills(key="purchase_news_kind").options)
+    st.cache_data.clear()
+    st.cache_resource.clear()
+
+
 def test_page_reload_button_clears_held_recall_failure(monkeypatch) -> None:
     today_iso = _today_kst().isoformat()
     failed = MfdsRecentRecallsResult(status="failure", error_type="RuntimeError")
