@@ -5,8 +5,7 @@ NAVER 뉴스 검색 결과는 '새 기사가 있는지'를 확인하고 제목·
 
 Phase 2: a GitHub Actions job collects every 30 minutes into R2 (news/v1/index.json.gz) and this
 page reads it (cached 5 minutes). NEWS_RADAR_INDEX_PATH points the page at a local file instead.
-Reading statuses are saved to news/v1/status.json when the credentials allow writing; otherwise
-they stay in this session. Without R2 or a local file the page behaves as in Phase 1.
+Reading statuses are kept in the visitor's browser for 30 days (ui.news_marks). Without R2 or a local file the page behaves as in Phase 1.
 """
 
 # ruff: noqa: E402  (imports follow the stale-theme refresh below)
@@ -36,7 +35,7 @@ from purchase_price.config import get_settings
 from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
 from purchase_price.services import news_subscriptions as subs
-from purchase_price.ui import news_board, theme
+from purchase_price.ui import news_board, news_marks, theme
 from purchase_price.ui.runtime_secrets import hydrate_streamlit_runtime_secrets
 
 hydrate_streamlit_runtime_secrets()
@@ -49,7 +48,7 @@ def _reload_retained_modules() -> None:
     import importlib
     import sys
 
-    if getattr(radar, "MODULES_REVISION", "") == "2026-12-27-all-keywords":
+    if getattr(radar, "MODULES_REVISION", "") == "2027-01-02-browser-marks":
         return
     for name in (
         "purchase_price.clients.naver_news",
@@ -64,15 +63,14 @@ def _reload_retained_modules() -> None:
 
 _reload_retained_modules()
 
-NEWS_PAGE_REVISION = "2026-12-27-all-keywords"
+NEWS_PAGE_REVISION = "2027-01-02-browser-marks"
 NEWS_STATE_KEY = "news_radar_state"
 GROUP_TOGGLE_PREFIX = "news_radar_group::"
 STATUS_WIDGET_PREFIX = "news_radar_status::"
 STATUS_OPTIONS = tuple(radar.STATUS_LABELS)
 PAGE_SIZE = 50
 SESSION_STATUSES_KEY = "news_radar_session_statuses"
-SAVED_STATUSES_KEY = "news_radar_saved_statuses"
-STATUS_SESSION_ONLY_KEY = "news_radar_status_session_only"
+MARKS_READY_KEY = "news_marks_ready"  # 브라우저 값을 받은 뒤에만 브라우저에 쓴다
 INDEX_CACHE_SECONDS = 300
 SCAN_COOLDOWN = timedelta(minutes=5)
 STALE_AFTER = timedelta(hours=10)  # 2-hour runs, paused 00:00~06:00 KST (8 h gap)
@@ -194,39 +192,8 @@ def _load_index(source: str) -> tuple[nri.NewsRadarIndex | None, bool]:
         return None, True
 
 
-def _saved_statuses(store: nri.NewsRadarStore | None) -> dict[str, dict]:
-    if SAVED_STATUSES_KEY not in st.session_state:
-        loaded: dict[str, dict] = {}
-        if store is not None:
-            try:
-                loaded = store.read_statuses()
-            except Exception:
-                loaded = {}
-        st.session_state[SAVED_STATUSES_KEY] = loaded
-    return st.session_state[SAVED_STATUSES_KEY]
-
-
 def _session_statuses() -> dict[str, str]:
     return st.session_state.setdefault(SESSION_STATUSES_KEY, {})
-
-
-def _save_status(entry_id: str, status: str) -> None:
-    """Read-modify-write the small status object; any failure means statuses stay in this session."""
-
-    store = _store()
-    if store is None or st.session_state.get(STATUS_SESSION_ONLY_KEY):
-        return
-    index, _ = _load_index(store.describe())
-    valid = {entry_id, *(index.items if index is not None else ())}
-    now = datetime.now(UTC)
-    try:
-        statuses = nri.prune_statuses(store.read_statuses(), valid)
-        nri.set_status(statuses, entry_id, status, now=now)
-        store.write_statuses(statuses, now=now)
-    except Exception:
-        st.session_state[STATUS_SESSION_ONLY_KEY] = True
-        return
-    st.session_state[SAVED_STATUSES_KEY] = statuses
 
 
 def _group_enabled(group: radar.KeywordGroup) -> bool:
@@ -237,7 +204,17 @@ def _apply_status(entry_id: str) -> None:
     status = st.session_state[STATUS_WIDGET_PREFIX + entry_id]
     _state().set_status(entry_id, status)
     _session_statuses()[entry_id] = status
-    _save_status(entry_id, status)
+
+
+def _load_marks() -> None:
+    """브라우저에 남은 표시를 가져온다. 이번 세션에서 이미 고른 것은 그대로 둔다."""
+
+    chosen = _session_statuses()
+    for entry_id, status in news_marks.loaded().items():
+        if entry_id not in chosen:
+            chosen[entry_id] = status
+            st.session_state[STATUS_WIDGET_PREFIX + entry_id] = status
+    st.session_state[MARKS_READY_KEY] = True
 
 
 def _time_text(value: datetime | None) -> str:
@@ -249,9 +226,7 @@ state = _state()
 credentials = _naver_credentials()
 store = _store()
 stored_index, index_failed = _load_index(store.describe()) if store is not None else (None, False)
-nri.seed_state(
-    state, stored_index, _saved_statuses(store), session_statuses=_session_statuses()
-)
+nri.seed_state(state, stored_index, _session_statuses())
 
 subscriber_store = _subscriber_store()
 _handle_subscription_links(subscriber_store)
@@ -416,12 +391,7 @@ with filter_box.expander("상세 필터", expanded=False):
                 f"{last_run.ok_count}개 확인 · 새 기사 {last_run.new_count}건 · 06~22시 2시간마다 자동 확인(밤 12시~아침 6시 쉼)"
             )
             st.caption(status_text)
-        if st.session_state.get(STATUS_SESSION_ONLY_KEY):
-            st.caption("읽음·중요 표시는 이 화면을 연 동안만 유지됩니다 (저장 권한이 없는 연결).")
-        else:
-            st.caption("읽음·중요 표시의 저장 연결 상태는 표시를 처음 바꿀 때 확인됩니다.")
-    else:
-        st.caption("읽음·중요 표시는 이 화면을 연 동안만 유지됩니다.")
+    st.caption("읽음·중요·관심없음 표시는 이 브라우저에만 30일 동안 저장됩니다.")
 
     filter_col, sort_col = st.columns([2, 1])
     with filter_col:
@@ -520,3 +490,6 @@ if subscriber_store is not None:
             st.warning(str(exc))
         else:
             st.success("신청을 받았습니다. 확인 메일은 2시간마다 보냅니다(밤 10시 뒤 신청은 다음 날 아침 6시쯤). 메일 속 링크를 눌러 주세요.")
+
+# 맨 끝에서 조건 없이 단다. 브라우저 값을 받기 전에는 None 을 보내 덮어쓰지 않는다.
+news_marks.sync(_session_statuses() if st.session_state.get(MARKS_READY_KEY) else None, _load_marks)

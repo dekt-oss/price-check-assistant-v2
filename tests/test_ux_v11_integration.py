@@ -29,12 +29,13 @@ TRACK_H_FILES = (
     SRC / "clients" / "naver_news.py",
     SRC / "ui" / "benchmark_charts.py",
     SRC / "ui" / "news_board.py",
+    SRC / "ui" / "news_marks.py",
     ROOT / "pages" / "20_병원_News_Radar.py",
     ROOT / "pages" / "21_병원_경영_Benchmark.py",
 )
 TRACK_H_MODULE = re.compile(
     r"^purchase_price\.(services\.(news_\w+|hospital_\w+|khidi_financials|alio_disclosure|hira_hospital_info)"
-    r"|clients\.naver_news|ui\.(benchmark_charts|news_board))$"
+    r"|clients\.naver_news|ui\.(benchmark_charts|news_board|news_marks))$"
 )
 # Track P (price) modules Track H must not import.
 TRACK_P_MODULE = re.compile(
@@ -90,7 +91,6 @@ def _no_remote_news_list(tmp_path, monkeypatch):
     from purchase_price.config import get_settings
 
     monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(tmp_path / "no-news.json.gz"))
-    monkeypatch.delenv("NEWS_RADAR_STATUS_PATH", raising=False)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -174,7 +174,6 @@ def stored_news_list(tmp_path, monkeypatch):
     path = tmp_path / "news.json.gz"
     nri.LocalNewsRadarStore(path).write_index(index)
     monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(path))
-    monkeypatch.delenv("NEWS_RADAR_STATUS_PATH", raising=False)
     get_settings.cache_clear()
     yield index
     get_settings.cache_clear()
