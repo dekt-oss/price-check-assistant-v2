@@ -1,4 +1,4 @@
-"""의료장비 최신동향: 전국 병원의 나라장터 구매 공고(services/purchase_notices), 도입 추세, 보유 비교.
+"""의료장비 최신동향: 전국 병원의 나라장터 구매 공고(services/purchase_notices), 도입 추세, 병원 비교.
 R2 스냅샷을 읽기만 한다. 외부 AI 없음, 가격 판정 없음."""
 
 # ruff: noqa: E402  (imports follow the stale-module refresh below)
@@ -20,17 +20,17 @@ _RUNTIME_MARKERS = (
     ("purchase_price.services.equipment_radar", "EMPTY_POINTER_IS_ERROR_V1"),
     ("purchase_price.services.track_b_hospital_index", "HOSPITAL_INDEX_VERSION"),
     ("purchase_price.services.equipment_trends", "HOLDINGS_V1"),
-    ("purchase_price.services.equipment_trends", "TRENDS_COMPARE_V2"),
+    ("purchase_price.services.equipment_trends", "TRENDS_COMPARE_V3"),
     ("purchase_price.services.equipment_classify", "SYRINGE_IS_SUPPLY_V1"),
     ("purchase_price.services.purchase_notices", "COUNT_UNIT"),
     ("purchase_price.services.purchase_deliveries", "PERIOD_UNIT"),
     ("purchase_price.services.purchase_deliveries", "UNNAMED_DELIVERIES_V1"),
     ("purchase_price.services.purchase_deliveries", "HOSPITAL_SNAPSHOT_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V4"),
-    ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V3"),
-    ("purchase_price.services.bed_comparison", "BED_COMPARISON_V1"),
-    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V4"),
+    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V5"),
+    ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V4"),
+    ("purchase_price.services.bed_comparison", "BED_COMPARISON_V2"),
+    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V5"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -280,60 +280,6 @@ def _open_model_dialog(
     _show()
 
 
-def _open_holding_dialog(detail: dict) -> None:
-    @st.dialog(detail["major"], width="large", on_dismiss=lambda: _next_round("holdings_round"))
-    def _show() -> None:
-        unit = detail["unit"]
-        per_bed = unit == "per_100_beds"
-        if detail["my_devices"] == 0:
-            summary_parts = ["우리 병원 **미보유 (0대)**"]
-        else:
-            own = f"우리 병원 **{detail['my_devices']:,}대**"
-            if per_bed:
-                own += (
-                    f" (100병상당 **{compare.format_holding_value(detail['my_value'], unit)}**)"
-                    if detail["my_value"] is not None
-                    else " (병상 수 미확인)"
-                )
-            summary_parts = [own]
-        if detail["rank"] is not None:
-            summary_parts.append(f"우리 포함 **{detail['ranked_total']:,}곳 중 {detail['rank']:,}번째**")
-        summary_parts.append(f"가운데 값 **{compare.format_holding_value(detail['peer_median'], unit)}**")
-        if detail["middle_half"]:
-            low, high = (compare.format_holding_value(value, unit) for value in detail["middle_half"])
-            summary_parts.append(f"비교군 가운데 50% **{low}–{high}**")
-        if detail["peer_count"]:
-            summary_parts.append(
-                f"비교 병원 {detail['peer_count']:,}곳 중 **{detail['peer_holder_count']:,}곳 보유 ({detail['holder_pct']}%)**"
-            )
-        st.markdown(" · ".join(summary_parts))
-
-        if not detail["hospitals"]:
-            st.write("이 기준으로 비교할 병원이 없습니다.")
-            return
-        caption_parts = ["100병상당 대수" if per_bed else "대수", "초록 막대: 우리 병원", "세로 점선: 보유 병원 가운데 값"]
-        if detail["truncated"]:
-            caption_parts.append(f"그림은 많은 순 40곳과 우리 병원 (전체 {detail['ranked_total']:,}곳은 아래 표)")
-        if detail["excluded_no_beds"]:
-            caption_parts.append(f"병상 미확인 {detail['excluded_no_beds']:,}곳 제외")
-        st.caption(" · ".join(caption_parts))
-        st.altair_chart(
-            compare.holding_detail_bar_chart(detail["hospitals"], unit=unit, peer_median=detail["peer_median"]),
-            width="stretch",
-        )
-        table = compare.holding_detail_table(detail["all_hospitals"], unit=unit)
-        st.dataframe(
-            table,
-            hide_index=True,
-            placeholder="—",
-            width="stretch",
-            row_height=36,
-            column_config=_feed_columns(table, {"병원": 220, "병상": 78, "보유(대)": 78, "100병상당": 112}),
-        )
-
-    _show()
-
-
 def _render_trends(path: Path) -> None:
     major_names = trends.majors(path)
     codes = list(major_names)
@@ -466,185 +412,18 @@ def _render_trends(path: Path) -> None:
             st.write(view.trend_caption(meta))
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def _holding_institutions(path: str) -> list[dict]:
-    return trends.holding_institutions(Path(path))
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def _holding_rows(path: str, kind: str) -> list[dict]:
-    return trends.holding_rows(Path(path), kind)
-
-
-def _render_holdings(path: Path) -> None:
-    institutions = _holding_institutions(str(path))
-    if not institutions:  # holdings 표가 없는 옛 스냅샷
-        st.info("병원별 보유 자료가 아직 없습니다. 새 도입 추세 자료를 올리면 보입니다.")
-        return
-    bar = theme.filter_bar("radar_holdings")
-    c_pick, c_unit, c_sido = bar.columns([3.2, 1.6, 1.1], vertical_alignment="bottom")
-    pick = c_pick.selectbox(
-        "병원",
-        institutions,
-        index=None,
-        format_func=lambda i: f"{i['inst']} ({i['kind']} · {i['sido']} {i['sigungu']})",
-        placeholder="병원 이름을 입력해 고르세요 (상급종합·종합·병원)",
-        key="holdings_inst",
-    )
-    beds_known = pick is None or bool(pick["beds"])  # 병상을 모르면 대수로 연다
-    default_unit = "100병상당" if beds_known else "대수"
-    st.session_state.setdefault(f"holdings_unit::{int(beds_known)}", default_unit)
-    unit_label = c_unit.segmented_control("보기", ["100병상당", "대수"], key=f"holdings_unit::{int(beds_known)}") or default_unit
-    same_sido = c_sido.checkbox("같은 시도만", key="holdings_same_sido")
-    unit = "per_100_beds" if unit_label == "100병상당" else "count"
-    if pick is None:
-        st.write("병원을 고르면 같은 종별 병원과 보유 장비를 비교합니다.")
-        return
-    with theme.sheet("radar_holdings"):
-        _render_holding_result(path, pick, unit, same_sido)
-
-
-def _render_holding_result(path: Path, pick: dict, unit: str, same_sido: bool) -> None:
-
-    rows = _holding_rows(str(path), pick["kind"])
-    sort_label = st.session_state.get("holdings_sort") or "차이 큰 순"
-    sort_by = "count" if sort_label == "많은 순" else "gap"
-    comp = trends.holding_comparison(rows, pick["inst_id"], unit=unit, same_sido=same_sido, sort_by=sort_by)
-    if comp is None:
-        st.write("이 병원의 보유 자료가 없습니다.")
-        return
-
-    beds = f"병상 {pick['beds']:,}개" if pick["beds"] else "병상 수 미확인"
-    scope = f"{pick['kind']} · {pick['sido']}" if same_sido else pick["kind"]
-    st.markdown(f"**{pick['inst']}** · {beds} · 비교 병원 {comp.peer_count:,}곳 ({scope})")
-
-    picked_code: str | None = None
-    round_key = f"{pick['inst_id']}::{unit}::{int(same_sido)}::{st.session_state.get('holdings_round', 0)}"
-    if comp.peer_count == 0:
-        st.write("비교할 병원이 없습니다. 「같은 시도만」을 끄면 전국의 같은 종별 병원과 비교합니다.")
-        if comp.few_peer_items:
-            own_table = compare.few_peers_table(
-                comp.few_peer_items, my_inst=pick["inst"], peer_names=(), unit=unit
-            )
-            st.dataframe(own_table, hide_index=True, placeholder="—", row_height=36)
-    elif comp.my_beds_missing:
-        st.write("우리 병원의 병상 수가 확인되지 않아 100병상당 비교를 계산할 수 없습니다. 「대수」로 바꿔 보세요.")
-    elif comp.chart_items:
-        c_sort, c_all = st.columns([3.0, 1.4], vertical_alignment="bottom")
-        st.session_state.setdefault("holdings_sort", "차이 큰 순")
-        sort_label = c_sort.segmented_control("정렬", ["차이 큰 순", "많은 순"], key="holdings_sort") or "차이 큰 순"
-        new_sort_by = "count" if sort_label == "많은 순" else "gap"
-        if new_sort_by != sort_by:
-            comp = trends.holding_comparison(
-                rows, pick["inst_id"], unit=unit, same_sido=same_sido, sort_by=new_sort_by
-            ) or comp
-        show_all = c_all.toggle(
-            "모두 보기", value=False, disabled=len(comp.chart_items) <= 15, key="holdings_show_all"
-        )
-        visible = comp.chart_items if show_all else comp.chart_items[:15]
-        st.caption("● 우리 병원 · 연한 띠: 비교군 가운데 50% · 세로선: 가운데 값 · 줄을 누르면 병원별 비교")
-        chart_event = st.altair_chart(
-            compare.holdings_position_chart(visible, unit=unit),
-            on_select="rerun",
-            selection_mode="pick",
-            width="stretch",
-            key=f"holdings_position::{round_key}",
-        )
-        chart_pick = compare.selected_value(chart_event, "pick", "major_code")
-        picked_code = compare.next_dialog_target(st.session_state, "holdings_last_chart_pick", chart_pick)
-
-    if comp.few_peer_items and comp.peer_count > 0 and not comp.my_beds_missing:
-        if not comp.chart_items:
-            st.markdown(
-                f"**비교 병원 적음** · 보유 병원이 {trends.MIN_PERCENTILE_PEERS}곳 미만이라 병원별 실제 값을 보여 줍니다."
-            )
-            few_table = compare.few_peers_table(
-                comp.few_peer_items, my_inst=pick["inst"], peer_names=comp.peer_names, unit=unit
-            )
-            few_event = st.dataframe(
-                few_table,
-                hide_index=True,
-                placeholder="—",
-                row_height=36,
-                on_select="rerun",
-                selection_mode="single-row",
-                key=f"holdings_few_table::{round_key}",
-            )
-            few_idx = compare.selected_row_index(few_event)
-            few_pick = (
-                comp.few_peer_items[few_idx].major_code
-                if few_idx is not None and few_idx < len(comp.few_peer_items)
-                else None
-            )
-            few_target = compare.next_dialog_target(st.session_state, "holdings_last_few_pick", few_pick)
-            picked_code = picked_code or few_target
-        else:
-            with st.expander(f"비교 병원 적음 ({len(comp.few_peer_items)}개 장비)"):
-                few_summary = compare.few_peers_summary_table(comp.few_peer_items, unit=unit)
-                few_event = st.dataframe(
-                    few_summary,
-                    hide_index=True,
-                    placeholder="—",
-                    row_height=36,
-                    on_select="rerun",
-                    selection_mode="single-row",
-                    key=f"holdings_few_summary::{round_key}",
-                )
-                few_idx = compare.selected_row_index(few_event)
-                few_pick = (
-                    comp.few_peer_items[few_idx].major_code
-                    if few_idx is not None and few_idx < len(comp.few_peer_items)
-                    else None
-                )
-                few_target = compare.next_dialog_target(st.session_state, "holdings_last_few_pick", few_pick)
-                picked_code = picked_code or few_target
-
-    if comp.missing_items:
-        st.markdown("**우리 병원에 없지만 비교 병원 절반 이상이 가진 장비**")
-        missing_table = compare.missing_holdings_table(comp.missing_items, unit=unit)
-        missing_event = st.dataframe(
-            missing_table,
-            hide_index=True,
-            placeholder="—",
-            row_height=36,
-            on_select="rerun",
-            selection_mode="single-row",
-            key=f"holdings_missing::{round_key}",
-        )
-        miss_idx = compare.selected_row_index(missing_event)
-        miss_pick = (
-            comp.missing_items[miss_idx].major_code
-            if miss_idx is not None and miss_idx < len(comp.missing_items)
-            else None
-        )
-        miss_target = compare.next_dialog_target(st.session_state, "holdings_last_miss_pick", miss_pick)
-        picked_code = picked_code or miss_target
-
-    if picked_code and not _dialog_opened[0]:
-        detail = trends.equipment_holding_detail(
-            rows, pick["inst_id"], picked_code, unit=unit, same_sido=same_sido, limit=40
-        )
-        if detail is not None:
-            _dialog_opened[0] = True
-            _open_holding_dialog(detail)
-
-    with st.popover("자료 설명"):
-        st.write(compare.holdings_popover_text(view.holdings_caption(trends.meta(path))))
-
-
 _dialog_opened = [False]  # 한 번의 실행에서 st.dialog 는 하나만 연다
 
 
 # Streamlit 은 이번 실행에서 그리지 않은 위젯의 값을 지우고, 다시 그려도 브라우저는 옛 값(빈 값)으로 보여 준다.
 # 탭마다 고른 값을 실행마다 다시 넣어 두면 값이 남고 브라우저도 그 값으로 돌아온다(기본값은 위젯 인자가 아니라 setdefault 로 둔다).
-# 그림·표의 선택 키(*_dumbbell·*_position·radar_* 등)는 넣지 않는다: 넣으면 닫은 상세 창이 탭을 오간 뒤 저절로 열린다.
+# 그림·표의 선택 키(*_dumbbell·compare::*·radar_* 등)는 넣지 않는다: 넣으면 닫은 상세 창이 탭을 오간 뒤 저절로 열린다.
 _TAB_VALUES = (
     "feed_period", "feed_text", "feed_awarded", "feed_categories", "feed_institutions",
     "trends_major", "trends_kinds", "trends_sort",
-    "holdings_inst", "holdings_same_sido", "holdings_sort", "holdings_show_all",
-    "bed_mode", "bed_major", "bed_split", "bed_inst", "bed_find", "bed_show_all",
+    "cmp_inst", "cmp_target", "cmp_others", "cmp_find", "cmp_sort", "cmp_show_all",
 )
-_TAB_VALUE_PREFIXES = ("trends_minor::", "holdings_unit::", "bed_group::")
+_TAB_VALUE_PREFIXES = ("trends_minor::",)
 
 
 def _keep_tab_values() -> None:
@@ -652,19 +431,18 @@ def _keep_tab_values() -> None:
         st.session_state[key] = st.session_state[key]
 
 
-_tabs = st.tabs(["병원 구매 현황", "도입 추세", "보유 비교", "병상당 비교"], on_change="rerun", key="radar_tab")
-feed_tab, trend_tab, holdings_tab, bed_tab = _tabs
+_tabs = st.tabs(["병원 구매 현황", "도입 추세", "병원 비교"], on_change="rerun", key="radar_tab")
+feed_tab, trend_tab, compare_tab = _tabs
 _keep_tab_values()
 trends_path, trends_error = None, None
-if trend_tab.open or holdings_tab.open or bed_tab.open:  # 열린 탭만 자료를 읽는다
+if trend_tab.open or compare_tab.open:  # 열린 탭만 자료를 읽는다
     try:
         trends_path = _trends_path()
     except Exception as exc:  # optional tabs: never break the feed
         trends_error = exc
 for _tab, _render, _name in (
     (trend_tab, _render_trends, "도입 추세"),
-    (holdings_tab, _render_holdings, "보유 비교"),
-    (bed_tab, bed_compare_view.render, "병상당 비교"),
+    (compare_tab, bed_compare_view.render, "병원 비교"),
 ):
     if not _tab.open:
         continue

@@ -635,7 +635,7 @@ def test_feed_filters_survive_a_visit_to_another_tab_and_a_stale_choice_falls_ba
     show("병원 구매 현황", app.multiselect(key="feed_institutions").set_value(["서울대학교병원"]))
     chosen_period = app.selectbox(key="feed_period").value
     show("도입 추세")
-    show("병상당 비교")
+    show("병원 비교")
     show("병원 구매 현황")
     assert app.text_input(key="feed_text").value == "인공호흡기"
     assert app.checkbox(key="feed_awarded").value is True
