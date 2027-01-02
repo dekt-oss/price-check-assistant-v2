@@ -28,7 +28,7 @@ _RUNTIME_MARKERS = (
     ("purchase_price.services.purchase_deliveries", "HOSPITAL_SNAPSHOT_V1"),
     ("purchase_price.services.purchase_deliveries", "EQUIPMENT_LINKS_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V5"),
+    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V6"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V4"),
     ("purchase_price.services.bed_comparison", "BED_COMPARISON_V3"),
     ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V7"),
@@ -682,14 +682,14 @@ def _render_feed() -> None:
         _load_deliveries.clear()
 
     today = datetime.now(ZoneInfo("Asia/Seoul")).date()
-    periods = view.period_options(rows)
+    periods = view.period_options(rows, today)
     col_period, col_search, col_awarded, col_more = theme.filter_bar("radar_feed").columns(
         [1.15, 2.8, 1.05, 0.9], vertical_alignment="bottom"
     )
     if st.session_state.get("feed_period") not in periods:  # 처음이거나 자료가 바뀌어 고른 기간이 없어졌으면 기본값으로
-        st.session_state["feed_period"] = view.default_period(periods, today)
+        st.session_state["feed_period"] = view.default_period(periods)
     period = col_period.selectbox("기간", periods, format_func=view.period_label, key="feed_period")
-    since, until = view.period_range(period)
+    since, until = view.period_range(period, today)
     text = col_search.text_input(
         "품목·병원·모델 찾기", placeholder="예: 초음파, 서울대병원, Voluson", key="feed_text"
     )
