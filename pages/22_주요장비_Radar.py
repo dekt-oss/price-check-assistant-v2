@@ -31,7 +31,7 @@ _RUNTIME_MARKERS = (
     ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V5"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V4"),
     ("purchase_price.services.bed_comparison", "BED_COMPARISON_V2"),
-    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V5"),
+    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V6"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -164,6 +164,38 @@ def _list_height(rows: list) -> int:
     return 36 * (min(len(rows), 5) + 1) + 2
 
 
+def _render_unnamed_table(rows: list[dict]) -> None:
+    table = compare.unnamed_delivery_table(rows)
+    st.dataframe(
+        table,
+        hide_index=True,
+        placeholder="—",
+        width="stretch",
+        row_height=36,
+        height=_list_height(table),
+        column_config=_feed_columns(
+            table, {"날짜": 90, "병원": 140, "기록 금액(원)": 112, "수량": 52, "모델란": 108, "사업명": 180}
+        ),
+    )
+
+
+def _render_notice_table(notices: list[dict]) -> None:
+    table = compare.purchase_notice_table(notices)
+    st.dataframe(
+        table,
+        hide_index=True,
+        placeholder="—",
+        width="stretch",
+        row_height=36,
+        height=_list_height(table),
+        column_config=_feed_columns(
+            table,
+            {"날짜": 90, "병원": 120, "공고": 180, "낙찰금액(원)": 112, "낙찰업체": 120, "원문": 52},
+            {"원문": st.column_config.LinkColumn("원문", display_text="열기")},
+        ),
+    )
+
+
 def _show_same_equipment_records(detail: dict, detail_code: str, index_path: Path) -> None:
     """모델명이 안 적힌 같은 공급사 납품과 같은 장비 공고. 어느 모델인지는 자료로 알 수 없다."""
 
@@ -178,18 +210,7 @@ def _show_same_equipment_records(detail: dict, detail_code: str, index_path: Pat
         st.markdown(f"**같은 장비·공급사의 모델 미기재 납품 {count}** (공급사를 가리지 않으면 {len(unnamed):,}건)")
         if same:
             st.write(f"이 기록만으로 {detail['model']} 납품인지는 알 수 없습니다")
-            table = compare.unnamed_delivery_table(same)
-            st.dataframe(
-                table,
-                hide_index=True,
-                placeholder="—",
-                width="stretch",
-                row_height=36,
-                height=_list_height(table),
-                column_config=_feed_columns(
-                    table, {"날짜": 90, "병원": 140, "기록 금액(원)": 112, "수량": 52, "모델란": 108, "사업명": 180}
-                ),
-            )
+            _render_unnamed_table(same)
 
     purchases, _as_of, failed = _load()
     notices = purchase_notices.for_detail_code(purchases, detail_code)
@@ -197,7 +218,63 @@ def _show_same_equipment_records(detail: dict, detail_code: str, index_path: Pat
     if failed or not purchases:
         st.warning("입찰·낙찰 공고를 모두 불러오지 못했습니다.")
     if notices:
-        table = compare.purchase_notice_table(notices)
+        _render_notice_table(notices)
+
+
+def _show_compare_purchases(trends_path: Path, major_code: str) -> None:
+    """병원 비교 탭 상세 창의 같은 장비 구매 기록. 창을 열 때만 호출한다."""
+
+    st.markdown("**같은 장비 구매 기록**")
+    _counts, equipment_codes, index_path = _trade_stats(trends_path)
+    if index_path is None:
+        st.warning("구매 기록을 불러오지 못했습니다.")
+        return
+    major_name = trends.majors(trends_path).get(major_code)
+    detail_code = equipment_codes.get(major_name, {}).get("detail_code") if major_name else None
+    if not detail_code:
+        st.write(
+            "이 장비는 나라장터 분류와 확실하게 이어지지 않아 구매 기록을 보이지 않습니다. 다른 장비의 가격이 섞일 수 있습니다."
+        )
+        return
+
+    all_deliveries, _delivery_as_of, delivery_failed = _load_deliveries()
+    named = [row for row in all_deliveries if row.get("detail_code") == detail_code]
+
+    unnamed_failed: str | None = None
+    try:
+        unnamed = sorted(
+            purchase_deliveries.unnamed_deliveries(index_path, detail_code),
+            key=lambda row: (
+                row.get("date") or "",
+                row.get("delivery_request_number") or "",
+                row.get("product_sequence") or "",
+            ),
+            reverse=True,
+        )
+    except Exception as exc:  # noqa: BLE001 - 공고 표는 따로 보여 준다
+        unnamed = []
+        unnamed_failed = type(exc).__name__
+
+    purchases, _as_of, notice_failed = _load()
+    notices = purchase_notices.for_detail_code(purchases, detail_code)
+
+    has_records = bool(named or unnamed or notices)
+    has_failure = bool(delivery_failed or unnamed_failed or notice_failed or not purchases)
+    if has_records:
+        st.write("구성과 수량이 달라 금액을 그대로 비교할 수 없습니다.")
+
+    if delivery_failed:
+        st.warning(f"납품 자료를 불러오지 못했습니다 ({delivery_failed}).")
+    if named:
+        st.markdown(f"**모델이 적힌 납품 {len(named):,}건** (작년·올해)")
+        table = [
+            {
+                "날짜": row["날짜"],
+                **{k: v for k, v in row.items() if k != "날짜"},
+                model_links.LINK_COLUMN: model_links.model_search_url(row["모델"]) or None,
+            }
+            for row in view.delivery_detail_table(named)
+        ]
         st.dataframe(
             table,
             hide_index=True,
@@ -207,10 +284,33 @@ def _show_same_equipment_records(detail: dict, detail_code: str, index_path: Pat
             height=_list_height(table),
             column_config=_feed_columns(
                 table,
-                {"날짜": 90, "병원": 120, "공고": 180, "낙찰금액(원)": 112, "낙찰업체": 120, "원문": 52},
-                {"원문": st.column_config.LinkColumn("원문", display_text="열기")},
+                {
+                    "날짜": 90,
+                    "병원": 140,
+                    "모델": 156,
+                    "1대 가격(원)": 112,
+                    "수량": 64,
+                    "업체": 120,
+                    model_links.LINK_COLUMN: 80,
+                },
+                {model_links.LINK_COLUMN: st.column_config.LinkColumn(model_links.LINK_COLUMN, display_text="가격 보기")},
             ),
         )
+
+    if unnamed_failed:
+        st.warning(f"모델 미기재 납품을 불러오지 못했습니다 ({unnamed_failed}).")
+    if unnamed:
+        st.markdown(f"**모델이 안 적힌 납품 {len(unnamed):,}건** (전체 기간)")
+        _render_unnamed_table(unnamed)
+
+    if notice_failed or not purchases:
+        st.warning("입찰·낙찰 공고를 모두 불러오지 못했습니다.")
+    if notices:
+        st.markdown(f"**입찰·낙찰 공고 {len(notices):,}건**")
+        _render_notice_table(notices)
+
+    if not has_records and not has_failure:
+        st.write("찾은 기록이 없습니다. 물품분류를 다르게 적은 구매는 빠질 수 있습니다.")
 
 
 def _open_model_dialog(
@@ -443,7 +543,13 @@ if trend_tab.open or compare_tab.open:  # 열린 탭만 자료를 읽는다
         trends_error = exc
 for _tab, _render, _name in (
     (trend_tab, _render_trends, "도입 추세"),
-    (compare_tab, bed_compare_view.render, "병원 비교"),
+    (
+        compare_tab,
+        lambda path: bed_compare_view.render(
+            path, show_purchases=lambda major_code: _show_compare_purchases(path, major_code)
+        ),
+        "병원 비교",
+    ),
 ):
     if not _tab.open:
         continue

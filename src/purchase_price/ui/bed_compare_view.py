@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,7 @@ from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import theme
 from purchase_price.ui.number_columns import number_column_config
 
-BED_COMPARE_VIEW_V5 = True
+BED_COMPARE_VIEW_V6 = True
 
 PICKED = "병원 직접 고르기"
 DEFAULT_HOSPITAL = "인제대학교부산백병원"
@@ -319,7 +319,13 @@ def _row_table(
 
 
 def _open_detail(
-    index: beds.BedIndex, major_code: str, inst_id: str, target: str, others: Sequence[str], year: str
+    index: beds.BedIndex,
+    major_code: str,
+    inst_id: str,
+    target: str,
+    others: Sequence[str],
+    year: str,
+    show_purchases: Callable[[str], None] | None = None,
 ) -> None:
     """장비 상세 창."""
 
@@ -343,6 +349,8 @@ def _open_detail(
             average_chart([ours, *average_rows(beds.equipment_comparison(index, major_code, inst_id))], value_title),
             width="stretch",
         )
+        if show_purchases is not None:
+            show_purchases(major_code)
         st.markdown(f"**{'고른 병원' if target == PICKED else target} 병원별 대수** · {len(members):,}곳")
         _table(hospital_table(ranked), {"순위": 64, "병원": 250, "병상": 76, "대수": 70, "100병상당": 96}, width="stretch")
         sido = st.expander("시도별 평균", on_change="rerun", key=_key("sido", inst_id, major_code))
@@ -438,7 +446,7 @@ def basis_text(index: beds.BedIndex, meta: Mapping[str, str]) -> str:
     )
 
 
-def render(path: Path) -> None:
+def render(path: Path, show_purchases: Callable[[str], None] | None = None) -> None:
     index = _index(str(path))
     if index is None or not index.hospitals:  # holdings 표가 없는 옛 스냅샷
         st.info("병원별 보유 자료가 아직 없습니다. 새 도입 추세 자료를 올리면 보입니다.")
@@ -486,6 +494,6 @@ def render(path: Path) -> None:
             else:
                 picked = _render_average(index, inst_id, target, text)
         if picked:
-            _open_detail(index, picked, inst_id, target, others, year)
+            _open_detail(index, picked, inst_id, target, others, year, show_purchases)
     with st.expander("집계 기준"):
         st.markdown(basis_text(index, meta))
