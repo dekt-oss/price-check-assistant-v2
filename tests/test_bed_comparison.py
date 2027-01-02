@@ -43,10 +43,11 @@ def test_average_leaves_out_ourselves_and_unknown_beds_but_counts_beds_without_t
         "group": "전국", "average": pytest.approx(200 / 531), "per_100_average": pytest.approx(200 / 531),
         "hospitals": 5, "holders": 2,
     }
-    # ±30%: 70 과 130 은 들어가고 131 은 빠진다. 우리를 빼면 4곳이라 평균이 없다.
-    assert groups["비슷한 규모"]["hospitals"] == 4 and groups["비슷한 규모"]["average"] is None
+    # ±30%: 70 과 130 은 들어가고 131 은 빠진다. 그 4곳은 같은 종별과 똑같아 한 줄이고, 4곳이라 평균이 없다.
+    assert set(bc.groups(_index(), "우리")["비슷한 규모"]) == {"경계", "없음1", "없음2", "없음3"}
+    assert groups["같은 종별"]["hospitals"] == 4 and groups["같은 종별"]["average"] is None
     assert groups["같은 시도"]["hospitals"] == 3
-    assert "종합병원" not in groups and list(groups)[:4] == ["같은 종별", "비슷한 규모", "같은 시도", "전국"]
+    assert "종합병원" not in groups and list(groups) == ["같은 종별", "같은 시도", "전국", "상급종합병원", "병원"]
     assert "비슷한 규모" not in _by_group(bc.equipment_comparison(_index(), "MRI", "병상모름"))
 
 
@@ -108,3 +109,13 @@ def test_load_index_reads_holdings_and_handles_an_old_snapshot(tmp_path) -> None
     db.commit()
     db.close()
     assert bc.load_index(path).devices == {"MRI": {"우리": 2}}
+
+
+def test_groups_with_the_same_hospitals_appear_once_in_the_detail() -> None:
+    rows = [
+        {"inst_id": str(n), "inst": f"병원{n}", "kind": "상급종합병원", "sido": "부산", "sigungu": "가", "beds": 500,
+         "major_code": "B1", "major": "장비", "devices": n}
+        for n in range(6)
+    ]
+    found = bc.equipment_comparison(bc.build_index(rows), "B1", "0")
+    assert [s["group"] for s in found if s["hospitals"]] == [bc.SAME_KIND]

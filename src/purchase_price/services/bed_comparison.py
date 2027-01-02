@@ -143,10 +143,17 @@ def picked_comparison(index: BedIndex, inst_id: str, others: Sequence[str]) -> l
 
 
 def equipment_comparison(index: BedIndex, major_code: str, inst_id: str) -> list[dict[str, Any]]:
-    """장비 하나의 묶음별 평균."""
+    """장비 하나의 묶음별 평균. 병원 구성이 똑같은 묶음은 앞의 것만 남긴다."""
 
     held, beds = index.devices.get(major_code, {}), index.hospitals[inst_id]["beds"]
-    return [{"group": name, **_stats(held, members, beds)} for name, members in groups(index, inst_id).items()]
+    out, seen = [], set()
+    for name, members in groups(index, inst_id).items():
+        key = frozenset(members)
+        if key and key in seen:
+            continue
+        seen.add(key)
+        out.append({"group": name, **_stats(held, members, beds)})
+    return out
 
 
 def sido_comparison(index: BedIndex, major_code: str, inst_id: str) -> list[dict[str, Any]]:

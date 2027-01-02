@@ -308,10 +308,12 @@ def _table(rows: list[dict[str, Any]], widths: Mapping[str, int], **kwargs: Any)
     )
 
 
-def _row_table(rows: list[dict[str, Any]], items: Sequence[Mapping[str, Any]], *key: object) -> str | None:
+def _row_table(
+    rows: list[dict[str, Any]], items: Sequence[Mapping[str, Any]], *key: object, widths: Mapping[str, int] | None = None
+) -> str | None:
     """줄을 누를 수 있는 표. 고른 줄의 장비 코드를 돌려준다."""
 
-    event = _table(rows, {"장비": 230}, width="stretch", on_select="rerun", selection_mode="single-row", key=_key("table", *key))
+    event = _table(rows, {"장비": 230, **(widths or {})}, width="stretch", on_select="rerun", selection_mode="single-row", key=_key("table", *key))
     row = compare.selected_row_index(event)
     return items[row]["major_code"] if row is not None and row < len(items) else None
 
@@ -377,7 +379,9 @@ def _render_picked(index: beds.BedIndex, inst_id: str, others: Sequence[str], te
         head = f"{'우리' if key == inst_id else hospital['inst']} ({_size_text(hospital['beds'])})"
         heads.append(head if head not in heads else f"{head} · {hospital['sido']} {hospital['sigungu']}")
     rows = [{"장비": i["major"], **dict(zip(heads, i["counts"], strict=True))} for i in found]
-    return _row_table(rows, found, inst_id, *others, text)
+    # 고른 병원 칸은 「양산부산대학교병원 (1,200병상)」이 다 보이는 폭, 장비·우리 칸은 좁은 화면에서도 같이 보이는 폭. 넘치면 표 안에서 옆으로 민다.
+    widths = {"장비": 150, heads[0]: 120, **dict.fromkeys(heads[1:], 230)}
+    return _row_table(rows, found, inst_id, *others, text, widths=widths)
 
 
 def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str) -> str | None:
@@ -447,7 +451,8 @@ def render(path: Path) -> None:
         return f"{h['inst']} ({h['kind']} · {h['sido']} {h['sigungu']})"
 
     ids = sorted(index.hospitals, key=lambda i: index.hospitals[i]["inst"])
-    c_pick, c_target, c_find = theme.filter_bar("radar_compare").columns([3, 2, 2])
+    bar = theme.filter_bar("radar_compare")
+    c_pick, c_target, c_find = bar.columns([3, 2, 2])
     if st.session_state.get("cmp_inst") not in (None, *index.hospitals):  # 자료가 바뀌어 없어진 병원
         del st.session_state["cmp_inst"]
     st.session_state.setdefault("cmp_inst", default_hospital(index))
@@ -464,7 +469,7 @@ def render(path: Path) -> None:
         st.session_state["cmp_others"] = [
             i for i in st.session_state.get("cmp_others", []) if i in index.hospitals and i != inst_id
         ]
-        others = c_target.multiselect(
+        others = bar.multiselect(
             "비교할 병원", [i for i in ids if i != inst_id], format_func=name,
             max_selections=MAX_PICKED, placeholder=f"최대 {MAX_PICKED}곳", key="cmp_others",
         )
