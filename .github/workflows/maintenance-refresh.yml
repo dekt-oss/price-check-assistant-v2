@@ -19,8 +19,6 @@ on:
       dry_run:
         type: boolean
         default: false
-  push:  # TEMPORARY: branch test (maintenance, dry run). Remove before the PR.
-    branches: [feat/maintenance-auto-refresh]
 
 concurrency:
   group: maintenance-refresh
@@ -60,54 +58,7 @@ jobs:
           last_day=06
           if [ "$SCHEDULE" = "40 18 19-23 1,4,7,10 *" ]; then target=alio; last_day=23; fi
           args=(--target "$target")
-          if [ "$EVENT" = "push" ] || [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           if [ "$EVENT" = "schedule" ] && [ "$(date -u +%d)" -ge "$last_day" ]; then args+=(--final-attempt); fi
           python -m purchase_price.scripts.refresh_maintenance "${args[@]}" | tee summary.json
           { echo '```json'; cat summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-  file-branch-test:  # TEMPORARY: remove before the PR
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    env:
-      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-          cache: pip
-      - run: pip install -e . olefile==0.47
-      - run: |
-          cat > t.py <<'P'
-          import collections, time
-          from pathlib import Path
-          import httpx
-          from purchase_price.config import get_settings
-          from purchase_price.maintenance_refresh import collect as c, state as s
-          w = Path("w"); w.mkdir()
-          st = s.download(get_settings(), w)
-          docs = st.json("doc-text.json", {}); by = collections.defaultdict(list)
-          for u, d in docs.items():
-              by[Path(d["name"]).suffix.lower()].append(u)
-          for ext, urls in sorted(by.items()):
-              for u in urls[:4]:
-                  try:
-                      name, body = c.fetch_file(u); p = w / "a"; p.write_bytes(body)
-                      t = c.parse_file("text", p, name)
-                      print(ext, "same", t == docs[u]["text"], "name", name == docs[u]["name"], len(t), len(docs[u]["text"]), flush=True)
-                  except Exception as e:
-                      print(ext, "ERR", type(e).__name__, flush=True)
-          index, rows = st.json("index.json", []), st.json("contracts.json", [])
-          with httpx.Client(timeout=60, follow_redirects=True) as h:
-              for suffix in (".xlsx", ".xls"):
-                  i = next(x for x in index if x["file"].endswith(suffix))
-                  time.sleep(20)
-                  r = h.get("https://alio.go.kr/download/file.json", params=dict(f=Path(i["file"]).stem.split("_")[-1], d=i["disclosure"]))
-                  p = w / i["file"]; p.write_bytes(r.content)
-                  got = c.parse_file("alio", p, i["name"])
-                  print("alio", suffix, r.status_code, "same", got == [x for x in rows if x["file"] == i["file"]], len(got), flush=True)
-          P
-          python t.py
