@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
 
@@ -81,6 +82,16 @@ def test_immediate_items_skip_body_mentions_and_route_by_group() -> None:
     routed = alerts.route(items, groups)
     assert [i.entry.article_id for i in routed["kakao"]] == ["a"] and [i.entry.article_id for i in routed["sms"]] == ["a"]
     assert [i.entry.article_id for i in routed["email"]] == ["a"]
+
+
+def test_immediate_items_are_ordered_by_publish_time_only() -> None:
+    entries = [
+        replace(_entry("none", "부산백병원 시각 없음", ("부산백병원",), "bosa.co.kr"), published_at=None),
+        _entry("old", "부산백병원 전문지", ("부산백병원",), "bosa.co.kr", hours=5),
+        _entry("new", "부산백병원 일반지", ("부산백병원",), "a.kr", hours=1),
+    ]
+    items = alerts.immediate_items({"부산백병원": entries}, _groups(), radar.load_source_tiers())
+    assert [i.entry.article_id for i in items] == ["new", "old", "none"]
 
 
 def _items() -> list[alerts.AlertItem]:

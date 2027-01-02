@@ -244,7 +244,7 @@ def test_browser_marks_are_loaded_before_anything_is_written(stored_list, monkey
 
     assert "★ 담은 기사 1" in _option_texts(app)
     assert len(_rows(app)) == 2  # 저장된 관심없음 기사도 보인다
-    assert sent[-1] == browser
+    assert sent[-1] == {}  # 불러온 값은 다시 쓰지 않는다
 
 
 def test_star_puts_the_article_in_the_kept_list_and_is_saved(stored_list, monkeypatch) -> None:
@@ -277,6 +277,19 @@ def test_star_chosen_before_the_browser_answers_wins(stored_list, monkeypatch) -
     _deliver(app)
 
     assert sent[-1] == {"a": radar.STATUS_IMPORTANT}
+
+
+def test_only_clicked_marks_are_written_back(stored_list, monkeypatch) -> None:
+    browser = {"a": radar.STATUS_IMPORTANT}
+    sent = _fake_browser(monkeypatch, browser)
+    _write_entries(stored_list, ("a", "부산백병원 가", 1), ("b", "부산백병원 나", 2))
+    app = _run()
+    _deliver(app)
+    _pick(app, "백병원")
+
+    app.button(key="news_star_b").click().run()
+
+    assert sent[-1] == {"b": radar.STATUS_IMPORTANT}  # 다른 탭에서 취소한 a 의 별표를 되살리지 않는다
 
 
 def test_loaded_drops_unknown_browser_values(monkeypatch) -> None:

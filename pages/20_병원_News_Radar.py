@@ -78,6 +78,7 @@ TOPIC_NAMES = tuple(topic for topic, _ in radar.TOPIC_GROUPS)
 BOX_SIZE = 5
 PAGE_SIZE = 30
 SESSION_STATUSES_KEY = "news_radar_session_statuses"
+CLICKED_STATUSES_KEY = "news_radar_clicked_statuses"  # 직접 누른 것만 브라우저에 쓴다(불러온 값은 안 쓴다)
 MARKS_READY_KEY = "news_marks_ready"  # 브라우저 값을 받은 뒤에만 브라우저에 쓴다
 INDEX_CACHE_SECONDS = 300
 SCAN_COOLDOWN = timedelta(minutes=5)
@@ -209,6 +210,7 @@ def _toggle_star(entry_id: str) -> None:
     status = radar.STATUS_NEW if current == radar.STATUS_IMPORTANT else radar.STATUS_IMPORTANT
     _state().set_status(entry_id, status)
     _session_statuses()[entry_id] = status
+    st.session_state.setdefault(CLICKED_STATUSES_KEY, {})[entry_id] = status
 
 
 def _open_topic(topic: str) -> None:
@@ -474,4 +476,4 @@ if subscriber_store is not None:
                 st.success("신청을 받았습니다. 확인 메일은 2시간마다 보냅니다(밤 10시 뒤 신청은 다음 날 아침 6시쯤). 메일 속 링크를 눌러 주세요.")
 
 # 맨 끝에서 조건 없이 단다. 브라우저 값을 받기 전에는 None 을 보내 덮어쓰지 않는다.
-news_marks.sync(_session_statuses() if st.session_state.get(MARKS_READY_KEY) else None, _load_marks)
+news_marks.sync(st.session_state.get(CLICKED_STATUSES_KEY, {}) if st.session_state.get(MARKS_READY_KEY) else None, _load_marks)
