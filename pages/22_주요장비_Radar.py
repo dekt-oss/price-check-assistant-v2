@@ -29,8 +29,8 @@ _RUNTIME_MARKERS = (
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
     ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V5"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V4"),
-    ("purchase_price.services.bed_comparison", "BED_COMPARISON_V2"),
-    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V5"),
+    ("purchase_price.services.bed_comparison", "BED_COMPARISON_V3"),
+    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V6"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -421,7 +421,8 @@ _dialog_opened = [False]  # 한 번의 실행에서 st.dialog 는 하나만 연�
 _TAB_VALUES = (
     "feed_period", "feed_text", "feed_awarded", "feed_categories", "feed_institutions",
     "trends_major", "trends_kinds", "trends_sort",
-    "cmp_inst", "cmp_target", "cmp_others", "cmp_find", "cmp_sort", "cmp_show_all",
+    "cmp_inst", "cmp_target", "cmp_field", "cmp_others", "cmp_find", "cmp_view", "cmp_order", "cmp_rare", "cmp_picked_view",
+    "cmp_show_all",
 )
 _TAB_VALUE_PREFIXES = ("trends_minor::",)
 
