@@ -88,9 +88,9 @@ NEWS_LIST_CSS = """
 def article_row_html(
     entry: radar.NewsEntry, info: radar.RankedEntry | None, keywords: Iterable[radar.Keyword] = ()
 ) -> str:
-    """최신 기사 한 줄: 제목(원문 링크, 관심 키워드만 굵게)과 그 아래 작은 출처. 보도 시각은 마우스를 올리면 보인다."""
+    """최신 기사 한 줄: 제목(원문 링크, 관심 키워드만 굵게)과 그 아래 작은 출처·보도 시각."""
 
-    facts = [entry.source_domain or NO_SOURCE]
+    facts = [entry.source_domain or NO_SOURCE, radar.seoul_time_text(entry.published_at)]
     if info and not info.relevant:
         facts.append("제목에 키워드 없음")
     new = entry.status == radar.STATUS_NEW
@@ -100,7 +100,7 @@ def article_row_html(
             f' · <a class="nb-small" href="{esc(entry.naver_link)}" target="_blank" rel="noopener noreferrer">네이버에서 보기</a>'
         )
     return (
-        f'<div class="nb-art{"" if new else " nb-read"}" title="보도 {esc(radar.seoul_time_text(entry.published_at))}">'
+        f'<div class="nb-art{"" if new else " nb-read"}">'
         f'{_link(entry.title, entry.url, keywords)}'
         f'<div>{"<b>NEW</b> · " if new else ""}{esc(" · ".join(facts))}{naver}</div></div>'
     )

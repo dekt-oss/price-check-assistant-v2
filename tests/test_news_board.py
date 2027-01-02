@@ -75,8 +75,8 @@ def test_article_row_keeps_source_time_new_badge_and_escapes_text() -> None:
     row = nb.article_row_html(new_entry, radar.RankedEntry(new_entry, False, (), None, 9), [kw])
     assert "<script>" not in row and "&lt;script&gt;<b>제목</b>" in row
     assert "javascript:" not in row
-    assert 'title="보도 12-25 11:00"' in row
-    assert "<b>NEW</b> · s1.kr · 제목에 키워드 없음" in row
+    assert row.count("12-25 11:00") == 1
+    assert "<b>NEW</b> · s1.kr · 12-25 11:00 · 제목에 키워드 없음" in row
     assert 'href="https://n.news.naver.com/1"' in row and "네이버에서 보기" in row
     assert "점수" not in row and "9점" not in row
 
@@ -85,6 +85,11 @@ def test_article_row_marks_read_without_new_badge() -> None:
     read_entry = entry(2, "읽은 기사", 2, status=radar.STATUS_READ)
     row = nb.article_row_html(read_entry, radar.RankedEntry(read_entry, True, ("k",), None, 3))
     assert "nb-read" in row and "<b>NEW</b>" not in row and "제목에 키워드 없음" not in row
+
+
+def test_article_row_says_when_time_is_unknown() -> None:
+    row = nb.article_row_html(entry(3, "시각 없는 기사", 1, published=False), None)
+    assert "s3.kr · 시간 확인 안 됨" in row
 
 
 def test_removed_issue_and_board_helpers_are_gone_and_css_is_trimmed() -> None:
