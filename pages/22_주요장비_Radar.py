@@ -269,6 +269,7 @@ def _show_compare_purchases(trends_path: Path, major_code: str) -> None:
         st.write("구성과 수량이 달라 금액을 그대로 비교할 수 없습니다.")
 
     if delivery_failed:
+        _load_deliveries.clear()
         st.warning(f"납품 자료를 불러오지 못했습니다 ({delivery_failed}).")
     if named:
         st.markdown(f"**모델이 적힌 납품 {len(named):,}건** (작년·올해)")
@@ -309,6 +310,7 @@ def _show_compare_purchases(trends_path: Path, major_code: str) -> None:
         _render_unnamed_table(unnamed)
 
     if notice_failed or not purchases:
+        _load.clear()
         st.warning("입찰·낙찰 공고를 모두 불러오지 못했습니다.")
     if notices:
         st.markdown(f"**입찰·낙찰 공고 {len(notices):,}건**")

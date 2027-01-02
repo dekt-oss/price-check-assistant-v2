@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 
 from purchase_price.services import equipment_trends as trends
 from purchase_price.ui import equipment_compare as compare
@@ -407,39 +408,14 @@ def _open_compare_detail(page: Path, monkeypatch, major_code: str = "B301"):
     return app
 
 
-def test_compare_detail_dialog_shows_purchases_for_linked_unlinked_unavailable_and_empty(
-    monkeypatch, tmp_path: Path
-) -> None:
+def _link_compare_purchases(monkeypatch, db_path: Path) -> dict:
     import streamlit as st
 
     from purchase_price.services import purchase_deliveries, track_b_model_stats
     from purchase_price.services import purchase_notices as hp
     from purchase_price.services import track_b_hospital_index as hospital_index
-    from purchase_price.ui import award_history, model_links
+    from purchase_price.ui import award_history
 
-    monkeypatch.setenv("PUBLIC_APP_URL", "https://example.test/")
-    page, db_path = _radar_fixture(monkeypatch, tmp_path)
-
-    # 자료를 못 읽은 경우(index_path is None)
-    app = _open_compare_detail(page, monkeypatch)
-    assert "구매 기록을 불러오지 못했습니다." in [w.value for w in app.warning]
-    assert not any("나라장터 분류와 확실하게 이어지지 않아" in m.value for m in app.markdown)
-
-    # 자료는 읽었지만 장비가 이어지지 않은 경우
-    monkeypatch.setattr(hospital_index, "hospital_snapshot", lambda *_: (db_path, {}))
-    monkeypatch.setattr(track_b_model_stats, "read_model_stats", lambda *_a, **_k: [])
-    monkeypatch.setattr(purchase_deliveries, "equipment_codes", lambda *_: {})
-    st.cache_data.clear()
-    st.cache_resource.clear()
-    app = _open_compare_detail(page, monkeypatch)
-    assert any(
-        "이 장비는 나라장터 분류와 확실하게 이어지지 않아 구매 기록을 보이지 않습니다. 다른 장비의 가격이 섞일 수 있습니다."
-        in m.value
-        for m in app.markdown
-    )
-    assert "구매 기록을 불러오지 못했습니다." not in [w.value for w in app.warning]
-
-    # 이어진 장비: 세 표와 가격 보기 링크
     named_row = {
         "date": "2026-11-01",
         "institution": "서울대학교병원",
@@ -490,19 +466,61 @@ def test_compare_detail_dialog_shows_purchases_for_linked_unlinked_unavailable_a
         "category": "equipment",
         "url": "https://www.g2b.go.kr/n1",
     }
+    monkeypatch.setattr(hospital_index, "hospital_snapshot", lambda *_: (db_path, {}))
+    monkeypatch.setattr(track_b_model_stats, "read_model_stats", lambda *_a, **_k: [])
     monkeypatch.setattr(
         purchase_deliveries, "equipment_codes", lambda *_: {"자기공명영상진단기": {"detail_code": "4220160101"}}
     )
     monkeypatch.setattr(
         purchase_deliveries,
         "load_deliveries",
-        lambda *_a, **_k: ([named_row, {**named_row, "detail_code": "9999999999", "model_name": "OTHER"}], "2026-12-30"),
+        lambda *_a, **_k: (
+            [named_row, {**named_row, "detail_code": "9999999999", "model_name": "OTHER"}],
+            "2026-12-30",
+        ),
     )
     monkeypatch.setattr(purchase_deliveries, "unnamed_deliveries", lambda *_: [unnamed_older, unnamed_newer])
     monkeypatch.setattr(award_history, "snapshot_path", lambda: Path("award.sqlite"))
     monkeypatch.setattr(hp, "read_history", lambda *_: [notice_row])
     st.cache_data.clear()
     st.cache_resource.clear()
+    return notice_row
+
+
+def test_compare_detail_dialog_shows_purchases_for_linked_unlinked_unavailable_and_empty(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import streamlit as st
+
+    from purchase_price.services import purchase_deliveries, track_b_model_stats
+    from purchase_price.services import purchase_notices as hp
+    from purchase_price.services import track_b_hospital_index as hospital_index
+    from purchase_price.ui import model_links
+
+    monkeypatch.setenv("PUBLIC_APP_URL", "https://example.test/")
+    page, db_path = _radar_fixture(monkeypatch, tmp_path)
+
+    # 자료를 못 읽은 경우(index_path is None)
+    app = _open_compare_detail(page, monkeypatch)
+    assert "구매 기록을 불러오지 못했습니다." in [w.value for w in app.warning]
+    assert not any("나라장터 분류와 확실하게 이어지지 않아" in m.value for m in app.markdown)
+
+    # 자료는 읽었지만 장비가 이어지지 않은 경우
+    monkeypatch.setattr(hospital_index, "hospital_snapshot", lambda *_: (db_path, {}))
+    monkeypatch.setattr(track_b_model_stats, "read_model_stats", lambda *_a, **_k: [])
+    monkeypatch.setattr(purchase_deliveries, "equipment_codes", lambda *_: {})
+    st.cache_data.clear()
+    st.cache_resource.clear()
+    app = _open_compare_detail(page, monkeypatch)
+    assert any(
+        "이 장비는 나라장터 분류와 확실하게 이어지지 않아 구매 기록을 보이지 않습니다. 다른 장비의 가격이 섞일 수 있습니다."
+        in m.value
+        for m in app.markdown
+    )
+    assert "구매 기록을 불러오지 못했습니다." not in [w.value for w in app.warning]
+
+    # 이어진 장비: 세 표와 가격 보기 링크
+    notice_row = _link_compare_purchases(monkeypatch, db_path)
     app = _open_compare_detail(page, monkeypatch)
     assert not app.warning
     text = " ".join(m.value for m in app.markdown)
@@ -537,5 +555,57 @@ def test_compare_detail_dialog_shows_purchases_for_linked_unlinked_unavailable_a
     assert "모델이 적힌 납품" not in text
     assert "모델이 안 적힌 납품" not in text
     assert "입찰·낙찰 공고 0건" not in text
+    st.cache_data.clear()
+    st.cache_resource.clear()
+
+
+@pytest.mark.parametrize(
+    ("failing", "expected_warning"),
+    [
+        ("delivery", "납품 자료를 불러오지 못했습니다 (납품 자료(RuntimeError))."),
+        ("unnamed", "모델 미기재 납품을 불러오지 못했습니다 (RuntimeError)."),
+        ("notice", "입찰·낙찰 공고를 모두 불러오지 못했습니다."),
+    ],
+)
+def test_compare_detail_dialog_does_not_cache_purchase_failures(
+    monkeypatch, tmp_path: Path, failing: str, expected_warning: str
+) -> None:
+    import streamlit as st
+
+    from purchase_price.services import purchase_deliveries
+    from purchase_price.services import purchase_notices as hp
+
+    page, db_path = _radar_fixture(monkeypatch, tmp_path)
+    notice_row = _link_compare_purchases(monkeypatch, db_path)
+    calls = {"delivery": 0, "unnamed": 0, "notice": 0}
+
+    def _deliveries(*_a, **_k):
+        calls["delivery"] += 1
+        if failing == "delivery":
+            raise RuntimeError("boom")
+        return [], "2026-12-30"
+
+    def _unnamed(*_a):
+        calls["unnamed"] += 1
+        if failing == "unnamed":
+            raise RuntimeError("boom")
+        return []
+
+    def _history(*_a):
+        calls["notice"] += 1
+        if failing == "notice":
+            raise RuntimeError("boom")
+        return [{**notice_row, "detail_code": "9999999999"}]
+
+    monkeypatch.setattr(purchase_deliveries, "load_deliveries", _deliveries)
+    monkeypatch.setattr(purchase_deliveries, "unnamed_deliveries", _unnamed)
+    monkeypatch.setattr(hp, "read_history", _history)
+
+    for expected_rerun in (1, 2):
+        app = _open_compare_detail(page, monkeypatch)
+        assert [w.value for w in app.warning] == [expected_warning]
+        assert not any("찾은 기록이 없습니다" in m.value for m in app.markdown)
+        assert calls["delivery"] == (expected_rerun if failing == "delivery" else 1)
+        assert calls["notice"] == (expected_rerun if failing == "notice" else 1)
     st.cache_data.clear()
     st.cache_resource.clear()
