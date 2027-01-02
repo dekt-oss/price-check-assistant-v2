@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,7 @@ from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import theme
 from purchase_price.ui.number_columns import number_column_config
 
-BED_COMPARE_VIEW_V6 = True
+BED_COMPARE_VIEW_V7 = True
 
 PICKED = "병원 직접 고르기"
 DEFAULT_HOSPITAL = "인제대학교부산백병원"
@@ -419,7 +419,7 @@ def _go_trends(major_code: str) -> None:
 
 def _open_detail(
     index: beds.BedIndex, major_code: str, inst_id: str, target: str, others: Sequence[str], year: str,
-    has_trend: bool,
+    has_trend: bool, show_purchases: Callable[[str], None] | None = None,
 ) -> None:
     """장비 상세 창."""
 
@@ -460,6 +460,8 @@ def _open_detail(
             average_chart([ours, *average_rows(beds.equipment_comparison(index, major_code, inst_id))], value_title),
             width="stretch",
         )
+        if show_purchases is not None:
+            show_purchases(major_code)
         st.markdown(f"**{'고른 병원' if target == PICKED else target} 병원별 대수** · {len(members):,}곳")
         _table(hospital_table(ranked), {"순위": 64, "병원": 250, "병상": 76, "대수": 70, "100병상당": 96}, width="stretch")
         sido = st.expander("시도별 평균", on_change="rerun", key=_key("sido", inst_id, major_code))
@@ -611,7 +613,7 @@ def _put_peers(ids: Sequence[str]) -> None:
     st.session_state["cmp_others"] = list(ids)
 
 
-def render(path: Path) -> None:
+def render(path: Path, show_purchases: Callable[[str], None] | None = None) -> None:
     index = _index(str(path))
     if index is None or not index.hospitals:  # holdings 표가 없는 옛 스냅샷
         st.info("병원별 보유 자료가 아직 없습니다. 새 도입 추세 자료를 올리면 보입니다.")
@@ -671,6 +673,7 @@ def render(path: Path) -> None:
             else:
                 picked = _render_average(index, inst_id, target, text, field)
         if picked:
-            _open_detail(index, picked, inst_id, target, others, year, picked in _trend_majors(str(path)))
+            has_trend = picked in _trend_majors(str(path))
+            _open_detail(index, picked, inst_id, target, others, year, has_trend, show_purchases)
     with st.expander("집계 기준"):
         st.markdown(basis_text(index, meta, bool(inst_id) and not index.hospitals[inst_id]["beds"]))

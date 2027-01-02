@@ -136,6 +136,29 @@ def test_detail_dialog_lists_our_hospital_first_and_builds_sido_only_when_open(m
     assert "시도별 평균" in [e.label for e in app.expander]
 
 
+def test_show_purchases_runs_once_with_major_code_only_when_detail_dialog_opens(monkeypatch) -> None:
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    calls: list[str] = []
+    st.cache_resource.clear()
+    monkeypatch.setattr(bc, "load_index", lambda _path: bc.build_index(_rows()))
+    monkeypatch.setattr(view.trends, "meta", lambda _path: {"holdings_year": "2025"})
+    monkeypatch.setattr(view.trends, "majors", lambda _path: {"MRI": "MRI"})
+    monkeypatch.setattr(view, "_test_calls", calls, raising=False)
+    script = (
+        "from pathlib import Path\n"
+        "from purchase_price.ui import bed_compare_view as v\n"
+        "v.render(Path('x'), show_purchases=v._test_calls.append)"
+    )
+    app = AppTest.from_string(script, default_timeout=30).run()
+    assert not app.exception and calls == []
+
+    monkeypatch.setattr(view.compare, "selected_value", lambda *_: "MRI")
+    app = AppTest.from_string(script, default_timeout=30).run()
+    assert not app.exception and calls == ["MRI"]
+
+
 def test_the_compare_tab_never_reads_trade_data(monkeypatch) -> None:
     from purchase_price.services import (
         purchase_deliveries,
