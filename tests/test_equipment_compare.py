@@ -84,6 +84,15 @@ def _assert_rows_line_up_and_whole_row_clicks(spec: dict) -> None:
     assert hit["x"] == {"value": 0} and hit["x2"] == {"value": "width"}
 
 
+def test_dumbbell_narrow_width_keeps_a_forward_range() -> None:
+    row = {"model": "Vida", "start": 1000, "end": 1234, "delta": 234, "label": "1,234대 (+234)"}
+    spec = compare.trend_dumbbell_chart([row], first_year=2023, last_year=2025).to_dict()
+    start, end = spec["layer"][1]["encoding"]["x"]["scale"]["range"]
+    assert start["expr"] == "width < 480 ? 10 : 190" and end["expr"] == "width - 100"
+    assert eval(end["expr"], {"width": 310}) > 10
+    assert spec["layer"][-1]["mark"]["size"]["expr"] == "width < 480 ? 50 : 34"
+
+
 def test_unnamed_and_notice_tables_keep_the_source_text() -> None:
     delivery = {
         "date": "2026-10-15", "institution": "국군수도병원", "unit_price": 3_172_000_000, "quantity": 1, "unit": "대",
