@@ -15,6 +15,11 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+# theme 은 가벼운 모듈이다: 아래 무거운 import 가 도는 동안에도 「불러오는 중」이 보이게 먼저 넣는다.
+from purchase_price.ui import theme
+
+st.html(theme.LOADING_CSS)
+
 # 재시작 없는 배포: Home.py 가 옛 ui.equipment_radar 를 먼저 읽어 두므로, 표식이 없는 옛 모듈은 의존 순서대로 다시 읽는다.
 _RUNTIME_MARKERS = (
     ("purchase_price.services.equipment_radar", "EMPTY_POINTER_IS_ERROR_V1"),
@@ -30,8 +35,8 @@ _RUNTIME_MARKERS = (
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
     ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V5"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V4"),
-    ("purchase_price.services.bed_comparison", "BED_COMPARISON_V2"),
-    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V5"),
+    ("purchase_price.services.bed_comparison", "BED_COMPARISON_V3"),
+    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V6"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -52,7 +57,7 @@ from purchase_price.services import (
     track_b_model_stats,
 )
 from purchase_price.ui import award_history as award_history_view
-from purchase_price.ui import bed_compare_view, model_links, theme
+from purchase_price.ui import bed_compare_view, model_links
 from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import equipment_radar as view
 from purchase_price.ui.number_columns import number_column_config
@@ -422,7 +427,8 @@ _dialog_opened = [False]  # 한 번의 실행에서 st.dialog 는 하나만 연�
 _TAB_VALUES = (
     "feed_period", "feed_text", "feed_awarded", "feed_categories", "feed_institutions",
     "trends_major", "trends_kinds", "trends_sort",
-    "cmp_inst", "cmp_target", "cmp_others", "cmp_find", "cmp_sort", "cmp_show_all",
+    "cmp_inst", "cmp_target", "cmp_field", "cmp_others", "cmp_find", "cmp_view", "cmp_order", "cmp_rare", "cmp_picked_view",
+    "cmp_show_all",
 )
 _TAB_VALUE_PREFIXES = ("trends_minor::",)
 

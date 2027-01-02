@@ -20,7 +20,7 @@ from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import theme
 from purchase_price.ui.number_columns import number_column_config
 
-BED_COMPARE_VIEW_V5 = True
+BED_COMPARE_VIEW_V6 = True
 
 PICKED = "병원 직접 고르기"
 DEFAULT_HOSPITAL = "인제대학교부산백병원"
@@ -29,9 +29,14 @@ FEW_TEXT = f"비교 병원 {beds.MIN_HOSPITALS}곳 미만"
 PER_HOSPITAL = "병원당 평균"
 DEFAULT_ROWS = 15
 RATIO_LIMIT = 200  # 그림의 오른쪽 끝 = 평균의 2배
+SAME_DIFF = 0.05  # 차이가 이보다 작으면 「같음」
+TREND_TAB = "도입 추세"  # pages/22 의 탭 이름
+NARROW = 640  # 그림 폭이 이보다 좁으면 이름을 윗줄에 두고 숫자를 두 줄로 쌓는다(네 칸을 나란히 두면 눈금 자리가 없다)
 _ROUND = "compare_round"
 _HEAD = 26  # 그림 맨 위 눈금·칸 제목 줄 높이
 _ROW = 34
+_TALL = 56  # 좁은 폭의 비교 그림 한 줄: 이름, 그림·우리·평균, 차이·보유 병원
+_SPREAD = 56  # 상세 창 분포 그림의 높이(눈금 제외): 위는 평균 글자, 아래는 점
 
 
 def count_text(value: float | None) -> str:
@@ -48,6 +53,15 @@ def mine_text(devices: int) -> str:
     return f"{devices:,}대" if devices else "없음"
 
 
+def diff_text(devices: int, average: float | None) -> str:
+    if average is None:
+        return "—"
+    difference = devices - average
+    if abs(difference) < SAME_DIFF:
+        return "같음"
+    return f"{'+' if difference > 0 else '−'}{abs(difference):,.1f}대"
+
+
 def default_hospital(index: beds.BedIndex) -> str | None:
     return next(
         (key for key, h in index.hospitals.items() if h["inst"].replace(" ", "") == DEFAULT_HOSPITAL), None
@@ -62,27 +76,34 @@ def targets(hospital: Mapping[str, Any] | None) -> list[str]:
 
 
 def ratio_rows(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """점 그림의 줄. 점 위치 = 우리 ÷ 평균 × 100. 평균이 0이면 점이 없고, 2배를 넘으면 화살표."""
+    """비교 그림의 줄. 점 위치 = 우리 ÷ 평균 × 100, 막대는 평균(100)에서 점까지. 2배를 넘으면 오른쪽 끝까지와 화살표,
+    평균이 0인데 우리가 가졌으면 화살표만."""
 
     rows = []
     for item in items:
-        average = item["average"]
-        ratio = item["devices"] / average * 100 if average else None
-        over = ratio is not None and ratio > RATIO_LIMIT
+        average, devices = item["average"], item["devices"]
+        ratio = devices / average * 100 if average else None
+        over = (ratio is not None and ratio > RATIO_LIMIT) or (average == 0 and devices > 0)
         rows.append({
             "major_code": item["major_code"],
             "major": item["major"],
             "dot": None if over else ratio,
+            "bar": None if ratio is None else min(ratio, RATIO_LIMIT),
             "over": "▶" if over else "",
-            "mine_text": mine_text(item["devices"]),
+            "mine_text": mine_text(devices),
             "average_text": count_text(average),
+            "diff_text": diff_text(devices, average),
             "holders_text": f"{item['holders']:,}/{item['hospitals']:,}곳",
         })
     return rows
 
 
-def _at(narrow: int, wide: int) -> alt.ExprRef:
-    return alt.ExprRef(f"width < 480 ? width - {narrow} : width - {wide}")
+def _at(narrow: int, wide: int, limit: int = 480) -> alt.ExprRef:
+    return alt.ExprRef(f"width < {limit} ? width - {narrow} : width - {wide}")
+
+
+def _by_width(narrow: object, wide: object) -> alt.ExprRef:
+    return alt.ExprRef(f"width < {NARROW} ? {narrow} : {wide}")
 
 
 def _chart_parts(
@@ -94,23 +115,30 @@ def _chart_parts(
     *,
     left: tuple[int, int],
     end: alt.ExprRef,
+    limit: int = 480,
+    tall: int = _ROW,
+    name_dy: Any = 0,
+    name_limit: alt.ExprRef | None = None,
 ) -> dict[str, Any]:
     """두 그림이 같이 쓰는 틀: 왼쪽 이름, 가운데 눈금, 오른쪽 숫자 칸, 줄 전체를 덮는 투명 막대.
 
-    ``heads`` 는 (칸 제목, 오른쪽 끝 x, 세로 밀기), ``left`` 는 (좁은 폭, 넓은 폭)의 눈금 시작점."""
+    ``heads`` 는 (칸 제목, 오른쪽 끝 x, 세로 밀기), ``left`` 는 (좁은 폭, 넓은 폭)의 눈금 시작점,
+    ``limit`` 은 좁은 폭의 경계, ``tall`` 은 좁은 폭의 줄 높이."""
 
     frame = frame.assign(_start=0.0, _end=float(domain_max))
     bottom = _HEAD + len(frame) * _ROW
+    stretched = alt.ExprRef(f"width < {limit} ? {_HEAD + len(frame) * tall} : {bottom}")
     x_scale = alt.Scale(
-        domain=[0, domain_max], nice=False, range=[alt.ExprRef(f"width < 480 ? {left[0]} : {left[1]}"), end]
+        domain=[0, domain_max], nice=False, range=[alt.ExprRef(f"width < {limit} ? {left[0]} : {left[1]}"), end]
     )
-    y_scale = alt.Scale(range=[_HEAD, bottom])
+    y_scale = alt.Scale(range=[_HEAD, stretched])
     y = alt.Y(f"{key}:N", sort=list(frame[key]), title=None, axis=None, scale=y_scale)
     line = alt.Y(f"{key}:N", sort=list(frame[key]), title=None, axis=None, scale=y_scale, bandPosition=1)
     base = alt.Chart(frame).encode(y=y)
 
     def text(field: str, x: Any, align: str = "right", **mark: Any) -> alt.Chart:
-        return base.mark_text(align=align, fontSize=13, color=theme.TEXT, **mark).encode(x=x, text=f"{field}:N")
+        style = {"fontSize": 13, "color": theme.TEXT, **mark}
+        return base.mark_text(align=align, **style).encode(x=x, text=f"{field}:N")
 
     head = [
         alt.Chart(pd.DataFrame([{"_": 0}]))
@@ -118,15 +146,24 @@ def _chart_parts(
         .encode(x=alt.value(at), y=alt.value(12))
         for title, at, dy in heads
     ]
+    def label(**mark: Any) -> alt.Chart:
+        return text(
+            name, alt.value(0), "left", fontWeight=600, dy=name_dy,
+            limit=name_limit or alt.ExprRef(f"width < {limit} ? {left[0] - 6} : {left[1] - 6}"), **mark,
+        )
+
     return {
+        "label": label,
         "x_scale": x_scale,
         "base": base,
         "bottom": bottom,
+        "end": stretched,
+        "row": alt.ExprRef(f"width < {limit} ? {tall} : {_ROW}"),
         "text": text,
         "back": [
             alt.Chart(frame).mark_rule(color=theme.BORDER).encode(y=line, x=alt.value(0), x2=alt.value("width")),
             *head,
-            text(name, alt.value(0), "left", fontWeight=600, limit=alt.ExprRef(f"width < 480 ? {left[0] - 6} : {left[1] - 6}")),
+            label(),
         ],
     }
 
@@ -134,11 +171,16 @@ def _chart_parts(
 def _finish(layers: Sequence[alt.Chart], parts: Mapping[str, Any], key: str, tooltip: Sequence[Any]) -> alt.LayerChart:
     hit = (
         parts["base"]
-        .mark_bar(size=_ROW, opacity=0, cursor="pointer")
+        .mark_bar(size=parts["row"], opacity=0, cursor="pointer")
         .encode(x=alt.value(0), x2=alt.value("width"), tooltip=list(tooltip))
         .add_params(alt.selection_point(name="pick", fields=[key], on="click", empty=False, toggle=False))
     )
-    return alt.layer(*layers, hit).properties(height=parts["bottom"] + 4).configure_view(stroke=None)
+    # fit-x: 높이는 넓은 폭 기준이고, 좁은 폭에서 줄이 늘어나면 그림이 그만큼 아래로 자란다.
+    return (
+        alt.layer(*layers, hit)
+        .properties(height=parts["bottom"] + 4, autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
+        .configure_view(stroke=None)
+    )
 
 
 def _ticks(values: Sequence[tuple[float, str]], x_scale: alt.Scale) -> alt.Chart:
@@ -150,45 +192,89 @@ def _ticks(values: Sequence[tuple[float, str]], x_scale: alt.Scale) -> alt.Chart
 
 
 def ratio_chart(rows: Sequence[Mapping[str, Any]], size: int | None) -> alt.LayerChart:
-    """평균을 가운데 점선으로 놓은 점 그림. ``size`` 는 고른 병원 병상 수(모르면 None)."""
+    """평균을 가운데 점선으로 놓은 비교 그림. ``size`` 는 고른 병원 병상 수(모르면 None)."""
 
-    average = (
-        alt.ExprRef(f"width < 480 ? '환산 평균' : '{size:,}병상 환산 평균'") if size else PER_HOSPITAL
-    )
-    # 좁은 폭에서는 환산 평균과 보유 병원을 한 칸에 두 줄로 쌓는다. 세 칸을 나란히 두면 점 눈금 자리가 남지 않는다.
-    at_mine, at_average, at_holders = _at(92, 224), _at(4, 96), _at(4, 4)
-    upper, lower = alt.ExprRef("width < 480 ? -7 : 0"), alt.ExprRef("width < 480 ? 7 : 0")
+    average = _by_width("'환산 평균'", f"'{size:,}병상 환산 평균'") if size else PER_HOSPITAL
+    # 좁은 폭: 「우리」 아래에 차이, 「환산 평균」 아래에 보유 병원.
+    at_mine, at_diff = _at(82, 290, NARROW), _at(82, 88, NARROW)
+    at_average, at_holders = _at(14, 164, NARROW), _at(14, 14, NARROW)
+    head_up, head_down = _by_width(-7, 0), _by_width(7, 0)
+    first, second = _by_width(0, 0), _by_width(17, 0)
+    faded = {"fontSize": _by_width(12, 13), "color": _by_width(f"'{theme.MUTED}'", f"'{theme.TEXT}'")}
     parts = _chart_parts(
         pd.DataFrame(rows), "major_code", "major", RATIO_LIMIT,
-        (("우리", at_mine, 0), (average, at_average, upper), ("보유 병원", at_holders, lower)),
-        left=(98, 176), end=_at(140, 280),
+        (("우리", at_mine, head_up), ("차이", at_diff, head_down), (average, at_average, head_up),
+         ("보유 병원", at_holders, head_down)),
+        left=(8, 196), end=_at(152, 350, NARROW), limit=NARROW, tall=_TALL,
+        name_dy=_by_width(-18, 0), name_limit=_by_width("width - 14", 190),
     )
     base, text, x_scale = parts["base"], parts["text"], parts["x_scale"]
     edge = alt.X("_end:Q", scale=x_scale, title=None, axis=None)
     reference = (
         alt.Chart(pd.DataFrame([{"v": 100}]))
         .mark_rule(color=theme.PRIMARY, strokeDash=[3, 3])
-        .encode(x=alt.X("v:Q", scale=x_scale, title=None, axis=None), y=alt.value(_HEAD), y2=alt.value(parts["bottom"]))
+        .encode(x=alt.X("v:Q", scale=x_scale, title=None, axis=None), y=alt.value(_HEAD), y2=alt.value(parts["end"]))
     )
     layers = [
-        *parts["back"],
+        *parts["back"][:-1],  # 이름은 점선보다 위에 그린다: 좁은 폭에서는 점선이 이름 줄을 지난다
         _ticks([(0, "0"), (100, "평균"), (RATIO_LIMIT, "2배")], x_scale),
         base.mark_rule(color=compare.PEER_COLOR).encode(x=alt.X("_start:Q", scale=x_scale, title=None, axis=None), x2="_end:Q"),
         reference,
+        parts["label"](stroke=theme.SURFACE, strokeWidth=5),
+        parts["back"][-1],
+        base.transform_filter("isValid(datum.bar)")
+        .mark_bar(size=8, color=theme.PRIMARY, opacity=0.55)
+        .encode(x=alt.X("bar:Q", scale=x_scale, title=None, axis=None), x2=alt.X2Datum(100)),
         base.transform_filter("isValid(datum.dot)")
         .mark_point(size=110, filled=True, color=theme.PRIMARY, opacity=1)
         .encode(x=alt.X("dot:Q", scale=x_scale, title=None, axis=None)),
         base.mark_text(align="right", fontSize=13, fontWeight=700, color=theme.PRIMARY).encode(x=edge, text="over:N"),
-        text("mine_text", alt.value(at_mine), fontWeight=700),
-        text("average_text", alt.value(at_average), dy=upper),
-        text("holders_text", alt.value(at_holders), dy=lower),
+        text("mine_text", alt.value(at_mine), fontWeight=700, dy=first),
+        text("average_text", alt.value(at_average), dy=first),
+        text("diff_text", alt.value(at_diff), dy=second, **faded),
+        text("holders_text", alt.value(at_holders), dy=second, **faded),
+        base.mark_text(text="›", align="right", fontSize=18, color=theme.MUTED).encode(x=alt.value(alt.ExprRef("width"))),
     ]
     return _finish(layers, parts, "major_code", [
         alt.Tooltip("major:N", title="장비"),
         alt.Tooltip("mine_text:N", title="우리"),
         alt.Tooltip("average_text:N", title=f"{size:,}병상 환산 평균" if size else PER_HOSPITAL),
+        alt.Tooltip("diff_text:N", title="차이"),
         alt.Tooltip("holders_text:N", title="보유 병원"),
     ])
+
+
+def spread_chart(ranked: Sequence[Mapping[str, Any]], size: int | None, mean: float | None) -> alt.LayerChart:
+    """병원마다 점 하나(우리는 큰 초록 점)인 한 줄 분포. 우리 병상을 알면 100병상당 대수, 모르면 대수."""
+
+    field = "per_100_beds" if size else "devices"
+    frame = pd.DataFrame(
+        [
+            {"value": r[field], "병원": r["inst"], "대수": f"{r['devices']:,}대", "mine": r["is_me"]}
+            for r in ranked
+            if r[field] is not None
+        ]
+    )
+    x = alt.X("value:Q", scale=alt.Scale(domainMin=0), title=None, axis=alt.Axis(grid=False, labelFontSize=13, tickCount=6))
+    base = alt.Chart(frame).encode(x=x, y=alt.value(_SPREAD - 16), tooltip=["병원:N", "대수:N"])
+    layers = [
+        base.transform_filter("!datum.mine").mark_circle(size=80, color=compare.MEDIAN_COLOR, opacity=0.35),
+        base.transform_filter("datum.mine").mark_circle(size=220, color=theme.PRIMARY, opacity=1),
+    ]
+    if mean is not None:  # 점 위에 얹는다: 점이 몰린 자리에서도 선이 보여야 한다
+        label = f"{'평균' if size else PER_HOSPITAL} {mean:,.{1 if mean >= 1 else 2}f}"
+        at = alt.Chart(pd.DataFrame([{"value": mean, "글자": label}]))
+        layers += [
+            at.mark_rule(color=theme.TEXT, strokeDash=[4, 3], strokeWidth=2).encode(
+                x="value:Q", y=alt.value(18), y2=alt.value(_SPREAD)
+            ),
+            at.mark_text(fontSize=13, fontWeight=600, color=theme.TEXT).encode(x="value:Q", y=alt.value(8), text="글자:N"),
+        ]
+    return (
+        alt.layer(*layers)
+        .properties(height=_SPREAD, autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
+        .configure_view(stroke=None)
+    )
 
 
 def average_rows(stats: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -283,6 +369,11 @@ def _index(path: str) -> beds.BedIndex | None:
     return beds.load_index(Path(path))
 
 
+@st.cache_resource(ttl=3600, max_entries=1, show_spinner=False)
+def _trend_majors(path: str) -> set[str]:
+    return set(trends.majors(Path(path)))  # 상세 창을 열 때마다 읽으면 0.15초 이상 걸린다
+
+
 def _next_round() -> None:
     """그림·표의 key 를 바꿔 선택을 비운다: 닫은 창이 다시 열리지 않고 같은 줄을 다시 누를 수 있다."""
 
@@ -318,8 +409,17 @@ def _row_table(
     return items[row]["major_code"] if row is not None and row < len(items) else None
 
 
+def _go_trends(major_code: str) -> None:
+    """도입 추세 탭을 이 장비로 연다. 그림·표의 선택도 비워 돌아왔을 때 상세 창이 다시 열리지 않게 한다."""
+
+    st.session_state["radar_tab"] = TREND_TAB
+    st.session_state["trends_major"] = major_code
+    _next_round()
+
+
 def _open_detail(
-    index: beds.BedIndex, major_code: str, inst_id: str, target: str, others: Sequence[str], year: str
+    index: beds.BedIndex, major_code: str, inst_id: str, target: str, others: Sequence[str], year: str,
+    has_trend: bool,
 ) -> None:
     """장비 상세 창."""
 
@@ -330,10 +430,27 @@ def _open_detail(
         members = others if target == PICKED else beds.groups(index, inst_id)[target]
         ranked = beds.ranked_hospitals(index, major_code, inst_id, members)
         mine = ranked[0]
-        place = f" · 비교 병원과 우리 {sum(r['rank'] is not None for r in ranked):,}곳 중 **{mine['rank']:,}위**" if mine["rank"] else ""
+        if not mine["devices"]:
+            place = " · **미보유**"
+        elif mine["rank"]:
+            known = sum(r["per_100_beds"] is not None for r in ranked)
+            place = f" · 비교 병원과 우리 {known:,}곳 중 **{mine['rank']:,}위**"
+        else:
+            place = ""
         st.markdown(
             f"**{me['inst']}** {mine_text(mine['devices'])} · {_size_text(size)} · {year}년 신고{place}"
         )
+        mean = None
+        if target != PICKED:  # 직접 고른 병원은 4곳까지라 평균이 없다
+            items = beds.hospital_comparison(index, inst_id, target)["items"]
+            item = next(i for i in items if i["major_code"] == major_code)
+            mean = item["per_100_average" if size else "average"]
+        spread = "100병상당 대수" if size else "대수"
+        line = "" if mean is None else f" · 점선: {'평균' if size else PER_HOSPITAL}"
+        st.markdown(f"**병원별 {spread}** · 회색: 비교 병원 · 초록: 우리{line}")
+        st.altair_chart(spread_chart(ranked, size, mean), width="stretch")
+        if has_trend and st.button("이 장비 도입 추세 보기", on_click=_go_trends, args=(major_code,), key="cmp_to_trends"):
+            st.rerun()  # 창(조각)만 다시 도는 것을 화면 전체로 바꾼다
         value_title = "환산 대수" if size else PER_HOSPITAL
         ours = {
             "group": "우리", "value": mine["devices"], "note": "", "value_text": mine_text(mine["devices"]),
@@ -360,18 +477,34 @@ def _size_text(size: int | None) -> str:
     return f"{size:,}병상" if size else "병상 수 미확인"
 
 
-def _found(items: Sequence[Mapping[str, Any]], text: str) -> list[Mapping[str, Any]]:
-    return [i for i in items if text in compare.searchable_name(i["major"]).replace(" ", "").casefold()]
+def _found(items: Sequence[Mapping[str, Any]], text: str, field: str) -> list[Mapping[str, Any]]:
+    return [
+        i for i in items
+        if text in compare.searchable_name(i["major"]).replace(" ", "").casefold()
+        and field in (beds.ALL_FIELDS, beds.field_of(i["major_code"]))
+    ]
 
 
-def _render_picked(index: beds.BedIndex, inst_id: str, others: Sequence[str], text: str) -> str | None:
+def _view_control(counts: Mapping[str, int], key: str) -> str:
+    """종수를 붙인 「보기」. 값은 종수 없는 이름이라 종수가 바뀌어도 고른 보기가 남는다."""
+
+    st.session_state.setdefault(key, next(iter(counts)))
+    chosen = st.segmented_control("보기", list(counts), format_func=lambda v: f"{v} {counts[v]:,}", key=key)
+    return chosen or next(iter(counts))
+
+
+def _render_picked(
+    index: beds.BedIndex, inst_id: str, others: Sequence[str], text: str, field: str
+) -> str | None:
     if not others:
         st.write("비교할 병원을 고르세요")
         return None
-    found = _found(beds.picked_comparison(index, inst_id, others), text)
+    items = _found(beds.picked_comparison(index, inst_id, others), text, field)
     st.markdown(f"고른 병원 {len(others):,}곳 · 실제 신고 대수이고, 적정 대수가 아닙니다 · 줄을 누르면 자세히")
+    view = _view_control({v: len(beds.picked_view(items, v)) for v in beds.PICKED_VIEWS}, "cmp_picked_view")
+    found = beds.picked_view(items, view)
     if not found:
-        st.write("찾는 장비가 없습니다.")
+        st.write("찾는 장비가 없습니다." if text else "해당하는 장비가 없습니다.")
         return None
     heads: list[str] = []
     for key in (inst_id, *others):
@@ -381,10 +514,10 @@ def _render_picked(index: beds.BedIndex, inst_id: str, others: Sequence[str], te
     rows = [{"장비": i["major"], **dict(zip(heads, i["counts"], strict=True))} for i in found]
     # 고른 병원 칸은 「양산부산대학교병원 (1,200병상)」이 다 보이는 폭, 장비·우리 칸은 좁은 화면에서도 같이 보이는 폭. 넘치면 표 안에서 옆으로 민다.
     widths = {"장비": 150, heads[0]: 120, **dict.fromkeys(heads[1:], 230)}
-    return _row_table(rows, found, inst_id, *others, text, widths=widths)
+    return _row_table(rows, found, inst_id, *others, text, field, view, widths=widths)
 
 
-def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str) -> str | None:
+def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str, field: str) -> str | None:
     hospital = beds.hospital_comparison(index, inst_id, target)
     size, members = hospital["beds"], hospital["hospitals"]
     enough = members >= beds.MIN_HOSPITALS
@@ -394,26 +527,50 @@ def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str) 
         st.markdown(f"비교 병원 {members:,}곳 · 평균은 {size:,}병상 크기로 바꾼 대수이고, 적정 대수가 아닙니다")
     else:
         st.markdown(f"비교 병원 {members:,}곳 · 병상 수를 몰라 환산하지 못하고 병원당 평균 대수와 견줍니다. 적정 대수가 아닙니다")
-    view = beds.BY_OWNED
-    if enough:
-        c_view, c_all = st.columns([3, 1.2], vertical_alignment="bottom")
-        st.session_state.setdefault("cmp_sort", beds.BY_GAP)
-        view = c_view.segmented_control("보기", [beds.BY_GAP, beds.BY_MISSING, beds.BY_OWNED], key="cmp_sort") or beds.BY_GAP
-    found = beds.arrange(_found(hospital["items"], text), view, searched=bool(text))
-    show_all = enough and c_all.toggle("모두 보기", disabled=len(found) <= DEFAULT_ROWS, key="cmp_show_all")
-    if not found:
-        st.write("찾는 장비가 없습니다.")
-        return None
+    items = _found(hospital["items"], text, field)
+    searched = bool(text)
     if not enough:
+        found = beds.arrange(items, sort=beds.BY_OWNED, searched=searched)
+        if not found:
+            st.write("찾는 장비가 없습니다." if searched else "해당하는 장비가 없습니다.")
+            return None
         rows = [
             {"장비": i["major"], "우리": i["devices"], "보유 병원": f"{i['holders']:,}/{i['hospitals']:,}곳"} for i in found
         ]
-        return _row_table(rows, found, inst_id, target, text)
-    st.caption("● 우리 · 점선: 평균 · 왼쪽 끝 0대 · 오른쪽 끝 평균의 2배(▶ 는 그보다 많음) · 줄을 누르면 자세히")
+        return _row_table(rows, found, inst_id, target, text, field)
+
+    rare = bool(st.session_state.get("cmp_rare"))
+    counts = {v: len(beds.arrange(items, v, searched=searched, rare=rare)) for v in beds.VIEWS}
+    c_view, c_order = st.columns([3.4, 1.3], vertical_alignment="bottom")
+    with c_view:
+        view = _view_control(counts, "cmp_view")
+    order = beds.BY_GAP
+    if view == beds.SHOW_MISSING:
+        if not searched:  # 찾을 때는 절반 규칙 없이 모두 보인다
+            hidden = len(beds.arrange(items, view, rare=True)) - len(beds.arrange(items, view))
+            st.markdown("비교 병원 절반 이상이 가진 장비부터 보입니다 · 보유 병원이 많은 순")
+            if hidden:
+                st.toggle(f"절반 미만이 가진 {hidden:,}종도 보기", key="cmp_rare")
+    else:
+        st.session_state.setdefault("cmp_order", beds.BY_GAP)
+        order = c_order.selectbox("정렬", beds.SORTS, key="cmp_order")
+    found = beds.arrange(items, view, order, searched=searched, rare=rare)
+    if not found:
+        st.write("찾는 장비가 없습니다." if searched else "해당하는 장비가 없습니다.")
+        return None
+    show_all = bool(st.session_state.get("cmp_show_all"))
     visible = found if show_all else found[:DEFAULT_ROWS]
+    c_count, c_all = st.columns([3, 1.2], vertical_alignment="center")
+    c_count.markdown(f"{len(found):,}종 중 {len(visible):,}종")
+    if len(found) > DEFAULT_ROWS:
+        c_all.toggle("모두 보기", key="cmp_show_all")
+    line = "평균" if size else PER_HOSPITAL
+    st.caption(
+        f"● 우리 · 점선: {line} · 막대: {line}과의 차이 · 왼쪽 끝 0대 · 오른쪽 끝 {line}의 2배(▶ 는 그보다 많음) · 줄을 누르면 자세히"
+    )
     event = st.altair_chart(
         ratio_chart(ratio_rows(visible), size), on_select="rerun", selection_mode="pick", width="stretch",
-        key=_key("chart", inst_id, target, view, text, show_all),
+        key=_key("chart", inst_id, target, field, view, order, rare, text, show_all),
     )
     numbers = st.expander("수치 표", on_change="rerun", key="compare_numbers")
     if numbers.open:
@@ -422,20 +579,36 @@ def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str) 
     return compare.selected_value(event, "pick", "major_code")
 
 
-def basis_text(index: beds.BedIndex, meta: Mapping[str, str]) -> str:
+def basis_text(index: beds.BedIndex, meta: Mapping[str, str], per_hospital: bool = False) -> str:
     unknown = sum(not h["beds"] for h in index.hospitals.values())
+    average = PER_HOSPITAL if per_hospital else "환산 평균"
+    converted = (
+        f"고른 병원의 병상 수를 모르면 {PER_HOSPITAL} 대수와 견줍니다."
+        if per_hospital
+        else "환산 평균은 여기에 고른 병원의 병상 수를 곱한 값입니다."
+    )
+    fields = " · ".join(f"{name}({'·'.join(codes)})" for name, codes in beds.FIELDS.items())
     return (
         "- 평균은 비교 병원의 전체 대수 ÷ 전체 병상입니다. 그 장비가 없는 병원의 병상도 넣고, 고른 병원 자신은 뺍니다. "
-        "환산 평균은 여기에 고른 병원의 병상 수를 곱한 값입니다.\n"
+        f"{converted}\n"
         f"- 병원 {len(index.hospitals):,}곳 가운데 병상 수를 확인하지 못한 {unknown:,}곳은 평균의 대수·병상·병원 수에서 뺐습니다.\n"
         f"- 비슷한 규모는 고른 병원 병상 수의 ±{beds.SIMILAR_PERCENT}% 병원(종별 무관)입니다.\n"
         f"- 비교 병원이 {beds.MIN_HOSPITALS}곳 미만이면 평균을 내지 않습니다.\n"
-        "- 우리가 0대인 장비는 비교 병원 절반 이상이 가진 것만 보입니다. 장비를 찾으면 모두 보입니다.\n"
-        "- 순위는 100병상당 대수가 많은 순이고 같은 값은 공동 순위입니다.\n"
+        f"- 평균보다 적음·평균과 비슷·평균보다 많음은 우리가 1대 이상 가진 장비만 셉니다. 우리와 {average}의 차이가 {beds.NEAR}대 미만이면 "
+        "「평균과 비슷」입니다.\n"
+        f"- 비율 차이 큰 순은 |우리 − {average}| ÷ {average}이 큰 순이고, {average} {beds.RATIO_MIN_AVERAGE}대 미만인 장비는 뒤에 놓습니다.\n"
+        "- 우리가 0대인 장비는 비교 병원 절반 이상이 가진 것만 보입니다. 장비를 찾으면 모두 보입니다. "
+        "「우리가 없는 장비」 보기에서는 절반 미만이 가진 것도 켜서 볼 수 있습니다.\n"
+        f"- 장비 분야는 장비 대분류 코드의 앞글자로 나눕니다: {fields}.\n"
+        "- 순위는 1대 이상 가진 병원만 100병상당 대수가 많은 순이고 같은 값은 공동 순위입니다.\n"
         f"- 장비: 건강보험심사평가원 의료장비 상세 현황 {meta.get('holdings_year', '')}년 신고 대수. "
         f"병상: {meta.get('holdings_beds_source', '전국 병의원 및 약국 현황 시설정보')}의 입원 병상. 두 자료의 시점이 다릅니다. "
         "보유 대수는 기관이 신고한 값이라 실제와 다를 수 있습니다."
     )
+
+
+def _put_peers(ids: Sequence[str]) -> None:
+    st.session_state["cmp_others"] = list(ids)
 
 
 def render(path: Path) -> None:
@@ -452,7 +625,7 @@ def render(path: Path) -> None:
 
     ids = sorted(index.hospitals, key=lambda i: index.hospitals[i]["inst"])
     bar = theme.filter_bar("radar_compare")
-    c_pick, c_target, c_find = bar.columns([3, 2, 2])
+    c_pick, c_target, c_field, c_find = bar.columns([3, 2, 1.7, 2])
     if st.session_state.get("cmp_inst") not in (None, *index.hospitals):  # 자료가 바뀌어 없어진 병원
         del st.session_state["cmp_inst"]
     st.session_state.setdefault("cmp_inst", default_hospital(index))
@@ -464,6 +637,11 @@ def render(path: Path) -> None:
     if st.session_state.get("cmp_target") not in names:
         st.session_state["cmp_target"] = names[0]
     target = c_target.selectbox("비교 대상", names, key="cmp_target")
+    present = {beds.field_of(code) for code in index.devices}
+    fields = [beds.ALL_FIELDS, *(f for f in beds.FIELDS if f in present)]
+    if st.session_state.get("cmp_field") not in fields:
+        st.session_state["cmp_field"] = beds.ALL_FIELDS
+    field = c_field.selectbox("장비 분야", fields, key="cmp_field")
     others: list[str] = []
     if target == PICKED:
         st.session_state["cmp_others"] = [
@@ -473,6 +651,13 @@ def render(path: Path) -> None:
             "비교할 병원", [i for i in ids if i != inst_id], format_func=name,
             max_selections=MAX_PICKED, placeholder=f"최대 {MAX_PICKED}곳", key="cmp_others",
         )
+        peers = beds.nearby_peers(index, inst_id, MAX_PICKED) if inst_id else []
+        if peers:
+            me = index.hospitals[inst_id]
+            bar.button(
+                f"{beds.short_sido(me['sido'])} {me['kind']} 넣기",
+                on_click=_put_peers, args=(peers,), key="cmp_peers",
+            )
     text = c_find.text_input("장비 찾기", placeholder="예: 인공호흡기, MRI", key="cmp_find").replace(" ", "").casefold()
 
     if inst_id is None:
@@ -482,10 +667,10 @@ def render(path: Path) -> None:
             hospital = index.hospitals[inst_id]
             st.markdown(f"**{hospital['inst']}** · {hospital['kind']} · {_size_text(hospital['beds'])} · {year}년 신고")
             if target == PICKED:
-                picked = _render_picked(index, inst_id, others, text)
+                picked = _render_picked(index, inst_id, others, text, field)
             else:
-                picked = _render_average(index, inst_id, target, text)
+                picked = _render_average(index, inst_id, target, text, field)
         if picked:
-            _open_detail(index, picked, inst_id, target, others, year)
+            _open_detail(index, picked, inst_id, target, others, year, picked in _trend_majors(str(path)))
     with st.expander("집계 기준"):
-        st.markdown(basis_text(index, meta))
+        st.markdown(basis_text(index, meta, bool(inst_id) and not index.hospitals[inst_id]["beds"]))
