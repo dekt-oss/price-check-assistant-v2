@@ -34,8 +34,9 @@ def test_root_url_still_opens_the_price_search() -> None:
     assert 'url_path="home"' in source
     assert 'url_path="news-radar"' in source
     assert 'url_path="hospital-benchmark"' in source
-    for label in ("홈", "가격 조사", "의료기기 허가·안전", "병원 뉴스", "병원 경영 비교"):
+    for label in ("홈", "가격 조사", "의료기기 허가·안전", "구매 소식", "병원 경영 비교"):
         assert re.search(rf'_menu_link\(\w+, "{label}"', source), label
+    assert '_menu_link(purchase_news_page, "구매 소식", news_page)' in source
     # 2026-12-21: 견적서 검토 is 가격 조사's result screen, registered but not a menu entry
     assert "_menu_link(quote_detail_page" not in source
     # 2026-12-26 소유자 결정: 메뉴에는 그림을 넣지 않는다(브라우저 탭 그림 하나만 남는다)

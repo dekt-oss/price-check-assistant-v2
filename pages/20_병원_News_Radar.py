@@ -64,6 +64,8 @@ def _reload_retained_modules() -> None:
 _reload_retained_modules()
 
 NEWS_PAGE_REVISION = "2027-01-02-browser-marks"
+# 가격 쪽과 뉴스 쪽은 서로 import 하지 않아 두 화면에 같은 값을 둔다.
+NEWS_TABS = (("pages/25_구매_소식.py", "구매 소식"), ("pages/20_병원_News_Radar.py", "병원 뉴스"))
 NEWS_STATE_KEY = "news_radar_state"
 GROUP_TOGGLE_PREFIX = "news_radar_group::"
 STATUS_WIDGET_PREFIX = "news_radar_status::"
@@ -266,6 +268,8 @@ with action_col, st.container(horizontal=True, horizontal_alignment="right", ver
     else:
         st.caption(f"현재 {len(keywords)}개 키워드 확인 · 마지막 직접 확인 {_time_text(state.last_scan_at)}", width="content")
         run_scan = st.button("새 기사 확인", disabled=not keywords)
+
+theme.switch_links(NEWS_TABS, "pages/20_병원_News_Radar.py")
 
 st.markdown(
     theme.board_html(
