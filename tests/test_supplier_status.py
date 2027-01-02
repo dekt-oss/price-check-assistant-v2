@@ -191,3 +191,63 @@ def test_unregistered_number_has_no_badge_from_collection_to_screen(tmp_path) ->
     svc.build(targets, usr, tmp_path / "c.sqlite", status_jsonl=status)
     found = svc.lookup(tmp_path / "c.sqlite", ["가업체"])["가업체"]
     assert found.tel and ui.closed_badge_html(found) == ""
+
+
+def _dump(path: Path) -> tuple[list[tuple], dict[str, str]]:
+    db = sqlite3.connect(path)
+    try:
+        return db.execute("SELECT * FROM contacts ORDER BY norm_name").fetchall(), dict(db.execute("SELECT * FROM meta"))
+    finally:
+        db.close()
+
+
+def _answer(codes: dict[str, str]):
+    def handler(request):
+        numbers = json.loads(request.content)["b_no"]
+        data = [{"b_no": n, "b_stt_cd": codes.get(n, "01"), "end_dt": "20260301" if codes.get(n) == "03" else ""}
+                for n in numbers]
+        return httpx.Response(200, json={"status_code": "OK", "data": data})
+
+    return handler
+
+
+def test_refresh_changes_only_status(tmp_path) -> None:
+    source, out = _build(tmp_path, status=True), tmp_path / "out.sqlite"
+    original = source.read_bytes()
+    # 가업체 폐업 -> 영업, 나업체 휴업 -> 폐업, 다업체 영업 -> 휴업, 라업체(연락처 없음) 폐업 그대로
+    codes = {NAMES["나업체"]: "03", NAMES["다업체"]: "02", NAMES["라업체"]: "03"}
+    collector.refresh(source, out, KEY, _client(_answer(codes)))
+    (old_rows, old_meta), (rows, meta) = _dump(source), _dump(out)
+    assert source.read_bytes() == original
+    assert [r[:-3] for r in rows] == [r[:-3] for r in old_rows]
+    assert [r for r in rows if r[1] == "ambiguous"] == [r for r in old_rows if r[1] == "ambiguous"]
+    assert meta == {**old_meta, "suppliers_closed": "2", "suppliers_suspended": "1"}
+    found = svc.lookup(out, NAMES)
+    assert [found[n].biz_status for n in NAMES] == ["", "폐업", "휴업", "폐업"]
+    assert (found["가업체"].biz_closed_on, found["가업체"].biz_checked_at) == ("", "")
+    assert found["나업체"].biz_closed_on == "2026-03-01" and found["나업체"].biz_checked_at
+
+
+@pytest.mark.parametrize("closed", [1, 4])  # 이전 2건의 0.8배 미만, 1.5배 초과
+def test_refresh_stops_on_odd_closed_count(tmp_path, closed) -> None:
+    codes = {n: "03" for n in list(NAMES.values())[:closed]}
+    with pytest.raises(collector.CollectError):
+        collector.refresh(_build(tmp_path, status=True), tmp_path / "out.sqlite", KEY, _client(_answer(codes)))
+
+
+@pytest.mark.parametrize("fail", [True, False])
+def test_refresh_r2_publishes_only_on_success(tmp_path, monkeypatch, capsys, fail) -> None:
+    source = _build(tmp_path, status=True)
+    monkeypatch.setenv("G2B_RESEARCH_SERVICE_KEY", KEY)
+    monkeypatch.setattr(collector, "get_settings", lambda: None)
+    monkeypatch.setattr(collector.supplier_contact, "download_current", lambda *_: (source, {}))
+    published = []
+    monkeypatch.setattr(collector, "publish_file", lambda path, **kw: published.append(kw))
+    good = _answer({NAMES["가업체"]: "03", NAMES["라업체"]: "03"})
+    handler = (lambda request: httpx.Response(401)) if fail else good
+    real_client = httpx.Client
+    monkeypatch.setattr(collector.httpx, "Client", lambda **_: real_client(transport=httpx.MockTransport(handler)))
+    assert collector.main(["--refresh-r2"]) == int(fail)
+    assert published == [] if fail else [(p["rows"], p["state_name"]) for p in published] == [(4, svc.STATE_NAME)]
+    printed = "".join(capsys.readouterr())
+    assert "fake" not in printed and "000000000" not in printed and "업체" not in printed

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import re
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -406,6 +408,49 @@ def test_equipment_codes_need_enough_agreeing_models(tmp_path: Path) -> None:
         "인공호흡기": {"detail_code": "4227220901", "product_class": "인공호흡기", "models": 4, "share": 1.0}
     }
     assert pd_svc.equipment_codes(path, None) == {}
+
+
+def test_equipment_codes_prefers_curated_links_over_votes(tmp_path: Path) -> None:
+    path = tmp_path / "trends.sqlite"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE trends (major, model)")
+    db.executemany(
+        "INSERT INTO trends VALUES (?, ?)",
+        [("혈관조영촬영장치", f"angio{i}") for i in range(4)],
+    )
+    db.commit()
+    db.close()
+
+    expected = {
+        "혈관조영촬영장치": {
+            "detail_code": "4220349801",
+            "product_class": "거치형디지털식순환기용엑스선투시진단장치",
+        }
+    }
+    # 투표 없이도 표에 있는 장비가 이어지고, 추세 자료에 없는 표의 장비(예: 안압계)는 결과에 없다.
+    assert pd_svc.equipment_codes(path, None) == expected
+    # 자동 투표가 다른 번호로 통과해도 표가 이긴다.
+    wrong_votes = _stats("4299999999", "다른품목", "angio0", "angio1", "angio2", "angio3")
+    assert pd_svc.equipment_codes(path, wrong_votes) == expected
+
+
+def test_equipment_links_csv_is_valid() -> None:
+    csv_path = Path(__file__).resolve().parents[1] / "data" / "equipment_links.csv"
+    with csv_path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        assert reader.fieldnames == ["major_code", "major", "detail_code", "product_class"]
+        rows = list(reader)
+    assert rows
+    major_codes, majors, detail_codes = set(), set(), set()
+    for row in rows:
+        assert all((row[col] or "").strip() for col in reader.fieldnames), row
+        assert re.fullmatch(r"42\d{8}", row["detail_code"]), row
+        assert row["major_code"] not in major_codes, row
+        assert row["major"] not in majors, row
+        assert row["detail_code"] not in detail_codes, row
+        major_codes.add(row["major_code"])
+        majors.add(row["major"])
+        detail_codes.add(row["detail_code"])
 
 
 def test_notices_for_detail_code_keep_equipment_only() -> None:
