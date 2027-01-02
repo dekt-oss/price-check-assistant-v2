@@ -18,12 +18,15 @@ from purchase_price.services import medtech
 from purchase_price.services.matching import normalize_text
 from purchase_price.ui import model_links, theme
 
-EQUIPMENT_COMPARE_V4 = True
+EQUIPMENT_COMPARE_V5 = True
 
 FONT_SIZE = 13
 BAR_SIZE = 14
 ROW_HEIGHT = 34
 MODEL_NAME_WIDTH = 190
+NARROW = 480  # 그림 폭이 이보다 좁으면 이름을 줄 윗단에 전체 폭으로 두고 점·숫자를 아랫단에 그린다
+NARROW_ROW = 50
+_AXIS_HEIGHT = 29  # Streamlit 테마에서 눈금 숫자가 차지하는 높이: fit-x 는 height 에 눈금을 넣지 않아 미리 뺀다
 PEER_COLOR = "#cfcfc7"
 MEDIAN_COLOR = "#4a524c"
 
@@ -165,7 +168,7 @@ def traded_major_table(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
     ]
 
 
-def _row_y(field: str, order: Sequence[str]) -> alt.Y:
+def _row_y(field: str, order: Sequence[str], *, y_range: list) -> alt.Y:
     """모든 레이어가 함께 쓰는 줄 위치. 막대와 점의 기본 축 종류가 달라 band 로 못 박아야 이름과 점의 높이가 맞는다."""
 
     return alt.Y(
@@ -173,8 +176,12 @@ def _row_y(field: str, order: Sequence[str]) -> alt.Y:
         sort=list(order),
         title=None,
         axis=None,
-        scale=alt.Scale(type="band", paddingInner=0.2, paddingOuter=0.1),
+        scale=alt.Scale(type="band", paddingInner=0.2, paddingOuter=0.1, range=y_range),
     )
+
+
+def _narrow(narrow: object, wide: object) -> alt.ExprRef:
+    return alt.ExprRef(f"width < {NARROW} ? {narrow} : {wide}")
 
 
 def _row_names(frame: pd.DataFrame, y: alt.Y, field: str, width: int) -> alt.Chart:
@@ -182,7 +189,9 @@ def _row_names(frame: pd.DataFrame, y: alt.Y, field: str, width: int) -> alt.Cha
 
     return (
         alt.Chart(frame)
-        .mark_text(align="left", fontSize=FONT_SIZE, limit=width - 14, color=theme.TEXT)
+        .mark_text(
+            align="left", fontSize=FONT_SIZE, limit=_narrow("width", width - 14), dy=_narrow(-14, 0), color=theme.TEXT
+        )
         .encode(y=y, x=alt.value(0), text=f"{field}:N")
     )
 
@@ -192,7 +201,7 @@ def _row_hit(frame: pd.DataFrame, y: alt.Y, field: str, tooltip: list[alt.Toolti
 
     return (
         alt.Chart(frame)
-        .mark_bar(opacity=0, size=ROW_HEIGHT, cursor="pointer")
+        .mark_bar(opacity=0, size=_narrow(NARROW_ROW, ROW_HEIGHT), cursor="pointer")
         .encode(y=y, x=alt.value(0), x2=alt.value("width"), tooltip=tooltip)
         .add_params(alt.selection_point(name="pick", fields=[field], on="click", empty=False, toggle=False))
     )
@@ -224,20 +233,28 @@ def trend_dumbbell_chart(
     ]
     frame = pd.DataFrame(data)
     order = [d["model"] for d in data]
+    domain_max = max(max_val, 5)
     x_scale = alt.Scale(
-        domain=[0, max(max_val, 5)], nice=False, range=[MODEL_NAME_WIDTH, alt.ExprRef("width - 100")]
+        domain=[0, domain_max], nice=False, range=[_narrow(10, MODEL_NAME_WIDTH), alt.ExprRef("width - 100")]
     )
+    # 좁은 폭의 눈금 숫자는 3개까지: 첫 두 자리가 6.0~6.3 이면 2 를 달라고 해도 4개가 나온다.
+    lead = domain_max / 10 ** (len(str(domain_max)) - 1)
+    narrow_ticks = 1 if 6 <= lead < 40**0.5 else 2
+    height = max(120, len(data) * ROW_HEIGHT + 44)
+    plot_height = height - 12 - _AXIS_HEIGHT  # 12 = 위아래 padding
+    narrow_height = len(data) * NARROW_ROW
     x_axis = alt.Axis(
         labelFontSize=FONT_SIZE,
         labelColor=theme.MUTED,
         gridColor=theme.BORDER,
-        gridOpacity=0.7,
+        gridOpacity=_narrow(0, 0.7),  # 좁은 폭은 눈금을 아래로 내리므로 격자선이 줄과 어긋난다
         domain=False,
         ticks=False,
-        tickCount=5,
+        tickCount=_narrow(narrow_ticks, 5),
+        offset=_narrow(f"{narrow_height} - height", 0),
         format=",.0f",
     )
-    y = _row_y("model", order)
+    y = _row_y("model", order, y_range=[0, _narrow(narrow_height, "height")])
     tooltip = [
         alt.Tooltip("model:N", title="모델"),
         alt.Tooltip("registered_company:N", title="허가업체"),
@@ -275,11 +292,15 @@ def trend_dumbbell_chart(
     )
     layers.append(_row_hit(frame, y, "model", tooltip))
 
-    height = max(120, len(data) * ROW_HEIGHT + 44)
     return (
         alt.layer(*layers)
         .resolve_scale(y="shared")
-        .properties(height=height, padding={"left": 4, "right": 16, "top": 8, "bottom": 4})
+        # fit-x: 좁은 폭에서 줄이 늘어나면 그림이 그만큼 아래로 자란다.
+        .properties(
+            height=plot_height,
+            padding={"left": 4, "right": 16, "top": 8, "bottom": 4},
+            autosize=alt.AutoSizeParams(type="fit-x", contains="padding"),
+        )
         .configure_view(stroke=None)
     )
 
