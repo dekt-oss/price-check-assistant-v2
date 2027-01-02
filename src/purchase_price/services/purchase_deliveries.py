@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import csv
 import math
 import re
 import sqlite3
@@ -31,6 +32,8 @@ from purchase_price.services.track_b_model_stats import ModelStat
 
 UNNAMED_DELIVERIES_V1 = True
 HOSPITAL_SNAPSHOT_V1 = True  # 표식: load_deliveries 가 snapshot 인자를 받는다(옛 모듈이 남아 있으면 화면이 다시 읽는다)
+EQUIPMENT_LINKS_V1 = True  # 표식: equipment_codes 가 data/equipment_links.csv 를 우선 적용한다
+_EQUIPMENT_LINKS_PATH = Path(__file__).resolve().parents[3] / "data" / "equipment_links.csv"
 MIN_UNIT_PRICE = 1_000_000  # 100만원 미만은 소모품·부품 비중이 커서 제외
 MIN_QUANTITY = 1
 PERIOD_UNIT = re.compile(r"\d*\s*(?:개월|월|년|일)")  # 사용료: 장비를 산 값이 아니다
@@ -262,9 +265,12 @@ def read_deliveries(path: Path | str, *, today: date | None = None) -> list[dict
 
 
 def equipment_codes(trends_path: Path, stats: Iterable[ModelStat] | None) -> dict[str, dict[str, Any]]:
-    """{심평원 대분류 이름: 나라장터 세부품명 {detail_code, product_class, models, share}}. 근거가 약한 장비는 없다.
+    """{심평원 대분류 이름: 나라장터 세부품명 {detail_code, product_class[, models, share]}}. 근거가 약한 장비는 없다.
 
-    같은 대분류 모델이 나라장터에서 실제로 거래된 의료기기(42) 코드를 모델 수로 센다(거래 수로 세면 흔한 이름 하나가 뒤집는다).
+    표본 거래를 보고 고른 연결표(data/equipment_links.csv)를 자동 투표보다 우선 적용하며, 애매한 장비는 표에 일부러
+    넣지 않았다. 표로 이은 항목에는 models·share 가 없고, 도입 추세 자료에 없는 대분류는 넣지 않는다.
+
+    표에 없는 대분류는 같은 모델이 나라장터에서 실제로 거래된 의료기기(42) 코드를 모델 수로 센다(거래 수로 세면 흔한 이름 하나가 뒤집는다).
     모델이 3개 이상이고 3분의 2 이상이 한 코드에 모일 때만 쓴다. 코드가 장비보다 넓으면 버린다: 그 코드의 모델이 다른
     대분류에 더 많거나(간헐적양압흡입기 → 인공호흡기), 그 코드에서 거래된 모델의 5분의 1도 안 될 때(초고속혈액주입기 → 의약품주입펌프)."""
 
@@ -291,6 +297,15 @@ def equipment_codes(trends_path: Path, stats: Iterable[ModelStat] | None) -> dic
         if models >= MIN_CODE_MODELS and share >= MIN_CODE_SHARE and not too_broad:
             name = names[code].most_common(1)[0][0]
             out[major] = {"detail_code": code, "product_class": name, "models": models, "share": share}
+    trend_majors = {major for major, _ in pairs}
+    with _EQUIPMENT_LINKS_PATH.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            major = row["major"].strip()
+            if major in trend_majors:
+                out[major] = {
+                    "detail_code": row["detail_code"].strip(),
+                    "product_class": row["product_class"].strip(),
+                }
     return out
 
 

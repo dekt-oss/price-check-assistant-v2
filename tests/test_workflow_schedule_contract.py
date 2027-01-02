@@ -48,6 +48,7 @@ def test_cron_reader_sees_every_quote_style() -> None:
         ("track-b-supplemental.yml", ["40 17 * * 0"]),
         ("equipment-radar-collect.yml", ["40 19 * * *"]),
         ("award-history-collect.yml", ["20 20 * * 6"]),  # added 2026-12-24 on the owner's request
+        ("maintenance-refresh.yml", ["40 18 2-6 * *", "40 18 19-23 1,4,7,10 *"]),
     ],
 )
 def test_schedule_is_exactly_the_agreed_list(name: str, expected: list[str]) -> None:
