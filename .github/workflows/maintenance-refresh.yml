@@ -1,0 +1,66 @@
+name: Maintenance Refresh
+
+# Maintenance cost data without the owner's PC. Monthly: 나라장터 contracts and notices; quarterly: ALIO hospital
+# disclosures. State and screen snapshot live in R2. Several days each because GitHub runners sometimes cannot
+# connect to apis.data.go.kr at all (2027-01-02: 7 of 7 connect timeouts on one runner, other runs fine): an
+# unfinished run resumes the next day, and only the last day fails (GitHub then mails the owner).
+# A finished month or quarter makes the later runs exit at once. Logs are public: counts only.
+
+on:
+  schedule:
+    - cron: "40 18 2-6 * *"  # KST 3rd to 7th 03:40, maintenance
+    - cron: "40 18 19-23 1,4,7,10 *"  # KST 20th to 24th of Jan/Apr/Jul/Oct, ALIO
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [maintenance, alio]
+        default: maintenance
+      dry_run:
+        type: boolean
+        default: false
+  push:  # TEMPORARY: branch test (maintenance, dry run). Remove before the PR.
+    branches: [feat/maintenance-auto-refresh]
+
+concurrency:
+  group: maintenance-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      G2B_RESEARCH_SERVICE_KEY: ${{ secrets.G2B_RESEARCH_SERVICE_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e . olefile==0.47
+      - name: Refresh
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          TARGET: ${{ github.event.inputs.target }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          set -o pipefail  # without it `| tee` hides a failed run behind a green step
+          target="${TARGET:-maintenance}"
+          last_day=06
+          if [ "$SCHEDULE" = "40 18 19-23 1,4,7,10 *" ]; then target=alio; last_day=23; fi
+          args=(--target "$target")
+          if [ "$EVENT" = "push" ] || [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ "$EVENT" = "schedule" ] && [ "$(date -u +%d)" -ge "$last_day" ]; then args+=(--final-attempt); fi
+          python -m purchase_price.scripts.refresh_maintenance "${args[@]}" | tee summary.json
+          { echo '```json'; cat summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
