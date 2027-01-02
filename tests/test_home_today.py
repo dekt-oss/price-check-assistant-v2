@@ -31,7 +31,6 @@ def _isolated(tmp_path, monkeypatch):
     from purchase_price.config import get_settings
 
     monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(tmp_path / "no-news.json.gz"))
-    monkeypatch.delenv("NEWS_RADAR_STATUS_PATH", raising=False)
     monkeypatch.delenv("PRICE_CHECK_MEDTECH_MAP", raising=False)
     get_settings.cache_clear()
     streamlit.cache_data.clear()

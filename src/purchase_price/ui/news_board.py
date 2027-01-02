@@ -120,6 +120,7 @@ def _today_cell(entries, unread: int, last_checked_text: str, today: date) -> Bo
 
 NEWS_LIST_CSS = """
 <style>
+.st-key-news_marks {display:none;}  /* 보이지 않는 표시 저장 부품 */
 .nb-sheet {background:var(--pc-surface); border:1px solid var(--pc-border); border-radius:8px; padding:8px 26px 14px; margin:0 0 12px;}
 /* 화면의 흰 상자 안에서는 표가 상자를 겹쳐 그리지 않는다. */
 .st-key-pc_sheet_news_issues .nb-sheet {border:0; padding:0; margin:0;}

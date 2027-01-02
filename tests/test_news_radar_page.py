@@ -1,4 +1,4 @@
-"""News Radar page reads a stored list (local file override) and keeps statuses."""
+"""News Radar page reads a stored list (local file override) and keeps statuses in the browser."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from purchase_price.config import get_settings
 from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
 from purchase_price.services import news_subscriptions as subs
+from purchase_price.ui import news_marks
 
 AppTest = importlib.import_module("streamlit.testing.v1").AppTest
 PAGE = Path(__file__).resolve().parents[1] / "pages" / "20_병원_News_Radar.py"
@@ -48,7 +49,6 @@ def stored_list(tmp_path, monkeypatch):
     nri.collect(index, [keyword, failing], search, groups=groups, clock=lambda: FINISHED)
     nri.LocalNewsRadarStore(index_path).write_index(index)
     monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(index_path))
-    monkeypatch.delenv("NEWS_RADAR_STATUS_PATH", raising=False)
     get_settings.cache_clear()
     yield index_path
     get_settings.cache_clear()
@@ -86,7 +86,7 @@ def test_page_shows_stored_articles_and_collection_status_in_korean_time(stored_
     # 실패한 키워드는 접기 밖 경고로만 한 번 적는다.
     assert "확인 못 한 키워드" not in status
     assert [w.value for w in app.warning if "확인 못 한 키워드: 병원 AI 도입" in w.value]
-    assert "읽음·중요 표시의 저장 연결 상태는 표시를 처음 바꿀 때 확인됩니다." in captions
+    assert "읽음·중요·관심없음 표시는 이 브라우저에만 30일 동안 저장됩니다." in captions
     assert len(app.selectbox) == 3
     assert any("<div><b>NEW</b> · a.kr</div>" in str(item.value) for item in app.markdown)
     assert all("HTTP 500" not in warning.value for warning in app.warning)
@@ -137,26 +137,79 @@ def test_stale_warning_threshold_covers_the_overnight_pause() -> None:
     assert "06~22시 2시간마다 자동 확인" in PAGE.read_text(encoding="utf-8")
 
 
-def test_status_survives_a_new_session(stored_list) -> None:
+def _fake_browser(monkeypatch, browser: dict) -> list:
+    """부품 대신 단추를 둔다. 누르면 실제처럼 화면 실행 전에 브라우저 값이 들어오고 콜백이 돈다."""
+
+    import streamlit as st
+
+    sent: list = []
+
+    def sync(marks, on_load):
+        sent.append(None if marks is None else dict(marks))
+
+        def deliver():
+            st.session_state[news_marks.COMPONENT_KEY] = {"marks": dict(browser)}
+            on_load()
+
+        st.button("브라우저 값", on_click=deliver)
+
+    monkeypatch.setattr(news_marks, "sync", sync)
+    return sent
+
+
+def _deliver(app: AppTest) -> None:
+    next(b for b in app.button if b.label == "브라우저 값").click().run()
+    assert [item.value for item in app.exception] == []
+
+
+def test_browser_marks_are_loaded_before_anything_is_written(stored_list, monkeypatch) -> None:
+    browser: dict = {}
+    sent = _fake_browser(monkeypatch, browser)
     app = _run()
-    app.selectbox[0].set_value(radar.STATUS_IMPORTANT).run()
-    saved = nri.LocalNewsRadarStore(stored_list).read_statuses()
-    assert [value["status"] for value in saved.values()] == [radar.STATUS_IMPORTANT]
+    assert sent == [None] and "읽지 않은 새 기사 3건" in _board_html(app)
 
-    again = _run()
-    assert sorted(box.value for box in again.selectbox) == ["important", "new", "new"]
-    assert "읽지 않은 새 기사 2건" in _board_html(again)
+    article = app.selectbox[0].key.split("::")[1]
+    browser[article] = radar.STATUS_IMPORTANT
+    _deliver(app)
+
+    assert app.selectbox(key=f"news_radar_status::{article}").value == radar.STATUS_IMPORTANT
+    assert "읽지 않은 새 기사 2건" in _board_html(app)
+    assert sent[-1] == {article: radar.STATUS_IMPORTANT}
 
 
-def test_status_falls_back_to_this_session_when_saving_fails(stored_list, monkeypatch) -> None:
-    def refuse(self, statuses, *, now):
-        raise PermissionError("read-only")
-
-    monkeypatch.setattr(nri.LocalNewsRadarStore, "write_statuses", refuse)
+def test_status_chosen_before_the_browser_answers_wins(stored_list, monkeypatch) -> None:
+    browser: dict = {}
+    sent = _fake_browser(monkeypatch, browser)
     app = _run()
-    app.selectbox[0].set_value(radar.STATUS_READ).run()
-    assert "읽음·중요 표시는 이 화면을 연 동안만 유지됩니다 (저장 권한이 없는 연결)." in _captions(app)
-    assert sorted(box.value for box in app.selectbox) == ["new", "new", "read"]
+    article = app.selectbox[0].key.split("::")[1]
+    app.selectbox[0].set_value(radar.STATUS_IGNORED).run()
+    assert sent[-1] is None
+
+    browser[article] = radar.STATUS_READ
+    _deliver(app)
+
+    assert sent[-1] == {article: radar.STATUS_IGNORED}
+
+
+def test_loaded_drops_unknown_browser_values(monkeypatch) -> None:
+    import streamlit as st
+
+    marks = {"a": "read", "b": "starred", "c": 1, "d": ["read"], 5: "read"}
+    monkeypatch.setattr(st, "session_state", {news_marks.COMPONENT_KEY: {"marks": marks}})
+    assert news_marks.loaded() == {"a": "read"}
+    monkeypatch.setattr(st, "session_state", {news_marks.COMPONENT_KEY: {"marks": "read"}})
+    assert news_marks.loaded() == {}
+
+
+def test_no_shared_status_file_is_left_in_app_or_collector() -> None:
+    root = PAGE.parents[1]
+    for path in (
+        PAGE,
+        root / "src/purchase_price/services/news_radar_index.py",
+        root / "src/purchase_price/scripts/collect_news_radar.py",
+        root / "src/purchase_price/ui/news_marks.py",
+    ):
+        assert "status.json" not in path.read_text(encoding="utf-8"), path.name
 
 
 def test_sort_explanation_follows_the_chosen_sort(stored_list) -> None:
