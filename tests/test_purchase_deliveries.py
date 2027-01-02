@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from purchase_price.services import purchase_deliveries as pd_svc
-from purchase_price.services import purchase_notices, track_b_r2_quote_index
+from purchase_price.services import purchase_notices
 from purchase_price.services.track_b_model_stats import ModelStat
 
 _SCHEMA = """
@@ -235,27 +235,32 @@ def test_change_order_keeps_highest_order_and_drops_cancelled_lines(tmp_path: Pa
     ]
 
 
-def test_load_deliveries_fails_when_r2_is_not_configured_or_has_no_snapshot(monkeypatch) -> None:
-    def _boom(_settings):
+def test_load_deliveries_fails_when_r2_is_not_configured_or_has_no_snapshot() -> None:
+    def _boom():
         raise AssertionError("R2 미설정일 때 스냅샷을 열면 안 된다")
 
-    monkeypatch.setattr(track_b_r2_quote_index, "_local_index_snapshot", _boom)
     with pytest.raises(RuntimeError):  # 빈 목록이면 화면이 「납품 기록이 없습니다」라고 말한다
-        pd_svc.load_deliveries(SimpleNamespace(r2_configured=False))
-    monkeypatch.setattr(track_b_r2_quote_index, "_local_index_snapshot", lambda _s: (None, None))
+        pd_svc.load_deliveries(SimpleNamespace(r2_configured=False), snapshot=_boom)
     with pytest.raises(RuntimeError):
-        pd_svc.load_deliveries(SimpleNamespace(r2_configured=True))
+        pd_svc.load_deliveries(SimpleNamespace(r2_configured=True), snapshot=lambda: (None, None))
 
 
-def test_load_deliveries_reads_snapshot_and_pointer_as_of(monkeypatch, tmp_path: Path) -> None:
+def test_load_deliveries_reads_snapshot_and_pointer_as_of(tmp_path: Path) -> None:
     db_path = _make_db(tmp_path / "ok.sqlite", [_row()])
-    monkeypatch.setattr(
-        track_b_r2_quote_index,
-        "_local_index_snapshot",
-        lambda _s: (db_path, {"data_as_of": "2026-12-25"}),
+    rows, as_of = pd_svc.load_deliveries(
+        SimpleNamespace(r2_configured=True),
+        snapshot=lambda: (db_path, {"data_as_of": "2026-12-25"}),
+        today=date(2026, 12, 26),
     )
-    rows, as_of = pd_svc.load_deliveries(SimpleNamespace(r2_configured=True), today=date(2026, 12, 26))
     assert len(rows) == 1 and rows[0]["model_name"] == "Voluson E10" and as_of == "2026-12-25"
+
+
+def test_load_deliveries_lets_storage_errors_through_instead_of_reporting_no_deliveries() -> None:
+    def _down():
+        raise OSError("r2 down")
+
+    with pytest.raises(OSError):
+        pd_svc.load_deliveries(SimpleNamespace(r2_configured=True), snapshot=_down)
 
 
 def test_for_item_and_by_model_compute_median_range_and_latest() -> None:

@@ -34,6 +34,7 @@ RADAR_PREFIX = "derived/v1/equipment-radar"
 RADAR_STATE_NAME = "equipment-radar-current"
 # 표식: download_current 가 다른 스냅샷(낙찰 이력)도 받는다(옛 모듈이 남아 있으면 가격 조사 화면이 다시 읽는다).
 AWARD_HISTORY_V1 = True
+EMPTY_POINTER_IS_ERROR_V1 = True  # 표식: 내용이 빈 포인터 {} 는 「아직 없음」이 아니라 오류다
 WINDOW_DAYS = 7  # 입찰공고·낙찰 refuse longer ranges since 2026-11-10; 사전규격 uses the same windows.
 MIN_AMOUNT = 20_000_000
 PLACEHOLDER_AMOUNT = 10_000
@@ -295,7 +296,7 @@ def download_current(
     from purchase_price.storage.r2_state import R2OperationalStateStore
 
     pointer = R2OperationalStateStore.from_settings(settings).read_json(state_name)
-    if not pointer:
+    if pointer is None:
         return None
     sha256 = str(pointer["sha256"])
     destination = cache_dir / f"{stem}-{sha256}.sqlite"

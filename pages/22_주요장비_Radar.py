@@ -17,17 +17,20 @@ import streamlit as st
 
 # 재시작 없는 배포: Home.py 가 옛 ui.equipment_radar 를 먼저 읽어 두므로, 표식이 없는 옛 모듈은 의존 순서대로 다시 읽는다.
 _RUNTIME_MARKERS = (
+    ("purchase_price.services.equipment_radar", "EMPTY_POINTER_IS_ERROR_V1"),
+    ("purchase_price.services.track_b_hospital_index", "HOSPITAL_INDEX_VERSION"),
     ("purchase_price.services.equipment_trends", "HOLDINGS_V1"),
     ("purchase_price.services.equipment_trends", "TRENDS_COMPARE_V2"),
     ("purchase_price.services.equipment_classify", "SYRINGE_IS_SUPPLY_V1"),
     ("purchase_price.services.purchase_notices", "COUNT_UNIT"),
     ("purchase_price.services.purchase_deliveries", "PERIOD_UNIT"),
     ("purchase_price.services.purchase_deliveries", "UNNAMED_DELIVERIES_V1"),
+    ("purchase_price.services.purchase_deliveries", "HOSPITAL_SNAPSHOT_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
     ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V4"),
     ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V3"),
     ("purchase_price.services.bed_comparison", "BED_COMPARISON_V1"),
-    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V3"),
+    ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V4"),
 )
 for _name, _marker in _RUNTIME_MARKERS:
     _stale = sys.modules.get(_name)
@@ -44,8 +47,8 @@ from purchase_price.services import equipment_trends as trends
 from purchase_price.services import (
     purchase_deliveries,
     purchase_notices,
+    track_b_hospital_index,
     track_b_model_stats,
-    track_b_r2_quote_index,
 )
 from purchase_price.ui import award_history as award_history_view
 from purchase_price.ui import bed_compare_view, model_links, theme
@@ -82,12 +85,25 @@ def _load() -> tuple[list[dict], str, list[str]]:
     return purchase_notices.purchases(history, radar_rows), " · ".join(as_of), failed
 
 
+@st.cache_data(ttl=600, show_spinner="납품 자료를 불러오는 중…")
+def _hospital_snapshot() -> tuple[str | None, dict | None]:
+    """병원 납품 사본의 (경로, 포인터). 납품 기록·거래 통계·모델 미기재 납품이 모두 이 한 곳만 거친다. 실패는 캐시되지 않는다."""
+
+    path, pointer = track_b_hospital_index.hospital_snapshot(get_settings(), _CACHE_DIR)
+    return (str(path) if path else None), pointer
+
+
+def _hospital_index() -> tuple[Path | None, dict | None]:
+    path, pointer = _hospital_snapshot()
+    return (Path(path) if path else None), pointer
+
+
 @st.cache_resource(ttl=3600, max_entries=1, show_spinner="납품 자료를 불러오는 중…")
 def _load_deliveries() -> tuple[list[dict], str, str | None]:
     """(병원 장비 납품 목록, 자료 기준일, 실패 이름). 실패해도 입찰·낙찰 자료만으로 화면이 뜬다."""
 
     try:
-        rows, as_of = purchase_deliveries.load_deliveries(get_settings())
+        rows, as_of = purchase_deliveries.load_deliveries(get_settings(), snapshot=_hospital_index)
         return rows, as_of, None
     except Exception as exc:  # noqa: BLE001 - 납품 자료가 없어도 첫 탭은 뜬다
         return [], "", f"납품 자료({type(exc).__name__})"
@@ -118,7 +134,7 @@ def _cached_trade_stats(path: str, trends_path: str) -> tuple[dict[str, int] | N
 
 def _trade_stats(trends_path: Path) -> tuple[dict[str, int] | None, dict[str, dict], Path | None]:
     try:
-        path = track_b_r2_quote_index._local_index_snapshot(get_settings())[0]
+        path = _hospital_index()[0]
         if path is None:
             return None, {}, None
         counts, codes = _cached_trade_stats(str(path), str(trends_path))
@@ -325,9 +341,11 @@ def _render_trends(path: Path) -> None:
         st.write("도입 추세 자료가 없습니다.")
         return
     default_major = codes.index("B301") if "B301" in codes else 0
-    chosen_major = st.session_state.get("trends_major")
-    if chosen_major not in major_names:
-        chosen_major = codes[default_major]
+    if st.session_state.get("trends_major") not in major_names:
+        st.session_state["trends_major"] = codes[default_major]
+    chosen_major = st.session_state["trends_major"]
+    st.session_state.setdefault("trends_kinds", ["상급종합병원", "종합병원"])
+    st.session_state.setdefault("trends_sort", "많이 늘어난 순")
     minor_names = trends.minors(path, chosen_major)
     bar = theme.filter_bar("radar_trend")
     if len(minor_names) > 1:
@@ -336,21 +354,18 @@ def _render_trends(path: Path) -> None:
         c_major, c_kind, c_sort = bar.columns([2.3, 3.4, 2], vertical_alignment="bottom")
         c_minor = None
     major = c_major.selectbox(
-        "장비", codes, format_func=lambda code: compare.searchable_name(major_names[code]), index=default_major, key="trends_major"
+        "장비", codes, format_func=lambda code: compare.searchable_name(major_names[code]), key="trends_major"
     )
     if major != chosen_major:
         minor_names = trends.minors(path, major)
-    kinds = c_kind.multiselect("병원 종류", view.TREND_KINDS, default=["상급종합병원", "종합병원"], key="trends_kinds")
+    kinds = c_kind.multiselect("병원 종류", view.TREND_KINDS, key="trends_kinds")
     minor = (
         c_minor.selectbox("세분류", ["전체", *minor_names], key=f"trends_minor::{major}")
         if c_minor is not None and len(minor_names) > 1
         else "전체"
     )
     sort_label = (
-        c_sort.segmented_control(
-            "보기", ["많이 늘어난 순", "많이 가진 순"], default="많이 늘어난 순", key="trends_sort"
-        )
-        or "많이 늘어난 순"
+        c_sort.segmented_control("보기", ["많이 늘어난 순", "많이 가진 순"], key="trends_sort") or "많이 늘어난 순"
     )
     sort_by = "growth" if sort_label == "많이 늘어난 순" else "total"
 
@@ -411,40 +426,42 @@ def _render_trends(path: Path) -> None:
         else:
             st.write("이 조건에 맞는 모델이 없습니다.")
 
-        full_table = trends.model_table(
-            rows, major_code=major, kinds=kinds, minor=minor_filter, limit=None, years=years
-        )
-        enriched = compare.trend_table_with_trades(full_table, trade_counts)
-        with st.expander("전체 모델 보기"):
-            if enriched:
-                st.dataframe(
-                    enriched,
-                    hide_index=True,
-                    placeholder="—",
-                    width="stretch",
-                    row_height=36,
-                    column_config=_feed_columns(
+        full_models = st.expander("전체 모델 보기", on_change="rerun", key="trends_full_models")
+        if full_models.open:  # 접혀 있으면 전체 표를 만들지 않는다
+            full_table = trends.model_table(
+                rows, major_code=major, kinds=kinds, minor=minor_filter, limit=None, years=years
+            )
+            enriched = compare.trend_table_with_trades(full_table, trade_counts)
+            with full_models:
+                if enriched:
+                    st.dataframe(
                         enriched,
-                        {
-                            "모델": 170,
-                            **{name: 62 for name in enriched[0] if name.endswith("년")},
-                            compare.TRADE_COLUMN: 104,
-                            model_links.LINK_COLUMN: 80,
-                        },
-                        {
-                            **{
-                                name: st.column_config.NumberColumn("증감(같은 기관)", help=name, format="localized", width=108)
-                                for name in enriched[0]
-                                if name.startswith("증감")
+                        hide_index=True,
+                        placeholder="—",
+                        width="stretch",
+                        row_height=36,
+                        column_config=_feed_columns(
+                            enriched,
+                            {
+                                "모델": 170,
+                                **{name: 62 for name in enriched[0] if name.endswith("년")},
+                                compare.TRADE_COLUMN: 104,
+                                model_links.LINK_COLUMN: 80,
                             },
-                            model_links.LINK_COLUMN: st.column_config.LinkColumn(
-                                model_links.LINK_COLUMN, display_text="가격 보기"
-                            ),
-                        },
-                    ),
-                )
-            else:
-                st.write("표시할 모델이 없습니다.")
+                            {
+                                **{
+                                    name: st.column_config.NumberColumn("증감(같은 기관)", help=name, format="localized", width=108)
+                                    for name in enriched[0]
+                                    if name.startswith("증감")
+                                },
+                                model_links.LINK_COLUMN: st.column_config.LinkColumn(
+                                    model_links.LINK_COLUMN, display_text="가격 보기"
+                                ),
+                            },
+                        ),
+                    )
+                else:
+                    st.write("표시할 모델이 없습니다.")
         with st.popover("자료 설명"):
             st.write(view.trend_caption(meta))
 
@@ -476,12 +493,8 @@ def _render_holdings(path: Path) -> None:
     )
     beds_known = pick is None or bool(pick["beds"])  # 병상을 모르면 대수로 연다
     default_unit = "100병상당" if beds_known else "대수"
-    unit_label = (
-        c_unit.segmented_control(
-            "보기", ["100병상당", "대수"], default=default_unit, key=f"holdings_unit::{int(beds_known)}"
-        )
-        or default_unit
-    )
+    st.session_state.setdefault(f"holdings_unit::{int(beds_known)}", default_unit)
+    unit_label = c_unit.segmented_control("보기", ["100병상당", "대수"], key=f"holdings_unit::{int(beds_known)}") or default_unit
     same_sido = c_sido.checkbox("같은 시도만", key="holdings_same_sido")
     unit = "per_100_beds" if unit_label == "100병상당" else "count"
     if pick is None:
@@ -518,12 +531,8 @@ def _render_holding_result(path: Path, pick: dict, unit: str, same_sido: bool) -
         st.write("우리 병원의 병상 수가 확인되지 않아 100병상당 비교를 계산할 수 없습니다. 「대수」로 바꿔 보세요.")
     elif comp.chart_items:
         c_sort, c_all = st.columns([3.0, 1.4], vertical_alignment="bottom")
-        sort_label = (
-            c_sort.segmented_control(
-                "정렬", ["차이 큰 순", "많은 순"], default="차이 큰 순", key="holdings_sort"
-            )
-            or "차이 큰 순"
-        )
+        st.session_state.setdefault("holdings_sort", "차이 큰 순")
+        sort_label = c_sort.segmented_control("정렬", ["차이 큰 순", "많은 순"], key="holdings_sort") or "차이 큰 순"
         new_sort_by = "count" if sort_label == "많은 순" else "gap"
         if new_sort_by != sort_by:
             comp = trends.holding_comparison(
@@ -626,17 +635,39 @@ def _render_holding_result(path: Path, pick: dict, unit: str, same_sido: bool) -
 _dialog_opened = [False]  # 한 번의 실행에서 st.dialog 는 하나만 연다
 
 
-feed_tab, trend_tab, holdings_tab, bed_tab = st.tabs(["병원 구매 현황", "도입 추세", "보유 비교", "병상당 비교"])
-try:
-    trends_path = _trends_path()
-    trends_error = None
-except Exception as exc:  # optional tabs: never break the feed
-    trends_path, trends_error = None, exc
+# Streamlit 은 이번 실행에서 그리지 않은 위젯의 값을 지우고, 다시 그려도 브라우저는 옛 값(빈 값)으로 보여 준다.
+# 탭마다 고른 값을 실행마다 다시 넣어 두면 값이 남고 브라우저도 그 값으로 돌아온다(기본값은 위젯 인자가 아니라 setdefault 로 둔다).
+# 그림·표의 선택 키(*_dumbbell·*_position·radar_* 등)는 넣지 않는다: 넣으면 닫은 상세 창이 탭을 오간 뒤 저절로 열린다.
+_TAB_VALUES = (
+    "feed_period", "feed_text", "feed_awarded", "feed_categories", "feed_institutions",
+    "trends_major", "trends_kinds", "trends_sort",
+    "holdings_inst", "holdings_same_sido", "holdings_sort", "holdings_show_all",
+    "bed_mode", "bed_major", "bed_split", "bed_inst", "bed_find", "bed_show_all",
+)
+_TAB_VALUE_PREFIXES = ("trends_minor::", "holdings_unit::", "bed_group::")
+
+
+def _keep_tab_values() -> None:
+    for key in [k for k in st.session_state if isinstance(k, str) and (k in _TAB_VALUES or k.startswith(_TAB_VALUE_PREFIXES))]:
+        st.session_state[key] = st.session_state[key]
+
+
+_tabs = st.tabs(["병원 구매 현황", "도입 추세", "보유 비교", "병상당 비교"], on_change="rerun", key="radar_tab")
+feed_tab, trend_tab, holdings_tab, bed_tab = _tabs
+_keep_tab_values()
+trends_path, trends_error = None, None
+if trend_tab.open or holdings_tab.open or bed_tab.open:  # 열린 탭만 자료를 읽는다
+    try:
+        trends_path = _trends_path()
+    except Exception as exc:  # optional tabs: never break the feed
+        trends_error = exc
 for _tab, _render, _name in (
     (trend_tab, _render_trends, "도입 추세"),
     (holdings_tab, _render_holdings, "보유 비교"),
     (bed_tab, bed_compare_view.render, "병상당 비교"),
 ):
+    if not _tab.open:
+        continue
     with _tab:
         if trends_error is not None:
             st.warning(f"{_name} 자료를 불러오지 못했습니다 ({type(trends_error).__name__}).")
@@ -767,26 +798,25 @@ def _render_feed() -> None:
     col_period, col_search, col_awarded, col_more = theme.filter_bar("radar_feed").columns(
         [1.15, 2.8, 1.05, 0.9], vertical_alignment="bottom"
     )
-    period = col_period.selectbox(
-        "기간",
-        periods,
-        index=periods.index(view.default_period(periods, today)),
-        format_func=view.period_label,
-    )
+    if st.session_state.get("feed_period") not in periods:  # 처음이거나 자료가 바뀌어 고른 기간이 없어졌으면 기본값으로
+        st.session_state["feed_period"] = view.default_period(periods, today)
+    period = col_period.selectbox("기간", periods, format_func=view.period_label, key="feed_period")
     since, until = view.period_range(period)
     text = col_search.text_input(
-        "품목·병원·모델 찾기", placeholder="예: 초음파, 서울대병원, Voluson"
+        "품목·병원·모델 찾기", placeholder="예: 초음파, 서울대병원, Voluson", key="feed_text"
     )
-    awarded_only = col_awarded.checkbox("낙찰된 것만")
+    awarded_only = col_awarded.checkbox("낙찰된 것만", key="feed_awarded")
     all_hospitals = sorted({r["institution"] for r in rows} | {d["institution"] for d in deliveries})
+    st.session_state["feed_institutions"] = [h for h in st.session_state.get("feed_institutions", ()) if h in all_hospitals]
+    st.session_state.setdefault("feed_categories", ["equipment"])
     with col_more.popover("조건 더"):
         categories = st.multiselect(
             "구분",
             list(view.CATEGORY_LABELS),
-            default=["equipment"],
             format_func=view.CATEGORY_LABELS.get,
+            key="feed_categories",
         )
-        institutions = st.multiselect("병원", all_hospitals, placeholder="전체 병원")
+        institutions = st.multiselect("병원", all_hospitals, placeholder="전체 병원", key="feed_institutions")
 
     # 상세 창은 기간·구분·병원 조건만 걸어 모델 검색으로 열어도 같은 품목 전체와 비교할 수 있게 한다.
     scoped_rows = view.filter_rows(
@@ -919,5 +949,6 @@ def _render_feed() -> None:
         )
 
 
-with feed_tab:
-    _render_feed()
+if feed_tab.open:
+    with feed_tab:
+        _render_feed()
