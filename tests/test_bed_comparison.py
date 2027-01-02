@@ -88,7 +88,25 @@ def test_less_than_half_a_device_apart_is_similar() -> None:
     items = [_item("적", 1, 1.5), _item("덜적", 1, 1.49), _item("많", 2, 1.5), _item("덜많", 2, 1.51)]
     assert [i["major"] for i in bc.arrange(items, bc.SHOW_LESS)] == ["적"]
     assert [i["major"] for i in bc.arrange(items, bc.SHOW_MORE)] == ["많"]
+    assert [i["major"] for i in bc.arrange(items, bc.SHOW_NEAR)] == ["덜많", "덜적"]
     assert len(bc.arrange(items)) == 4
+
+
+def test_the_four_views_add_up_to_all_with_and_without_search() -> None:
+    items = [
+        _item("적", 1, 3.0), _item("비슷", 1, 1.2), _item("많", 5, 1.0), _item("없음", 0, 1.0),
+        _item("드묾", 0, 0.1, 1), _item("아무도", 0, 0.0, 0),
+    ]
+    for searched in (False, True):
+        parts = [i["major"] for v in bc.VIEWS[1:] for i in bc.arrange(items, v, searched=searched)]
+        everything = [i["major"] for i in bc.arrange(items, searched=searched)]
+        assert sorted(parts) == sorted(everything) and len(everything) == (6 if searched else 4)
+
+
+def test_only_hospitals_that_own_the_device_get_a_rank() -> None:
+    index = bc.build_index([_row("가", 100, 3), _row("우리", 100, 0), _row("나", 100, 0), _row("다", 100, 1)])
+    rows = bc.ranked_hospitals(index, "MRI", "우리", ["가", "나", "다"])
+    assert {r["inst"]: r["rank"] for r in rows} == {"우리": None, "가": 1, "나": None, "다": 2}
 
 
 def test_ratio_order_puts_averages_under_one_last_and_handles_zero() -> None:

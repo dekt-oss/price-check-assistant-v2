@@ -23,14 +23,15 @@ SAME_SIDO = "같은 시도"
 ALL = "전국"
 SHOW_ALL = "전체"
 SHOW_LESS = "평균보다 적음"
+SHOW_NEAR = "평균과 비슷"
 SHOW_MORE = "평균보다 많음"
 SHOW_MISSING = "우리가 없는 장비"
-VIEWS = (SHOW_ALL, SHOW_LESS, SHOW_MORE, SHOW_MISSING)
+VIEWS = (SHOW_ALL, SHOW_LESS, SHOW_NEAR, SHOW_MORE, SHOW_MISSING)
 BY_GAP = "대수 차이 큰 순"
 BY_RATIO = "비율 차이 큰 순"
 BY_OWNED = "많이 가진 순"
 SORTS = (BY_GAP, BY_RATIO, BY_OWNED)
-NEAR = 0.5  # |우리 − 평균| 이 이보다 작으면 「평균과 비슷」: 적음·많음 어느 쪽에도 넣지 않는다
+NEAR = 0.5  # |우리 − 평균| 이 이보다 작으면 「평균과 비슷」, 아니면 적음·많음
 RATIO_MIN_AVERAGE = 1  # 비율 차이 큰 순에서 평균이 이보다 작은 장비는 뒤에 놓는다
 PICKED_ALL = "전체"
 PICKED_MISSING = "우리만 없는 장비"
@@ -165,12 +166,15 @@ def arrange(
         missing = (i for i in items if not i["devices"] and (searched or common(i) or (rare and i["holders"])))
         return sorted(missing, key=lambda i: (-i["holders"], i["major"]))
     shown = [i for i in items if i["devices"] or searched or common(i)]
-    if view in (SHOW_LESS, SHOW_MORE):
-        sign = -1 if view == SHOW_LESS else 1
-        shown = [
-            i for i in shown
-            if i["devices"] and i["average"] is not None and (i["devices"] - i["average"]) * sign >= NEAR
-        ]
+    if view in (SHOW_LESS, SHOW_NEAR, SHOW_MORE):
+
+        def side(i: Mapping[str, Any]) -> str:
+            difference = i["devices"] - i["average"]
+            if abs(difference) < NEAR:
+                return SHOW_NEAR
+            return SHOW_MORE if difference > 0 else SHOW_LESS
+
+        shown = [i for i in shown if i["devices"] and i["average"] is not None and side(i) == view]
     if sort == BY_OWNED:
         return sorted(shown, key=lambda i: (-i["devices"], -i["holders"], i["major"]))
 
@@ -256,7 +260,7 @@ def sido_comparison(index: BedIndex, major_code: str, inst_id: str) -> list[dict
 
 
 def ranked_hospitals(index: BedIndex, major_code: str, inst_id: str, members: Iterable[str]) -> list[dict[str, Any]]:
-    """비교 병원과 우리(맨 위)의 대수·순위. 순위는 100병상당 대수가 많은 순이고 같은 값은 공동 순위다.
+    """비교 병원과 우리(맨 위)의 대수·순위. 순위는 1대 이상 가진 병원만, 100병상당 대수가 많은 순이고 같은 값은 공동 순위다.
 
     우리 병상 수를 모르면 순위 없이 대수가 많은 순이다."""
 
@@ -270,7 +274,7 @@ def ranked_hospitals(index: BedIndex, major_code: str, inst_id: str, members: It
     if index.hospitals[inst_id]["beds"]:
         values = [r["per_100_beds"] for r in rows if r["per_100_beds"] is not None]
         for row in rows:
-            if row["per_100_beds"] is not None:
+            if row["devices"] and row["per_100_beds"] is not None:
                 row["rank"] = 1 + sum(value > row["per_100_beds"] for value in values)
         order = "per_100_beds"
     else:

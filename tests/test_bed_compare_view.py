@@ -41,6 +41,8 @@ def test_dot_is_hidden_for_a_zero_average_and_past_twice_the_average_it_is_an_ar
     ]
     assert [r["diff_text"] for r in rows] == ["+3.0대", "+2.0대", "+1.0대", "−2.0대"]
     assert view.diff_text(1, 1.04) == "같음" and view.diff_text(1, 1.06) == "−0.1대"
+    (none,) = view.ratio_rows([{**base, "devices": 0, "average": 0.0}])  # 우리 0 · 평균 0: 점·막대·화살표 없음
+    assert (none["dot"], none["bar"], none["over"], none["diff_text"]) == (None, None, "", "같음")
     assert rows[3]["mine_text"] == "없음" and rows[0]["holders_text"] == "1/5곳"
     spec = str(view.ratio_chart(rows, 775).to_dict())
     assert "775병상 환산 평균" in spec and "환산 평균" in spec
@@ -201,7 +203,7 @@ def _open_all_rows(app):
 
 def test_view_counts_equal_the_listed_rows_for_field_search_and_toggle(monkeypatch) -> None:
     app = _app(monkeypatch, _field_rows())
-    assert _counts(app) == {bc.SHOW_ALL: 20, bc.SHOW_LESS: 1, bc.SHOW_MORE: 17, bc.SHOW_MISSING: 1}
+    assert _counts(app) == {bc.SHOW_ALL: 20, bc.SHOW_LESS: 1, bc.SHOW_NEAR: 1, bc.SHOW_MORE: 17, bc.SHOW_MISSING: 1}
     assert app.selectbox(key="cmp_field").options == [bc.ALL_FIELDS, "검체검사", "영상·핵의학", "수술·처치"]
 
     for field, text in ((bc.ALL_FIELDS, ""), ("수술·처치", ""), ("영상·핵의학", "b3"), (bc.ALL_FIELDS, "d2")):
@@ -258,6 +260,11 @@ def test_quick_button_puts_the_nearest_four_and_the_picked_views_count_rows(monk
     for beds in (100, 490, 530, 700, 900):
         rows.append(_row(f"병원{beds}", beds, 1, major="B101"))
         rows.append(_row(f"병원{beds}", beds, 1, major="D101"))
+    alone = [_row(OURS, 500), _row("타시도", 500, sido="부산광역시"), _row("타종별", 500, kind="병원")]
+    app = _app(monkeypatch, alone)
+    app.selectbox(key="cmp_target").set_value(view.PICKED).run()
+    assert not app.exception and "cmp_peers" not in [b.key for b in app.button]
+
     app = _app(monkeypatch, rows)
     app.selectbox(key="cmp_target").set_value(view.PICKED).run()
     assert app.button(key="cmp_peers").label == "서울 종합병원 넣기"
@@ -285,9 +292,23 @@ def test_spread_chart_has_one_dot_per_hospital_and_no_mean_line_without_an_avera
     index = bc.build_index(_rows())
     ranked = bc.ranked_hospitals(index, "MRI", OURS, ["비교0", "병상모름"])
     spec = view.spread_chart(ranked, 100, None).to_dict()
-    assert len(spec["layer"]) == 2 and spec["layer"][0]["encoding"]["x"]["field"] == "value"
+    assert [layer["mark"]["type"] for layer in spec["layer"]] == ["circle", "circle"]
     assert [len(d) for d in spec["datasets"].values()] == [2]  # 병상 미상 병원은 100병상당 값이 없다
-    assert len(view.spread_chart(ranked, None, 1.0).to_dict()["layer"]) == 3
+    spec = view.spread_chart(ranked, None, 2.9).to_dict()
+    assert [layer["mark"]["type"] for layer in spec["layer"]] == ["circle", "circle", "rule", "text"]  # 선은 점 위
+    rule, text = spec["layer"][2:]
+    for layer in (rule, text):
+        assert layer["encoding"]["x"]["field"] == "value"
+        assert spec["datasets"][layer["data"]["name"]] == [{"value": 2.9, "글자": "병원당 평균 2.9"}]
+    assert rule["encoding"]["y2"]["value"] > rule["encoding"]["y"]["value"]
+    assert "평균 0.25" in str(view.spread_chart(ranked, 100, 0.25).to_dict()["datasets"])
+
+
+def test_screen_wording_for_nothing_to_show_and_for_an_unchosen_hospital(monkeypatch) -> None:
+    app = _app(monkeypatch, [_row(OURS, 100, 0), *(_row(f"비교{n}", 100, 0) for n in range(2))])
+    assert _said(app, "해당하는 장비가 없습니다.") and not _said(app, "찾는 장비가 없습니다.")
+    app.selectbox(key="cmp_inst").set_value(None).run()
+    assert "환산 평균은 여기에" in app.expander[-1].markdown[0].value
 
 
 def test_going_to_trends_switches_the_tab_and_clears_the_selection(monkeypatch) -> None:
@@ -329,7 +350,10 @@ def test_page_trend_button_opens_the_trend_tab_on_that_device(monkeypatch, tmp_p
     monkeypatch.setattr(view.trends, "download_current", lambda *_: path)
     monkeypatch.setattr(track_b_hospital_index, "hospital_snapshot", down)
     monkeypatch.setattr(bc, "load_index", lambda _path: bc.build_index(_field_rows()))
-    monkeypatch.setattr(view.compare, "selected_value", lambda _e, _p, field: "D202" if field == "major_code" else None)
+    def picked(_event, _param, field):  # 브라우저처럼 누른 줄은 그때의 그림 key 에만 남는다
+        return "D202" if field == "major_code" and not st.session_state.get("compare_round") else None
+
+    monkeypatch.setattr(view.compare, "selected_value", picked)
     st.cache_data.clear()
     st.cache_resource.clear()
     page = Path(__file__).resolve().parents[1] / "pages" / "22_주요장비_Radar.py"
@@ -337,9 +361,12 @@ def test_page_trend_button_opens_the_trend_tab_on_that_device(monkeypatch, tmp_p
     app.session_state["radar_tab"] = "병원 비교"
     app.run()
     app.button(key="cmp_to_trends").click().run()
-    st.cache_data.clear()
-    st.cache_resource.clear()
     assert not app.exception
     assert app.session_state["radar_tab"] == view.TREND_TAB
     assert app.selectbox(key="trends_major").value == "D202"
-    assert app.session_state["compare_round"] == 1  # 그림의 key 가 바뀌어 돌아와도 상세 창이 다시 열리지 않는다
+    app.session_state["radar_tab"] = "병원 비교"
+    app.run()
+    assert not app.exception and app.selectbox(key="cmp_inst").value == OURS
+    assert "cmp_to_trends" not in [b.key for b in app.button]  # 상세 창이 다시 열리지 않는다
+    st.cache_data.clear()
+    st.cache_resource.clear()

@@ -162,7 +162,7 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .st-key-pc_switch [class*="_on"] [data-testid="stPageLink-NavLink"] p {{color:var(--pc-primary); font-weight:700;}}
 /* Streamlit 이 본문 목록(li)에 주는 왼쪽 여백·글자 크기를 이 부품들에서는 없앤다. */
 .pc-rank li, .pc-checks li, .pc-list li, .pc-board li {{margin:0; padding:0; font-size:inherit;}}
-.st-key-pc_filter_medtech [role="toolbar"] {{flex-wrap:wrap; mask-image:none;}}
+.st-key-pc_filter_medtech [role="toolbar"], [class*="st-key-cmp_"] [role="radiogroup"] {{flex-wrap:wrap; mask-image:none;}}
 [data-testid="stAlertContainer"] {{border:1px solid var(--pc-border);}}
 [data-testid="stSidebar"] {{border-right:1px solid var(--pc-border);}}
 /* 메뉴는 업무 시스템처럼: 그림 없이 글자만, 묶음 사이는 가는 선, 지금 화면은 왼쪽 초록 막대. */

@@ -36,6 +36,7 @@ _ROUND = "compare_round"
 _HEAD = 26  # 그림 맨 위 눈금·칸 제목 줄 높이
 _ROW = 34
 _TALL = 56  # 좁은 폭의 비교 그림 한 줄: 이름, 그림·우리·평균, 차이·보유 병원
+_SPREAD = 56  # 상세 창 분포 그림의 높이(눈금 제외): 위는 평균 글자, 아래는 점
 
 
 def count_text(value: float | None) -> str:
@@ -255,14 +256,25 @@ def spread_chart(ranked: Sequence[Mapping[str, Any]], size: int | None, mean: fl
         ]
     )
     x = alt.X("value:Q", scale=alt.Scale(domainMin=0), title=None, axis=alt.Axis(grid=False, labelFontSize=13, tickCount=6))
-    base = alt.Chart(frame).encode(x=x, tooltip=["병원:N", "대수:N"])
+    base = alt.Chart(frame).encode(x=x, y=alt.value(_SPREAD - 16), tooltip=["병원:N", "대수:N"])
     layers = [
         base.transform_filter("!datum.mine").mark_circle(size=80, color=compare.MEDIAN_COLOR, opacity=0.35),
         base.transform_filter("datum.mine").mark_circle(size=220, color=theme.PRIMARY, opacity=1),
     ]
-    if mean is not None:
-        layers.insert(0, alt.Chart(pd.DataFrame([{"value": mean}])).mark_rule(color=theme.PRIMARY, strokeDash=[3, 3]).encode(x="value:Q"))
-    return alt.layer(*layers).properties(height=44).configure_view(stroke=None)
+    if mean is not None:  # 점 위에 얹는다: 점이 몰린 자리에서도 선이 보여야 한다
+        label = f"{'평균' if size else PER_HOSPITAL} {mean:,.{1 if mean >= 1 else 2}f}"
+        at = alt.Chart(pd.DataFrame([{"value": mean, "글자": label}]))
+        layers += [
+            at.mark_rule(color=theme.TEXT, strokeDash=[4, 3], strokeWidth=2).encode(
+                x="value:Q", y=alt.value(18), y2=alt.value(_SPREAD)
+            ),
+            at.mark_text(fontSize=13, fontWeight=600, color=theme.TEXT).encode(x="value:Q", y=alt.value(8), text="글자:N"),
+        ]
+    return (
+        alt.layer(*layers)
+        .properties(height=_SPREAD, autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
+        .configure_view(stroke=None)
+    )
 
 
 def average_rows(stats: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -357,6 +369,11 @@ def _index(path: str) -> beds.BedIndex | None:
     return beds.load_index(Path(path))
 
 
+@st.cache_resource(ttl=3600, max_entries=1, show_spinner=False)
+def _trend_majors(path: str) -> set[str]:
+    return set(trends.majors(Path(path)))  # 상세 창을 열 때마다 읽으면 0.15초 이상 걸린다
+
+
 def _next_round() -> None:
     """그림·표의 key 를 바꿔 선택을 비운다: 닫은 창이 다시 열리지 않고 같은 줄을 다시 누를 수 있다."""
 
@@ -414,10 +431,10 @@ def _open_detail(
         ranked = beds.ranked_hospitals(index, major_code, inst_id, members)
         mine = ranked[0]
         if not mine["devices"]:
-            mine["rank"] = None
             place = " · **미보유**"
         elif mine["rank"]:
-            place = f" · 비교 병원과 우리 {sum(r['rank'] is not None for r in ranked):,}곳 중 **{mine['rank']:,}위**"
+            known = sum(r["per_100_beds"] is not None for r in ranked)
+            place = f" · 비교 병원과 우리 {known:,}곳 중 **{mine['rank']:,}위**"
         else:
             place = ""
         st.markdown(
@@ -515,7 +532,7 @@ def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str, 
     if not enough:
         found = beds.arrange(items, sort=beds.BY_OWNED, searched=searched)
         if not found:
-            st.write("찾는 장비가 없습니다.")
+            st.write("찾는 장비가 없습니다." if searched else "해당하는 장비가 없습니다.")
             return None
         rows = [
             {"장비": i["major"], "우리": i["devices"], "보유 병원": f"{i['holders']:,}/{i['hospitals']:,}곳"} for i in found
@@ -524,7 +541,9 @@ def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str, 
 
     rare = bool(st.session_state.get("cmp_rare"))
     counts = {v: len(beds.arrange(items, v, searched=searched, rare=rare)) for v in beds.VIEWS}
-    view = _view_control(counts, "cmp_view")
+    c_view, c_order = st.columns([3.4, 1.3], vertical_alignment="bottom")
+    with c_view:
+        view = _view_control(counts, "cmp_view")
     order = beds.BY_GAP
     if view == beds.SHOW_MISSING:
         if not searched:  # 찾을 때는 절반 규칙 없이 모두 보인다
@@ -534,7 +553,7 @@ def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str, 
                 st.toggle(f"절반 미만이 가진 {hidden:,}종도 보기", key="cmp_rare")
     else:
         st.session_state.setdefault("cmp_order", beds.BY_GAP)
-        order = st.columns([2, 3])[0].selectbox("정렬", beds.SORTS, key="cmp_order")
+        order = c_order.selectbox("정렬", beds.SORTS, key="cmp_order")
     found = beds.arrange(items, view, order, searched=searched, rare=rare)
     if not found:
         st.write("찾는 장비가 없습니다." if searched else "해당하는 장비가 없습니다.")
@@ -560,13 +579,13 @@ def _render_average(index: beds.BedIndex, inst_id: str, target: str, text: str, 
     return compare.selected_value(event, "pick", "major_code")
 
 
-def basis_text(index: beds.BedIndex, meta: Mapping[str, str], size: int | None = None) -> str:
+def basis_text(index: beds.BedIndex, meta: Mapping[str, str], per_hospital: bool = False) -> str:
     unknown = sum(not h["beds"] for h in index.hospitals.values())
-    average = "환산 평균" if size else PER_HOSPITAL
+    average = PER_HOSPITAL if per_hospital else "환산 평균"
     converted = (
-        "환산 평균은 여기에 고른 병원의 병상 수를 곱한 값입니다."
-        if size
-        else f"고른 병원의 병상 수를 모르면 {PER_HOSPITAL} 대수와 견줍니다."
+        f"고른 병원의 병상 수를 모르면 {PER_HOSPITAL} 대수와 견줍니다."
+        if per_hospital
+        else "환산 평균은 여기에 고른 병원의 병상 수를 곱한 값입니다."
     )
     fields = " · ".join(f"{name}({'·'.join(codes)})" for name, codes in beds.FIELDS.items())
     return (
@@ -575,13 +594,13 @@ def basis_text(index: beds.BedIndex, meta: Mapping[str, str], size: int | None =
         f"- 병원 {len(index.hospitals):,}곳 가운데 병상 수를 확인하지 못한 {unknown:,}곳은 평균의 대수·병상·병원 수에서 뺐습니다.\n"
         f"- 비슷한 규모는 고른 병원 병상 수의 ±{beds.SIMILAR_PERCENT}% 병원(종별 무관)입니다.\n"
         f"- 비교 병원이 {beds.MIN_HOSPITALS}곳 미만이면 평균을 내지 않습니다.\n"
-        f"- 평균보다 적음·많음은 우리가 1대 이상 가진 장비만 셉니다. 우리와 {average}의 차이가 {beds.NEAR}대 미만이면 "
-        "평균과 비슷으로 보아 어느 쪽에도 넣지 않습니다.\n"
+        f"- 평균보다 적음·평균과 비슷·평균보다 많음은 우리가 1대 이상 가진 장비만 셉니다. 우리와 {average}의 차이가 {beds.NEAR}대 미만이면 "
+        "「평균과 비슷」입니다.\n"
         f"- 비율 차이 큰 순은 |우리 − {average}| ÷ {average}이 큰 순이고, {average} {beds.RATIO_MIN_AVERAGE}대 미만인 장비는 뒤에 놓습니다.\n"
         "- 우리가 0대인 장비는 비교 병원 절반 이상이 가진 것만 보입니다. 장비를 찾으면 모두 보입니다. "
         "「우리가 없는 장비」 보기에서는 절반 미만이 가진 것도 켜서 볼 수 있습니다.\n"
         f"- 장비 분야는 장비 대분류 코드의 앞글자로 나눕니다: {fields}.\n"
-        "- 순위는 100병상당 대수가 많은 순이고 같은 값은 공동 순위입니다.\n"
+        "- 순위는 1대 이상 가진 병원만 100병상당 대수가 많은 순이고 같은 값은 공동 순위입니다.\n"
         f"- 장비: 건강보험심사평가원 의료장비 상세 현황 {meta.get('holdings_year', '')}년 신고 대수. "
         f"병상: {meta.get('holdings_beds_source', '전국 병의원 및 약국 현황 시설정보')}의 입원 병상. 두 자료의 시점이 다릅니다. "
         "보유 대수는 기관이 신고한 값이라 실제와 다를 수 있습니다."
@@ -652,6 +671,6 @@ def render(path: Path) -> None:
             else:
                 picked = _render_average(index, inst_id, target, text, field)
         if picked:
-            _open_detail(index, picked, inst_id, target, others, year, picked in trends.majors(path))
+            _open_detail(index, picked, inst_id, target, others, year, picked in _trend_majors(str(path)))
     with st.expander("집계 기준"):
-        st.markdown(basis_text(index, meta, index.hospitals[inst_id]["beds"] if inst_id else None))
+        st.markdown(basis_text(index, meta, bool(inst_id) and not index.hospitals[inst_id]["beds"]))
