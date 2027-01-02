@@ -186,7 +186,7 @@ def news_lines(
                 published=radar.seoul_time_text(entry.published_at or entry.detected_at),
                 keywords=" · ".join(k for k in entry.keywords if k in wanted),
                 title=entry.title,
-                source=entry.source_domain or "출처 확인 안 됨",
+                source=radar.press_name(entry.source_domain) or "출처 확인 안 됨",
                 url=entry.url,
             )
         )

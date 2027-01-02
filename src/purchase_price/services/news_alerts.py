@@ -97,7 +97,7 @@ def route(items: Iterable[AlertItem], groups: Iterable[radar.KeywordGroup]) -> d
 
 
 def _line(item: AlertItem) -> str:
-    source = item.entry.source_domain or "출처 확인 안 됨"
+    source = radar.press_name(item.entry.source_domain) or "출처 확인 안 됨"
     if item.source_label:
         source += f"·{item.source_label}"
     return f"[{item.keyword}] {item.entry.title} ({source}, {radar.seoul_time_text(item.entry.published_at)})"

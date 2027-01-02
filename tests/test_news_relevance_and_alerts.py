@@ -258,3 +258,10 @@ def test_title_is_checked_against_keywords_whose_search_missed_it() -> None:
     peer = _entry("p", "양산부산대병원 의료기기 공모전 대상", ("의료기기 회수",))
     index = nri.NewsRadarIndex(items={"p": peer}, keywords=nri.keyword_snapshot(groups, keywords))
     assert "## 양산부산대학교병원 (1건)" in nri.daily_digest_markdown(index, now=NOW, keywords=keywords)
+
+
+def test_alert_line_shows_the_press_name(monkeypatch) -> None:
+    monkeypatch.setattr(radar, "_press_names", lambda: {"a.kr": "가나일보"})
+    entry = _entry("x", "부산백병원 새 소식", (), domain="m.a.kr")
+    line = alerts._line(alerts.AlertItem("부산백병원", "our_hospital", "우리병원", entry))
+    assert "(가나일보, " in line

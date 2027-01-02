@@ -137,13 +137,13 @@ def test_front_has_five_boxes_and_every_row_has_date_and_time(stored_list) -> No
         for m in app.markdown
         if '<div class="pc-section-title">' in str(m.value)
     ]
-    assert titles == ["백병원", "부산 병원", "구매·안전", "경영·정책", "AI·디지털"]
+    assert titles == ["부산백병원", "다른 백병원", "부산 병원", "구매·안전", "경영·정책", "AI·디지털"]
     rows = _rows(app)
     assert len(rows) == 8  # 1 + 1 + 1 + 0 + 5
     assert all(re.search(r"<span>\d\d-\d\d \([월화수목금토일]\)</span><span>\d\d:\d\d</span>", row) for row in rows)
     assert "최근 3주 기사가 없습니다." in [str(m.value) for m in app.markdown]
     assert _option_texts(app) == [
-        "한눈에", "백병원 1", "부산 병원 1", "구매·안전 1", "경영·정책 0", "AI·디지털 7", "★ 담은 기사 0",
+        "한눈에", "부산백병원 1", "다른 백병원 0", "부산 병원 1", "구매·안전 1", "경영·정책 0", "AI·디지털 7", "★ 담은 기사 0",
     ]
     assert not _stars(app)
 
@@ -180,14 +180,22 @@ def test_search_lists_all_topics_and_keeps_the_picked_topic(stored_list) -> None
     app.text_input(key="news_radar_query").input("회 의").run()
     rows = _rows(app)
     assert ["AI 도입 회의" in rows[0], "부산백병원 회의" in rows[1], len(rows)] == [True, True, 2]
-    assert '<span class="nb-topic">AI·디지털</span>' in rows[0] and '<span class="nb-topic">백병원</span>' in rows[1]
+    assert '<span class="nb-topic">AI·디지털</span>' in rows[0] and '<span class="nb-topic">부산백병원</span>' in rows[1]
     assert "AI·디지털 1" in _option_texts(app)
 
     _pick(app, "AI·디지털")
     app.text_input(key="news_radar_query").input("").run()
     assert app.session_state["news_radar_topic"] == "AI·디지털" and len(_rows(app)) == 2
-    app.text_input(key="news_radar_query").input("news.example").run()  # 언론사로도 찾는다
+    app.text_input(key="news_radar_query").input("news.example").run()  # 주소로도 찾는다
     assert len(_rows(app)) == 2
+
+
+def test_search_finds_the_press_name_and_shows_it(stored_list, monkeypatch) -> None:
+    monkeypatch.setattr(radar, "_press_names", lambda: {"news.example": "가나일보"})
+    _write_entries(stored_list, ("a", "부산백병원 회의 소식", 2))
+    app = _run()
+    app.text_input(key="news_radar_query").input("가나 일보").run()
+    assert len(_rows(app)) == 1 and "가나일보" in _rows(app)[0]
 
 
 def test_body_only_results_appear_as_other_only_when_asked(stored_list) -> None:
@@ -253,7 +261,7 @@ def test_star_puts_the_article_in_the_kept_list_and_is_saved(stored_list, monkey
     _write_entries(stored_list, ("a", "부산백병원 가", 1), ("b", "부산백병원 나", 2))
     app = _run()
     _deliver(app)
-    _pick(app, "백병원")
+    _pick(app, "부산백병원")
 
     app.button(key="news_star_a").click().run()
     assert app.button(key="news_star_a").label == "★" and sent[-1] == {"a": radar.STATUS_IMPORTANT}
@@ -269,7 +277,7 @@ def test_star_chosen_before_the_browser_answers_wins(stored_list, monkeypatch) -
     sent = _fake_browser(monkeypatch, browser)
     _write_entries(stored_list, ("a", "부산백병원 가", 1))
     app = _run()
-    _pick(app, "백병원")
+    _pick(app, "부산백병원")
     app.button(key="news_star_a").click().run()
     assert sent[-1] is None
 
@@ -285,7 +293,7 @@ def test_only_clicked_marks_are_written_back(stored_list, monkeypatch) -> None:
     _write_entries(stored_list, ("a", "부산백병원 가", 1), ("b", "부산백병원 나", 2))
     app = _run()
     _deliver(app)
-    _pick(app, "백병원")
+    _pick(app, "부산백병원")
 
     app.button(key="news_star_b").click().run()
 
@@ -359,9 +367,9 @@ def test_page_source_never_uses_issues_or_by_priority() -> None:
     assert "recent_news_issues" not in source
     assert "by_priority" not in source
     assert "SORT_EXPLANATIONS" not in source
-    assert 'NEWS_PAGE_REVISION = "2027-01-03-topic-front"' in source
+    assert 'NEWS_PAGE_REVISION = "2027-01-03-busanpaik-first"' in source
     assert '"purchase_price.ui.news_board"' in source
-    assert radar.MODULES_REVISION == "2027-01-03-topic-front"
+    assert radar.MODULES_REVISION == "2027-01-03-busanpaik-first"
 
 
 def test_page_survives_a_stale_theme_copy_without_board_parts(stored_list, monkeypatch) -> None:
@@ -373,7 +381,7 @@ def test_page_survives_a_stale_theme_copy_without_board_parts(stored_list, monke
     monkeypatch.setitem(sys.modules, "purchase_price.ui.theme", stale)
     monkeypatch.delitem(sys.modules, "purchase_price.ui.news_board", raising=False)
     app = _run()
-    assert any(">백병원</div>" in str(m.value) for m in app.markdown)
+    assert any(">다른 백병원</div>" in str(m.value) for m in app.markdown)
     assert any(".nb-art {" in str(m.value) for m in app.markdown)
 
 
