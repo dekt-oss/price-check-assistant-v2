@@ -651,17 +651,15 @@ def test_feed_filters_survive_a_visit_to_another_tab_and_a_stale_choice_falls_ba
     assert app.multiselect(key="feed_institutions").value == []
 
 
-def test_loading_mark_is_only_on_this_page_and_goes_in_before_the_heavy_imports() -> None:
+def test_loading_mark_goes_on_every_page_before_the_page_runs(monkeypatch) -> None:
     from purchase_price.ui import theme
 
-    root = Path(__file__).resolve().parents[1]
-    sources = [root / "Home.py", *(root / "pages").glob("*.py"), *(root / "src/purchase_price").rglob("*.py")]
-    users = [p.name for p in sources if "LOADING_CSS" in p.read_text(encoding="utf-8")]
-    assert sorted(users) == ["22_주요장비_Radar.py", "theme.py"]
-    assert "data-test-script-state" not in theme.THEME_CSS
-    assert 'data-test-script-state="running"' in theme.LOADING_CSS and "pointer-events:none" in theme.LOADING_CSS
-    page = (root / "pages/22_주요장비_Radar.py").read_text(encoding="utf-8")
-    assert page.index("st.html(theme.LOADING_CSS)") < page.index("from purchase_price.config")
+    sent: list[str] = []
+    monkeypatch.setattr(theme.st, "markdown", lambda body, *, unsafe_allow_html: sent.append(body if unsafe_allow_html else ""))
+    theme.apply_app_theme()
+    assert "불러오는 중" in sent[0] and 'data-test-script-state="running"' in sent[0] and "pointer-events:none" in sent[0]
+    home = (Path(__file__).resolve().parents[1] / "Home.py").read_text(encoding="utf-8")
+    assert home.index("\napply_app_theme()") < home.index("\npage.run()")
 
 
 def test_radar_tabs_share_the_big_tab_rules_of_the_price_result_without_its_panel_box() -> None:
