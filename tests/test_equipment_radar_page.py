@@ -649,3 +649,25 @@ def test_feed_filters_survive_a_visit_to_another_tab_and_a_stale_choice_falls_ba
     show("병원 구매 현황")
     assert app.selectbox(key="feed_period").value != ("year", 1999)
     assert app.multiselect(key="feed_institutions").value == []
+
+
+def test_loading_mark_is_only_on_this_page_and_goes_in_before_the_heavy_imports() -> None:
+    from purchase_price.ui import theme
+
+    root = Path(__file__).resolve().parents[1]
+    sources = [root / "Home.py", *(root / "pages").glob("*.py"), *(root / "src/purchase_price").rglob("*.py")]
+    users = [p.name for p in sources if "LOADING_CSS" in p.read_text(encoding="utf-8")]
+    assert sorted(users) == ["22_주요장비_Radar.py", "theme.py"]
+    assert "data-test-script-state" not in theme.THEME_CSS
+    assert 'data-test-script-state="running"' in theme.LOADING_CSS and "pointer-events:none" in theme.LOADING_CSS
+    page = (root / "pages/22_주요장비_Radar.py").read_text(encoding="utf-8")
+    assert page.index("st.html(theme.LOADING_CSS)") < page.index("from purchase_price.config")
+
+
+def test_radar_tabs_share_the_big_tab_rules_of_the_price_result_without_its_panel_box() -> None:
+    from purchase_price.ui import theme
+
+    css = theme.THEME_CSS
+    for selector in ('[role="tablist"]', '[role="tab"] p', '[role="tab"][aria-selected="true"]'):
+        assert f".st-key-radar_tab {selector}, .st-key-rl_result {selector} {{" in css
+    assert '.st-key-radar_tab [role="tabpanel"]' not in css
