@@ -55,6 +55,7 @@ PERIOD_OPTIONS = (7, 30, 90)
 DEFAULT_PERIOD = 30
 MAX_ROWS = 200
 ALL_KIND = "전체"
+COLUMN_WIDTHS = {"날짜": 100, "구분": 64, "기관·업체": 150, "설명": 240, "금액(원)": 130, "원문": 64}
 
 
 class _RecentRecallsError(Exception):
@@ -244,6 +245,13 @@ with theme.sheet("purchase_news"):
             }
             for event in shown[:MAX_ROWS]
         ]
+        columns = number_column_config(
+            display_rows,
+            {"원문": st.column_config.LinkColumn("원문", display_text="열기")},
+        )
+        # 「내용」은 폭을 정하지 않아 남는 자리를 쓴다.
+        for name, width in COLUMN_WIDTHS.items():
+            columns[name] = {**columns.get(name, st.column_config.Column()), "width": width}
         st.dataframe(
             display_rows,
             hide_index=True,
@@ -251,10 +259,7 @@ with theme.sheet("purchase_news"):
             height=36 * (min(len(display_rows), 18) + 1) + 2,
             placeholder="—",
             width="stretch",
-            column_config=number_column_config(
-                display_rows,
-                {"원문": st.column_config.LinkColumn("원문", display_text="열기")},
-            ),
+            column_config=columns,
         )
 
 if recalls_partial:
