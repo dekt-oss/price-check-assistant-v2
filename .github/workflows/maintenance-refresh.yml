@@ -64,3 +64,20 @@ jobs:
           if [ "$EVENT" = "schedule" ] && [ "$(date -u +%d)" -ge "$last_day" ]; then args+=(--final-attempt); fi
           python -m purchase_price.scripts.refresh_maintenance "${args[@]}" | tee summary.json
           { echo '```json'; cat summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+  alio-branch-test:  # TEMPORARY: remove before the PR
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e . olefile==0.47
+      - run: python -m purchase_price.scripts.refresh_maintenance --target alio --dry-run
