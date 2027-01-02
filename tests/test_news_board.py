@@ -140,3 +140,5 @@ def test_purchase_keyword_needs_an_equipment_word_and_skips_animal_hospitals() -
     assert radar.title_matches("가나병원, AI 내시경 장비 도입", keyword)
     assert not radar.title_matches("가나병원 심층진료 제도 도입", keyword)
     assert not radar.title_matches("동물병원 초음파 도입", keyword)
+    assert not radar.title_matches("가나공항 주차로봇·이동형 병원 허용", keyword)
+    assert radar.title_matches("가나병원 재활 로봇 공급", keyword)
