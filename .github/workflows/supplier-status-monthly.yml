@@ -1,0 +1,44 @@
+name: Supplier Status Monthly
+
+# 업체 폐업·휴업 딱지: once a month, download the current supplier contact snapshot from R2, ask 국세청 for the status
+# of every business number in it, and publish a copy with only the status changed. Any failure (or an odd 폐업 count)
+# stops before anything is written to R2. This repository is public, so the log shows counts only.
+
+on:
+  schedule:
+    - cron: "20 20 1 * *"  # 2nd of each month 05:20 KST
+  workflow_dispatch:
+  push:  # 임시: 머지 전 시험용, 머지 전에 지울 것
+    branches: [feat/supplier-status-monthly]
+
+concurrency:
+  group: supplier-status
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      G2B_RESEARCH_SERVICE_KEY: ${{ secrets.G2B_RESEARCH_SERVICE_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Refresh and publish
+        run: |
+          set -o pipefail  # without it `| tee` hides a failed refresh behind a green step
+          python -m purchase_price.scripts.collect_supplier_status --refresh-r2 | tee summary.txt
+          { echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
