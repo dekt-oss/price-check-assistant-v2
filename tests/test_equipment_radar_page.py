@@ -655,7 +655,7 @@ def test_loading_mark_goes_on_every_page_before_the_page_runs(monkeypatch) -> No
     from purchase_price.ui import theme
 
     sent: list[str] = []
-    monkeypatch.setattr(theme.st, "markdown", lambda body, **_: sent.append(body))
+    monkeypatch.setattr(theme.st, "markdown", lambda body, *, unsafe_allow_html: sent.append(body if unsafe_allow_html else ""))
     theme.apply_app_theme()
     assert "불러오는 중" in sent[0] and 'data-test-script-state="running"' in sent[0] and "pointer-events:none" in sent[0]
     home = (Path(__file__).resolve().parents[1] / "Home.py").read_text(encoding="utf-8")
