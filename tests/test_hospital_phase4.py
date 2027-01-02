@@ -194,6 +194,7 @@ def test_news_lines_keep_only_recent_titles_for_chosen_keywords() -> None:
     )
     assert [line.url for line in lines] == ["a"]
     assert lines[0].published == "10-11 08:00"
+    assert lines[0].source == radar.press_name("e.kr")
 
 
 def test_weekly_report_workflow_contract() -> None:

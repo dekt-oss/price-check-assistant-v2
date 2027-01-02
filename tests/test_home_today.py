@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 import pathlib
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -429,17 +429,55 @@ def test_news_cell_shows_five_latest_keyword_articles_newest_first_without_bars(
     html = _html(_run())
     assert "<h4>병원 뉴스</h4><span>최신 기사</span>" in html
     assert "주요 이슈" not in html and "많이 보도된 순" not in html
-    news_list = re.search(r'<ul class="pc-issues">(.*?)</ul>', html)
-    assert news_list is not None
-    list_html = news_list.group(1)
+    assert re.findall(r'<div class="pc-home-group">(.*?)</div>', html) == ["부산백병원", "그 밖의 최신 기사"]
+    list_html = "".join(re.findall(r'<ul class="pc-issues">(.*?)</ul>', html))
     assert "<i" not in list_html and "<u" not in list_html and "매체" not in list_html
     assert "제목 무관 소식" not in list_html
-    assert "오래된 소식" not in list_html
-    assert "소식 6" not in list_html
+    assert "소식 5" not in list_html
     shown = [re.sub(r"</?b>", "", text) for text in re.findall(r"<a [^>]+>(.*?)</a>", list_html)]
-    assert shown == [f"병원 AI 도입 소식 {n}" for n in range(1, 6)]
+    assert shown == ["부산백병원 오래된 소식", *(f"병원 AI 도입 소식 {n}" for n in range(1, 5))]
     assert len(re.findall(r"<em>\d{2}-\d{2} \d{2}:\d{2}</em>", list_html)) == 5
     assert "오늘 기사 " in html and " · 자동 확인 " in html
+
+
+@pytest.mark.parametrize(("ours", "shown_ours", "shown_others"), [(4, 3, 2), (1, 1, 4), (0, 0, 5)])
+def test_home_news_puts_busan_paik_first_and_fills_five(tmp_path, monkeypatch, ours, shown_ours, shown_others) -> None:
+    from purchase_price.config import get_settings
+    from purchase_price.services import news_radar as radar
+    from purchase_price.services import news_radar_index as nri
+
+    now = datetime.now(UTC)
+    titles = [f"부산백병원 소식 {n}" for n in range(ours)] + [f"병원 AI 도입 소식 {n}" for n in range(6)]
+    items = {
+        str(i): radar.NewsEntry(str(i), t, f"https://news.example/{i}", "", "news.example",
+                                now - timedelta(minutes=i), ("k",), now)
+        for i, t in enumerate(titles)
+    }
+    path = tmp_path / "news.json.gz"
+    run = nri.CollectionRun(now, now, 1, 1, 0, len(items), 0)
+    nri.LocalNewsRadarStore(path).write_index(nri.NewsRadarIndex(generated_at=now, items=items, runs=[run]))
+    monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(path))
+    get_settings.cache_clear()
+
+    html = _html(_run())
+    blocks = re.findall(r'<ul class="pc-issues">(.*?)</ul>', html)
+    assert [block.count("<li>") for block in blocks] == [n for n in (shown_ours, shown_others) if n]
+    assert ('<div class="pc-home-group">부산백병원</div>' in html) is bool(ours)
+
+
+def test_home_reloads_every_news_module_when_the_radar_copy_is_old(monkeypatch) -> None:
+    from purchase_price.services import news_radar as radar
+
+    for name in ("services.news_radar_index", "services.news_alerts", "ui.news_board"):
+        importlib.import_module(f"purchase_price.{name}")
+    reloaded: list[str] = []
+    monkeypatch.setattr(radar, "MODULES_REVISION", "old")
+    monkeypatch.setattr(importlib, "reload", lambda module: reloaded.append(module.__name__) or module)
+    _run()
+    assert [name for name in reloaded if "news" in name] == [
+        f"purchase_price.{name}"
+        for name in ("services.news_radar", "services.news_radar_index", "services.news_alerts", "ui.news_board")
+    ]
 
 
 def test_home_reloads_stale_news_board_without_article_list_html(monkeypatch) -> None:

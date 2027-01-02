@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from purchase_price.clients.naver_news import NaverNewsClientError, NaverNewsItem
 
 DEFAULT_KEYWORD_FILE = Path(__file__).resolve().parents[3] / "data" / "news_keywords.json"
-MODULES_REVISION = "2027-01-03-topic-front"
+MODULES_REVISION = "2027-01-03-busanpaik-first"
 ISSUE_WINDOW = timedelta(hours=96)
 ISSUE_RECENT_WINDOW = timedelta(hours=72)
 ISSUE_SIMILARITY_THRESHOLD = 0.18
@@ -204,6 +204,26 @@ def load_source_tiers(path: Path = DEFAULT_SOURCE_FILE) -> tuple[SourceTier, ...
     )
 
 
+DEFAULT_PRESS_FILE = Path(__file__).resolve().parents[3] / "data" / "news_press_names.json"
+
+
+@lru_cache(maxsize=1)
+def _press_names() -> dict[str, str]:
+    try:
+        return json.loads(DEFAULT_PRESS_FILE.read_text(encoding="utf-8"))["names"]
+    except (OSError, ValueError, KeyError):  # 표가 없거나 깨져도 화면은 주소로 보여 준다
+        return {}
+
+
+def press_name(domain: str) -> str:
+    """주소의 언론사 이름. 하위 주소는 앞 마디를 떼며 가장 긴 것을 찾고, 없으면 주소 그대로."""
+
+    names = _press_names()
+    parts = (domain or "").casefold().split(".")
+    found = (names.get(".".join(parts[i:])) for i in range(len(parts)))
+    return next((name for name in found if name), domain or "")
+
+
 def source_tier(domain: str, tiers: Iterable[SourceTier]) -> SourceTier | None:
     host = (domain or "").casefold()
     for tier in tiers:
@@ -213,8 +233,10 @@ def source_tier(domain: str, tiers: Iterable[SourceTier]) -> SourceTier | None:
 
 
 # 병원 뉴스 화면의 주제. 위에서부터 처음 맞는 것 하나.
+OUR_HOSPITAL = "부산백병원"  # 키워드 글(news_keywords.json)이자 맨 앞 주제 이름
 TOPIC_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("백병원", ("our_hospital", "paik_network")),
+    (OUR_HOSPITAL, ()),  # 그룹이 아니라 키워드로 정한다
+    ("다른 백병원", ("our_hospital", "paik_network")),
     ("부산 병원", ("peer_hospitals",)),
     ("구매·안전", ("procurement",)),
     ("경영·정책", ("management",)),
@@ -223,10 +245,13 @@ TOPIC_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 OTHER_TOPIC = "기타"
 
 
-def topic_of(group_keys: Iterable[str]) -> str:
-    """기사에 맞은 키워드들의 그룹으로 정한 주제 하나. 모르는 그룹뿐이면 ``OTHER_TOPIC``."""
+def topic_of(matched: Iterable[Keyword]) -> str:
+    """기사에 맞은 키워드들로 정한 주제 하나. 모르는 그룹뿐이면 ``OTHER_TOPIC``."""
 
-    found = set(group_keys)
+    keywords = tuple(matched)
+    if any(keyword.text == OUR_HOSPITAL for keyword in keywords):
+        return OUR_HOSPITAL
+    found = {keyword.group_key for keyword in keywords}
     return next((topic for topic, keys in TOPIC_GROUPS if found.intersection(keys)), OTHER_TOPIC)
 
 

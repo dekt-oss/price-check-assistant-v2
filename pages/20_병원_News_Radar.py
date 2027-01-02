@@ -48,7 +48,7 @@ def _reload_retained_modules() -> None:
     import importlib
     import sys
 
-    if getattr(radar, "MODULES_REVISION", "") == "2027-01-03-topic-front":
+    if getattr(radar, "MODULES_REVISION", "") == "2027-01-03-busanpaik-first":
         return
     for name in (
         "purchase_price.clients.naver_news",
@@ -64,7 +64,7 @@ def _reload_retained_modules() -> None:
 
 _reload_retained_modules()
 
-NEWS_PAGE_REVISION = "2027-01-03-topic-front"
+NEWS_PAGE_REVISION = "2027-01-03-busanpaik-first"
 NEWS_STATE_KEY = "news_radar_state"
 GROUP_TOGGLE_PREFIX = "news_radar_group::"
 TOPIC_KEY = "news_radar_topic"
@@ -322,13 +322,13 @@ needle = "".join(query.split()).casefold()
 
 
 def _found(entry: radar.NewsEntry) -> bool:
-    return not needle or any(needle in "".join(text.split()).casefold() for text in (entry.title, entry.source_domain))
+    return not needle or any(needle in "".join(text.split()).casefold() for text in (entry.title, radar.press_name(entry.source_domain), entry.source_domain))
 
 
 # 예전에 저장된 읽음·관심없음 값 때문에 기사가 사라지지 않게 모두 담는다.
 ranked = radar.rank_entries(state.entries.values(), keywords, include_ignored=True)
-group_of = {keyword.text: keyword.group_key for keyword in keywords}
-topic_by_id = {r.entry.article_id: radar.topic_of(group_of[text] for text in r.matched_keywords) for r in ranked}
+keyword_of = {keyword.text: keyword for keyword in keywords}
+topic_by_id = {r.entry.article_id: radar.topic_of(keyword_of[text] for text in r.matched_keywords) for r in ranked}
 shown = [r for r in ranked if (r.relevant or show_body_only) and _found(r.entry)]
 starred = [r for r in ranked if r.entry.status == radar.STATUS_IMPORTANT and _found(r.entry)]
 topic_names = (*TOPIC_NAMES, radar.OTHER_TOPIC) if show_body_only else TOPIC_NAMES
@@ -390,7 +390,11 @@ if not state.entries:
 if view == HOME_VIEW and not needle:
     _topic_box(TOPIC_NAMES[0])
     for left in range(1, len(TOPIC_NAMES), 2):
-        for column, topic in zip(st.columns(2), TOPIC_NAMES[left : left + 2], strict=False):
+        pair = TOPIC_NAMES[left : left + 2]
+        if len(pair) == 1:  # 홀수로 남는 마지막 상자는 전체 폭
+            _topic_box(pair[0])
+            continue
+        for column, topic in zip(st.columns(2), pair, strict=True):
             with column:
                 _topic_box(topic)
 else:

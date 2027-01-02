@@ -68,11 +68,11 @@ TODAY = radar.to_seoul(NOW).date()
 
 def test_article_row_shows_date_time_source_and_escapes_text() -> None:
     item = entry(1, "<script>제목", 1, url="javascript:alert(1)", naver_link="https://n.news.naver.com/1")
-    row = nb.article_row_html(item, today=TODAY, topic="백병원", unmatched=True)
+    row = nb.article_row_html(item, today=TODAY, topic="다른 백병원", unmatched=True)
     assert "<script>" not in row and "&lt;script&gt;제목" in row and "<b>" not in row
     assert "javascript:" not in row
     assert "<span>12-25 (금)</span><span>11:00</span>" in row and "nb-today" in row
-    assert "s1.kr" in row and '<span class="nb-topic">백병원</span>' in row and "제목에 키워드 없음" in row
+    assert "s1.kr" in row and '<span class="nb-topic">다른 백병원</span>' in row and "제목에 키워드 없음" in row
     assert 'href="https://n.news.naver.com/1"' in row and "네이버에서 보기" in row
     assert "NEW" not in row
 
@@ -88,19 +88,58 @@ def test_article_row_says_when_time_is_unknown() -> None:
     assert "<span>시간 확인 안 됨</span>" in row and "nb-today" not in row
 
 
+def _grouped(*group_keys: str) -> list[radar.Keyword]:
+    return [radar.Keyword("k", key, "분류") for key in group_keys]
+
+
 def test_topic_takes_the_first_matching_group_in_order() -> None:
-    assert radar.topic_of(["ai_digital", "paik_network", "peer_hospitals"]) == "백병원"
-    assert radar.topic_of(["ai_digital", "management", "procurement", "peer_hospitals"]) == "부산 병원"
-    assert radar.topic_of(["ai_digital", "management", "procurement"]) == "구매·안전"
-    assert radar.topic_of(["ai_digital", "management"]) == "경영·정책"
-    assert radar.topic_of(["ai_digital"]) == "AI·디지털"
-    assert radar.topic_of([]) == radar.topic_of(["new_group"]) == "기타"
+    assert radar.topic_of(_grouped("ai_digital", "paik_network", "peer_hospitals")) == "다른 백병원"
+    assert radar.topic_of(_grouped("ai_digital", "management", "procurement", "peer_hospitals")) == "부산 병원"
+    assert radar.topic_of(_grouped("ai_digital", "management", "procurement")) == "구매·안전"
+    assert radar.topic_of(_grouped("ai_digital", "management")) == "경영·정책"
+    assert radar.topic_of(_grouped("ai_digital")) == "AI·디지털"
+    assert radar.topic_of([]) == radar.topic_of(_grouped("new_group")) == "기타"
+
+
+def test_busan_paik_wins_even_next_to_other_paik_hospitals() -> None:
+    keywords = radar.active_keywords(radar.load_keyword_groups())
+
+    def topic(title: str) -> str:
+        return radar.topic_of(k for k in keywords if radar.title_matches(title, k))
+
+    assert topic("해운대백병원·부산백병원 AI 도입") == "부산백병원"
+    assert topic("상계·부산백병원 협진") == "부산백병원"
+    assert topic("해운대백병원 AI 도입") == "다른 백병원"
+    assert topic("인제대 백병원 소식") == "다른 백병원"
+
+
+def test_press_name_prefers_the_longest_known_address(monkeypatch) -> None:
+    monkeypatch.setattr(radar, "_press_names", lambda: {"ga.example": "가나일보", "m.sub.ga.example": "다라신문"})
+    assert radar.press_name("ga.example") == "가나일보"
+    assert radar.press_name("news.ga.example") == "가나일보"
+    assert radar.press_name("m.sub.ga.example") == "다라신문"
+    assert radar.press_name("unknown.example") == "unknown.example"
+    assert radar.press_name("") == ""
+    row = nb.article_row_html(entry(1, "기사", 1), today=TODAY)
+    assert "s1.kr" in row
+    monkeypatch.setattr(radar, "_press_names", lambda: {"s1.kr": "마바뉴스"})
+    row = nb.article_row_html(entry(1, "기사", 1), today=TODAY)
+    assert "마바뉴스" in row and "s1.kr" not in row
+
+
+def test_press_name_survives_a_missing_table(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(radar, "DEFAULT_PRESS_FILE", tmp_path / "none.json")
+    radar._press_names.cache_clear()
+    try:
+        assert radar.press_name("m.ga.example") == "m.ga.example"
+    finally:
+        radar._press_names.cache_clear()
 
 
 def test_hospital_ai_adoption_is_ai_not_procurement() -> None:
     keywords = radar.active_keywords(radar.load_keyword_groups())
     matched = [k for k in keywords if radar.title_matches("가나병원 AI 도입", k)]
-    assert radar.topic_of(k.group_key for k in matched) == "AI·디지털"
+    assert radar.topic_of(matched) == "AI·디지털"
     assert not any(k.text == "병원 의료장비 도입" for k in matched)
 
 
