@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from purchase_price.services import bed_comparison
 from purchase_price.services import equipment_trends as trends
 
 
@@ -154,7 +155,7 @@ def test_publish_dry_run_joins_company_from_given_index_and_needs_an_index_file(
     assert trends.meta(out)["schema"] == trends.TRENDS_SCHEMA and trends.meta(out)["holdings_year"] == "2025"
     assert {r["model"]: r["registered_company"] for r in trends.query(out, "SELECT * FROM trends")} == {"Vida": "에이상사", "Avanto": ""}
     assert summary["holdings_institutions"] == 2 and summary["holdings_institutions_without_beds"] == 0
-    assert [(i["inst_id"], i["beds"]) for i in trends.holding_institutions(out)] == [(a, 500), (b, 300)]
+    assert [(i, h["beds"]) for i, h in sorted(bed_comparison.load_index(out).hospitals.items())] == [(a, 500), (b, 300)]
 
     def refused(argv: list[str], word: str) -> None:
         monkeypatch.setattr(sys, "argv", ["x", str(csv), "--dry-run", *argv])
@@ -276,30 +277,10 @@ def test_holdings_keep_big_hospital_kinds_sum_models_and_skip_placeholder_ids() 
     ]
 
 
-def test_compare_holdings_per_bed_medians_over_holders_and_common_missing_equipment() -> None:
-    rows = [
-        _holding("ME", "MRI", 4, 1000),
-        _holding("P1", "MRI", 2, 500), _holding("P2", "MRI", 6, 1000), _holding("P3", "CT", 3, None),
-        _holding("P1", "CT", 1, 500), _holding("P2", "PET", 1, 1000),
-        _holding("P4", "MRI", 9, 900, kind="종합병원"), _holding("P5", "MRI", 1, 300, sido="부산"),
-    ]
-    table, peers = trends.compare_holdings(rows, "ME")
-    assert peers == 4  # P1·P2·P3·P5 (종합병원 P4 는 빠짐)
-    by = {r["장비"]: r for r in table}
-    assert set(by) == {"장비MRI", "장비CT"}  # PET 은 4곳 중 1곳만 있어 빠짐, CT 는 2곳(절반)이라 보임
-    assert by["장비MRI"]["우리 병원 병상 100개당"] == 0.4 and by["장비MRI"]["보유 병원 가운데 값(대수)"] == 2
-    assert by["장비MRI"]["보유 병원 병상 100개당 가운데 값"] == 0.4 and by["장비MRI"]["보유 병원 비율(%)"] == 75
-    assert by["장비CT"]["우리 병원 대수"] == 0 and by["장비CT"]["보유 병원 병상 100개당 가운데 값"] == 0.2  # 병상 없는 P3 는 병상당 계산에서 빠짐
-    assert [r["장비"] for r in table] == ["장비MRI", "장비CT"]
-    _, seoul = trends.compare_holdings(rows, "ME", same_sido=True)
-    assert seoul == 3
-    assert trends.compare_holdings(rows, "없음") == ([], 0)
-
-
-def test_old_snapshot_without_holdings_lists_no_institutions(tmp_path: Path) -> None:
+def test_old_snapshot_without_holdings_has_no_bed_index(tmp_path: Path) -> None:
     path = tmp_path / "t.sqlite"
     trends.write_sqlite(trends.aggregate({2025: _frame([_row("A", "Vida", 1)])}), path, years=[2025], source="test")
-    assert trends.holding_institutions(path) == []
+    assert bed_comparison.load_index(path) is None
 
 
 def test_trend_models_keeps_cohort_and_total_separate_and_excludes_unknown() -> None:
@@ -385,135 +366,3 @@ def test_model_detail_sums_institutions_by_kind_and_lists_traded_peers(tmp_path:
     )
     assert [(p["model"], p["trades"]) for p in peers] == [("SIGNA Premier", 7)]
     assert trends.traded_models_for_major(rows, major_code="B301", trade_counts=None) == []
-
-
-def test_mid_rank_percentile_handles_ties_and_requires_five_peers() -> None:
-    assert trends.mid_rank_percentile(5.0, [1.0, 2.0, 3.0, 4.0]) is None
-    assert trends.mid_rank_percentile(3.0, [1.0, 2.0, 3.0, 4.0, 5.0]) == 50.0
-    assert trends.mid_rank_percentile(2.0, [2.0, 2.0, 2.0, 2.0, 2.0]) == 50.0
-    assert trends.mid_rank_percentile(2.0, [2.0, 2.0, 2.0, 4.0, 6.0]) == 30.0
-    assert trends.mid_rank_percentile(0.5, [1.0, 2.0, 3.0, 4.0, 5.0]) == 0.0
-    assert trends.mid_rank_percentile(9.0, [1.0, 2.0, 3.0, 4.0, 5.0]) == 100.0
-
-    for pct in (0.0, 24.9, 25.0, 50.0, 75.0, 75.1, 100.0):
-        label = trends.position_label(pct)
-        for forbidden in ("부족", "과잉", "적정", "비싸", "싸"):
-            assert forbidden not in label
-
-
-def _named_holding(inst, code, major, devices, beds, *, kind="상급종합병원", sido="서울"):
-    return {
-        "inst_id": inst,
-        "inst": f"병원{inst}",
-        "kind": kind,
-        "sido": sido,
-        "sigungu": "",
-        "major_code": code,
-        "major": major,
-        "devices": devices,
-        "beds": beds,
-    }
-
-
-def test_holding_comparison_for_zero_three_and_ten_peers_and_missing_beds() -> None:
-    # 0 peers
-    only_me = [_named_holding("ME", "A206", "심전도감시기", 40, 500)]
-    comp0 = trends.holding_comparison(only_me, "ME", unit="per_100_beds")
-    assert comp0 is not None and comp0.peer_count == 0
-    assert comp0.chart_items == () and len(comp0.few_peer_items) == 1 and comp0.missing_items == ()
-
-    # 3 peers (예: 같은 시도만 고름) -> 백분위 미계산, few_peer_items 로 이동
-    rows3 = [
-        _named_holding("ME", "A206", "심전도감시기", 40, 500),
-        _named_holding("P1", "A206", "심전도감시기", 30, 500),
-        _named_holding("P2", "A206", "심전도감시기", 50, 500),
-        _named_holding("P3", "A206", "심전도감시기", 40, None),  # 병상 없음
-        _named_holding("P1", "D202", "인공호흡기", 10, 500),
-        _named_holding("P2", "D202", "인공호흡기", 12, 500),
-    ]
-    comp3 = trends.holding_comparison(rows3, "ME", unit="per_100_beds")
-    assert comp3 is not None and comp3.peer_count == 3
-    assert comp3.chart_items == ()
-    assert len(comp3.few_peer_items) == 1
-    assert comp3.few_peer_items[0].percentile is None
-    assert comp3.few_peer_items[0].holder_count == 2  # 병상 없는 P3 제외
-    assert [name for name, _ in comp3.few_peer_items[0].peer_values] == ["병원P2", "병원P1"]
-    assert len(comp3.missing_items) == 1 and comp3.missing_items[0].holder_pct == 67
-
-    # 10 peers + 큰 장비(MRI)는 병상당 그림 맨 아래, 대수 그림에서는 원래 정렬
-    rows10 = [
-        _named_holding("ME", "A206", "심전도감시기", 10, 500),         # 2.0 / 100병상 (가장 적은 쪽 -> gap 50)
-        _named_holding("ME", "D201", "보육기", 5, 500),              # 1.0 / 100병상 (가운데 근처)
-        _named_holding("ME", "B301", "자기공명영상진단기", 10, 500),  # 2.0 / 100병상 (gap 50 이지만 큰 장비 -> 맨 아래)
-    ]
-    for i in range(1, 11):
-        rows10.append(_named_holding(f"P{i}", "A206", "심전도감시기", 15 + i, 500))
-        rows10.append(_named_holding(f"P{i}", "D201", "보육기", i, 500))
-        rows10.append(_named_holding(f"P{i}", "B301", "자기공명영상진단기", 2, 500))
-        if i <= 8:  # 8/10 = 80% 보유, 우리 0대
-            rows10.append(_named_holding(f"P{i}", "D202", "인공호흡기", 10, 500))
-        if i <= 4:  # 4/10 = 40% -> 절반 미만이라 미보유 목록에서 제외
-            rows10.append(_named_holding(f"P{i}", "D205", "제세동기", 5, 500))
-
-    comp10_bed = trends.holding_comparison(rows10, "ME", unit="per_100_beds", sort_by="gap")
-    assert comp10_bed is not None and comp10_bed.peer_count == 10
-    assert [i.major for i in comp10_bed.chart_items] == ["심전도감시기", "보육기", "자기공명영상진단기"]
-    assert comp10_bed.chart_items[-1].count_recommended is True
-    assert [(m.major, m.holder_pct) for m in comp10_bed.missing_items] == [("인공호흡기", 80)]
-
-    comp10_count = trends.holding_comparison(rows10, "ME", unit="count", sort_by="gap")
-    assert comp10_count is not None
-    # 대수 기준에서는 MRI 가 맨 아래로 밀리지 않는다
-    assert comp10_count.chart_items[-1].major == "보육기"
-
-    # 우리 병원 병상 없음 -> 병상당은 my_beds_missing, 대수는 정상 계산
-    no_bed_rows = [
-        _named_holding("ME", "A206", "심전도감시기", 20, None),
-        *(_named_holding(f"P{i}", "A206", "심전도감시기", 10 + i, 500) for i in range(1, 7)),
-    ]
-    nb_bed = trends.holding_comparison(no_bed_rows, "ME", unit="per_100_beds")
-    assert nb_bed is not None and nb_bed.my_beds_missing is True and nb_bed.chart_items == ()
-    nb_cnt = trends.holding_comparison(no_bed_rows, "ME", unit="count")
-    assert nb_cnt is not None and nb_cnt.my_beds_missing is False and len(nb_cnt.chart_items) == 1
-
-
-def test_gap_order_puts_common_equipment_before_rare() -> None:
-    rows = [
-        _named_holding("ME", "R1", "드문 장비", 5, 1000),  # 가운데 값 0.1/100병상, 차이는 가장 크다
-        _named_holding("ME", "H1", "절반 미만 장비", 90, 1000),
-        _named_holding("ME", "C1", "흔한 장비", 13, 1000),
-    ]
-    for i in range(1, 13):
-        rows.append(_named_holding(f"P{i}", "R1", "드문 장비", 1, 1000))
-        rows.append(_named_holding(f"P{i}", "C1", "흔한 장비", 10 + i, 1000))
-        if i <= 5:
-            rows.append(_named_holding(f"P{i}", "H1", "절반 미만 장비", 20, 1000))
-    for unit in ("per_100_beds", "count"):
-        comp = trends.holding_comparison(rows, "ME", unit=unit)
-        assert comp is not None
-        assert comp.chart_items[0].major == "흔한 장비" and len(comp.chart_items) == 3  # 뒤로 보낼 뿐 숨기지 않는다
-
-
-def test_equipment_holding_detail_rank_truncation_and_zero_owned() -> None:
-    rows = [_named_holding("ME", "A206", "심전도감시기", 5, 500)]
-    for i in range(1, 50):  # 49개 비교 병원(모두 우리보다 많음 -> 우리 순위 50위, 상위 40 제한에도 우리 병원 포함)
-        rows.append(_named_holding(f"P{i:02d}", "A206", "심전도감시기", 10 + i, 500))
-    rows.append(_named_holding("P_NOBED", "A206", "심전도감시기", 20, None))
-
-    detail = trends.equipment_holding_detail(rows, "ME", "A206", unit="per_100_beds", limit=40)
-    assert detail is not None
-    assert detail["rank"] == 50 and detail["ranked_total"] == 50
-    assert detail["excluded_no_beds"] == 1
-    assert detail["truncated"] is True and len(detail["hospitals"]) == 41  # 40곳 + 우리
-    assert detail["hospitals"][-1]["is_me"] and len(detail["all_hospitals"]) == 50
-
-    # 우리 병원이 0대인 장비 상세
-    missing_rows = [
-        _named_holding("ME", "A206", "심전도감시기", 5, 500),
-        *(_named_holding(f"P{i}", "D202", "인공호흡기", 10 + i, 500) for i in range(1, 6)),
-    ]
-    miss_detail = trends.equipment_holding_detail(missing_rows, "ME", "D202", unit="count")
-    assert miss_detail is not None
-    assert miss_detail["my_devices"] == 0 and miss_detail["rank"] is None
-    assert miss_detail["peer_holder_count"] == 5 and miss_detail["holder_pct"] == 100
-    assert len(miss_detail["hospitals"]) == 5

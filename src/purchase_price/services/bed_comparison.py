@@ -1,24 +1,29 @@
-"""병상 100개당 장비 대수를 병원 묶음과 견준다. 정의: docs/metrics/price.md 11절.
+"""고른 병원의 장비 대수를 비교 병원들과 견준다. 정의: docs/metrics/price.md 11절.
 
-평균 = 묶음 안 병상 수가 확인된 병원의 전체 대수 ÷ 전체 병상 × 100. 그 장비가 0대인 병원의 병상도 분모에 넣고,
-병상 수를 모르는 병원은 대수와 병상 모두에서 뺀다. 고른 병원 자신도 조건에 맞는 묶음에는 들어간다.
+평균 = 비교 병원의 전체 대수 ÷ 전체 병상. 그 장비가 0대인 병원의 병상도 분모에 넣고, 병상 수를 모르는 병원은
+대수·병상·병원 수 모두에서 뺀다. 고른 병원 자신은 비교 병원이 아니다. 환산 평균 = 위 값 × 고른 병원 병상이고,
+고른 병원의 병상 수를 모르면 비교 병원의 병원당 평균 대수를 쓴다.
 사실만 돌려주고 많다·적다를 판정하지 않는다.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from purchase_price.services import equipment_trends
 
-BED_COMPARISON_V1 = True
+BED_COMPARISON_V2 = True
+SAME_KIND = "같은 종별"
+SIMILAR = "비슷한 규모"
+SAME_SIDO = "같은 시도"
 ALL = "전국"
-SIMILAR = "동종 규모"
-TOP_KIND = equipment_trends.HOLDING_KINDS[0]
+BY_GAP = "차이 큰 순"
+BY_MISSING = "우리가 없는 장비"
+BY_OWNED = "많이 가진 순"
 SIMILAR_PERCENT = 30
 MIN_HOSPITALS = 5
 
@@ -53,82 +58,134 @@ def load_index(path: Path) -> BedIndex | None:
     return build_index(equipment_trends.query(path, "SELECT * FROM holdings"))
 
 
-def groups(index: BedIndex, inst_id: str | None = None) -> dict[str, dict[str, int]]:
-    """{묶음 이름: {병상 수가 확인된 inst_id: 병상 수}}. 전국, (병원을 골랐으면) 동종 규모, 종별 3종, 시도 순서.
+def _others(index: BedIndex, inst_id: str) -> dict[str, int]:
+    """고른 병원을 뺀, 병상 수가 확인된 병원 {inst_id: 병상 수}."""
 
-    동종 규모는 고른 병원 병상 수의 ±30%(종별 무관)이고, 고른 병원의 병상 수를 모르면 빈 묶음이다."""
+    return {key: h["beds"] for key, h in index.hospitals.items() if h["beds"] and key != inst_id}
 
-    known = {key: h["beds"] for key, h in index.hospitals.items() if h["beds"]}
-    out = {ALL: known}
-    if inst_id is not None:
-        mine = known.get(inst_id)
-        out[SIMILAR] = {k: b for k, b in known.items() if mine and abs(b - mine) * 100 <= mine * SIMILAR_PERCENT}
-    for field, names in (
-        ("kind", equipment_trends.HOLDING_KINDS),
-        ("sido", sorted({h["sido"] for h in index.hospitals.values() if h["sido"]})),
-    ):
-        for name in names:
-            out[name] = {k: b for k, b in known.items() if index.hospitals[k][field] == name}
+
+def groups(index: BedIndex, inst_id: str) -> dict[str, dict[str, int]]:
+    """{묶음 이름: 비교 병원}. 같은 종별, 비슷한 규모(병상 ±30%, 종별 무관), 같은 시도, 전국, 나머지 종별.
+
+    고른 병원의 병상 수를 모르면 비슷한 규모는 없다."""
+
+    me, known = index.hospitals[inst_id], _others(index, inst_id)
+
+    def where(field: str, value: str) -> dict[str, int]:
+        return {k: b for k, b in known.items() if index.hospitals[k][field] == value}
+
+    out = {SAME_KIND: where("kind", me["kind"])}
+    if mine := me["beds"]:
+        out[SIMILAR] = {k: b for k, b in known.items() if abs(b - mine) * 100 <= mine * SIMILAR_PERCENT}
+    out[SAME_SIDO] = where("sido", me["sido"])
+    out[ALL] = known
+    for kind in equipment_trends.HOLDING_KINDS:
+        if kind != me["kind"]:  # 같은 종별과 겹친다
+            out[kind] = where("kind", kind)
     return out
 
 
-def _group_stats(held: Mapping[str, int], members: Mapping[str, int]) -> dict[str, Any]:
-    owned = [count for inst_id, count in held.items() if count > 0 and inst_id in members]
-    average = sum(owned) * 100 / sum(members.values()) if len(members) >= MIN_HOSPITALS else None
-    return {"average": average, "hospitals": len(members), "holders": len(owned), "devices": sum(owned)}
+def _stats(held: Mapping[str, int], members: Mapping[str, int], beds: int | None) -> dict[str, Any]:
+    """``average`` 는 고른 병원 병상에 맞춘 환산 대수(병상을 모르면 병원당 대수)."""
+
+    owned = [held[key] for key in members if held.get(key, 0) > 0]
+    average = per_100 = None
+    if len(members) >= MIN_HOSPITALS:
+        total_beds = sum(members.values())
+        per_100 = sum(owned) * 100 / total_beds
+        average = sum(owned) * beds / total_beds if beds else sum(owned) / len(members)
+    return {"average": average, "per_100_average": per_100, "hospitals": len(members), "holders": len(owned)}
 
 
-def hospital_comparison(index: BedIndex, inst_id: str) -> dict[str, Any] | None:
-    """병원 하나의 장비별 표. 우리가 0대여도 묶음 평균이 0보다 큰 장비는 넣는다. 우리 대수가 많은 순.
+def hospital_comparison(index: BedIndex, inst_id: str, group: str = SAME_KIND) -> dict[str, Any]:
+    """장비별 우리 대수와 비교 병원 값(모든 장비). 보여 줄 줄과 순서는 ``arrange`` 가 정한다."""
 
-    묶음 이름은 전국 · 상급종합병원 · 동종 규모 · 그 병원의 시도."""
-
-    me = index.hospitals.get(inst_id)
-    if me is None:
-        return None
-    every = groups(index, inst_id)
-    chosen = {name: every.get(name, {}) for name in (ALL, TOP_KIND, SIMILAR, me["sido"])}
-    beds = me["beds"]
+    me = index.hospitals[inst_id]
+    members, beds = groups(index, inst_id)[group], me["beds"]
     items = []
     for code, held in index.devices.items():
         mine = held.get(inst_id, 0)
-        stats = {name: _group_stats(held, members) for name, members in chosen.items()}
-        if not mine and not any(s["average"] for s in stats.values()):
-            continue
-        for stat in stats.values():
-            known = stat["average"] is not None and beds
-            stat["devices_at_average"] = stat["average"] * beds / 100 if known else None
         items.append({
             "major_code": code,
             "major": index.majors[code],
             "devices": mine,
             "per_100_beds": mine * 100 / beds if beds else None,
-            "groups": stats,
+            **_stats(held, members, beds),
         })
-    items.sort(key=lambda item: (-item["devices"], -(item["groups"][ALL]["average"] or 0), item["major"]))
-    return {**me, "group_hospitals": {name: len(members) for name, members in chosen.items()}, "items": items}
+    return {**me, "hospitals": len(members), "items": items}
 
 
-def equipment_comparison(index: BedIndex, major_code: str, inst_id: str | None = None) -> list[dict[str, Any]]:
-    """장비 하나의 묶음별 평균. 병원을 고르지 않아도 전국 · 종별 3종 · 시도가 나온다."""
+def arrange(items: Iterable[Mapping[str, Any]], view: str = BY_GAP, *, searched: bool = False) -> list[Mapping[str, Any]]:
+    """우리가 0대인 장비는 비교 병원 절반 이상이 가졌을 때만(검색했으면 모두) 남기고 보기 순서로 놓는다."""
 
-    held = index.devices.get(major_code, {})
-    return [{"group": name, **_group_stats(held, members)} for name, members in groups(index, inst_id).items()]
-
-
-def group_hospitals(
-    index: BedIndex, major_code: str, group: str = ALL, inst_id: str | None = None
-) -> list[dict[str, Any]]:
-    """묶음 안 병원별 값(0대인 병원 포함), 병상 100개당 대수가 많은 순. 값이 같으면 우리 병원 먼저."""
-
-    held = index.devices.get(major_code, {})
-    rows = [
-        {
-            **index.hospitals[key],
-            "devices": held.get(key, 0),
-            "per_100_beds": held.get(key, 0) * 100 / beds,
-            "is_me": key == inst_id,
-        }
-        for key, beds in groups(index, inst_id).get(group, {}).items()
+    shown = [
+        i for i in items if i["devices"] or searched or (i["holders"] and i["holders"] * 2 >= i["hospitals"])
     ]
-    return sorted(rows, key=lambda r: (-r["per_100_beds"], not r["is_me"], r["inst"]))
+    if view == BY_MISSING:
+        return sorted((i for i in shown if not i["devices"]), key=lambda i: (-i["holders"], i["major"]))
+    if view == BY_OWNED:
+        return sorted(shown, key=lambda i: (-i["devices"], -i["holders"], i["major"]))
+    return sorted(
+        shown,
+        key=lambda i: (-abs(i["devices"] - i["average"]) if i["average"] is not None else 0, -i["devices"], i["major"]),
+    )
+
+
+def picked_comparison(index: BedIndex, inst_id: str, others: Sequence[str]) -> list[dict[str, Any]]:
+    """직접 고른 병원들과의 실제 대수. 모두 0대인 장비는 빼고, 병원 사이 대수 차이가 큰 순."""
+
+    items = []
+    for code, held in index.devices.items():
+        counts = [held.get(key, 0) for key in (inst_id, *others)]
+        if any(counts):
+            items.append({"major_code": code, "major": index.majors[code], "counts": counts})
+    return sorted(items, key=lambda i: (min(i["counts"]) - max(i["counts"]), i["major"]))
+
+
+def equipment_comparison(index: BedIndex, major_code: str, inst_id: str) -> list[dict[str, Any]]:
+    """장비 하나의 묶음별 평균. 병원 구성이 똑같은 묶음은 앞의 것만 남긴다."""
+
+    held, beds = index.devices.get(major_code, {}), index.hospitals[inst_id]["beds"]
+    out, seen = [], set()
+    for name, members in groups(index, inst_id).items():
+        key = frozenset(members)
+        if key and key in seen:
+            continue
+        seen.add(key)
+        out.append({"group": name, **_stats(held, members, beds)})
+    return out
+
+
+def sido_comparison(index: BedIndex, major_code: str, inst_id: str) -> list[dict[str, Any]]:
+    """장비 하나의 시도별 평균, 큰 순(평균이 없는 시도는 뒤)."""
+
+    held, beds = index.devices.get(major_code, {}), index.hospitals[inst_id]["beds"]
+    known = _others(index, inst_id)
+    stats = [
+        {"group": sido, **_stats(held, {k: b for k, b in known.items() if index.hospitals[k]["sido"] == sido}, beds)}
+        for sido in sorted({h["sido"] for h in index.hospitals.values() if h["sido"]})
+    ]
+    return sorted(stats, key=lambda s: (s["average"] is None, -(s["average"] or 0), s["group"]))
+
+
+def ranked_hospitals(index: BedIndex, major_code: str, inst_id: str, members: Iterable[str]) -> list[dict[str, Any]]:
+    """비교 병원과 우리(맨 위)의 대수·순위. 순위는 100병상당 대수가 많은 순이고 같은 값은 공동 순위다.
+
+    우리 병상 수를 모르면 순위 없이 대수가 많은 순이다."""
+
+    held = index.devices.get(major_code, {})
+    rows = []
+    for key in (inst_id, *members):
+        hospital = index.hospitals[key]
+        devices = held.get(key, 0)
+        per_100 = devices * 100 / hospital["beds"] if hospital["beds"] else None
+        rows.append({**hospital, "devices": devices, "per_100_beds": per_100, "is_me": key == inst_id, "rank": None})
+    if index.hospitals[inst_id]["beds"]:
+        values = [r["per_100_beds"] for r in rows if r["per_100_beds"] is not None]
+        for row in rows:
+            if row["per_100_beds"] is not None:
+                row["rank"] = 1 + sum(value > row["per_100_beds"] for value in values)
+        order = "per_100_beds"
+    else:
+        order = "devices"
+    return sorted(rows, key=lambda r: (not r["is_me"], -(r[order] if r[order] is not None else -1), r["inst"]))

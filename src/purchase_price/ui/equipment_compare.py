@@ -1,4 +1,4 @@
-"""의료장비 최신동향 「도입 추세」「보유 비교」 그림·표·선택 도우미(Streamlit 호출 없음).
+"""의료장비 최신동향 「도입 추세」 그림·표와 선택 도우미(Streamlit 호출 없음).
 
 계산은 services/equipment_trends.py 가 맡고, 이 모듈은 Altair 그림·표·선택 상태 처리만 한다.
 색은 theme.py 와 C안 팔레트 상수만 쓰고, 글자는 13px 이상을 지킨다.
@@ -18,18 +18,15 @@ from purchase_price.services import medtech
 from purchase_price.services.matching import normalize_text
 from purchase_price.ui import model_links, theme
 
-EQUIPMENT_COMPARE_V3 = True
+EQUIPMENT_COMPARE_V4 = True
 
 FONT_SIZE = 13
 BAR_SIZE = 14
 ROW_HEIGHT = 34
 MODEL_NAME_WIDTH = 190
-HOLDING_NAME_WIDTH = 222
 PEER_COLOR = "#cfcfc7"
-BAND_COLOR = "#e9e9e4"
 MEDIAN_COLOR = "#4a524c"
 
-HOLDINGS_BED_NOTE = "병상당 비교는 병동에서 쓰는 장비(감시장치·호흡기·보육기 등)에 맞습니다."
 TRADE_UNAVAILABLE_MESSAGE = "조달 기록을 불러오지 못했습니다."
 TRADE_COLUMN = "모델명 일치 거래"
 TRADE_UNAVAILABLE_CELL = "확인 못함"
@@ -93,33 +90,6 @@ def next_dialog_target(
     return current
 
 
-def format_holding_value(value: float | None, unit: str) -> str:
-    if value is None:
-        return "—"
-    if unit == "count":
-        whole = round(value)
-        return f"{int(whole):,}대" if abs(value - whole) < 1e-9 else f"{value:,.1f}대"
-    if abs(value) < 1e-9:
-        return "0"
-    if abs(value) < 0.1:
-        return f"{value:.2f}"
-    return f"{value:.1f}"
-
-
-def holding_display_name(item: trends.HoldingItem, *, unit: str) -> str:
-    if unit == "per_100_beds" and item.count_recommended:
-        return f"{item.major} · 대수로 보세요"
-    return item.major
-
-
-def holding_value_label(item: trends.HoldingItem, *, unit: str) -> str:
-    return f"우리 {format_holding_value(item.my_value, unit)} · 가운데 {format_holding_value(item.peer_median, unit)}"
-
-
-def holdings_popover_text(holdings_caption: str) -> str:
-    return f"{HOLDINGS_BED_NOTE}\n\n{holdings_caption}"
-
-
 def unnamed_delivery_table(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """모델명이 안 적힌 납품 표. 「식」·묶음이 섞여 금액을 1대 가격이라 부르지 않는다. 모델란은 원문 그대로."""
 
@@ -149,20 +119,6 @@ def purchase_notice_table(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, A
             "원문": row["url"] if str(row["url"] or "").startswith(("https://", "http://")) else None,
         }
         for row in rows
-    ]
-
-
-def holding_detail_table(hospitals: Sequence[Mapping[str, Any]], *, unit: str) -> list[dict[str, Any]]:
-    """장비 상세 창의 전체 병원 표."""
-
-    return [
-        {
-            "병원": f"{h['inst']} (우리)" if h["is_me"] else h["inst"],
-            "병상": h["beds"],
-            "보유(대)": h["devices"],
-            **({"100병상당": round(h["value"], 2)} if unit == "per_100_beds" else {}),
-        }
-        for h in hospitals
     ]
 
 
@@ -204,66 +160,6 @@ def traded_major_table(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
             "허가업체": str(item.get("registered_company") or ""),
             TRADE_COLUMN: int(item["trades"]),
             model_links.LINK_COLUMN: model_links.model_search_url(str(item["model"])) or None,
-        }
-        for item in items
-    ]
-
-
-def few_peers_table(
-    items: Sequence[trends.HoldingItem],
-    *,
-    my_inst: str,
-    peer_names: Sequence[str],
-    unit: str,
-) -> list[dict[str, Any]]:
-    """비교 병원이 5곳 미만일 때 병원별 실제 값을 나란히 보여 주는 표."""
-
-    unique_peers: list[str] = []
-    seen: set[str] = set()
-    for name in peer_names:
-        if name not in seen:
-            seen.add(name)
-            unique_peers.append(name)
-    my_col = f"{my_inst} (우리)"
-    rows: list[dict[str, Any]] = []
-    for item in items:
-        by_peer = dict(item.peer_values)
-        row: dict[str, Any] = {
-            "장비": holding_display_name(item, unit=unit),
-            my_col: format_holding_value(item.my_value, unit),
-        }
-        for peer in unique_peers:
-            row[peer] = format_holding_value(by_peer.get(peer), unit)
-        rows.append(row)
-    return rows
-
-
-def few_peers_summary_table(items: Sequence[trends.HoldingItem], *, unit: str) -> list[dict[str, Any]]:
-    """전체 비교군은 5곳 이상이지만 특정 장비만 보유 병원이 5곳 미만일 때의 요약 표."""
-
-    rows: list[dict[str, Any]] = []
-    for item in items:
-        peer_text = (
-            ", ".join(f"{name} {format_holding_value(val, unit)}" for name, val in item.peer_values)
-            if item.peer_values
-            else "보유 비교 병원 없음"
-        )
-        rows.append({
-            "장비": holding_display_name(item, unit=unit),
-            "우리 병원": format_holding_value(item.my_value, unit),
-            "비교 병원별 값": peer_text,
-        })
-    return rows
-
-
-def missing_holdings_table(items: Sequence[trends.HoldingItem], *, unit: str) -> list[dict[str, Any]]:
-    """우리 병원이 0대이고 비교 병원 절반 이상이 가진 장비 목록."""
-
-    return [
-        {
-            "장비": holding_display_name(item, unit=unit),
-            "상태": f"없음 · 비교 병원의 {item.holder_pct}%가 보유",
-            "보유 병원 가운데 값": format_holding_value(item.peer_median, unit),
         }
         for item in items
     ]
@@ -430,187 +326,3 @@ def model_yearly_chart(yearly: Sequence[Mapping[str, Any]]) -> alt.LayerChart:
         .encode(x=x, y=alt.Y("devices:Q", scale=y_scale, title=None), text=alt.Text("devices:Q", format=",.0f"))
     )
     return alt.layer(bars, labels).properties(height=180).configure_view(stroke=None)
-
-
-def holdings_position_chart(
-    items: Sequence[trends.HoldingItem],
-    *,
-    unit: str,
-) -> alt.LayerChart:
-    """장비별 백분위 위치도(0~100, 가운데 50% 연한 띠, 가운데 값 세로선, 우리 병원 초록 점)."""
-
-    if not items:
-        raise ValueError("no data")
-    data = []
-    for item in items:
-        if item.percentile is None:
-            continue
-        data.append({
-            "major_code": item.major_code,
-            "major": item.major,
-            "display_name": holding_display_name(item, unit=unit),
-            "percentile": float(item.percentile),
-            "value_label": holding_value_label(item, unit=unit),
-            "my_text": format_holding_value(item.my_value, unit),
-            "median_text": format_holding_value(item.peer_median, unit),
-            "position": item.position,
-            "holder_text": f"{item.all_holder_count}/{item.peer_count}곳 ({item.holder_pct}%)",
-            "_track_start": 0.0,
-            "_track_end": 100.0,
-            "_label_x": 100.0,
-        })
-    if not data:
-        raise ValueError("no percentile data")
-    frame = pd.DataFrame(data)
-    order = [d["display_name"] for d in data]
-    x_scale = alt.Scale(
-        domain=[0.0, 100.0], nice=False, range=[HOLDING_NAME_WIDTH, alt.ExprRef("width - 170")]
-    )
-    x_axis = alt.Axis(
-        values=[0, 50, 100],
-        labelExpr="datum.value === 0 ? '적은 쪽' : datum.value === 50 ? '가운데' : '많은 쪽'",
-        labelFontSize=FONT_SIZE,
-        labelColor=theme.MUTED,
-        gridColor=theme.BORDER,
-        gridOpacity=0.6,
-        domain=False,
-        ticks=False,
-    )
-    y = _row_y("display_name", order)
-
-    band = (
-        alt.Chart(pd.DataFrame([{"b0": 25.0, "b1": 75.0}]))
-        .mark_rect(color=BAND_COLOR, opacity=0.65)
-        .encode(x=alt.X("b0:Q", scale=x_scale, title=None), x2="b1:Q")
-    )
-    mid_rule = (
-        alt.Chart(pd.DataFrame([{"mid": 50.0}]))
-        .mark_rule(color=MEDIAN_COLOR, strokeDash=[4, 3], strokeWidth=1.5)
-        .encode(x=alt.X("mid:Q", scale=x_scale, title=None))
-    )
-    tracks = (
-        alt.Chart(frame)
-        .mark_rule(color=theme.BORDER, strokeWidth=2)
-        .encode(y=y, x=alt.X("_track_start:Q", scale=x_scale, title=None), x2="_track_end:Q")
-    )
-    dots = (
-        alt.Chart(frame)
-        .mark_point(size=140, filled=True, color=theme.PRIMARY, opacity=1)
-        .encode(y=y, x=alt.X("percentile:Q", scale=x_scale, title=None, axis=x_axis))
-    )
-    labels = (
-        alt.Chart(frame)
-        .mark_text(align="left", dx=14, fontSize=FONT_SIZE, fontWeight=600, color=theme.TEXT)
-        .encode(y=y, x=alt.X("_label_x:Q", scale=x_scale, title=None), text="value_label:N")
-    )
-    tooltip = [
-        alt.Tooltip("major:N", title="장비"),
-        alt.Tooltip("my_text:N", title="우리 병원"),
-        alt.Tooltip("median_text:N", title="보유 병원 가운데 값"),
-        alt.Tooltip("percentile:Q", title="백분위", format=".1f"),
-        alt.Tooltip("position:N", title="위치"),
-        alt.Tooltip("holder_text:N", title="비교 병원 보유"),
-    ]
-    names = _row_names(frame, y, "display_name", HOLDING_NAME_WIDTH)
-    hit = _row_hit(frame, y, "major_code", tooltip)
-
-    height = max(120, len(data) * ROW_HEIGHT + 48)
-    return (
-        alt.layer(band, mid_rule, names, tracks, dots, labels, hit)
-        .resolve_scale(y="shared")
-        .properties(height=height, padding={"left": 4, "right": 12, "top": 8, "bottom": 4})
-        .configure_view(stroke=None)
-    )
-
-
-def holding_detail_bar_chart(
-    hospitals: Sequence[Mapping[str, Any]],
-    *,
-    unit: str,
-    peer_median: float | None = None,
-) -> alt.LayerChart:
-    """장비 상세 창 병원별 가로 막대(비교 병원 회색 + 우리 병원 초록 강조)."""
-
-    if not hospitals:
-        raise ValueError("no data")
-    seen_names: dict[str, int] = {}
-    data = []
-    for h in hospitals:
-        base_name = f"{h['inst']} (우리)" if h["is_me"] else str(h["inst"])
-        count = seen_names.get(base_name, 0) + 1
-        seen_names[base_name] = count
-        display = base_name if count == 1 else f"{base_name} #{count}"
-        val = float(h["value"])
-        data.append({
-            "display": display,
-            "inst": str(h["inst"]),
-            "value": val,
-            "devices": int(h["devices"]),
-            "beds": int(h["beds"]) if h.get("beds") else None,
-            "role": "우리 병원" if h["is_me"] else "비교 병원",
-            "val_text": format_holding_value(val, unit),
-        })
-    frame = pd.DataFrame(data)
-    order = [d["display"] for d in data]
-    max_val = max((d["value"] for d in data), default=1.0)
-    if peer_median is not None:
-        max_val = max(max_val, float(peer_median))
-    x_max = max(max_val * 1.2 + (0.5 if unit == "per_100_beds" else 1.0), 1.0)
-    x_scale = alt.Scale(domain=[0.0, x_max], nice=False)
-    x_axis = alt.Axis(
-        labelFontSize=FONT_SIZE,
-        labelColor=theme.MUTED,
-        gridColor=theme.BORDER,
-        gridOpacity=0.7,
-        domain=False,
-        ticks=False,
-        tickCount=5,
-        format=",.1f" if unit == "per_100_beds" else ",.0f",
-    )
-    y = alt.Y(
-        "display:N",
-        sort=order,
-        title=None,
-        axis=alt.Axis(
-            labelFontSize=FONT_SIZE,
-            labelColor=theme.TEXT,
-            labelLimit=240,
-            ticks=False,
-            domain=False,
-        ),
-    )
-    color = alt.Color(
-        "role:N",
-        scale=alt.Scale(domain=["우리 병원", "비교 병원"], range=[theme.PRIMARY, PEER_COLOR]),
-        legend=None,
-    )
-    tooltip = [
-        alt.Tooltip("inst:N", title="병원"),
-        alt.Tooltip("val_text:N", title="100병상당" if unit == "per_100_beds" else "대수"),
-        alt.Tooltip("devices:Q", title="보유 대수", format=",.0f"),
-    ]
-    if unit == "per_100_beds":
-        tooltip.append(alt.Tooltip("beds:Q", title="병상 수", format=",.0f"))
-    bars = (
-        alt.Chart(frame)
-        .mark_bar(size=BAR_SIZE, cornerRadiusEnd=3)
-        .encode(x=alt.X("value:Q", scale=x_scale, title=None, axis=x_axis), y=y, color=color, tooltip=tooltip)
-    )
-    labels = (
-        alt.Chart(frame)
-        .mark_text(align="left", dx=6, fontSize=FONT_SIZE, color=theme.TEXT)
-        .encode(x=alt.X("value:Q", scale=x_scale, title=None), y=y, text="val_text:N")
-    )
-    layers: list[alt.Chart] = [bars, labels]
-    if peer_median is not None:
-        layers.append(
-            alt.Chart(pd.DataFrame([{"med": float(peer_median)}]))
-            .mark_rule(color=MEDIAN_COLOR, strokeDash=[4, 3], strokeWidth=1.5)
-            .encode(x=alt.X("med:Q", scale=x_scale, title=None))
-        )
-    height = max(160, len(data) * 26 + 44)
-    return (
-        alt.layer(*layers)
-        .properties(height=height, padding={"left": 4, "right": 16, "top": 8, "bottom": 4})
-        .configure_view(stroke=None)
-    )
