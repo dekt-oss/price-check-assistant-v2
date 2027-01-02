@@ -149,7 +149,7 @@ def test_badge_only_for_verified_closed_or_suspended() -> None:
     assert [html.count(">폐업</span>") for html in closed] == [2, 1, 1, 1]
     badge = ui.closed_badge_html(CLOSED)
     plain = _screens({"가업체": _contact()})
-    assert [h.replace(f"<br>{badge}", "").replace(f" {badge}", "").replace(badge, "") for h in closed] == plain
+    assert [h.replace(f" {badge}", "") for h in closed] == plain
     assert ledger.ledger_html(
         [{"가격": 1, "판매처": "가 업체"}], priced_ids=set(), key="x", contacts=None
     ) == ledger.ledger_html([{"가격": 1, "판매처": "가 업체"}], priced_ids=set(), key="x", contacts={})

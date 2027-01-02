@@ -13,7 +13,7 @@ from typing import Any
 from purchase_price.ui import result_board, result_summary, table_actions, theme
 
 TRADE_LEDGER_V5 = True  # 배포 표식: 이 모듈의 화면이 바뀌면 올린다
-CLOSED_BADGE_V1 = True
+CLOSED_BADGE_V2 = True
 MAX_ROWS = 300
 FIRST_ROWS = 10
 SORTS = ("최신순", "싼 순", "비싼 순")
@@ -187,13 +187,13 @@ def ledger_html(rows, *, priced_ids, key, order="최신순", main_unit=None, con
             reason = f"단위가 달라({unit}) 가격 계산에서 뺌"
         excluded = f'<small class="pc-ledger-out">{text(reason)}</small>' if row.get("원천기록") not in priced_ids else ""
         badge = contact_ui.closed_badge_html(contact_ui.get_contact(contacts, name(row.get("판매처"))))
-        badge = f"<br>{badge}" if badge else ""
+        badge = f" {badge}" if badge else ""
         lines.append(
             f'<label class="pc-ledger-row{" pc-ledger-extra" if i >= FIRST_ROWS else ""}" data-index="{i}">'
             f'<input type="radio" name="{token}" value="{i}" aria-label="{text(row.get("거래일"))} {text(row.get("구매처"))} 거래 상세">'
             f'<span>{text(row.get("거래일"))}</span><span><b>{text(row.get("구매처"))}</b>'
             f'<small>{text(row.get("사업명"))}</small></span><span>{qty}</span><span><b>{price}</b>{excluded}</span>'
-            f'<span>{text(row.get("판매처"))}{badge}</span></label>'
+            f'<span style="display:flex;align-items:center;gap:5px"><span>{text(row.get("판매처"))}</span>{badge}</span></label>'
         )
         fields = [("거래일", row.get("거래일")), ("기관", row.get("구매처")), ("사업명", row.get("사업명")),
                   ("납품업체", row.get("판매처")),
