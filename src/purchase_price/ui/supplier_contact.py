@@ -23,6 +23,7 @@ from purchase_price.ui import theme
 
 SUPPLIER_CONTACT_V1 = True
 SUPPLIER_CONTACT_V2 = True
+CLOSED_BADGE_V2 = True
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-supplier-contact"
 _TEL_HREF_RE = re.compile(r"[^0-9+]")
 
@@ -122,6 +123,30 @@ def tel_summary_text(contact: SupplierContact | None) -> str:
     if contact is None or contact.status != "ok":
         return "—"
     return contact.tel if contact.tel else "공개된 번호 없음"
+
+
+def biz_status(contact: SupplierContact | None) -> str:
+    """"폐업"/"휴업" for a verified supplier, else "". getattr: 배포 전 캐시 객체에는 속성이 없다."""
+
+    if contact is None or contact.status != "ok":
+        return ""
+    status = getattr(contact, "biz_status", "")
+    return status if status in ("폐업", "휴업") else ""
+
+
+def closed_badge_html(contact: SupplierContact | None) -> str:
+    status = biz_status(contact)
+    if not status:
+        return ""
+    closed_on = getattr(contact, "biz_closed_on", "")
+    checked = getattr(contact, "biz_checked_at", "")
+    title = " · ".join(part for part in (
+        "국세청 기준",
+        f"폐업일 {closed_on}" if closed_on else "",
+        f"{checked} 확인" if checked else "",
+    ) if part)
+    tone = "danger" if status == "폐업" else "warn"
+    return f'<span class="pc-pill pc-{tone}" style="padding:1px 5px;font-size:11px;white-space:nowrap" title="{theme.esc(title)}">{status}</span>'
 
 
 def _source_tag(source: str, fetched_at: str) -> str:
@@ -278,8 +303,10 @@ def recent_seller_html(
         label = f"판매사 {name}"
         muted_cls = ' class="pc-contact-muted"'
     inner = _detail_inner_html(contact, performance=performance)
+    badge = closed_badge_html(contact)
+    badge = f" {badge}" if badge else ""
     return (
-        f'<details class="pc-contact pc-contact-inline"><summary{muted_cls}>{theme.esc(label)}</summary>'
+        f'<details class="pc-contact pc-contact-inline"><summary{muted_cls}>{theme.esc(label)}{badge}</summary>'
         f'<div class="pc-contact-box">{inner}</div></details>'
     )
 
@@ -295,8 +322,10 @@ def contact_card_html(
 
     sub = f'<span class="pc-contact-src">{theme.esc(note)}</span>' if note else ""
     inner = _detail_inner_html(contact, performance=performance)
+    badge = closed_badge_html(contact)
+    badge = f" {badge}" if badge else ""
     return (
         f'<div class="pc-contact-card" id="supplier-contact-card-v1">'
-        f'<div class="pc-contact-head"><strong>{theme.esc(name)}</strong>{sub}</div>'
+        f'<div class="pc-contact-head"><strong>{theme.esc(name)}{badge}</strong>{sub}</div>'
         f"{inner}</div>"
     )

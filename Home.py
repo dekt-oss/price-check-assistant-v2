@@ -11,6 +11,12 @@ import streamlit as st
 # 그것을 쓰는 화면 모듈을 함께 바꿨다. 모든 화면이 이 파일을 먼저 거치므로, 옛 theme 이 보이면 이미 읽어 둔 것들을
 # 의존 순서대로 여기서 한 번 다시 읽는다. 어느 화면으로 곧바로 들어와도 새 부품(답 칸 등)과 새 CSS 를 쓴다.
 _PRICE_RULE_MODULES = (
+    # 2027-01-01: 폐업·휴업 딱지(서비스 -> 화면, 쓰이는 모듈 -> 쓰는 모듈).
+    ("purchase_price.services.supplier_contact", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.supplier_contact", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.result_board", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.category_market", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.trade_ledger", "CLOSED_BADGE_V2"),
     ("purchase_price.services.price_entry_check", "MACHINE_UNITS_V1"),
     ("purchase_price.services.category_market", "MACHINE_UNITS_V1"),
     ("purchase_price.services.price_metrics", "MACHINE_UNITS_V1"),
