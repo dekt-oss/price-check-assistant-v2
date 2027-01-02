@@ -55,6 +55,7 @@ from purchase_price.ui.theme import (
 
 QUOTE_TOP_V1 = True
 SUPPLIER_CONTACT_V1 = True
+CLOSED_BADGE_V2 = True
 CATEGORY_REFERENCE_V1 = True
 REFERENCE_BANNER_V2 = True
 # Runtime marker (2026-12-28): 계산에서 뺀 거래 and the models without a price are folded lines.
@@ -880,7 +881,10 @@ def supplier_rows(
     for item in market.suppliers:
         row: dict[str, object] = {"납품업체": item.name}
         if contacts is not None:
-            row["대표전화"] = contact_ui.tel_summary_text(contact_ui.get_contact(contacts, item.name))
+            contact = contact_ui.get_contact(contacts, item.name)
+            if status := contact_ui.biz_status(contact):  # st.dataframe 은 HTML 딱지를 못 그린다
+                row["납품업체"] = f"{item.name} ({status})"
+            row["대표전화"] = contact_ui.tel_summary_text(contact)
         row.update({
             "납품 건수": item.count,
             "최근 납품": item.latest,
@@ -1197,7 +1201,7 @@ def _render_suppliers(
     if suppliers:
         result_key = filter_result_key(key)
         base = f"cm_suppliers::{key}"
-        names = [str(row["납품업체"] or "") for row in suppliers]
+        names = [str(item.name or "") for item in market.suppliers]  # 칸 글자에는 (폐업)이 붙을 수 있다
 
         def picked(index: int) -> None:
             if 0 <= index < len(names) and names[index]:

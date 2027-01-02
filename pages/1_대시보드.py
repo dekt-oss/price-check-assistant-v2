@@ -249,6 +249,12 @@ _TRACK_B_RUNTIME_MARKERS = (
 # was started before the deploy keeps the old copies (the page updates, its imports do not), so the
 # cards would show the new layout with the old developer words.
 _UI_RUNTIME_MARKERS = (
+    # 2027-01-01: 폐업·휴업 딱지(서비스 -> 화면, 쓰이는 모듈 -> 쓰는 모듈).
+    ("purchase_price.services.supplier_contact", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.supplier_contact", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.result_board", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.category_market", "CLOSED_BADGE_V2"),
+    ("purchase_price.ui.trade_ledger", "CLOSED_BADGE_V2"),
     # 2027-01-01: 병원 공시 구매의 모델 칸과 계약 상세 (의존 순서대로).
     ("purchase_price.ui.table_actions", "PURCHASE_DETAIL_V1"),
     ("purchase_price.services.maintenance_cost", "PURCHASE_DETAIL_V1"),
@@ -3739,8 +3745,13 @@ def _render_price_sections(
                 direct_rows, summary=price_result.summary if price_result is not None else None,
                 quote=quote, quote_key=quote_key, period_label=period_label,
             )
+            from purchase_price.ui import supplier_contact as supplier_contact_ui
+
+            ledger_contacts = supplier_contact_ui.lookup_contacts_if_available(
+                str(row.get("판매처") or "") for row in shown_rows
+            )
             st.markdown(trade_ledger.ledger_html(
-                shown_rows, priced_ids=priced_ids, key=f"{quote_key}::{period_label}", order=ledger_order,
+                shown_rows, contacts=ledger_contacts, priced_ids=priced_ids, key=f"{quote_key}::{period_label}", order=ledger_order,
                 main_unit=unit_split.main_unit,
             ), unsafe_allow_html=True)
         else:
