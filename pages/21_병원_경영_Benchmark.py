@@ -105,11 +105,13 @@ SOURCE_NAME = "의료기관 회계정보 공시(한국보건산업진흥원, has
 
 
 def _benchmark_source_revision() -> tuple[tuple[str, int, int], ...]:
-    """Invalidate page caches when either committed serving file changes."""
+    """Invalidate page caches when a committed serving file or the service code changes."""
 
     paths = (Path(master_service.DEFAULT_MASTER_FILE), Path(khidi.DEFAULT_FINANCIAL_CSV))
-    return tuple(
-        (str(path.resolve()), path.stat().st_mtime_ns, path.stat().st_size) for path in paths
+    # 코드 버전도 넣는다: 배포 중 옛 코드가 새 자료를 읽어 둔 캐시를 새 화면이 쓰지 않게 한다.
+    return (
+        *((str(path.resolve()), path.stat().st_mtime_ns, path.stat().st_size) for path in paths),
+        (benchmark.MODULES_REVISION, 0, 0),
     )
 
 
