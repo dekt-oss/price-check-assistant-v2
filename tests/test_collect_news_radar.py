@@ -97,15 +97,11 @@ def test_collect_writes_local_index_alerts_only_after_bootstrap(tmp_path, monkey
     assert first["alert"] == "skipped (first run backlog)" and sent == []
     assert first["item_count"] == 1 and first["ok_count"] == 2
 
-    article = next(iter(store.read_index().items))
-    store.write_statuses({article: {"status": "read"}, "gone": {"status": "read"}}, now=datetime.now(UTC))
-
     search, _ = _search_factory({"부산백병원": ["https://a.kr/1", "https://a.kr/2"], "병원 AI 도입": ["https://a.kr/3"]})
     second = cli.run_collect(args, Settings(_env_file=None), store, search=search)
     assert second["new_count"] == 2 and second["alert"] == "1건 → webhook sent"
     (message,) = sent
     assert "https://a.kr/2" in message["text"] and "https://a.kr/3" not in message["text"]
-    assert set(store.read_statuses()) == {article}  # statuses of vanished articles are pruned
     assert "새 기사 2건" in summary_path.read_text(encoding="utf-8")
 
 

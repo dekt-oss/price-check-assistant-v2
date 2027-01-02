@@ -29,12 +29,13 @@ TRACK_H_FILES = (
     SRC / "clients" / "naver_news.py",
     SRC / "ui" / "benchmark_charts.py",
     SRC / "ui" / "news_board.py",
+    SRC / "ui" / "news_marks.py",
     ROOT / "pages" / "20_병원_News_Radar.py",
     ROOT / "pages" / "21_병원_경영_Benchmark.py",
 )
 TRACK_H_MODULE = re.compile(
     r"^purchase_price\.(services\.(news_\w+|hospital_\w+|khidi_financials|alio_disclosure|hira_hospital_info)"
-    r"|clients\.naver_news|ui\.(benchmark_charts|news_board))$"
+    r"|clients\.naver_news|ui\.(benchmark_charts|news_board|news_marks))$"
 )
 # Track P (price) modules Track H must not import.
 TRACK_P_MODULE = re.compile(
@@ -90,7 +91,6 @@ def _no_remote_news_list(tmp_path, monkeypatch):
     from purchase_price.config import get_settings
 
     monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(tmp_path / "no-news.json.gz"))
-    monkeypatch.delenv("NEWS_RADAR_STATUS_PATH", raising=False)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -174,17 +174,26 @@ def stored_news_list(tmp_path, monkeypatch):
     path = tmp_path / "news.json.gz"
     nri.LocalNewsRadarStore(path).write_index(index)
     monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(path))
-    monkeypatch.delenv("NEWS_RADAR_STATUS_PATH", raising=False)
     get_settings.cache_clear()
     yield index
     get_settings.cache_clear()
 
 
-def test_home_counts_recent_issues_from_the_stored_list(stored_news_list) -> None:
+def test_home_shows_latest_articles_from_the_stored_list(stored_news_list) -> None:
     html = _html(_home())
-    assert "<h4>병원 뉴스</h4>" in html and "최근 3일 주요 이슈" in html
-    assert "최근 3일 주요 이슈 1건 가운데" in html  # the two title variants are one issue
-    assert html.count("<em>매체 ") == 1 and "오늘 기사 2건" in html
+    assert "<h4>병원 뉴스</h4><span>최신 기사</span>" in html
+    news_list = re.search(r'<ul class="pc-issues">(.*?)</ul>', html)
+    assert news_list is not None
+    shown = [
+        re.sub(r"</?b>", "", text)
+        for text in re.findall(r"<li><span><a [^>]+>(.*?)</a></span>", news_list.group(1))
+    ]
+    assert len(shown) == 2 and set(shown) == {
+        "부산백병원 원내 약 조제 알림톡 서비스 운영",
+        "부산백병원 원내약 조제현황 알림톡 서비스",
+    }
+    assert "오늘 기사 2건" in html
+    assert "주요 이슈" not in html
     assert "새 관심기사" not in html  # session-only numbers are gone once the stored list exists
 
 
@@ -206,7 +215,7 @@ def test_production_smoke_checks_the_news_and_management_pages() -> None:
     smoke = (ROOT / "scripts" / "production_unified_search_smoke.py").read_text(encoding="utf-8")
     assert "_verify_track_h_pages" in smoke
     assert '"news-radar"' in smoke and '"hospital-benchmark"' in smoke
-    assert "주요 이슈" in smoke and "경영 브리핑" in smoke
+    assert "한눈에" in smoke and "경영 브리핑" in smoke
 
 
 def test_production_smoke_waits_for_the_current_deployment_marker() -> None:

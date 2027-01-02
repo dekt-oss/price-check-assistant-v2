@@ -31,7 +31,6 @@ def _isolated(tmp_path, monkeypatch):
     from purchase_price.config import get_settings
 
     monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(tmp_path / "no-news.json.gz"))
-    monkeypatch.delenv("NEWS_RADAR_STATUS_PATH", raising=False)
     monkeypatch.delenv("PRICE_CHECK_MEDTECH_MAP", raising=False)
     get_settings.cache_clear()
     streamlit.cache_data.clear()
@@ -394,6 +393,76 @@ def test_news_cell_says_not_checked_when_the_keyword_list_cannot_be_read(tmp_pat
     assert "확인 안 됨" in html and "자동 수집 자료를 불러오지 못했습니다." in html
     assert "<h4>신의료기술 고시</h4>" in html
     assert any("최근 검토는 이 브라우저 창에만 남습니다." in text for text in _captions(app) + [html])
+
+
+def test_news_cell_shows_five_latest_keyword_articles_newest_first_without_bars(tmp_path, monkeypatch) -> None:
+    from datetime import UTC, timedelta
+
+    from purchase_price.config import get_settings
+    from purchase_price.services import news_radar as radar
+    from purchase_price.services import news_radar_index as nri
+
+    now = datetime.now(UTC).replace(microsecond=0)
+
+    def make(article_id: str, title: str, minutes_ago: int, domain: str = "news.example") -> radar.NewsEntry:
+        when = now - timedelta(minutes=minutes_ago)
+        return radar.NewsEntry(article_id, title, f"https://{domain}/{article_id}", "", domain, when, ("k",), when)
+
+    # 가장 최신이지만 제목에 키워드가 없는 기사 1건 + 가장 오래됐지만 우리병원·전문지인 기사 1건 + 일반 키워드 기사 6건.
+    entries = [
+        make("body-only", "제목 무관 소식", 1),
+        make("a1", "병원 AI 도입 소식 1", 2),
+        make("a2", "병원 AI 도입 소식 2", 3),
+        make("a3", "병원 AI 도입 소식 3", 4),
+        make("a4", "병원 AI 도입 소식 4", 5),
+        make("a5", "병원 AI 도입 소식 5", 6),
+        make("a6", "병원 AI 도입 소식 6", 7),
+        make("old-ours", "부산백병원 오래된 소식", 30, "dailymedi.com"),
+    ]
+    run = nri.CollectionRun(now, now, 1, 1, 0, 8, 0)
+    index = nri.NewsRadarIndex(generated_at=now, items={e.article_id: e for e in entries}, runs=[run])
+    path = tmp_path / "news.json.gz"
+    nri.LocalNewsRadarStore(path).write_index(index)
+    monkeypatch.setenv("NEWS_RADAR_INDEX_PATH", str(path))
+    get_settings.cache_clear()
+
+    html = _html(_run())
+    assert "<h4>병원 뉴스</h4><span>최신 기사</span>" in html
+    assert "주요 이슈" not in html and "많이 보도된 순" not in html
+    news_list = re.search(r'<ul class="pc-issues">(.*?)</ul>', html)
+    assert news_list is not None
+    list_html = news_list.group(1)
+    assert "<i" not in list_html and "<u" not in list_html and "매체" not in list_html
+    assert "제목 무관 소식" not in list_html
+    assert "오래된 소식" not in list_html
+    assert "소식 6" not in list_html
+    shown = [re.sub(r"</?b>", "", text) for text in re.findall(r"<a [^>]+>(.*?)</a>", list_html)]
+    assert shown == [f"병원 AI 도입 소식 {n}" for n in range(1, 6)]
+    assert len(re.findall(r"<em>\d{2}-\d{2} \d{2}:\d{2}</em>", list_html)) == 5
+    assert "오늘 기사 " in html and " · 자동 확인 " in html
+
+
+def test_home_reloads_stale_news_board_without_article_list_html(monkeypatch) -> None:
+    import sys
+    import types
+
+    ui_pkg = importlib.import_module("purchase_price.ui")
+    real = importlib.import_module("purchase_price.ui.news_board")
+    stale = types.ModuleType("purchase_price.ui.news_board")
+    stale.__file__ = real.__file__
+    monkeypatch.setitem(sys.modules, "purchase_price.ui.news_board", stale)
+    monkeypatch.setattr(ui_pkg, "news_board", stale)
+    _run()
+    assert hasattr(stale, "article_list_html")
+    assert hasattr(sys.modules["purchase_price.ui.news_board"], "article_list_html")
+    assert hasattr(ui_pkg.news_board, "article_list_html")
+
+
+def test_home_source_never_uses_issues_or_by_priority() -> None:
+    source = HOME.read_text(encoding="utf-8")
+    assert "recent_news_issues" not in source
+    assert "by_priority" not in source
+    assert "issue_list_html" not in source
 
 
 def test_home_survives_every_source_failing(monkeypatch) -> None:

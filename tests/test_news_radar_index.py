@@ -206,31 +206,18 @@ def test_unknown_index_version_is_rejected() -> None:
         nri.index_from_payload({"version": 99, "items": []})
 
 
-def test_status_overlay_prune_and_session_priority() -> None:
+def test_seed_state_applies_chosen_statuses_and_keeps_live_entries() -> None:
     index = nri.NewsRadarIndex()
     nri.merge_scan(index, KW_DAILY, [_item("https://a.kr/1"), _item("https://a.kr/2")], now=NOW)
     id1, id2 = sorted(index.items)
-    statuses: dict = {}
-    nri.set_status(statuses, id1, radar.STATUS_IMPORTANT, now=NOW)
-    nri.set_status(statuses, "gone", radar.STATUS_READ, now=NOW)
-    nri.set_status(statuses, id2, radar.STATUS_READ, now=NOW)
-    nri.set_status(statuses, id2, radar.STATUS_NEW, now=NOW)  # back to default removes the row
-    assert set(statuses) == {id1, "gone"}
-    assert set(nri.prune_statuses(statuses, index.items)) == {id1}
-    with pytest.raises(ValueError):
-        nri.set_status(statuses, id1, "bogus", now=NOW)
-
-    restored = nri.statuses_from_payload(nri.status_payload(statuses, now=NOW))
-    overlaid = {e.article_id: e.status for e in nri.overlay_statuses(index.items.values(), restored)}
-    assert overlaid == {id1: radar.STATUS_IMPORTANT, id2: radar.STATUS_NEW}
 
     state = radar.NewsRadarState()
     live = radar.NewsEntry("live", "실시간", "https://b.kr/9", "", "b.kr", NOW, ("x",), NOW)
     state.entries["live"] = live
-    nri.seed_state(state, index, restored, session_statuses={id1: radar.STATUS_IGNORED})
+    nri.seed_state(state, index, {id1: radar.STATUS_IGNORED, "live": radar.STATUS_READ})
     assert state.entries[id1].status == radar.STATUS_IGNORED
     assert state.entries[id2].status == radar.STATUS_NEW
-    assert "live" in state.entries
+    assert state.entries["live"].status == radar.STATUS_READ
 
 
 def test_immediate_alert_text_is_title_and_link_only_and_skips_bootstrap() -> None:
@@ -278,18 +265,45 @@ def test_daily_digest_lists_last_24_hours_of_daily_keywords() -> None:
     assert "새 기사가 없습니다." in empty
 
 
+def test_daily_digest_keeps_newest_first_even_for_trade_press() -> None:
+    import inspect
+
+    assert "tiers" not in inspect.signature(nri.daily_digest_markdown).parameters
+    older_trade = NaverNewsItem(
+        "병원 AI 도입 이전 전문지",
+        "https://n.news.naver.com/old",
+        "https://dailymedi.com/old",
+        NOW - timedelta(hours=2),
+        "dailymedi.com",
+    )
+    newer_general = NaverNewsItem(
+        "병원 AI 도입 최신 일반지",
+        "https://n.news.naver.com/new",
+        "https://example.co.kr/new",
+        NOW - timedelta(hours=1),
+        "example.co.kr",
+    )
+    index = nri.NewsRadarIndex()
+    nri.collect(
+        index,
+        [KW_DAILY],
+        lambda _t, _d: [older_trade, newer_general],
+        groups=_groups(),
+        clock=_Clock(NOW),
+    )
+    text = nri.daily_digest_markdown(index, now=NOW, keywords=(KW_DAILY,))
+    assert text.index("최신 일반지") < text.index("이전 전문지")
+
+
 def test_local_store_round_trip(tmp_path) -> None:
     store = nri.LocalNewsRadarStore(tmp_path / "news.json.gz")
-    assert store.read_index() is None and store.read_statuses() == {}
+    assert store.read_index() is None
     index = nri.NewsRadarIndex()
     nri.collect(
         index, [KW_DAILY], lambda t, d: [_item("https://a.kr/1")], groups=_groups(), clock=_Clock(NOW)
     )
     store.write_index(index)
     assert store.read_index().items == index.items
-    statuses = nri.set_status({}, next(iter(index.items)), radar.STATUS_READ, now=NOW)
-    store.write_statuses(statuses, now=NOW)
-    assert store.read_statuses() == statuses
     store.write_digest(date(2026, 9, 1), "old")
     store.write_digest(date(2026, 10, 8), "new")
     assert store.prune_digests(date(2026, 9, 17)) == 1
@@ -322,10 +336,10 @@ class _FakeS3:
         self.objects.pop(Key, None)
 
 
-def test_r2_store_streams_verified_index_and_statuses() -> None:
+def test_r2_store_streams_verified_index() -> None:
     s3 = _FakeS3()
     store = nri.R2NewsRadarStore(client=s3, bucket="b")
-    assert store.read_index() is None and store.read_statuses() == {}
+    assert store.read_index() is None
     index = nri.NewsRadarIndex()
     nri.collect(
         index, [KW_DAILY], lambda t, d: [_item("https://a.kr/1")], groups=_groups(), clock=_Clock(NOW)
@@ -340,9 +354,6 @@ def test_r2_store_streams_verified_index_and_statuses() -> None:
     with pytest.raises(Exception, match="hash mismatch"):
         store.read_index()
 
-    statuses = nri.set_status({}, "x", radar.STATUS_IMPORTANT, now=NOW)
-    store.write_statuses(statuses, now=NOW)
-    assert store.read_statuses() == statuses
     store.write_digest(date(2026, 9, 1), "old")
     store.write_digest(date(2026, 10, 8), "new")
     assert store.prune_digests(date(2026, 9, 17)) == 1
@@ -380,7 +391,7 @@ def test_resolve_store_prefers_local_path(tmp_path) -> None:
     settings = Settings(_env_file=None, news_radar_index_path=str(tmp_path / "i.json"))
     store = nri.resolve_store(settings)
     assert isinstance(store, nri.LocalNewsRadarStore)
-    assert store.status_path == tmp_path / "i-status.json"
+    assert store.index_path == tmp_path / "i.json"
 
 
 def test_times_are_shown_in_korean_time_even_on_a_utc_server() -> None:

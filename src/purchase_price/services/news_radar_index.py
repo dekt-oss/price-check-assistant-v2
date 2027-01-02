@@ -1,9 +1,8 @@
-"""News Radar Phase 2: the stored article list, reading statuses and alert texts.
+"""News Radar Phase 2: the stored article list and alert texts.
 
 Production has no PostgreSQL, so the scheduled GitHub Actions collector keeps one versioned JSON
 object in R2 (``news/v1/index.json.gz``) and the Streamlit app only reads it. Reading statuses
-(read / important / ignored) live in a separate small object (``news/v1/status.json``) because the
-app is the only writer of statuses and the collector is the only writer of the index.
+(read / important / ignored) are not stored here; each visitor's browser keeps them (ui.news_marks).
 
 NAVER search API terms (2026-09-07): results are display-only. The index holds exactly the
 display fields of :class:`~purchase_price.services.news_radar.NewsEntry` (title, time, links,
@@ -12,7 +11,7 @@ limited to 21 days, so every merge drops items older than :data:`RETENTION_DAYS`
 published before that window are never added. Nothing here feeds an AI step.
 
 For a local review without R2, :class:`LocalNewsRadarStore` keeps the same payloads in files
-(``NEWS_RADAR_INDEX_PATH`` / ``NEWS_RADAR_STATUS_PATH``).
+(``NEWS_RADAR_INDEX_PATH``).
 """
 
 from __future__ import annotations
@@ -36,12 +35,10 @@ from purchase_price.config import Settings
 from purchase_price.services import news_radar as radar
 
 INDEX_VERSION = 2
-STATUS_VERSION = 1
 RETENTION_DAYS = 21
 RUN_HISTORY_LIMIT = 144  # one day of 10-minute passes (only the newest keeps per-keyword logs)
 NEWS_PREFIX = "news/v1"
 INDEX_KEY = f"{NEWS_PREFIX}/index.json.gz"
-STATUS_KEY = f"{NEWS_PREFIX}/status.json"
 DIGEST_PREFIX = f"{NEWS_PREFIX}/digest"
 # Weekly hospital reports (scripts/generate_hospital_report.py) carry the last REPORT_NEWS_DAYS of
 # titles, so a report folder goes when its oldest title would pass RETENTION_DAYS (review C-01),
@@ -50,7 +47,6 @@ REPORT_PREFIX = "reports/v1"
 REPORT_NEWS_DAYS = 7
 INDEX_SCHEMA = "news-radar-index-v2"
 READABLE_INDEX_SCHEMAS = {"news-radar-index-v1", INDEX_SCHEMA}
-STATUS_SCHEMA = "news-radar-status-v1"
 DATA_CLASSIFICATION = "naver-display-cache-21d"
 MAX_INDEX_STORED_BYTES = 64 * 1024 * 1024
 SOURCE_NAME = "naver_news"
@@ -219,7 +215,7 @@ def keyword_snapshot(
 
 
 def entry_to_payload(entry: radar.NewsEntry) -> dict[str, Any]:
-    """Display fields only; the reading status is stored separately (status.json)."""
+    """Display fields only; the reading status stays in the browser."""
 
     return {
         "article_id": entry.article_id,
@@ -496,74 +492,15 @@ def collect(
 # --------------------------------------------------------------------------- statuses
 
 
-def status_payload(statuses: Mapping[str, Mapping[str, Any]], *, now: datetime) -> dict[str, Any]:
-    return {
-        "version": STATUS_VERSION,
-        "updated_at": _iso(now),
-        "statuses": {key: dict(value) for key, value in sorted(statuses.items())},
-    }
-
-
-def statuses_from_payload(payload: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
-    if not payload or payload.get("version") != STATUS_VERSION:
-        return {}
-    raw = payload.get("statuses")
-    if not isinstance(raw, Mapping):
-        return {}
-    result: dict[str, dict[str, Any]] = {}
-    for key, value in raw.items():
-        if isinstance(value, Mapping) and value.get("status") in radar.STATUS_LABELS:
-            result[str(key)] = {"status": value["status"], "updated_at": value.get("updated_at")}
-    return result
-
-
-def set_status(
-    statuses: dict[str, dict[str, Any]], entry_id: str, status: str, *, now: datetime
-) -> dict[str, dict[str, Any]]:
-    if status not in radar.STATUS_LABELS:
-        raise ValueError(f"unknown status: {status}")
-    if status == radar.STATUS_NEW:
-        statuses.pop(entry_id, None)  # "new" is the default; no row needed
-    else:
-        statuses[entry_id] = {"status": status, "updated_at": _iso(now)}
-    return statuses
-
-
-def prune_statuses(
-    statuses: Mapping[str, Mapping[str, Any]], valid_ids: Iterable[str]
-) -> dict[str, dict[str, Any]]:
-    """Drop statuses of articles that left the 21-day list."""
-
-    keep = set(valid_ids)
-    return {key: dict(value) for key, value in statuses.items() if key in keep}
-
-
-def overlay_statuses(
-    entries: Iterable[radar.NewsEntry], statuses: Mapping[str, Mapping[str, Any]]
-) -> list[radar.NewsEntry]:
-    result: list[radar.NewsEntry] = []
-    for entry in entries:
-        stored = statuses.get(entry.article_id)
-        status = str(stored.get("status")) if stored else radar.STATUS_NEW
-        result.append(replace(entry, status=status) if status != entry.status else entry)
-    return result
-
-
 def seed_state(
     state: radar.NewsRadarState,
     index: NewsRadarIndex | None,
-    statuses: Mapping[str, Mapping[str, Any]],
-    *,
-    session_statuses: Mapping[str, str] | None = None,
+    statuses: Mapping[str, str],
 ) -> None:
-    """Put stored articles into the page's session state without losing live top-ups.
+    """Put stored articles into the page's session state without losing live top-ups."""
 
-    A status chosen in this session wins over the stored one (it may not have been saved).
-    """
-
-    chosen = session_statuses or {}
     if index is not None:
-        for entry in overlay_statuses(index.items.values(), statuses):
+        for entry in index.items.values():
             current = state.entries.get(entry.article_id)
             if current is not None:
                 merged = tuple(dict.fromkeys((*current.keywords, *entry.keywords)))
@@ -572,10 +509,8 @@ def seed_state(
                 ))
             state.entries[entry.article_id] = entry
     for entry_id, entry in list(state.entries.items()):
-        if entry_id in chosen:
-            state.entries[entry_id] = replace(entry, status=chosen[entry_id])
-        elif entry_id in statuses:
-            state.entries[entry_id] = replace(entry, status=str(statuses[entry_id]["status"]))
+        if entry_id in statuses:
+            state.entries[entry_id] = replace(entry, status=statuses[entry_id])
 
 
 # --------------------------------------------------------------------------- alerts / digest
@@ -622,17 +557,15 @@ def daily_digest_markdown(
     hours: int = 24,
     per_keyword_limit: int = DIGEST_PER_KEYWORD_LIMIT,
     keywords: Iterable[radar.Keyword] = (),
-    tiers: Iterable[radar.SourceTier] = (),
 ) -> str:
     """Markdown digest of the last ``hours`` of articles for keywords marked 하루 1회 요약.
 
-    Each keyword shows its newest ``per_keyword_limit`` articles; the first live run produced a
-    1,300-line digest otherwise.
+    Each keyword shows its newest ``per_keyword_limit`` articles in reverse chronological order;
+    the first live run produced a 1,300-line digest otherwise.
     """
 
     daily = index.keywords_with_alert("daily")
     by_text = {k.text: k for k in keywords}
-    tier_list = tuple(tiers)
     since = _aware(now) - timedelta(hours=hours)
     by_keyword: dict[str, list[radar.NewsEntry]] = {}
     for entry in radar.sorted_entries(index.items.values(), include_ignored=True):
@@ -651,11 +584,8 @@ def daily_digest_markdown(
         return "\n".join(lines) + "\n"
     ordered = [k.get("text") for k in index.keywords if k.get("text") in by_keyword]
     for keyword in ordered:
-        # Trade press first, newest first within each (the list is already newest first).
-        entries = sorted(
-            by_keyword[str(keyword)],
-            key=lambda e: 0 if radar.source_tier(e.source_domain, tier_list) else 1,
-        )
+        # Newest first (sorted_entries already ordered them newest first).
+        entries = by_keyword[str(keyword)]
         lines.append(f"## {keyword} ({len(entries)}건)")
         lines.append("")
         for entry in entries[:per_keyword_limit]:
@@ -677,10 +607,6 @@ class NewsRadarStore(Protocol):
     def read_index(self) -> NewsRadarIndex | None: ...
 
     def write_index(self, index: NewsRadarIndex) -> str: ...
-
-    def read_statuses(self) -> dict[str, dict[str, Any]]: ...
-
-    def write_statuses(self, statuses: Mapping[str, Mapping[str, Any]], *, now: datetime) -> str: ...
 
     def write_digest(self, day: date, text: str) -> str: ...
 
@@ -710,10 +636,9 @@ def _atomic_write(path: Path, data: bytes) -> None:
 class LocalNewsRadarStore:
     """File-based store for local review: same payloads as R2, no credentials needed."""
 
-    def __init__(self, index_path: Path, status_path: Path | None = None, digest_dir: Path | None = None) -> None:
+    def __init__(self, index_path: Path, digest_dir: Path | None = None) -> None:
         self.index_path = Path(index_path)
         stem = self.index_path.name.split(".")[0] or "news-radar"
-        self.status_path = Path(status_path) if status_path else self.index_path.with_name(f"{stem}-status.json")
         self.digest_dir = Path(digest_dir) if digest_dir else self.index_path.parent / f"{stem}-digest"
 
     def describe(self) -> str:
@@ -732,16 +657,6 @@ class LocalNewsRadarStore:
             data = gzip.compress(data, mtime=0)
         _atomic_write(self.index_path, data)
         return str(self.index_path)
-
-    def read_statuses(self) -> dict[str, dict[str, Any]]:
-        if not self.status_path.exists():
-            return {}
-        return statuses_from_payload(json.loads(self.status_path.read_text(encoding="utf-8")))
-
-    def write_statuses(self, statuses: Mapping[str, Mapping[str, Any]], *, now: datetime) -> str:
-        data = json.dumps(status_payload(statuses, now=now), ensure_ascii=False, indent=1).encode("utf-8")
-        _atomic_write(self.status_path, data)
-        return str(self.status_path)
 
     def write_digest(self, day: date, text: str) -> str:
         path = self.digest_dir / f"{day.isoformat()}.md"
@@ -848,23 +763,6 @@ class R2NewsRadarStore:
         )
         return INDEX_KEY
 
-    def read_statuses(self) -> dict[str, dict[str, Any]]:
-        response = self._get(STATUS_KEY)
-        if response is None:
-            return {}
-        payload = json.loads(response["Body"].read().decode("utf-8"))
-        return statuses_from_payload(payload if isinstance(payload, Mapping) else None)
-
-    def write_statuses(self, statuses: Mapping[str, Mapping[str, Any]], *, now: datetime) -> str:
-        self._client.put_object(
-            Bucket=self.bucket,
-            Key=STATUS_KEY,
-            Body=json.dumps(status_payload(statuses, now=now), ensure_ascii=False).encode("utf-8"),
-            ContentType="application/json",
-            Metadata={"schema": STATUS_SCHEMA, "data-classification": DATA_CLASSIFICATION},
-        )
-        return STATUS_KEY
-
     def write_digest(self, day: date, text: str) -> str:
         key = f"{DIGEST_PREFIX}/{day.isoformat()}.md"
         self._client.put_object(
@@ -927,11 +825,7 @@ def resolve_store(settings: Settings) -> NewsRadarStore | None:
     """Local file override first (review without R2), then R2, else None (Phase 1 behaviour)."""
 
     if settings.news_radar_index_path and settings.news_radar_index_path.strip():
-        status = settings.news_radar_status_path
-        return LocalNewsRadarStore(
-            Path(settings.news_radar_index_path.strip()),
-            Path(status.strip()) if status and status.strip() else None,
-        )
+        return LocalNewsRadarStore(Path(settings.news_radar_index_path.strip()))
     if settings.r2_configured:
         return R2NewsRadarStore.from_settings(settings)
     return None

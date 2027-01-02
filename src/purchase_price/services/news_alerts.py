@@ -63,7 +63,7 @@ def immediate_items(
     """New articles whose title matches a 즉시 keyword, whichever search found them; one item per
     article (the keyword that found it wins, then file order).
 
-    Ordered 우리병원 first, then trade press, then newest.
+    Ordered newest first; articles without a publish time go last.
     """
 
     immediate = [k for g in groups if g.enabled for k in g.keywords if k.alert == "immediate"]
@@ -80,13 +80,9 @@ def immediate_items(
             tier = radar.source_tier(entry.source_domain, tier_list)
             items.append(AlertItem(keyword.text, keyword.group_key, keyword.group_name, entry, tier.label if tier else None))
 
-    def order(item: AlertItem) -> tuple[int, int, float]:
-        when = item.entry.published_at or item.entry.detected_at
-        return (
-            -radar.GROUP_WEIGHTS.get(item.group_key, 0),
-            0 if item.source_label else 1,
-            -radar.to_seoul(when).timestamp(),
-        )
+    def order(item: AlertItem) -> tuple[bool, float]:
+        when = item.entry.published_at
+        return (when is None, -radar.to_seoul(when).timestamp() if when else 0.0)
 
     return sorted(items, key=order)
 
