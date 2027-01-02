@@ -184,6 +184,7 @@ def test_monthly_check_detects_a_new_year_and_writes_issue(tmp_path, monkeypatch
 
     html = '<select><option value="2025">2025</option><option value="2024">2024</option></select>'
     monkeypatch.setattr(check.httpx, "get", lambda *a, **k: type("R", (), {"text": html})())
+    monkeypatch.setattr(check, "loaded_latest_year", lambda _csv: 2024)
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "gh_out"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
