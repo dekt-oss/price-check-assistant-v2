@@ -88,3 +88,10 @@ def test_workflow_waits_for_the_merged_build_before_other_checks() -> None:
     # A build that never turns over is reported as a deploy delay, not as a search failure.
     assert "배포 지연" in script
     assert "_wake_if_sleeping(page)" in script
+
+
+def test_track_h_news_smoke_checks_topic_front() -> None:
+    script = Path("scripts/production_unified_search_smoke.py").read_text(encoding="utf-8")
+
+    assert '("news-radar", "병원 뉴스", "한눈에")' in script
+    assert "주요 이슈" not in script

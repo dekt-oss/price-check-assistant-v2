@@ -519,12 +519,11 @@ h2, h3 {{letter-spacing:-0.4px; color:var(--pc-navy);}}
 .pc-list b {{flex:none; font-weight:600; color:var(--pc-text);}}
 .pc-list span {{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--pc-text-2);}}
 .pc-issues {{list-style:none; margin:8px 0 0; padding:0;}}
-.pc-issues li {{display:grid; grid-template-columns:minmax(0,1fr) 44px 74px; gap:12px; align-items:center; margin:0; padding:11px 0; border-bottom:1px solid var(--pc-border);}}
+.pc-issues li {{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center; margin:0; padding:11px 0; border-bottom:1px solid var(--pc-border);}}
 .pc-issues li:last-child {{border-bottom:0;}}
 .pc-issues span {{font-size:16px; line-height:1.5; color:var(--pc-text); word-break:keep-all; overflow-wrap:anywhere;}}
 .pc-issues a {{color:inherit; text-decoration:none;}} .pc-issues a:hover {{color:var(--pc-primary); text-decoration:underline; text-underline-offset:3px;}}
 .pc-issues b {{font-weight:750;}}
-.pc-issues i {{display:block; height:4px; border-radius:2px; background:var(--pc-border);}} .pc-issues i u {{display:block; height:4px; border-radius:2px; background:var(--pc-primary);}}
 .pc-issues em {{font-style:normal; font-size:13.5px; color:var(--pc-text-2); text-align:right; white-space:nowrap;}}
 .pc-basis {{margin:0 4px 8px; font-size:13px; line-height:1.7; color:var(--pc-muted);}}
 .pc-basis .rl-chiprow {{margin-top:6px;}}
