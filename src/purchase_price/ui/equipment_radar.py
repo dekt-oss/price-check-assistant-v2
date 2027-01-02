@@ -13,7 +13,7 @@ from purchase_price.services.equipment_trends import UNKNOWN_MODEL
 from purchase_price.ui import model_links, theme
 
 HOLDINGS_V1 = True
-PURCHASE_FEED_V5 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
+PURCHASE_FEED_V7 = True  # 무재시작 배포 때 페이지가 옛 모듈을 다시 읽게 하는 표식
 
 CATEGORY_LABELS = {"equipment": "장비", "supply": "소모품·시약", "other": "기타"}
 TOP_ITEMS_LIMIT = 8
@@ -117,27 +117,35 @@ def filter_deliveries(
     return out
 
 
-PERIOD_ALL: tuple = ("all",)  # 기간 선택지 키: ("all",) · ("year", 연도) · ("quarter", 연도, 분기)
+PERIOD_ALL: tuple = ("all",)  # 기간 선택지 키: ("recent",) · ("all",) · ("year", 연도) · ("quarter", 연도, 분기)
+PERIOD_RECENT: tuple = ("recent",)
 
 
-def period_options(rows: Iterable[Mapping[str, Any]]) -> list[tuple]:
-    """전체, 연도(최신순), 분기(최신순). 공고 날짜가 실제로 있는 연도·분기만."""
+def period_options(rows: Iterable[Mapping[str, Any]], today: date) -> list[tuple]:
+    """최근 12개월, 전체, 연도(최신순), 분기(최신순). 공고 날짜가 실제로 있는 기간만(전체는 항상)."""
 
     dates = {d for r in rows if (d := _posted(r))}
     years = sorted({d.year for d in dates}, reverse=True)
     quarters = sorted({(d.year, (d.month - 1) // 3 + 1) for d in dates}, reverse=True)
-    return [PERIOD_ALL, *(("year", y) for y in years), *(("quarter", y, q) for y, q in quarters)]
+    since, until = period_range(PERIOD_RECENT, today)
+    recent = [PERIOD_RECENT] if any(since <= d <= until for d in dates) else []
+    return [*recent, PERIOD_ALL, *(("year", y) for y in years), *(("quarter", y, q) for y, q in quarters)]
 
 
 def period_label(key: tuple) -> str:
+    if key == PERIOD_RECENT:
+        return "최근 12개월"
     if key[0] == "year":
         return f"{key[1]}년"
     return f"{key[1]}년 {key[2]}분기" if key[0] == "quarter" else "전체"
 
 
-def period_range(key: tuple) -> tuple[date | None, date | None]:
+def period_range(key: tuple, today: date) -> tuple[date | None, date | None]:
     """선택한 기간의 (시작일, 끝일), 둘 다 포함. 달력 분기."""
 
+    if key == PERIOD_RECENT:  # 2월 29일의 1년 전은 2월 28일
+        day = 28 if (today.month, today.day) == (2, 29) else today.day
+        return date(today.year - 1, today.month, day), today
     if key[0] == "year":
         return date(key[1], 1, 1), date(key[1], 12, 31)
     if key[0] == "quarter":
@@ -147,11 +155,12 @@ def period_range(key: tuple) -> tuple[date | None, date | None]:
     return None, None
 
 
-def default_period(options: list[tuple], today: date) -> tuple:
-    """올해가 선택지에 있으면 올해, 없으면 가장 최근 연도, 그것도 없으면 전체."""
+def default_period(options: list[tuple]) -> tuple:
+    """최근 12개월이 선택지에 있으면 그것, 없으면 가장 최근 연도, 그것도 없으면 전체."""
 
-    years = [o for o in options if o[0] == "year"]
-    return ("year", today.year) if ("year", today.year) in years else (years[0] if years else PERIOD_ALL)
+    if PERIOD_RECENT in options:
+        return PERIOD_RECENT
+    return next((o for o in options if o[0] == "year"), PERIOD_ALL)
 
 
 def short_won(value: float) -> str:
@@ -207,6 +216,8 @@ def top_items_frame(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEM
 
 
 _TOP_HEAD, _TOP_ROW = 26, 32
+# 그림 폭이 480 미만이면 이름을 줄 윗단에 전체 폭으로 두고 막대·숫자를 아랫단에 그린다.
+_TOP_NARROW, _TOP_NARROW_ROW = 480, 50
 
 
 def top_items_chart(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEMS_LIMIT) -> Any | None:
@@ -219,22 +230,29 @@ def top_items_chart(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEM
     import pandas as pd
 
     bottom = _TOP_HEAD + len(frame) * _TOP_ROW
+
+    def by_width(narrow: object, wide: object) -> Any:
+        return alt.ExprRef(f"width < {_TOP_NARROW} ? {narrow} : {wide}")
+
     # 왼쪽 190px 은 이름, 오른쪽 230px 은 「공고」「1대 평균 낙찰가」 두 숫자 칸이다. 값이 옆에 있어 눈금은 없다.
     x = alt.X(
         "건수:Q",
         title=None,
         axis=None,
         scale=alt.Scale(
-            domain=[0, int(frame["건수"].max())], nice=False, range=[190, alt.ExprRef("width - 230")]
+            domain=[0, int(frame["건수"].max())],
+            nice=False,
+            range=[by_width(0, 190), by_width("width - 170", "width - 230")],
         ),
     )
-    count_at, average_at = alt.ExprRef("width - 140"), alt.ExprRef("width - 4")
-    y = alt.Y("품목:N", sort=list(frame["품목"]), title=None, axis=None, scale=alt.Scale(range=[_TOP_HEAD, bottom]))
+    count_at, average_at = by_width("width - 110", "width - 140"), alt.ExprRef("width - 4")
+    stretched = by_width(_TOP_HEAD + len(frame) * _TOP_NARROW_ROW, bottom)
+    y = alt.Y("품목:N", sort=list(frame["품목"]), title=None, axis=None, scale=alt.Scale(range=[_TOP_HEAD, stretched]))
     base = alt.Chart(frame).encode(y=y)
     bars = base.mark_bar(size=14, cornerRadiusEnd=3, color=theme.PRIMARY).encode(x=x)
-    names = base.mark_text(align="left", fontSize=13, limit=184, color=theme.TEXT).encode(
-        x=alt.value(0), text="품목:N"
-    )
+    names = base.mark_text(
+        align="left", fontSize=13, limit=by_width("width", 184), dy=by_width(-14, 0), color=theme.TEXT
+    ).encode(x=alt.value(0), text="품목:N")
     counts = base.mark_text(align="right", fontSize=13, color=theme.TEXT).encode(x=alt.value(count_at), text="공고:N")
     averages = base.mark_text(align="right", fontSize=13, color=theme.TEXT).encode(
         x=alt.value(average_at), text="평균:N"
@@ -246,7 +264,7 @@ def top_items_chart(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEM
         for title, at in (("공고", count_at), ("1대 평균 낙찰가", average_at))
     ]
     hit = (
-        base.mark_bar(size=_TOP_ROW, opacity=0, cursor="pointer")
+        base.mark_bar(size=by_width(_TOP_NARROW_ROW, _TOP_ROW), opacity=0, cursor="pointer")
         .encode(
             x=alt.value(0),
             x2=alt.value("width"),
@@ -258,7 +276,12 @@ def top_items_chart(items: Iterable[Mapping[str, Any]], *, limit: int = TOP_ITEM
         )
         .add_params(alt.selection_point(name="item_pick", fields=["품목"], toggle=False))
     )
-    return alt.layer(bars, names, counts, averages, *heads, hit).properties(height=bottom + 4).configure_view(stroke=None)
+    # fit-x: 좁은 폭에서 줄이 늘어나면 그림이 그만큼 아래로 자란다. padding 0 은 넓은 폭 높이를 bottom + 4 로 둔다.
+    return (
+        alt.layer(bars, names, counts, averages, *heads, hit)
+        .properties(height=bottom + 4, padding={"left": 0, "top": 0, "right": 0, "bottom": 0}, autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
+        .configure_view(stroke=None)
+    )
 
 
 def recent_delivery_rows(
