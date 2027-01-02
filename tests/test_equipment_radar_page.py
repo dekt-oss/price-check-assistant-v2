@@ -249,6 +249,14 @@ def test_top_items_chart_shows_eight_rows_and_the_whole_row_can_be_clicked() -> 
     assert view.top_items_chart([]) is None
 
 
+def test_top_items_chart_narrow_width_keeps_a_forward_range() -> None:
+    spec = view.top_items_chart([{"name": "품목", "notices": 1234, "average": None}]).to_dict()
+    start, end = spec["layer"][0]["encoding"]["x"]["scale"]["range"]
+    assert start["expr"] == "width < 480 ? 0 : 190" and end["expr"] == "width < 480 ? width - 170 : width - 230"
+    assert eval(end["expr"].split("?")[1].split(":")[0], {"width": 310}) > 0
+    assert spec["layer"][-1]["mark"]["size"]["expr"] == "width < 480 ? 50 : 32"
+
+
 def test_tables_dialog_helpers_and_notes_escape_and_guard_urls(monkeypatch) -> None:
     monkeypatch.setenv("PUBLIC_APP_URL", "https://example.test/")
     rows = _rows(

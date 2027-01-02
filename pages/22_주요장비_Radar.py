@@ -28,8 +28,8 @@ _RUNTIME_MARKERS = (
     ("purchase_price.services.purchase_deliveries", "HOSPITAL_SNAPSHOT_V1"),
     ("purchase_price.services.purchase_deliveries", "EQUIPMENT_LINKS_V1"),
     ("purchase_price.ui.model_links", "MODEL_LINKS_V1"),
-    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V6"),
-    ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V4"),
+    ("purchase_price.ui.equipment_radar", "PURCHASE_FEED_V7"),
+    ("purchase_price.ui.equipment_compare", "EQUIPMENT_COMPARE_V5"),
     ("purchase_price.services.bed_comparison", "BED_COMPARISON_V3"),
     ("purchase_price.ui.bed_compare_view", "BED_COMPARE_VIEW_V7"),
 )
