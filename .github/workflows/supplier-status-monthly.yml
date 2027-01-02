@@ -8,8 +8,6 @@ on:
   schedule:
     - cron: "20 20 1 * *"  # 2nd of each month 05:20 KST
   workflow_dispatch:
-  push:  # 임시: 머지 전 시험용, 머지 전에 지울 것
-    branches: [feat/supplier-status-monthly]
 
 concurrency:
   group: supplier-status
@@ -21,7 +19,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30  # 2027-01-02 시험 6분(국세청 응답이 PC 보다 느림)
     env:
       G2B_RESEARCH_SERVICE_KEY: ${{ secrets.G2B_RESEARCH_SERVICE_KEY }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
