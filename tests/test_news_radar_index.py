@@ -265,6 +265,36 @@ def test_daily_digest_lists_last_24_hours_of_daily_keywords() -> None:
     assert "새 기사가 없습니다." in empty
 
 
+def test_daily_digest_keeps_newest_first_even_for_trade_press() -> None:
+    import inspect
+
+    assert "tiers" not in inspect.signature(nri.daily_digest_markdown).parameters
+    older_trade = NaverNewsItem(
+        "병원 AI 도입 이전 전문지",
+        "https://n.news.naver.com/old",
+        "https://dailymedi.com/old",
+        NOW - timedelta(hours=2),
+        "dailymedi.com",
+    )
+    newer_general = NaverNewsItem(
+        "병원 AI 도입 최신 일반지",
+        "https://n.news.naver.com/new",
+        "https://example.co.kr/new",
+        NOW - timedelta(hours=1),
+        "example.co.kr",
+    )
+    index = nri.NewsRadarIndex()
+    nri.collect(
+        index,
+        [KW_DAILY],
+        lambda _t, _d: [older_trade, newer_general],
+        groups=_groups(),
+        clock=_Clock(NOW),
+    )
+    text = nri.daily_digest_markdown(index, now=NOW, keywords=(KW_DAILY,))
+    assert text.index("최신 일반지") < text.index("이전 전문지")
+
+
 def test_local_store_round_trip(tmp_path) -> None:
     store = nri.LocalNewsRadarStore(tmp_path / "news.json.gz")
     assert store.read_index() is None

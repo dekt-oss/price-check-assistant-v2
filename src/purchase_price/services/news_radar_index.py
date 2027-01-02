@@ -557,17 +557,15 @@ def daily_digest_markdown(
     hours: int = 24,
     per_keyword_limit: int = DIGEST_PER_KEYWORD_LIMIT,
     keywords: Iterable[radar.Keyword] = (),
-    tiers: Iterable[radar.SourceTier] = (),
 ) -> str:
     """Markdown digest of the last ``hours`` of articles for keywords marked 하루 1회 요약.
 
-    Each keyword shows its newest ``per_keyword_limit`` articles; the first live run produced a
-    1,300-line digest otherwise.
+    Each keyword shows its newest ``per_keyword_limit`` articles in reverse chronological order;
+    the first live run produced a 1,300-line digest otherwise.
     """
 
     daily = index.keywords_with_alert("daily")
     by_text = {k.text: k for k in keywords}
-    tier_list = tuple(tiers)
     since = _aware(now) - timedelta(hours=hours)
     by_keyword: dict[str, list[radar.NewsEntry]] = {}
     for entry in radar.sorted_entries(index.items.values(), include_ignored=True):
@@ -586,11 +584,8 @@ def daily_digest_markdown(
         return "\n".join(lines) + "\n"
     ordered = [k.get("text") for k in index.keywords if k.get("text") in by_keyword]
     for keyword in ordered:
-        # Trade press first, newest first within each (the list is already newest first).
-        entries = sorted(
-            by_keyword[str(keyword)],
-            key=lambda e: 0 if radar.source_tier(e.source_domain, tier_list) else 1,
-        )
+        # Newest first (sorted_entries already ordered them newest first).
+        entries = by_keyword[str(keyword)]
         lines.append(f"## {keyword} ({len(entries)}건)")
         lines.append("")
         for entry in entries[:per_keyword_limit]:

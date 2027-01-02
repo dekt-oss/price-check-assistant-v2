@@ -1,122 +1,104 @@
-"""병원 뉴스 답 세 칸 순수 함수 시험. 날짜·시각은 고정 값으로 넘긴다."""
+"""병원 뉴스 목록·홈 최신 기사 HTML 순수 함수 시험. 날짜·시각은 고정 값으로 넘긴다."""
 
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from purchase_price.services import news_radar as radar
 from purchase_price.ui import news_board as nb
 from purchase_price.ui import theme
 
 NOW = datetime(2026, 12, 25, 3, 0, tzinfo=UTC)  # 한국 12-25 12:00
-TODAY = date(2026, 12, 25)
 
 
-def issue(n, title, sources, groups=("our_hospital",)):
-    return radar.NewsIssue(
-        issue_id=f"i{n}", title=title, article_ids=(f"a{n}",), group_keys=groups, group_names=("분류",),
-        source_count=sources, article_count=sources + 1, first_published_at=NOW - timedelta(hours=3),
-        latest_published_at=NOW, representative_article_id=f"a{n}", score=100 - n,
-    )
-
-
-def entry(n, title, hours_ago, status=radar.STATUS_NEW, url="https://a.kr/1", published=True):
+def entry(
+    n: int,
+    title: str,
+    hours_ago: int,
+    status: str = radar.STATUS_NEW,
+    url: str = "https://a.kr/1",
+    published: bool = True,
+    naver_link: str = "",
+) -> radar.NewsEntry:
     when = NOW - timedelta(hours=hours_ago)
     return radar.NewsEntry(
-        article_id=f"e{n}", title=title, url=url, naver_link="", source_domain=f"s{n}.kr",
-        published_at=when if published else None, keywords=("k",), detected_at=when, status=status,
+        article_id=f"e{n}",
+        title=title,
+        url=url,
+        naver_link=naver_link,
+        source_domain=f"s{n}.kr",
+        published_at=when if published else None,
+        keywords=("k",),
+        detected_at=when,
+        status=status,
     )
 
 
-def cells(issues, items=None, entries=(), unread=2):
-    return nb.board_cells(issues, items or {}, entries, unread=unread, last_checked_text="12-25 11:30", today=TODAY)
+def _keyword(*groups: tuple[str, ...]) -> radar.Keyword:
+    return radar.Keyword("k", "g", "분류", title_terms=groups)
 
 
-def page(cs):
-    return theme.board_html(cs)
-
-
-def test_procurement_issue_leads_first_cell_and_is_left_out_of_second() -> None:
-    issues = [issue(1, "구매 이슈 <b>", 2, ("procurement",)), issue(2, "일반 이슈", 5), issue(3, "또 다른", 3)]
-    items = {"a1": entry(9, "대표", 1, url="https://n.kr/a?x=1&y=2")}
-    first, second, _ = cells(issues, items)
-    assert (first.big, first.big_note) == ("1건", "최근 3일 구매·관리 이슈")
-    assert "구매 이슈 &lt;b&gt;" in first.body_html and "<b>구매 이슈 <b>" not in first.body_html
-    assert 'href="https://n.kr/a?x=1&amp;y=2"' in first.body_html and 'rel="noopener noreferrer"' in first.body_html
-    assert "매체 2곳" not in first.body_html  # 큰 숫자와 한 줄(기사 링크 1개)만
-    assert (second.big, second.big_note) == ("2건", "최근 3일 · 구매·관리 이슈는 뺌")
-    assert second.body_html == ""  # 같은 목록이 바로 아래 「최근 3일 주요 이슈」 표에 있다
-    assert 1 + 2 == len(issues)  # 두 묶음의 합 = 최근 이슈 수
-
-
-def test_no_procurement_issue_says_none_and_second_cell_counts_everything() -> None:
-    first, second, _ = cells([issue(1, "일반", 4)])
-    assert first.big == "없음" and "구매·관리 키워드로 묶인 이슈가 없습니다" in first.note
-    assert (second.big, second.big_note) == ("1건", "최근 3일")
-    empty_first, empty_second, _ = cells([])
-    assert empty_first.big == "없음" and (empty_second.big, empty_second.big_note) == ("0건", "최근 3일")
-    assert empty_second.body_html == ""
-
-
-def test_issue_list_keeps_order_and_scales_bars_to_the_widest() -> None:  # 홈 화면이 쓴다
-    html = nb.issue_list_html([issue(2, "나", 5), issue(3, "다", 5), issue(4, "라", 3)], {}, ())
-    assert re.findall(r"<li><span>(.*?)</span>", html) == ["나", "다", "라"]
-    assert re.findall(r"width:([\d.]+)%", html) == ["100", "100", "60"]
-    assert re.findall(r"<em>(.*?)</em>", html) == ["매체 5곳", "매체 5곳", "매체 3곳"]
-
-
-def test_without_issue_data_first_two_cells_show_dash_and_third_still_counts() -> None:
-    first, second, third = cells(None, entries=[entry(1, "기사", 1)])
-    for cell in (first, second):
-        assert cell.big == "—" and cell.note == "주요 이슈 자료가 아직 없습니다" and cell.body_html == ""
-    assert third.big == "1건"
-
-
-def test_today_cell_counts_only_today_and_skips_ignored_without_a_list() -> None:
+def test_article_list_keeps_order_shows_time_and_has_no_bars() -> None:
     entries = [
-        entry(1, "가장 오래", 5), entry(2, "최신", 1), entry(3, "중간", 2), entry(4, "넷째", 3),
-        entry(5, "관심없음", 1, status=radar.STATUS_IGNORED), entry(6, "어제", 20),
+        entry(1, "가 기사", 1, url="https://n.kr/1?a=1&b=2"),
+        entry(2, "나 기사", 2, url="https://n.kr/2"),
+        entry(3, "다 기사", 3, published=False, url="https://n.kr/3"),
     ]
-    third = cells([], entries=entries, unread=7)[2]
-    assert (third.big, third.big_note) == ("4건", "읽지 않은 새 기사 7건")
-    assert third.body_html == ""  # 기사 링크 목록은 아래 「최신 기사」에 있다
-    assert "마지막 확인 12-25 11:30" in third.note and "제목에 관심 키워드가 있는 기사만 셉니다" in third.note
+    html = nb.article_list_html(entries)
+    assert html.startswith('<ul class="pc-issues">')
+    assert re.findall(r"<li><span><a [^>]+>(.*?)</a></span>", html) == ["가 기사", "나 기사", "다 기사"]
+    assert re.findall(r"<em>(.*?)</em>", html) == ["12-25 11:00", "12-25 10:00", "시간 확인 안 됨"]
+    assert 'href="https://n.kr/1?a=1&amp;b=2"' in html and 'rel="noopener noreferrer"' in html
+    assert "<i>" not in html and "<i " not in html and "<u>" not in html and "<u " not in html and "매체" not in html
+    assert nb.article_list_html([]) == '<ul class="pc-issues"></ul>'
 
 
-def test_today_cell_with_no_articles_keeps_the_note() -> None:
-    third = cells([])[2]
-    assert third.big == "0건" and third.big_note
-    assert "마지막 확인 12-25 11:30" in third.note
+def test_article_list_escapes_text_and_links_only_http() -> None:
+    bad = entry(1, "<script>가</script>", 1, url="javascript:alert(1)")
+    quoted = entry(2, "나", 2, url='https://a.kr/"onmouseover="x')
+    html = nb.article_list_html([bad, quoted])
+    assert "<script>" not in html and "&lt;script&gt;가&lt;/script&gt;" in html
+    assert "javascript:" not in html
+    assert 'href="https://a.kr/&quot;onmouseover=&quot;x"' in html
 
 
-def test_first_cell_title_is_escaped_and_only_http_links_become_anchors() -> None:
-    first = cells([issue(1, "<script>x</script>", 1, ("procurement",))], {"a1": entry(9, "대표", 1, url="javascript:alert(1)")})[0]
-    assert "<a " not in first.body_html and "&lt;script&gt;x&lt;/script&gt;" in first.body_html
-    quoted = cells([issue(1, "구매", 1, ("procurement",))], {"a1": entry(9, "대표", 1, url='https://a.kr/"onmouseover="x')})[0]
-    assert 'href="https://a.kr/&quot;onmouseover=&quot;x"' in quoted.body_html
-    missing = cells([issue(1, "구매", 1, ("procurement",))])[0]
-    assert "<a " not in missing.body_html and "구매" in missing.body_html  # 주소가 없으면 글만
+def test_article_row_keeps_source_time_new_badge_and_escapes_text() -> None:
+    kw = _keyword(("제목",))
+    new_entry = entry(
+        1,
+        "<script>제목",
+        1,
+        url="javascript:alert(1)",
+        naver_link="https://n.news.naver.com/1",
+    )
+    row = nb.article_row_html(new_entry, radar.RankedEntry(new_entry, False, (), None, 9), [kw])
+    assert "<script>" not in row and "&lt;script&gt;<b>제목</b>" in row
+    assert "javascript:" not in row
+    assert 'title="보도 12-25 11:00"' in row
+    assert "<b>NEW</b> · s1.kr · 제목에 키워드 없음" in row
+    assert 'href="https://n.news.naver.com/1"' in row and "네이버에서 보기" in row
+    assert "점수" not in row and "9점" not in row
 
 
-def test_big_text_is_ten_characters_or_fewer_in_every_branch() -> None:
-    cases = [
-        cells(None),
-        cells([]),
-        cells([issue(1, "아주 긴 제목" * 20, 3, ("procurement",)), issue(2, "x" * 300, 9)], entries=[entry(1, "가" * 300, 1)]),
-    ]
-    for cs in cases:
-        assert len(cs) == 3 and all(len(c.big) <= 10 for c in cs)
-    assert 'overflow:hidden;text-overflow:ellipsis' in cases[2][0].body_html
-    assert "아주 긴 제목" * 20 in cases[2][0].body_html  # 글 자체는 자르지 않는다
-    assert page(cases[2]).count("pc-big") == 3
+def test_article_row_marks_read_without_new_badge() -> None:
+    read_entry = entry(2, "읽은 기사", 2, status=radar.STATUS_READ)
+    row = nb.article_row_html(read_entry, radar.RankedEntry(read_entry, True, ("k",), None, 3))
+    assert "nb-read" in row and "<b>NEW</b>" not in row and "제목에 키워드 없음" not in row
+
+
+def test_removed_issue_and_board_helpers_are_gone_and_css_is_trimmed() -> None:
+    for removed in ("issue_list_html", "board_cells", "_issue_cells", "_today_cell", "issues_table_html"):
+        assert not hasattr(nb, removed)
+    assert ".st-key-news_marks {display:none;}" in nb.NEWS_LIST_CSS
+    assert ".nb-art {" in nb.NEWS_LIST_CSS
+    for removed_css in (".nb-row", ".nb-bar", ".nb-sheet", "pc_sheet_news_issues"):
+        assert removed_css not in nb.NEWS_LIST_CSS
+    assert ".pc-issues {" in theme.THEME_CSS
+    assert ".pc-issues i" not in theme.THEME_CSS
 
 
 # ── 제목 속 관심 키워드 굵게 ──
-
-
-def _keyword(*groups):
-    return radar.Keyword("k", "g", "분류", title_terms=tuple(tuple(g) for g in groups))
 
 
 def test_keywords_in_a_title_are_bold_without_changing_the_title() -> None:

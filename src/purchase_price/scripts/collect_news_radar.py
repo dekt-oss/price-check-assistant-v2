@@ -414,8 +414,7 @@ def run_digest(args: argparse.Namespace, store: nri.NewsRadarStore, *, now: date
     current = now or datetime.now(UTC)
     index = store.read_index() or nri.NewsRadarIndex()
     digest_keywords = radar.active_keywords(radar.load_keyword_groups(args.keywords_file))
-    text = nri.daily_digest_markdown(
-        index, now=current, keywords=digest_keywords, tiers=radar.load_source_tiers())
+    text = nri.daily_digest_markdown(index, now=current, keywords=digest_keywords)
     day = current.astimezone(nri.KST).date()
     written = store.write_digest(day, text)
     removed = store.prune_digests(day - timedelta(days=nri.RETENTION_DAYS))

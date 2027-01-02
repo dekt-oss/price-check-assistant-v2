@@ -48,13 +48,14 @@ def _reload_retained_modules() -> None:
     import importlib
     import sys
 
-    if getattr(radar, "MODULES_REVISION", "") == "2027-01-02-browser-marks":
+    if getattr(radar, "MODULES_REVISION", "") == "2027-01-03-as-received":
         return
     for name in (
         "purchase_price.clients.naver_news",
         "purchase_price.services.news_radar",
         "purchase_price.services.news_radar_index",
         "purchase_price.services.news_alerts",
+        "purchase_price.ui.news_board",
     ):
         module = sys.modules.get(name)
         if module is not None:
@@ -63,7 +64,7 @@ def _reload_retained_modules() -> None:
 
 _reload_retained_modules()
 
-NEWS_PAGE_REVISION = "2027-01-02-browser-marks"
+NEWS_PAGE_REVISION = "2027-01-03-as-received"
 # 가격 쪽과 뉴스 쪽은 서로 import 하지 않아 두 화면에 같은 값을 둔다.
 NEWS_TABS = (("pages/25_구매_소식.py", "구매 소식"), ("pages/20_병원_News_Radar.py", "병원 뉴스"))
 NEWS_STATE_KEY = "news_radar_state"
@@ -76,10 +77,6 @@ MARKS_READY_KEY = "news_marks_ready"  # 브라우저 값을 받은 뒤에만 브
 INDEX_CACHE_SECONDS = 300
 SCAN_COOLDOWN = timedelta(minutes=5)
 STALE_AFTER = timedelta(hours=10)  # 2-hour runs, paused 00:00~06:00 KST (8 h gap)
-SORT_EXPLANATIONS = {
-    "중요도순": "중요도순: 제목에 키워드가 있는 기사, 우리병원·경쟁병원 기사, 의학·병원 전문지 기사를 앞에 둡니다.",
-    "최신순": "최신순: 기사가 나온 시간이 최근인 것부터 보여 줍니다.",
-}
 
 
 def _secret(name: str) -> str | None:
@@ -249,17 +246,6 @@ last_run = stored_index.last_run if stored_index is not None else None
 last_checked_at = last_run.finished_at if last_run is not None else state.last_scan_at
 last_checked_text = _time_text(last_checked_at) if last_checked_at is not None else "확인 전"
 
-active_group_keys = {group.key for group in groups if enabled_overrides[group.key]}
-issues_available = bool(keywords) and not index_failed and stored_index is not None
-recent_issues = (
-    [
-        issue
-        for issue in radar.recent_news_issues(stored_index.issues, now=datetime.now(UTC))
-        if active_group_keys.intersection(issue.group_keys)
-    ]
-    if issues_available
-    else []
-)
 with action_col, st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
     if credentials is None:
         st.caption(f"현재 {len(keywords)}개 키워드 · 뉴스 검색 연결 후 직접 확인할 수 있습니다.", width="content")
@@ -271,19 +257,8 @@ with action_col, st.container(horizontal=True, horizontal_alignment="right", ver
 
 theme.switch_links(NEWS_TABS, "pages/20_병원_News_Radar.py")
 
-st.markdown(
-    theme.board_html(
-        news_board.board_cells(
-            recent_issues if issues_available else None,
-            stored_index.items if stored_index is not None else {},
-            (r.entry for r in radar.rank_entries(state.entries.values(), _all_keywords, include_ignored=True) if r.relevant),
-            unread=summary.unread,
-            last_checked_text=last_checked_text,
-            today=datetime.now(radar.SEOUL).date(),
-            keywords=_all_keywords,
-        )
-    ),
-    unsafe_allow_html=True,
+st.caption(
+    f"오늘 나온 기사 {summary.today}건 · 읽지 않은 새 기사 {summary.unread}건 · 마지막 확인 {last_checked_text}"
 )
 
 if credentials is None:
@@ -337,31 +312,6 @@ if store is not None:
     if not index_failed and last_run is not None and last_run.failed_keywords:
         st.warning("자동 확인에서 확인 못 한 키워드: " + ", ".join(last_run.failed_keywords))
 
-with theme.sheet("news_issues"):
-    st.markdown(
-        news_board.NEWS_LIST_CSS + theme.section_title_html("최근 3일 주요 이슈"), unsafe_allow_html=True
-    )
-    ISSUE_PREVIEW = 5
-    show_all_issues = st.session_state.get("news_radar_show_all_issues", False)
-    stored_issues = recent_issues if show_all_issues else recent_issues[:ISSUE_PREVIEW]
-    if not keywords:
-        st.info("활성화된 관심 키워드가 없습니다. 관심 키워드 설정에서 한 개 이상 켜 주세요.")
-    elif index_failed:
-        st.warning("주요 이슈를 불러오지 못했습니다. 잠시 뒤 다시 열거나 새 기사 확인 버튼을 눌러 주세요.")
-    elif stored_index is None:
-        st.info("아직 자동 수집 자료가 없습니다. 뉴스 검색을 연결하면 다음 자동 확인 뒤 주요 이슈가 표시됩니다.")
-    elif not stored_issues:
-        st.info("최근 3일에 묶어서 보여 줄 주요 이슈가 없습니다. 다음 자동 확인 뒤 다시 확인해 주세요.")
-    else:
-        st.markdown(
-            news_board.issues_table_html(stored_issues, stored_index.items, _all_keywords),
-            unsafe_allow_html=True,
-        )
-        if len(recent_issues) > ISSUE_PREVIEW and not show_all_issues:
-            if st.button(f"나머지 이슈 {len(recent_issues) - ISSUE_PREVIEW}건 보기"):
-                st.session_state["news_radar_show_all_issues"] = True
-                st.rerun()
-
 failed_logs = [log for log in state.logs if not log.ok and log.scanned_at == state.last_scan_at]
 if failed_logs:
     st.warning(
@@ -397,13 +347,9 @@ with filter_box.expander("상세 필터", expanded=False):
             st.caption(status_text)
     st.caption("읽음·중요·관심없음 표시는 이 브라우저에만 30일 동안 저장됩니다.")
 
-    filter_col, sort_col = st.columns([2, 1])
-    with filter_col:
-        keyword_filter = st.multiselect(
-            "키워드로 좁혀 보기", [keyword.text for keyword in keywords], placeholder="전체 키워드"
-        )
-    with sort_col:
-        sort_mode = st.radio("정렬", ["중요도순", "최신순"], horizontal=True)
+    keyword_filter = st.multiselect(
+        "키워드로 좁혀 보기", [keyword.text for keyword in keywords], placeholder="전체 키워드"
+    )
     body_col_opt, ignored_col = st.columns(2)
     with body_col_opt:
         show_body_only = st.checkbox(
@@ -414,16 +360,13 @@ with filter_box.expander("상세 필터", expanded=False):
     with ignored_col:
         show_ignored = st.checkbox("관심없음으로 표시한 기사도 보기", value=False)
 
-tiers = radar.load_source_tiers()
-ranked = radar.rank_entries(state.entries.values(), keywords, tiers, include_ignored=show_ignored)
+ranked = radar.rank_entries(state.entries.values(), keywords, include_ignored=show_ignored)
 hidden_body_only = sum(1 for r in ranked if not r.relevant)
 if not show_body_only:
     ranked = [r for r in ranked if r.relevant]
 if keyword_filter:
     wanted = set(keyword_filter)
     ranked = [r for r in ranked if wanted & set(r.matched_keywords or r.entry.keywords)]
-if sort_mode == "중요도순":
-    ranked = radar.by_priority(ranked)
 entries = [r.entry for r in ranked]
 rank_by_id = {r.entry.article_id: r for r in ranked}
 
@@ -431,8 +374,10 @@ rank_by_id = {r.entry.article_id: r for r in ranked}
 page_size = st.session_state.setdefault("news_radar_page_size", PAGE_SIZE)
 visible_entries = entries[:page_size]
 
-caption = SORT_EXPLANATIONS.get(sort_mode, "") + (
-    f" 제목에 키워드가 없는 검색 결과 {hidden_body_only}건은 숨겼습니다." if not show_body_only and hidden_body_only else ""
+caption = "네이버 뉴스 검색 결과를 나온 시간 순서대로 보여 줍니다." + (
+    f" 제목에 키워드가 없는 검색 결과 {hidden_body_only}건은 숨겼습니다."
+    if not show_body_only and hidden_body_only
+    else ""
 )
 if len(entries) > len(visible_entries):
     caption += f" {len(visible_entries)}건을 보여 줍니다 (전체 {len(entries)}건)."
@@ -441,7 +386,9 @@ with theme.sheet("news_list"):
         news_board.NEWS_LIST_CSS + theme.section_title_html("최신 기사"), unsafe_allow_html=True
     )
     st.caption(caption)
-    if not entries:
+    if not keywords:
+        st.info("활성화된 관심 키워드가 없습니다. 관심 키워드 설정에서 한 개 이상 켜 주세요.")
+    elif not entries:
         if state.entries:
             st.write("선택한 조건에 맞는 기사가 없습니다. 키워드 필터를 확인해 주세요.")
         else:

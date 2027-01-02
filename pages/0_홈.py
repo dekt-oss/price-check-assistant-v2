@@ -36,6 +36,12 @@ if not hasattr(recent_reviews, "RECENT_REVIEWS_STAGE_OPEN_V1"):  # 재시작 없
         importlib.reload(recent_reviews)
     except Exception:  # noqa: BLE001 - 홈은 이 때문에 멈추지 않는다
         pass
+if not hasattr(news_board, "article_list_html"):  # 재시작 없이 배포되면 옛 사본이 남는다: 이 모듈만 다시 읽는다
+    try:
+        importlib.invalidate_caches()
+        importlib.reload(news_board)
+    except Exception:  # noqa: BLE001 - 홈은 이 때문에 멈추지 않는다
+        pass
 
 NEWS_STATE_KEY = "news_radar_state"
 # The stored news list is re-read at most this often (same as the 병원 뉴스 page).
@@ -82,28 +88,27 @@ def today_text(today: date) -> str:
 
 def news_overview(
     index: nri.NewsRadarIndex, groups: tuple[radar.KeywordGroup, ...], *, now: datetime
-) -> tuple[int, int, datetime | None, str]:
-    """(최근 3일 주요 이슈 수, 오늘 제목 일치 기사 수, 마지막 자동 확인 시각, 많이 보도된 이슈 목록 HTML) from the stored list.
+) -> tuple[int, datetime | None, str]:
+    """(오늘 제목 일치 기사 수, 마지막 자동 확인 시각, 최신 기사 목록 HTML) from the stored list.
 
-    Same window as the 병원 뉴스 page (latest article within 72 hours). Only issues that more than one
-    article reported count here — a single article is a cluster too, and counting those would show
-    dozens of "주요 이슈". Today's count covers title-matching articles only. The home has no group
-    toggles, so every group counts.
+    Shows the newest HOME_LINES articles whose title matches a keyword, newest first (as received).
+    The home has no group toggles, so every group counts.
     """
 
     keywords = [keyword for group in groups for keyword in group.keywords]
-    issues = [issue for issue in radar.recent_news_issues(index.issues, now=now) if issue.article_count >= 2]
-    top = sorted(issues, key=lambda issue: -issue.source_count)[:HOME_LINES]
-    relevant = (
+    relevant = [
         ranked.entry
         for ranked in radar.rank_entries(index.items.values(), keywords, include_ignored=True)
         if ranked.relevant
-    )
+    ]
+    latest = relevant[:HOME_LINES]
     today_count = summarize(relevant, today=radar.to_seoul(now).date()).today
     last_run = index.last_run
-    return len(issues), today_count, (
-        last_run.finished_at if last_run is not None else None
-    ), news_board.issue_list_html(top, index.items, keywords) if top else ""
+    return (
+        today_count,
+        last_run.finished_at if last_run is not None else None,
+        news_board.article_list_html(latest, keywords) if latest else "",
+    )
 
 
 def _news_store() -> nri.NewsRadarStore | None:
@@ -114,7 +119,7 @@ def _news_store() -> nri.NewsRadarStore | None:
 
 
 @st.cache_data(ttl=NEWS_INDEX_CACHE_SECONDS, show_spinner=False)
-def _load_news_overview(source: str) -> tuple[int, int, datetime | None, str] | tuple[()] | None:
+def _load_news_overview(source: str) -> tuple[int, datetime | None, str] | tuple[()] | None:
     """Stored-list numbers; ``()`` when no list has been collected yet; None when it cannot be read.
     ``source`` only keys the cache."""
 
@@ -174,21 +179,21 @@ def _reference_html(title: str, sub: str, body_html: str = "", note: str = "") -
 
 
 def _news_html() -> str:
-    title, sub = "병원 뉴스", "최근 3일 주요 이슈"
+    title, sub = "병원 뉴스", "최신 기사"
     news_store = _news_store()
     if news_store is not None:
-        # Auto-collected list (H1): the same 주요 이슈 the 병원 뉴스 page shows at the top.
+        # Auto-collected list (H1): the newest title-matching articles, as received.
         overview = _load_news_overview(news_store.describe())
         if overview is None:
             note = "자동 수집 자료를 불러오지 못했습니다. 병원 뉴스 화면에서 다시 확인해 주세요."
             return _reference_html(title, f"{sub} 확인 안 됨", note=note)
         if overview == ():
-            return _reference_html(title, f"{sub} 0건", note="아직 자동 수집 자료가 없습니다. 다음 자동 확인 뒤 표시됩니다.")
-        issue_count, today_count, last_checked, issues_html = overview
+            return _reference_html(title, sub, note="아직 자동 수집 자료가 없습니다. 다음 자동 확인 뒤 표시됩니다.")
+        today_count, last_checked, articles_html = overview
         return _reference_html(
             title,
-            f"{sub} {issue_count}건 가운데 많이 보도된 순",
-            issues_html,
+            sub,
+            articles_html,
             f"오늘 기사 {today_count}건 · 자동 확인 {seoul_time_text(last_checked)}",
         )
     # No stored list (no R2 and no local file): fall back to what this session checked by hand.
@@ -284,7 +289,7 @@ def _render_recent() -> None:
 
 
 def _render_reference(today: date) -> None:
-    """참고 소식: 뉴스는 대표 기사로, 고시는 그 기술의 상세 화면으로 바로 간다(화면 이동은 세션을 지키는 page_link)."""
+    """참고 소식: 뉴스는 최신 기사로, 고시는 그 기술의 상세 화면으로 바로 간다(화면 이동은 세션을 지키는 page_link)."""
 
     st.markdown('<div class="pc-home-sec">참고 소식</div>', unsafe_allow_html=True)
     with st.container(key="home_ref"):

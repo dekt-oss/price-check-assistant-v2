@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import importlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -65,8 +65,8 @@ def _captions(app: AppTest) -> list[str]:
     return [item.value for item in app.caption]
 
 
-def _board_html(app: AppTest) -> str:
-    return next(str(item.value) for item in app.markdown if "pc-board" in str(item.value))
+def _summary_caption(app: AppTest) -> str:
+    return next(text for text in _captions(app) if text.startswith("오늘 나온 기사 "))
 
 
 def _flatten(block):
@@ -98,18 +98,26 @@ def test_page_presents_a_simple_primary_news_workflow(stored_list) -> None:
 
     assert any('<div class="pc-title">병원 뉴스</div>' in str(m.value) for m in app.markdown)
     assert len(app.metric) == 0
-    board = _board_html(app)
-    assert all(label in board for label in ("구매팀이 먼저 볼 것", "그 밖에 많이 보도된 이슈", "오늘 나온 기사"))
-    assert "읽지 않은 새 기사 3건" in board and "마지막 확인" in board
+    summary = _summary_caption(app)
+    assert "오늘 나온 기사 3건" in summary and "읽지 않은 새 기사 3건" in summary and "마지막 확인" in summary
+    all_markdown = "\n".join(str(m.value) for m in app.markdown)
+    assert "pc-board" not in all_markdown
+    assert "최근 3일 주요 이슈" not in all_markdown
+    assert "구매팀이 먼저 볼 것" not in all_markdown
+    assert "그 밖에 많이 보도된 이슈" not in all_markdown
+    assert not any("나머지 이슈" in b.label for b in app.button)
+    assert not any(radio.label == "정렬" for radio in app.radio)
     order = [  # 화면에 나타나는 순서대로 훑는다(종류별 목록 번호끼리는 비교가 안 된다)
-        "board" if el.type == "markdown" and "pc-board" in str(el.value)
-        else "scan" if el.type == "button" and el.label == "새 기사 확인" else None
+        "summary" if el.type == "caption" and str(el.value).startswith("오늘 나온 기사 ")
+        else "scan" if el.type == "button" and el.label == "새 기사 확인"
+        else "list" if el.type == "markdown" and ">최신 기사</div>" in str(el.value)
+        else None
         for el in _flatten(app.main)
     ]
-    assert "board" in order and "scan" in order and order.index("scan") < order.index("board")  # 제목 오른쪽
+    assert "scan" in order and "summary" in order and "list" in order
+    assert order.index("scan") < order.index("summary") < order.index("list")  # 제목 오른쪽 → 한 줄 요약 → 목록
     assert app.button[0].label == "새 기사 확인"
-    assert any(">최근 3일 주요 이슈</div>" in str(m.value) for m in app.markdown)
-    assert any(f"<summary>관련 기사 3건 · 첫 보도 {radar.seoul_time_text(FINISHED)}</summary>" in str(item.value) for item in app.markdown)
+    assert any(text.startswith("네이버 뉴스 검색 결과를 나온 시간 순서대로 보여 줍니다.") for text in _captions(app))
     assert [expander.label for expander in app.expander if expander.label in {"관심 키워드 설정", "상세 필터"}] == [
         "관심 키워드 설정",
         "상세 필터",
@@ -117,7 +125,7 @@ def test_page_presents_a_simple_primary_news_workflow(stored_list) -> None:
     assert not any("문자·이메일 알림 준비 중" in text for text in _captions(app))  # 알림 기능이 꺼진 화면에는 안내를 두지 않는다
 
 
-def test_page_explains_how_to_get_issues_when_old_index_has_none(stored_list) -> None:
+def test_page_shows_articles_without_issue_box_even_when_index_has_no_issues(stored_list) -> None:
     store = nri.LocalNewsRadarStore(stored_list)
     index = store.read_index()
     assert index is not None
@@ -126,9 +134,10 @@ def test_page_explains_how_to_get_issues_when_old_index_has_none(stored_list) ->
 
     app = _run()
 
-    assert any("다음 자동 확인" in item.value for item in app.info)
-    # 주요 이슈가 없어도 기사 목록의 꾸밈은 들어간다
-    assert any(".nb-art {" in str(item.value) for item in app.markdown)
+    all_text = "\n".join(str(m.value) for m in app.markdown)
+    assert "주요 이슈" not in all_text and "최근 3일" not in all_text
+    assert sum(1 for item in app.markdown if ".nb-art {" in str(item.value)) == 1
+    assert sum(1 for item in app.markdown if ".st-key-news_marks {display:none;}" in str(item.value)) == 1
     assert any('<div class="nb-art' in str(item.value) for item in app.markdown)
 
 
@@ -166,14 +175,14 @@ def test_browser_marks_are_loaded_before_anything_is_written(stored_list, monkey
     browser: dict = {}
     sent = _fake_browser(monkeypatch, browser)
     app = _run()
-    assert sent == [None] and "읽지 않은 새 기사 3건" in _board_html(app)
+    assert sent == [None] and "읽지 않은 새 기사 3건" in _summary_caption(app)
 
     article = app.selectbox[0].key.split("::")[1]
     browser[article] = radar.STATUS_IMPORTANT
     _deliver(app)
 
     assert app.selectbox(key=f"news_radar_status::{article}").value == radar.STATUS_IMPORTANT
-    assert "읽지 않은 새 기사 2건" in _board_html(app)
+    assert "읽지 않은 새 기사 2건" in _summary_caption(app)
     assert sent[-1] == {article: radar.STATUS_IMPORTANT}
 
 
@@ -212,15 +221,59 @@ def test_no_shared_status_file_is_left_in_app_or_collector() -> None:
         assert "status.json" not in path.read_text(encoding="utf-8"), path.name
 
 
-def test_sort_explanation_follows_the_chosen_sort(stored_list) -> None:
-    app = _run()
-    assert any(text.startswith("중요도순:") for text in _captions(app))
+def test_page_has_no_sort_control_and_shows_articles_newest_first(stored_list) -> None:
+    import streamlit as st
 
-    sort_radio = next(radio for radio in app.radio if radio.label == "정렬")
-    sort_radio.set_value("최신순").run()
+    store = nri.LocalNewsRadarStore(stored_list)
+    items = [
+        radar.NewsEntry(
+            "old-ours",
+            "부산백병원 가 소식",
+            "https://dailymedi.com/old",
+            "",
+            "dailymedi.com",
+            FINISHED - timedelta(hours=5),
+            ("부산백병원",),
+            FINISHED - timedelta(hours=5),
+        ),
+        radar.NewsEntry(
+            "mid-ai",
+            "병원 AI 도입 나 소식",
+            "https://news.example/mid",
+            "",
+            "news.example",
+            FINISHED - timedelta(hours=3),
+            ("병원 AI 도입",),
+            FINISHED - timedelta(hours=3),
+        ),
+        radar.NewsEntry(
+            "new-ai",
+            "병원 AI 도입 다 소식",
+            "https://other.example/new",
+            "",
+            "other.example",
+            FINISHED - timedelta(hours=1),
+            ("병원 AI 도입",),
+            FINISHED - timedelta(hours=1),
+        ),
+    ]
+    index = nri.NewsRadarIndex(
+        generated_at=FINISHED,
+        items={entry.article_id: entry for entry in items},
+    )
+    store.write_index(index)
+    st.cache_data.clear()
+
+    app = _run()
+    assert not any(radio.label == "정렬" for radio in app.radio)
     captions = _captions(app)
-    assert any(text.startswith("최신순: 기사가 나온 시간이 최근인 것부터") for text in captions)
+    assert any(text.startswith("네이버 뉴스 검색 결과를 나온 시간 순서대로 보여 줍니다.") for text in captions)
     assert not any(text.startswith("중요도순:") for text in captions)
+    rows = [str(item.value) for item in app.markdown if '<div class="nb-art' in str(item.value)]
+    assert [
+        next(label for label in ("다 소식", "나 소식", "가 소식") if label in row)
+        for row in rows
+    ] == ["다 소식", "나 소식", "가 소식"]
 
 
 def test_page_uses_neutral_title_mismatch_wording() -> None:
@@ -248,21 +301,25 @@ def _issue_cards(app: AppTest) -> int:
     return sum(str(t.value).count('<div class="nb-row"><div>') for t in app.markdown)
 
 
-def test_no_more_issues_button_with_five_or_fewer(stored_list) -> None:
-    _write_issues(stored_list, 5)
-    app = _run()
-    assert _issue_cards(app) == 5
-    assert not any("나머지 이슈" in b.label for b in app.button)
-
-
-def test_more_issues_button_shows_every_recent_issue(stored_list) -> None:
+def test_page_shows_no_issue_box_or_more_issues_button_even_with_many_issues(stored_list) -> None:
     _write_issues(stored_list, 7)
     app = _run()
-    button = next(b for b in app.button if "나머지 이슈" in b.label)
-    assert button.label == "나머지 이슈 2건 보기" and _issue_cards(app) == 5
-    button.click().run()
-    assert _issue_cards(app) == 7
+    assert _issue_cards(app) == 0
     assert not any("나머지 이슈" in b.label for b in app.button)
+    visible = "\n".join(
+        [*(str(m.value) for m in app.markdown), *(i.value for i in app.info), *(w.value for w in app.warning)]
+    )
+    assert "주요 이슈" not in visible
+
+
+def test_page_source_never_uses_issues_or_by_priority() -> None:
+    source = PAGE.read_text(encoding="utf-8")
+    assert "recent_news_issues" not in source
+    assert "by_priority" not in source
+    assert "SORT_EXPLANATIONS" not in source
+    assert 'NEWS_PAGE_REVISION = "2027-01-03-as-received"' in source
+    assert '"purchase_price.ui.news_board"' in source
+    assert radar.MODULES_REVISION == "2027-01-03-as-received"
 
 
 def test_page_survives_a_stale_theme_copy_without_board_parts(stored_list, monkeypatch) -> None:
@@ -274,26 +331,29 @@ def test_page_survives_a_stale_theme_copy_without_board_parts(stored_list, monke
     monkeypatch.setitem(sys.modules, "purchase_price.ui.theme", stale)
     monkeypatch.delitem(sys.modules, "purchase_price.ui.news_board", raising=False)
     app = _run()
-    assert any("pc-board" in str(m.value) for m in app.markdown)
+    assert any(">최신 기사</div>" in str(m.value) for m in app.markdown)
+    assert any(".nb-art {" in str(m.value) for m in app.markdown)
 
 
-def test_issue_table_and_article_rows_escape_text_and_link_only_http() -> None:
+def test_article_rows_and_home_list_escape_text_and_link_only_http() -> None:
     from purchase_price.ui import news_board
 
     entry = radar.NewsEntry(
-        article_id="a", title="<script>제목", url="javascript:alert(1)", naver_link="", source_domain="a.kr",
-        published_at=FINISHED, keywords=("병원",), detected_at=FINISHED,
+        article_id="a",
+        title="<script>제목",
+        url="javascript:alert(1)",
+        naver_link="",
+        source_domain="a.kr",
+        published_at=FINISHED,
+        keywords=("병원",),
+        detected_at=FINISHED,
     )
     keyword = radar.Keyword("k", "g", "분류", title_terms=((("제목",)),))
     row = news_board.article_row_html(entry, None, [keyword])
     assert "<script>" not in row and "&lt;script&gt;<b>제목</b>" in row and "javascript:" not in row
-    issue = radar.NewsIssue(
-        issue_id="i", title="<i>이슈", representative_article_id="a", article_ids=("a",), article_count=1,
-        source_count=1, first_published_at=FINISHED, latest_published_at=FINISHED, group_keys=(), group_names=(), score=0,
-    )
-    table = news_board.issues_table_html([issue], {"a": entry})
-    assert "&lt;i&gt;이슈" in table and "<i>이슈" not in table and "javascript:" not in table
-    assert "분류 확인 안 됨" in table and "관련 기사 1건" in table
+    home_list = news_board.article_list_html([entry], [keyword])
+    assert "<script>" not in home_list and "&lt;script&gt;<b>제목</b>" in home_list and "javascript:" not in home_list
+    assert "<i" not in home_list and "매체" not in home_list
 
 
 @pytest.mark.parametrize(("name", "label"), [("confirm", "알림 받기 확인"), ("unsubscribe", "알림 그만 받기")])
