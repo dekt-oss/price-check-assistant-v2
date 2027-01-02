@@ -44,9 +44,9 @@ BORDER = "#e3e3dd"
 TEXT = "#1b1f1c"
 MUTED = "#667069"
 
-# 표식: LOADING_CSS 와 의료장비 최신동향의 큰 탭 CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
-THEME_LOADING_V1 = True
-# 화면이 도는 동안 위 가운데에 띄우는 「불러오는 중…」. 필요한 화면이 st.html 로 넣는다. 0.2초 안에 끝나면 보이지 않는다.
+# 표식: 모든 화면에 LOADING_CSS 를 넣고, 의료장비 최신동향의 큰 탭 CSS 가 있다. Home.py 는 이 값으로 옛 사본을 가린다.
+THEME_LOADING_V2 = True
+# 화면이 도는 동안 위 가운데에 띄우는 「불러오는 중…」. apply_app_theme 이 모든 화면에 넣는다. 0.2초 안에 끝나면 보이지 않는다.
 LOADING_CSS = """
 <style>
 [data-testid="stApp"][data-test-script-state="running"]::before, [data-testid="stApp"][data-test-script-state="running"]::after {
@@ -569,7 +569,7 @@ def section_title_html(title: str, hint: str = "") -> str:
 def apply_app_theme() -> None:
     """Inject the shared CSS once per page run (the entry script calls this before page.run())."""
 
-    st.markdown(THEME_CSS, unsafe_allow_html=True)
+    st.markdown(THEME_CSS + LOADING_CSS, unsafe_allow_html=True)
 
 
 def esc(value: object) -> str:

@@ -15,11 +15,6 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-# theme 은 가벼운 모듈이다: 아래 무거운 import 가 도는 동안에도 「불러오는 중」이 보이게 먼저 넣는다.
-from purchase_price.ui import theme
-
-st.html(theme.LOADING_CSS)
-
 # 재시작 없는 배포: Home.py 가 옛 ui.equipment_radar 를 먼저 읽어 두므로, 표식이 없는 옛 모듈은 의존 순서대로 다시 읽는다.
 _RUNTIME_MARKERS = (
     ("purchase_price.services.equipment_radar", "EMPTY_POINTER_IS_ERROR_V1"),
@@ -57,7 +52,7 @@ from purchase_price.services import (
     track_b_model_stats,
 )
 from purchase_price.ui import award_history as award_history_view
-from purchase_price.ui import bed_compare_view, model_links
+from purchase_price.ui import bed_compare_view, model_links, theme
 from purchase_price.ui import equipment_compare as compare
 from purchase_price.ui import equipment_radar as view
 from purchase_price.ui.number_columns import number_column_config
