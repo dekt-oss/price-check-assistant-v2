@@ -21,10 +21,10 @@
 | 신의료기술 고시 화면 | `data/medtech/` (고시 원문에서 만든 JSON·CSV, 식약처 조회로 만든 업체·제품 `makers.csv`) | 같은 파일 | 고시는 매달 사람이 수동으로 갱신한다: [`docs/operations/MEDTECH_REFRESH.md`](MEDTECH_REFRESH.md) |
 | 심평원 신고 사례 | `data/hira_report/` (심평원 「의료장비 상세 현황」에서 만든 CSV 2개와 `meta.json`, 기준일 2025-12-31) | 같은 파일 | 원본 CSV(약 144MB)는 커밋하지 않는다. 연 1회 사람이 갱신한다: [`docs/operations/HIRA_REPORT_REFRESH.md`](HIRA_REPORT_REFRESH.md) |
 
-업체 폐업·휴업 딱지 자료 갱신(PC에서 손으로, 국세청 API 활용신청 승인 필요): 환경변수 `G2B_RESEARCH_SERVICE_KEY` 를 두고
-`python -m purchase_price.scripts.collect_supplier_status --targets <target_biznos.json> --out <상태 JSONL>` 로 전체를 다시 받는다.
-이어서 업체 연락처 자료를 다시 만들 때 `services/supplier_contact.build(..., status_jsonl=<상태 JSONL>)` 로 넘기고 평소처럼 올린다.
-`status_jsonl` 을 빼고 만들면 딱지가 사라진다.
+업체 폐업·휴업 딱지 자료 갱신: 매달 2일 05:20(KST) GitHub Actions `supplier-status-monthly.yml` 이 R2 의 현재 업체 연락처 자료를 받아 상태만 바꿔 올린다.
+업체 연락처 자료를 PC 에서 다시 만들어 올린 뒤에는 옛 상태로 되돌아가지 않게 이 작업을 한 번 수동 실행한다(Actions 의 Run workflow).
+PC 에서 상태 파일만 받을 때는 `G2B_RESEARCH_SERVICE_KEY` 를 두고 `python -m purchase_price.scripts.collect_supplier_status --targets <target_biznos.json> --out <상태 JSONL>`,
+자료를 만들 때 `services/supplier_contact.build(..., status_jsonl=<상태 JSONL>)` 로 넘긴다(빼면 딱지가 사라진다).
 
 `docs/R2_RAW_EVIDENCE_STORAGE_V1.md`의 "PostgreSQL이 serving을 담당" 문장은 2026-09 설계안이며, 지금 운영의
 나라장터 검색은 위 표처럼 R2의 SQLite 인덱스를 쓴다.
@@ -69,6 +69,7 @@ CI는 두 가지 Python에서 돈다: 개발 기준 3.11(`ci.yml`의 `test`)과 
 | `mfds-item-status-index.yml` | `47 3 * * 0,3` | 115 | 식약처 품목 상태 인덱스(수·일에만 실행 — 한 바퀴 약 한 달) |
 | `track-b-search-timings.yml` | `17 0 * * 1` | 30 | 검색 속도 측정(주 1회, 월 09:17 KST) |
 | `award-history-collect.yml` | `20 20 * * 6` | 45 | 낙찰 이력: 전국 의료기기 입찰·낙찰 최근 182일 다시 받기(주 1회, KST 일 05:20 — 호출 약 150회·20분, 2026-12-24 소유자 결정으로 추가) |
+| `supplier-status-monthly.yml` | `20 20 1 * *` | 30 | 업체 폐업·휴업 상태: R2 의 업체 연락처 자료에서 상태만 새로 받기(월 1회, KST 2일 05:20 — 국세청 호출 약 96회, 2027-01-02 소유자 결정으로 추가) |
 | `news-radar-collect.yml` | `7 1-13/2,21,23 * * *` | 10 | 뉴스 수집(2시간마다, KST 00~06시 쉼 — 06:07~22:07 하루 9회) |
 | `hospital-weekly-report.yml` | (수동 실행만) | 15 | 병원 경영 비교 리포트. 2026-12-17 매주 자동 실행 중지 — 새 연도 공시자료가 들어오면 수동 실행 |
 
