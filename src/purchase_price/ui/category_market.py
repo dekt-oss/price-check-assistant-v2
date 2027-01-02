@@ -55,7 +55,7 @@ from purchase_price.ui.theme import (
 
 QUOTE_TOP_V1 = True
 SUPPLIER_CONTACT_V1 = True
-CLOSED_BADGE_V1 = True
+CLOSED_BADGE_V2 = True
 CATEGORY_REFERENCE_V1 = True
 REFERENCE_BANNER_V2 = True
 # Runtime marker (2026-12-28): 계산에서 뺀 거래 and the models without a price are folded lines.

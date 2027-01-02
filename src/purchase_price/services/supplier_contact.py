@@ -26,7 +26,7 @@ SCHEMA = "supplier-contact-sqlite-v1"
 PREFIX = "derived/v1/supplier-contact"
 STATE_NAME = "supplier-contact-current"
 SUPPLIER_CONTACT_V1 = True
-CLOSED_BADGE_V1 = True
+CLOSED_BADGE_V2 = True
 
 SOURCE_USR_INFO = "조달청 사용자정보"
 SOURCE_AWARD = "조달청 낙찰자료"

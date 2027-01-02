@@ -23,7 +23,7 @@ from purchase_price.ui import theme
 
 SUPPLIER_CONTACT_V1 = True
 SUPPLIER_CONTACT_V2 = True
-CLOSED_BADGE_V1 = True
+CLOSED_BADGE_V2 = True
 _CACHE_DIR = Path(tempfile.gettempdir()) / "price-check-supplier-contact"
 _TEL_HREF_RE = re.compile(r"[^0-9+]")
 
@@ -146,7 +146,7 @@ def closed_badge_html(contact: SupplierContact | None) -> str:
         f"{checked} 확인" if checked else "",
     ) if part)
     tone = "danger" if status == "폐업" else "warn"
-    return f'<span class="pc-pill pc-{tone}" title="{theme.esc(title)}">{status}</span>'
+    return f'<span class="pc-pill pc-{tone}" style="padding:1px 5px;font-size:11px;white-space:nowrap" title="{theme.esc(title)}">{status}</span>'
 
 
 def _source_tag(source: str, fetched_at: str) -> str:
@@ -304,6 +304,7 @@ def recent_seller_html(
         muted_cls = ' class="pc-contact-muted"'
     inner = _detail_inner_html(contact, performance=performance)
     badge = closed_badge_html(contact)
+    badge = f" {badge}" if badge else ""
     return (
         f'<details class="pc-contact pc-contact-inline"><summary{muted_cls}>{theme.esc(label)}{badge}</summary>'
         f'<div class="pc-contact-box">{inner}</div></details>'

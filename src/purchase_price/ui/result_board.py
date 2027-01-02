@@ -839,10 +839,10 @@ def suppliers_section_html(
                 perf_parts.append(price_plain)
             contact = contact_ui.get_contact(contacts, name)
             badge = contact_ui.closed_badge_html(contact)
-            badge = f"<br>{badge}" if badge else ""
+            badge = f" {badge}" if badge else ""
             contact_td = f"<td>{contact_ui.contact_cell_html(contact, performance=' · '.join(perf_parts), history_url=url(name))}</td>"
         body += (
-            f"<tr><td>{_link(name, url(name))}{badge}<small>{theme.esc(latest)}</small></td>"
+            f"<tr><td><span style=\"display:flex;align-items:center;gap:5px\"><span>{_link(name, url(name))}</span>{badge}</span><small>{theme.esc(latest)}</small></td>"
             f"{contact_td}<td><b>{count}건</b></td><td>{price}</td></tr>"
         )
     css = contact_ui.CONTACT_CSS if show_contact else ""
@@ -981,7 +981,7 @@ ONE_MARKET_PRICE_V1 = True
 
 MACHINE_UNITS_V1 = True
 RESULT_POLISH_V1 = True
-CLOSED_BADGE_V1 = True
+CLOSED_BADGE_V2 = True
 SUPPLIER_CONTACT_V1 = True
 SUPPLIER_CONTACT_V2 = True
 
