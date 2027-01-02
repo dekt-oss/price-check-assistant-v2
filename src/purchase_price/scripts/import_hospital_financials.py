@@ -28,7 +28,7 @@ from pathlib import Path
 from purchase_price.services import hospital_master as master_service
 from purchase_price.services import khidi_financials as khidi
 
-DEFAULT_YEARS = tuple(range(2016, 2025))
+DEFAULT_YEARS = tuple(range(2016, 2026))
 
 
 @dataclass

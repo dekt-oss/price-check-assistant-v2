@@ -127,8 +127,8 @@ def test_weekly_report_from_committed_data_has_real_rows_and_no_invented_values(
     assert report.briefing.heading in text
     for line in report.briefing.lines:
         assert line in text
-    assert "| 인건비율 | 50.4% | 47.6% | 4곳 | 높은 편 |" in text
-    assert "| 병상당 의료수익 | 4.2억원 | 4.0억원 | 4곳 | 평균 이상 |" in text  # 810 beds from the 2024 disclosure
+    assert "| 인건비율 | 50.4% | 47.9% | 44.6% | 5곳 | 높은 편 |" in text
+    assert "| 병상당 의료수익 | 4.2억원 | 3.6억원 | 3.8억원 | 5곳 | 평균 이상 |" in text  # 810 beds from the 2024 disclosure
     assert "2024-03-01 ~ 2025-02-28" in text
     assert any("회계기간" in note for note in report.quality)
     from openpyxl import load_workbook
@@ -142,12 +142,12 @@ def test_weekly_report_from_committed_data_has_real_rows_and_no_invented_values(
     assert "-14.1%" in summary_values
 
 
-def test_reports_build_for_eight_core_hospitals_and_all_five_peer_groups() -> None:
+def test_reports_build_for_eight_core_hospitals_and_all_six_peer_groups() -> None:
     data = benchmark.load_benchmark_data()
     core = [hospital for hospital in data.master.hospitals if hospital.group == "core"]
     assert len(core) == 8
     peer_kinds = tuple(master_service.PEER_GROUP_LABELS)
-    assert len(peer_kinds) == 5
+    assert len(peer_kinds) == 6
 
     for target in core:
         custom_ids = [hospital.hospital_id for hospital in core if hospital is not target][:3]

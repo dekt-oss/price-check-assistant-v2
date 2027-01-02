@@ -48,12 +48,22 @@ def test_region_peer_group_for_busan_paik(master: hm.HospitalMaster) -> None:
     target = master.get("H-BUSAN-PAIK")
     assert target is not None
     peers = master.peer_group(target, hm.PEER_REGION)
-    assert {peer.canonical_name for peer in peers} == {
+    assert {peer.canonical_name for peer in peers} >= {
         "부산대학교병원",
         "동아대학교병원",
         "고신대학교복음병원",
         "인제대학교해운대백병원",
     }
+    assert {peer.region for peer in peers} == {"부산"}
+    assert any(peer.group == "size_peer" for peer in peers)  # 명단 전체에서 고른다
+
+
+def test_all_peer_group_is_everyone_but_the_target_and_comes_first(master: hm.HospitalMaster) -> None:
+    target = master.get("H-BUSAN-PAIK")
+    assert target is not None
+    peers = master.peer_group(target, hm.PEER_ALL)
+    assert len(peers) == 37 and target not in peers
+    assert next(iter(hm.PEER_GROUP_LABELS.items())) == ("all", "전체")
 
 
 def test_network_peer_group_is_the_paik_network(master: hm.HospitalMaster) -> None:
@@ -67,8 +77,12 @@ def test_same_type_peer_group_matches_type_and_ownership(master: hm.HospitalMast
     target = master.get("H-BUSAN-PAIK")
     assert target is not None
     peers = master.peer_group(target, hm.PEER_SAME_TYPE)
-    assert all(p.hospital_type == "상급종합병원" and p.ownership == "사립대학병원" for p in peers)
+    assert all(p.hospital_type == "상급종합병원" and p.ownership in ("사립대학병원", "학교법인") for p in peers)
+    assert {p.ownership for p in peers} == {"사립대학병원", "학교법인"}
     assert "부산대학교병원" not in {p.canonical_name for p in peers}
+    # 국립대학병원은 보조 병원의 공립과 같은 구분으로 본다.
+    national = master.peer_group(master.get("H-PNUH"), hm.PEER_SAME_TYPE)  # type: ignore[arg-type]
+    assert {p.ownership for p in national} == {"국립대학병원", "공립"}
 
 
 def test_similar_size_is_empty_without_any_bed_count(master: hm.HospitalMaster) -> None:

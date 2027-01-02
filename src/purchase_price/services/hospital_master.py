@@ -14,18 +14,23 @@ from pathlib import Path
 
 DEFAULT_MASTER_FILE = Path(__file__).resolve().parents[3] / "data" / "hospital_master.json"
 
+PEER_ALL = "all"
 PEER_REGION = "region"
 PEER_NETWORK = "network"
 PEER_SIMILAR_SIZE = "similar_size"
 PEER_SAME_TYPE = "same_type"
 PEER_CUSTOM = "custom"
 PEER_GROUP_LABELS: dict[str, str] = {
+    PEER_ALL: "전체",
     PEER_REGION: "지역 경쟁군",
     PEER_NETWORK: "동일 의료원",
     PEER_SIMILAR_SIZE: "유사 규모",
     PEER_SAME_TYPE: "동일 유형",
     PEER_CUSTOM: "직접 선택",
 }
+
+# 핵심 병원의 설립 구분 표기를 보조 병원의 공시 표기에 맞춘다(동일 유형 비교에서만).
+_OWNERSHIP_ALIASES = {"사립대학병원": "학교법인", "국립대학병원": "공립"}
 
 _SPACE_RE = re.compile(r"[\s·\-_()]+")
 
@@ -49,7 +54,7 @@ class Hospital:
     bed_count: int | None
     bed_count_as_of: str | None
     type_verified: bool = False
-    # "core": the curated hospitals of the plan (지역 경쟁군 · 동일 의료원 · 동일 유형 use only these).
+    # "core": the curated hospitals of the plan.
     # "size_peer": hospitals added from the nationwide disclosure list for the 유사 규모 comparison.
     group: str = "core"
     # Bed count printed in the KHIDI disclosure list (that year's HIRA year-end figure). Used only
@@ -57,6 +62,9 @@ class Hospital:
     disclosed_bed_count: int | None = None
     disclosed_bed_year: int | None = None
     khidi_code: str | None = None
+    doctor_count: int | None = None
+    specialist_count: int | None = None
+    doctor_count_as_of: str | None = None
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -110,21 +118,23 @@ class HospitalMaster:
     ) -> tuple[Hospital, ...]:
         """Return comparison hospitals for ``target`` (never including the target).
 
-        지역 경쟁군 · 동일 의료원 · 동일 유형 stay within the curated core list; 유사 규모 searches every
-        hospital (including the nationwide size peers) by ``bed_range`` or ``target ± bed_tolerance``.
+        Every kind searches the whole list; 유사 규모 uses ``bed_range`` or ``target ± bed_tolerance``.
         """
 
         others = [h for h in self._hospitals if h.hospital_id != target.hospital_id]
-        core = [h for h in others if h.group == "core"]
+        if kind == PEER_ALL:
+            return tuple(others)
         if kind == PEER_REGION:
-            return tuple(h for h in core if h.region == target.region)
+            return tuple(h for h in others if h.region == target.region)
         if kind == PEER_NETWORK:
-            return tuple(h for h in core if h.network and h.network == target.network)
+            return tuple(h for h in others if h.network and h.network == target.network)
         if kind == PEER_SAME_TYPE:
+            ownership = _OWNERSHIP_ALIASES.get(target.ownership, target.ownership)
             return tuple(
                 h
-                for h in core
-                if h.hospital_type == target.hospital_type and h.ownership == target.ownership
+                for h in others
+                if h.hospital_type == target.hospital_type
+                and _OWNERSHIP_ALIASES.get(h.ownership, h.ownership) == ownership
             )
         if kind == PEER_SIMILAR_SIZE:
             if bed_range is None:
@@ -171,6 +181,9 @@ def load_hospital_master(path: Path = DEFAULT_MASTER_FILE) -> HospitalMaster:
                 disclosed_bed_count=_int(raw.get("disclosed_bed_count")),
                 disclosed_bed_year=_int(raw.get("disclosed_bed_year")),
                 khidi_code=raw.get("khidi_code"),
+                doctor_count=_int(raw.get("doctor_count")),
+                specialist_count=_int(raw.get("specialist_count")),
+                doctor_count_as_of=raw.get("doctor_count_as_of"),
             )
         )
     return HospitalMaster(hospitals)
