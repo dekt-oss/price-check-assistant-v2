@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import importlib
+import sys
 from datetime import UTC, date, datetime
 
 import streamlit as st
@@ -16,7 +17,6 @@ from purchase_price.config import get_settings
 from purchase_price.services import medtech
 from purchase_price.services import news_radar as radar
 from purchase_price.services import news_radar_index as nri
-from purchase_price.services.news_radar import NewsRadarState, seoul_time_text, summarize
 from purchase_price.ui import (
     medtech_map,
     news_board,
@@ -36,10 +36,20 @@ if not hasattr(recent_reviews, "RECENT_REVIEWS_STAGE_OPEN_V1"):  # 재시작 없
         importlib.reload(recent_reviews)
     except Exception:  # noqa: BLE001 - 홈은 이 때문에 멈추지 않는다
         pass
-if not hasattr(news_board, "article_list_html"):  # 재시작 없이 배포되면 옛 사본이 남는다: 이 모듈만 다시 읽는다
+_stale_news: tuple = ()
+if getattr(radar, "MODULES_REVISION", "") != "2027-01-03-busanpaik-first":
+    # 뉴스 화면은 이 표식만 보고 다시 읽으므로, 여기서 읽을 때 같은 모듈을 모두 읽는다.
+    _stale_news = tuple(
+        f"purchase_price.{name}"
+        for name in ("services.news_radar", "services.news_radar_index", "services.news_alerts", "ui.news_board")
+    )
+elif not hasattr(news_board, "article_list_html"):
+    _stale_news = ("purchase_price.ui.news_board",)
+for _name in _stale_news:  # 재시작 없이 배포되면 옛 사본이 남는다
     try:
         importlib.invalidate_caches()
-        importlib.reload(news_board)
+        if _name in sys.modules:
+            importlib.reload(sys.modules[_name])
     except Exception:  # noqa: BLE001 - 홈은 이 때문에 멈추지 않는다
         pass
 
@@ -51,6 +61,7 @@ NEWS_PAGE = "pages/20_병원_News_Radar.py"
 MEDTECH_PAGE = "pages/23_의료기술_지도.py"
 RECENT_TABLE = "today_recent_table"
 HOME_LINES = 5  # 참고 소식 칸마다 보여 줄 줄 수
+HOME_OUR_LINES = 3  # 그중 부산백병원 기사
 SEARCH_PLACEHOLDER = "모델명 · 품목명 · 업체명 · 허가번호"
 
 HOME_CSS = """
@@ -63,6 +74,7 @@ HOME_CSS = """
 .pc-home-ref {display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px;}
 .pc-home-ref h4 {margin:0; padding:0; font-size:18px; font-weight:750; letter-spacing:-0.4px; color:var(--pc-navy);}
 .pc-home-ref > span {font-size:14px; color:var(--pc-muted);}
+.pc-home-group {margin:10px 0 2px; font-size:14px; font-weight:700; color:var(--pc-text-2);}
 .pc-home-note {margin:8px 0 6px; font-size:13.5px; line-height:1.6; color:var(--pc-muted);}
 /* 고시 줄: 줄 전체가 상세 화면으로 가는 링크 */
 .st-key-pc_sheet_home_medtech [data-testid="stVerticalBlock"], .st-key-home_medtech_rows {gap:0;}
@@ -91,23 +103,27 @@ def news_overview(
 ) -> tuple[int, datetime | None, str]:
     """(오늘 제목 일치 기사 수, 마지막 자동 확인 시각, 최신 기사 목록 HTML) from the stored list.
 
-    Shows the newest HOME_LINES articles whose title matches a keyword, newest first (as received).
-    The home has no group toggles, so every group counts.
+    Shows HOME_LINES articles whose title matches a keyword: the newest 부산백병원 ones first, then
+    the newest of the others, each newest first (as received). The home has no group toggles, so
+    every group counts.
     """
 
     keywords = [keyword for group in groups for keyword in group.keywords]
-    relevant = [
-        ranked.entry
-        for ranked in radar.rank_entries(index.items.values(), keywords, include_ignored=True)
-        if ranked.relevant
-    ]
-    latest = relevant[:HOME_LINES]
-    today_count = summarize(relevant, today=radar.to_seoul(now).date()).today
+    ranked = [r for r in radar.rank_entries(index.items.values(), keywords, include_ignored=True) if r.relevant]
+    relevant = [r.entry for r in ranked]
+    ours = [r.entry for r in ranked if radar.OUR_HOSPITAL in r.matched_keywords][:HOME_OUR_LINES]
+    others = [r.entry for r in ranked if radar.OUR_HOSPITAL not in r.matched_keywords][: HOME_LINES - len(ours)]
+    articles_html = "".join(
+        f'<div class="pc-home-group">{title}</div>{news_board.article_list_html(entries, keywords)}'
+        for title, entries in ((radar.OUR_HOSPITAL, ours), ("그 밖의 최신 기사", others))
+        if entries
+    )
+    today_count = radar.summarize(relevant, today=radar.to_seoul(now).date()).today
     last_run = index.last_run
     return (
         today_count,
         last_run.finished_at if last_run is not None else None,
-        news_board.article_list_html(latest, keywords) if latest else "",
+        articles_html,
     )
 
 
@@ -194,12 +210,12 @@ def _news_html() -> str:
             title,
             sub,
             articles_html,
-            f"오늘 기사 {today_count}건 · 자동 확인 {seoul_time_text(last_checked)}",
+            f"오늘 기사 {today_count}건 · 자동 확인 {radar.seoul_time_text(last_checked)}",
         )
     # No stored list (no R2 and no local file): fall back to what this session checked by hand.
     radar_state = st.session_state.get(NEWS_STATE_KEY)
-    if not isinstance(radar_state, NewsRadarState):
-        radar_state = NewsRadarState()
+    if not isinstance(radar_state, radar.NewsRadarState):
+        radar_state = radar.NewsRadarState()
     if radar_state.last_scan_at is None:
         note = (
             "이 세션에서 아직 기사를 확인하지 않았습니다."
@@ -207,8 +223,8 @@ def _news_html() -> str:
             else "뉴스 검색 연결 설정이 아직 없습니다."
         )
     else:
-        note = f"마지막 확인 {seoul_time_text(radar_state.last_scan_at)}"
-    return _reference_html(title, f"새 관심기사 {summarize(radar_state.entries.values()).unread}건", note=note)
+        note = f"마지막 확인 {radar.seoul_time_text(radar_state.last_scan_at)}"
+    return _reference_html(title, f"새 관심기사 {radar.summarize(radar_state.entries.values()).unread}건", note=note)
 
 
 def _render_medtech(today: date) -> None:

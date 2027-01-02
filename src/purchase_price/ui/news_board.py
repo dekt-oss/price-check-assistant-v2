@@ -66,6 +66,9 @@ def article_list_html(
 NEWS_LIST_CSS = """
 <style>
 .st-key-news_marks {display:none;}  /* 보이지 않는 표시 저장 부품 */
+/* 첫 상자(부산백병원)만 눈에 띄게 */
+[class*="st-key-pc_sheet_"].st-key-pc_sheet_news_box_0 {border-left:3px solid var(--pc-primary);}
+.st-key-pc_sheet_news_box_0 .pc-section-title {color:var(--pc-primary);}
 .nb-art {display:flex; gap:14px; align-items:flex-start; padding:9px 0;}
 .nb-art + .nb-art {border-top:1px solid var(--pc-border);}
 .nb-when {flex:0 0 78px; display:flex; flex-direction:column; font-size:13.5px; line-height:1.55; color:var(--pc-text);
@@ -119,7 +122,7 @@ def article_row_html(
         if _http(entry.url)
         else f'<span class="nb-title">{esc(entry.title)}</span>'
     )
-    facts = [esc(entry.source_domain or NO_SOURCE)]
+    facts = [esc(radar.press_name(entry.source_domain) or NO_SOURCE)]
     if topic:
         facts.append(f'<span class="nb-topic">{esc(topic)}</span>')
     if unmatched:

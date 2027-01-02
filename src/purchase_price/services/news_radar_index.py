@@ -590,7 +590,7 @@ def daily_digest_markdown(
         lines.append("")
         for entry in entries[:per_keyword_limit]:
             title = radar.markdown_link_title(entry.title)
-            source = entry.source_domain or "출처 확인 안 됨"
+            source = radar.press_name(entry.source_domain) or "출처 확인 안 됨"
             lines.append(f"- [{title}]({entry.url}) · {source} · {_when(entry.published_at)}")
         if len(entries) > per_keyword_limit:
             lines.append(f"- 외 {len(entries) - per_keyword_limit}건은 News Radar 화면에서 확인하세요.")
