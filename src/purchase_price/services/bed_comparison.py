@@ -16,14 +16,39 @@ from typing import Any
 
 from purchase_price.services import equipment_trends
 
-BED_COMPARISON_V2 = True
+BED_COMPARISON_V3 = True
 SAME_KIND = "같은 종별"
 SIMILAR = "비슷한 규모"
 SAME_SIDO = "같은 시도"
 ALL = "전국"
-BY_GAP = "차이 큰 순"
-BY_MISSING = "우리가 없는 장비"
+SHOW_ALL = "전체"
+SHOW_LESS = "평균보다 적음"
+SHOW_NEAR = "평균과 비슷"
+SHOW_MORE = "평균보다 많음"
+SHOW_MISSING = "우리가 없는 장비"
+VIEWS = (SHOW_ALL, SHOW_LESS, SHOW_NEAR, SHOW_MORE, SHOW_MISSING)
+BY_GAP = "대수 차이 큰 순"
+BY_RATIO = "비율 차이 큰 순"
 BY_OWNED = "많이 가진 순"
+SORTS = (BY_GAP, BY_RATIO, BY_OWNED)
+NEAR = 0.5  # |우리 − 평균| 이 이보다 작으면 「평균과 비슷」, 아니면 적음·많음
+RATIO_MIN_AVERAGE = 1  # 비율 차이 큰 순에서 평균이 이보다 작은 장비는 뒤에 놓는다
+PICKED_ALL = "전체"
+PICKED_MISSING = "우리만 없는 장비"
+PICKED_ONLY = "우리만 있는 장비"
+PICKED_VIEWS = (PICKED_ALL, PICKED_MISSING, PICKED_ONLY)
+ALL_FIELDS = "전체 분야"
+FIELDS = {  # 장비 분야: 대분류 코드 앞글자. 모르는 코드는 전체 분야에만 나온다.
+    "검체검사": ("A1",),
+    "기능검사·감시": ("A2",),
+    "내시경": ("A3",),
+    "영상·핵의학": ("B1", "B2", "B3"),
+    "방사선치료": ("B4",),
+    "재활·물리치료": ("C",),
+    "수술·처치": ("D",),
+    "치과": ("E",),
+    "한방": ("F",),
+}
 SIMILAR_PERCENT = 30
 MIN_HOSPITALS = 5
 
@@ -115,20 +140,86 @@ def hospital_comparison(index: BedIndex, inst_id: str, group: str = SAME_KIND) -
     return {**me, "hospitals": len(members), "items": items}
 
 
-def arrange(items: Iterable[Mapping[str, Any]], view: str = BY_GAP, *, searched: bool = False) -> list[Mapping[str, Any]]:
-    """우리가 0대인 장비는 비교 병원 절반 이상이 가졌을 때만(검색했으면 모두) 남기고 보기 순서로 놓는다."""
+def field_of(major_code: str) -> str | None:
+    if not major_code[1:2].isdigit():
+        return None
+    return next((name for name, prefixes in FIELDS.items() if major_code.startswith(prefixes)), None)
 
-    shown = [
-        i for i in items if i["devices"] or searched or (i["holders"] and i["holders"] * 2 >= i["hospitals"])
-    ]
-    if view == BY_MISSING:
-        return sorted((i for i in shown if not i["devices"]), key=lambda i: (-i["holders"], i["major"]))
-    if view == BY_OWNED:
+
+def arrange(
+    items: Iterable[Mapping[str, Any]],
+    view: str = SHOW_ALL,
+    sort: str = BY_GAP,
+    *,
+    searched: bool = False,
+    rare: bool = False,
+) -> list[Mapping[str, Any]]:
+    """보기에 맞는 줄을 정렬 순서로 놓는다.
+
+    우리가 0대인 장비는 비교 병원 절반 이상이 가졌을 때만(검색했으면 모두) 남긴다. ``rare`` 는 「우리가 없는 장비」
+    보기에 절반 미만이 가진 장비도 넣는다."""
+
+    def common(i: Mapping[str, Any]) -> bool:
+        return bool(i["holders"]) and i["holders"] * 2 >= i["hospitals"]
+
+    if view == SHOW_MISSING:
+        missing = (i for i in items if not i["devices"] and (searched or common(i) or (rare and i["holders"])))
+        return sorted(missing, key=lambda i: (-i["holders"], i["major"]))
+    shown = [i for i in items if i["devices"] or searched or common(i)]
+    if view in (SHOW_LESS, SHOW_NEAR, SHOW_MORE):
+
+        def side(i: Mapping[str, Any]) -> str:
+            difference = i["devices"] - i["average"]
+            if abs(difference) < NEAR:
+                return SHOW_NEAR
+            return SHOW_MORE if difference > 0 else SHOW_LESS
+
+        shown = [i for i in shown if i["devices"] and i["average"] is not None and side(i) == view]
+    if sort == BY_OWNED:
         return sorted(shown, key=lambda i: (-i["devices"], -i["holders"], i["major"]))
-    return sorted(
-        shown,
-        key=lambda i: (-abs(i["devices"] - i["average"]) if i["average"] is not None else 0, -i["devices"], i["major"]),
+
+    def gap(i: Mapping[str, Any]) -> tuple:
+        average = i["average"]
+        difference = 0 if average is None else abs(i["devices"] - average)
+        if sort == BY_RATIO:
+            ratio = difference / average if average else (float("inf") if difference else 0)
+            return ((average or 0) < RATIO_MIN_AVERAGE, -ratio, -i["devices"], i["major"])
+        return (-difference, -i["devices"], i["major"])
+
+    return sorted(shown, key=gap)
+
+
+def picked_view(items: Iterable[Mapping[str, Any]], view: str) -> list[Mapping[str, Any]]:
+    """직접 고른 병원 보기. ``counts`` 의 첫 값이 우리다."""
+
+    if view == PICKED_MISSING:
+        return [i for i in items if not i["counts"][0] and all(i["counts"][1:])]
+    if view == PICKED_ONLY:
+        return [i for i in items if i["counts"][0] and not any(i["counts"][1:])]
+    return list(items)
+
+
+def nearby_peers(index: BedIndex, inst_id: str, limit: int) -> list[str]:
+    """같은 시도·같은 종별 병원. ``limit`` 을 넘으면 병상 수가 가까운 곳(병상 미상은 뒤)."""
+
+    me = index.hospitals[inst_id]
+
+    def distance(key: str) -> tuple:
+        h = index.hospitals[key]
+        known = bool(h["beds"] and me["beds"])
+        return (not known, abs(h["beds"] - me["beds"]) if known else 0, h["inst"])
+
+    same = (
+        key for key, h in index.hospitals.items()
+        if key != inst_id and me["sido"] and h["sido"] == me["sido"] and h["kind"] == me["kind"]
     )
+    return sorted(same, key=distance)[:limit]
+
+
+def short_sido(sido: str) -> str:
+    """부산광역시 → 부산, 경상남도 → 경남, 전북특별자치도 → 전북."""
+
+    return sido[0] + sido[2] if len(sido) == 4 and sido.endswith(("남도", "북도")) else sido[:2]
 
 
 def picked_comparison(index: BedIndex, inst_id: str, others: Sequence[str]) -> list[dict[str, Any]]:
@@ -169,7 +260,7 @@ def sido_comparison(index: BedIndex, major_code: str, inst_id: str) -> list[dict
 
 
 def ranked_hospitals(index: BedIndex, major_code: str, inst_id: str, members: Iterable[str]) -> list[dict[str, Any]]:
-    """비교 병원과 우리(맨 위)의 대수·순위. 순위는 100병상당 대수가 많은 순이고 같은 값은 공동 순위다.
+    """비교 병원과 우리(맨 위)의 대수·순위. 순위는 1대 이상 가진 병원만, 100병상당 대수가 많은 순이고 같은 값은 공동 순위다.
 
     우리 병상 수를 모르면 순위 없이 대수가 많은 순이다."""
 
@@ -183,7 +274,7 @@ def ranked_hospitals(index: BedIndex, major_code: str, inst_id: str, members: It
     if index.hospitals[inst_id]["beds"]:
         values = [r["per_100_beds"] for r in rows if r["per_100_beds"] is not None]
         for row in rows:
-            if row["per_100_beds"] is not None:
+            if row["devices"] and row["per_100_beds"] is not None:
                 row["rank"] = 1 + sum(value > row["per_100_beds"] for value in values)
         order = "per_100_beds"
     else:
