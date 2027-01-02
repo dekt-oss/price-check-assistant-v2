@@ -41,6 +41,8 @@ class HiraHospital:
     type_name: str
     sido: str
     address: str
+    doctor_count: int | None = None
+    specialist_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,18 @@ def normalize_type_name(value: str) -> str:
     return _TYPE_ALIASES.get(text, text)
 
 
+def _count(value: object) -> int | None:
+    try:
+        return int(str(value).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _specialist_count(row: Mapping[str, Any]) -> int | None:
+    parts = [_count(row.get(key)) for key in ("mdeptSdrCnt", "detySdrCnt", "cmdcSdrCnt")]
+    return None if None in parts else sum(parts)
+
+
 def parse_basis_list(payload: Mapping[str, Any]) -> list[HiraHospital]:
     return [
         HiraHospital(
@@ -85,6 +99,8 @@ def parse_basis_list(payload: Mapping[str, Any]) -> list[HiraHospital]:
             type_name=normalize_type_name(str(row.get("clCdNm") or "")),
             sido=str(row.get("sidoCdNm") or "").strip(),
             address=str(row.get("addr") or "").strip(),
+            doctor_count=_count(row.get("drTotCnt")) or None,  # 0 은 미신고로 본다
+            specialist_count=_specialist_count(row),
         )
         for row in _items(payload)
         if row.get("ykiho")
@@ -169,6 +185,10 @@ def sync_master(
         if outcome.bed_count is not None:
             raw["bed_count"] = outcome.bed_count
             raw["bed_count_as_of"] = as_of.isoformat()
+        if outcome.hira.doctor_count is not None:
+            raw["doctor_count"] = outcome.hira.doctor_count
+            raw["specialist_count"] = outcome.hira.specialist_count
+            raw["doctor_count_as_of"] = as_of.isoformat()
         raw["hira_synced_at"] = as_of.isoformat()
     return payload, results
 

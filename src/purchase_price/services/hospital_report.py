@@ -226,13 +226,14 @@ def report_markdown(report: BenchmarkReport) -> str:
         "",
         "## 주요 경영지표",
         "",
-        f"| 지표 | {t.short_name} | 비교군 평균 | 비교 병원 수 | 위치 |",
-        "| --- | ---: | ---: | ---: | --- |",
+        f"| 지표 | {t.short_name} | 비교군 평균 | 비교군 가운데 값 | 비교 병원 수 | 위치 |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
     for row in report.rows:
         lines.append(
             f"| {row.label} | {metrics.format_metric(row.value, row.unit)} | "
-            f"{metrics.format_metric(row.peer_average, row.unit)} | {row.peer_count}곳 | {row.position_text} |"
+            f"{metrics.format_metric(row.peer_average, row.unit)} | "
+            f"{metrics.format_metric(row.peer_median, row.unit)} | {row.peer_count}곳 | {row.position_text} |"
         )
     lines += ["", "## 선택형 AI 설명", ""] if report.explanation else []
     if report.explanation:
@@ -307,12 +308,13 @@ def report_workbook(report: BenchmarkReport) -> bytes:
     end = write_table(
         ws,
         r + 1,
-        ["지표", t.short_name, "비교군 평균", "비교 병원 수", "위치"],
+        ["지표", t.short_name, "비교군 평균", "비교군 가운데 값", "비교 병원 수", "위치"],
         (
             [
                 row.label,
                 metrics.format_metric(row.value, row.unit),
                 metrics.format_metric(row.peer_average, row.unit),
+                metrics.format_metric(row.peer_median, row.unit),
                 f"{row.peer_count}곳",
                 row.position_text,
             ]

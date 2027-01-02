@@ -18,7 +18,7 @@ from purchase_price.services import khidi_financials as khidi
 
 # Bumped whenever this module or its siblings change behaviour; the Benchmark page reloads retained
 # copies (Streamlit Cloud keeps imported modules across a redeploy) when it sees an older value.
-MODULES_REVISION = "2026-10-13-final"
+MODULES_REVISION = "2027-01-02-all-38"
 
 # Accounts a headline metric needs; used to tell the reader which inputs are missing.
 REQUIRED_ACCOUNTS: tuple[str, ...] = (
@@ -109,6 +109,43 @@ def compare(
     target_metrics = metrics_for(data, target, year) or _EMPTY
     peer_metrics = [m for p in peers if (m := metrics_for(data, p, year)) is not None]
     return hm.compare_to_peers(target_metrics, peer_metrics, metric_keys=metric_keys)
+
+
+def medical_staff(
+    target: master_service.Hospital, peers: Sequence[master_service.Hospital]
+) -> list[hm.ComparisonRow]:
+    """의사 수 rows from the HIRA list (not accounting metrics). 100병상당 uses HIRA beds only."""
+
+    def values(h: master_service.Hospital) -> dict[str, Decimal | None]:
+        doctors = Decimal(h.doctor_count) if h.doctor_count is not None else None
+        return {
+            "doctor_count": doctors,
+            "specialist_count": Decimal(h.specialist_count) if h.specialist_count is not None else None,
+            "doctors_per_100_beds": doctors * 100 / h.bed_count if doctors is not None and h.bed_count else None,
+        }
+
+    own = values(target)
+    others = [values(p) for p in peers]
+    rows = []
+    for key, label in (
+        ("doctor_count", "의사 수"),
+        ("specialist_count", "전문의 수"),
+        ("doctors_per_100_beds", "100병상당 의사 수"),
+    ):
+        present = [v[key] for v in others]
+        rows.append(
+            hm.ComparisonRow(
+                key,
+                label,
+                "명",
+                own[key],
+                hm.peer_average(present),
+                sum(v is not None for v in present),
+                None,
+                hm.peer_median(present),
+            )
+        )
+    return rows
 
 
 def gap_history(

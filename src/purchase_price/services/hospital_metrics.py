@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, DivisionByZero, InvalidOperation
+from statistics import median
 
 # Standardised KHIDI income-statement / balance-sheet account keys.
 ACCOUNT_LABELS: dict[str, str] = {
@@ -208,6 +209,11 @@ def peer_average(values: Iterable[Decimal | None]) -> Decimal | None:
     return sum(present, Decimal(0)) / len(present) if present else None
 
 
+def peer_median(values: Iterable[Decimal | None]) -> Decimal | None:
+    present = [v for v in values if v is not None]
+    return median(present) if present else None
+
+
 def position(
     value: Decimal | None, average: Decimal | None, *, tolerance: Decimal = Decimal("1")
 ) -> str | None:
@@ -241,6 +247,7 @@ class ComparisonRow:
     peer_average: Decimal | None
     peer_count: int
     position: str | None
+    peer_median: Decimal | None = None
 
     @property
     def position_text(self) -> str:
@@ -268,9 +275,18 @@ def compare_to_peers(
                 peer_average=avg,
                 peer_count=sum(1 for v in peer_values if v is not None),
                 position=position(target_metrics.get(key), avg, tolerance=tolerance),
+                peer_median=peer_median(peer_values),
             )
         )
     return rows
+
+
+def same_fiscal_period(a: tuple[str, str] | None, b: tuple[str, str] | None) -> bool:
+    """Same start and end year-month. An unknown period is never the same."""
+
+    if a is None or b is None:
+        return False
+    return (a[0][:7], a[1][:7]) == (b[0][:7], b[1][:7])
 
 
 def fiscal_period_warnings(
@@ -282,7 +298,7 @@ def fiscal_period_warnings(
     return [
         name
         for name, period in periods.items()
-        if name != target_id and (period is None or target is None or period != target)
+        if name != target_id and not same_fiscal_period(period, target)
     ]
 
 

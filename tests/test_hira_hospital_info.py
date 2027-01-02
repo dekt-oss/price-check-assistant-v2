@@ -99,6 +99,27 @@ def test_missing_bed_count_stays_empty_but_type_is_confirmed() -> None:
     assert raw["type_verified"] is True
 
 
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"drTotCnt": 300, "mdeptSdrCnt": "200", "detySdrCnt": 5, "cmdcSdrCnt": "0"}, (300, 205)),
+        ({"drTotCnt": "300", "mdeptSdrCnt": 200, "detySdrCnt": 5}, (300, None)),
+        ({"drTotCnt": 0, "mdeptSdrCnt": 1, "detySdrCnt": 1, "cmdcSdrCnt": 1}, (111, 99)),  # 0 은 덮지 않는다
+        ({}, (111, 99)),
+    ],
+)
+def test_doctor_counts_are_read_without_erasing_old_values(fields: dict[str, Any], expected: tuple) -> None:
+    master, payload = _master_payload()
+    raw = next(h for h in payload["hospitals"] if h["hospital_id"] == "H-DAUH")
+    raw.update(doctor_count=111, specialist_count=99, doctor_count_as_of="2026-01-01")
+    basis = _basis("동아대학교병원")
+    basis["response"]["body"]["items"]["item"][0].update(fields)
+    client = FakeClient({"동아대학교병원": basis}, {})
+    hira.sync_master(client, master, payload, as_of=date(2027, 1, 2), hospital_ids=["H-DAUH"])
+    assert (raw["doctor_count"], raw["specialist_count"]) == expected
+    assert raw["doctor_count_as_of"] == ("2027-01-02" if expected[0] == 300 else "2026-01-01")
+
+
 def test_unsubscribed_key_stops_the_sync() -> None:
     master, payload = _master_payload()
 

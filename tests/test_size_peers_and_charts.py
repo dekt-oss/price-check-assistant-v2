@@ -34,14 +34,15 @@ def test_similar_size_uses_bed_range_and_includes_nationwide_peers() -> None:
     assert [p.hospital_id for p in peers] == ["B", "C"]  # largest first, target excluded, unknown beds excluded
 
 
-def test_curated_groups_ignore_nationwide_size_peers() -> None:
+def test_region_and_same_type_include_size_peers_but_network_does_not() -> None:
     master = hm.HospitalMaster(
         [_hospital("A", disclosed=810), _hospital("B"), _hospital("D", group="size_peer", disclosed=866)]
     )
     target = master.get("A")
     assert target is not None
-    assert [p.hospital_id for p in master.peer_group(target, hm.PEER_REGION)] == ["B"]
-    assert [p.hospital_id for p in master.peer_group(target, hm.PEER_SAME_TYPE)] == ["B"]
+    assert [p.hospital_id for p in master.peer_group(target, hm.PEER_REGION)] == ["B", "D"]
+    assert [p.hospital_id for p in master.peer_group(target, hm.PEER_SAME_TYPE)] == ["B", "D"]
+    assert [p.hospital_id for p in master.peer_group(target, hm.PEER_NETWORK)] == ["B"]  # D 는 의료원 표기가 없다
 
 
 def test_hira_bed_count_wins_over_disclosed_count() -> None:

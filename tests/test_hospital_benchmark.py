@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import date
 from decimal import Decimal
@@ -190,6 +191,46 @@ def test_page_marks_briefing_on_hold_when_valid_peers_are_below_three(monkeypatc
     # 접힌 브리핑 안에만 있으면 읽히지 않는다.
     briefing = next(e for e in app.expander if e.label == "경영 브리핑")
     assert not any("비교 보류" in m.value for m in briefing.markdown)
+
+
+def test_medical_staff_uses_hira_beds_only(data) -> None:
+    a = dataclasses.replace(_h(data, "H-BUSAN-PAIK"), doctor_count=300, specialist_count=200, bed_count=600)
+    b = dataclasses.replace(_h(data, "H-PNUH"), doctor_count=500, specialist_count=None, bed_count=1000)
+    c = dataclasses.replace(_h(data, "H-KOSIN"), doctor_count=100, specialist_count=None, bed_count=None, disclosed_bed_count=800)
+    rows = {r.metric_key: r for r in benchmark.medical_staff(a, [b, c])}
+    assert (rows["doctor_count"].value, rows["doctor_count"].peer_median, rows["doctor_count"].peer_count) == (300, 300, 2)
+    assert rows["specialist_count"].peer_average is None and rows["specialist_count"].peer_count == 0
+    per_beds = rows["doctors_per_100_beds"]
+    assert (per_beds.value, per_beds.peer_average, per_beds.peer_count) == (50, 50, 1)
+    assert benchmark.medical_staff(c, [])[2].value is None
+
+
+def test_page_shows_median_periods_and_medical_staff(monkeypatch, tmp_path: Path) -> None:
+    payload = json.loads(master_service.DEFAULT_MASTER_FILE.read_text(encoding="utf-8"))
+    for raw in payload["hospitals"]:
+        raw.update(doctor_count=None, specialist_count=None, doctor_count_as_of=None)
+        if raw["hospital_id"] in ("H-BUSAN-PAIK", "H-PNUH"):
+            raw.update(doctor_count=300, doctor_count_as_of="2027-01-02", bed_count=600)
+    path = tmp_path / "master.json"
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(master_service, "DEFAULT_MASTER_FILE", path)
+    app = _run_page(monkeypatch, _write_fixture(tmp_path / "fin.csv"))
+
+    peers = app.dataframe[0].value.set_index("병원")
+    assert len(peers) == 37
+    assert peers.loc["부산대학교병원", "회계기간"] == "2024-01-01 ~ 2024-12-31 (다름)"
+    assert peers.loc["부산대학교병원", "의사 수"] == "300명"
+    assert peers.loc["고신대학교복음병원", "회계기간"] == "자료 없음"
+    assert any(e.label == "비교 병원 37곳" for e in app.expander)
+    assert any(c.value == "회계기간이 다른 비교 병원 1곳: 부산대병원" for c in app.caption)
+
+    labor = app.dataframe[1].value.set_index("지표").loc["인건비율"]
+    assert labor["비교군 가운데 값"] == "40.0%"
+    staff = app.dataframe[2].value.set_index("항목")
+    assert staff.loc["100병상당 의사 수", "부산백병원"] == "50.0명"
+    assert staff.loc["전문의 수", "비교 병원 수"] == "0곳"
+    full = next(d.value for d in app.dataframe if "비교군 평균" in d.value.columns and len(d.value) == 16)
+    assert list(full.columns[:4]) == ["지표", "부산백병원", "비교군 평균", "비교군 가운데 값"]
 
 
 def test_committed_data_covers_all_master_hospitals() -> None:
