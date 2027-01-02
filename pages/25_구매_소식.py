@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib
 import sys
 import tempfile
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ import streamlit as st
 _RUNTIME_MARKERS = (
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_LIST_RECENT_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_REPORT_DATE_V4"),
+    ("purchase_price.services.mfds_recall", "MFDS_RECALL_TAIL_RETRY_V1"),
     ("purchase_price.services.mfds_recent_changes", "MFDS_RECENT_CHANGES_EQUIPMENT_V3"),
     ("purchase_price.services.purchase_notices", "COUNT_UNIT"),
     ("purchase_price.services.equipment_radar", "EMPTY_POINTER_IS_ERROR_V1"),
@@ -65,11 +67,16 @@ def _load_notices() -> tuple[list[dict], str, list[str]]:
     return purchase_feed.load_notices(get_settings(), _CACHE_DIR)
 
 
-@st.cache_data(ttl=3600, show_spinner="식약처 회수·판매중지 목록을 불러오는 중…")
+@st.cache_data(ttl=21600, show_spinner="식약처 회수·판매중지 목록을 불러오는 중…")
 def _load_recalls_cached() -> Any:
     result = mfds_recall.list_recent_recalls(settings=get_settings())
     if result.status not in {"success", "success_0", "partial"}:
         raise _RecentRecallsError(result)
+    stale_before = (datetime.now(ZoneInfo("Asia/Seoul")).date() - timedelta(days=30)).isoformat()
+    newest = max((str(r.report_submit_date or "") for r in result.records), default="")
+    if result.status == "partial" and newest < stale_before:
+        # 옛 자료만 받았다: 0건으로 보이지 않게 실패로 다루고 캐시하지 않는다.
+        raise _RecentRecallsError(replace(result, status="failure", records=()))
     return result
 
 
@@ -188,7 +195,18 @@ kind_counts = purchase_news.counts(scoped)
 pill_options = (ALL_KIND, *purchase_news.KINDS)
 
 
+unread_kinds = set()
+if recall_result is None:
+    unread_kinds.add("회수")
+if not notice_rows and any(name.startswith("공고·낙찰(") for name in failed_sources):
+    unread_kinds.update(("공고", "낙찰"))
+if any(name.startswith("고시(") for name in failed_sources):
+    unread_kinds.add("고시")
+
+
 def _pill_label(value: str) -> str:
+    if value in unread_kinds:
+        return f"{value} 확인 안 됨"
     total = len(scoped) if value == ALL_KIND else kind_counts.get(value, 0)
     return f"{value} {total:,}"
 
@@ -230,6 +248,7 @@ with theme.sheet("purchase_news"):
             display_rows,
             hide_index=True,
             row_height=36,
+            height=36 * (min(len(display_rows), 18) + 1) + 2,
             placeholder="—",
             width="stretch",
             column_config=number_column_config(

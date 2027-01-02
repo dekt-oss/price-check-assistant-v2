@@ -53,6 +53,7 @@ _UI_RUNTIME_MARKERS = (
     ("purchase_price.services.mfds_device_intelligence", "MFDS_PAGE_ITEM_ROWS_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_LIST_RECENT_V1"),
     ("purchase_price.services.mfds_recall", "MFDS_RECALL_REPORT_DATE_V4"),
+    ("purchase_price.services.mfds_recall", "MFDS_RECALL_TAIL_RETRY_V1"),
     ("purchase_price.services.mfds_recent_changes", "MFDS_RECENT_CHANGES_V1"),
     ("purchase_price.services.mfds_recent_changes", "MFDS_RECENT_CHANGES_EQUIPMENT_V3"),
     ("purchase_price.ui.track_b_transactions", "ENTRY_ERRORS_EXCLUDED_V1"),
